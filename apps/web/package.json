@@ -17,7 +17,6 @@
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@clerk/nextjs": "^6.39.9",
     "@formspree/react": "^3.0.0",
-    "@hookform/resolvers": "^5.9.2",
     "@neondatabase/serverless": "^1.2.1",
     "@parkquest/types": "workspace:*",
     "@radix-ui/react-alert-dialog": "^1.2.1",
