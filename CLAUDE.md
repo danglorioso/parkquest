@@ -48,7 +48,7 @@ pnpm-workspaces monorepo:
 ## Conventions
 
 - Commit on your own, without being asked: one commit per feature or fix as soon as it typechecks, on the current working branch. Don't save everything for one large commit, and never commit straight to `main` unless the task says so (Phase 1 groundwork).
-- Pushing, opening PRs, merging, and pushing tags still wait for Dan to ask.
+- Push the working branch after each commit, without asking. Merging into `main`, opening PRs and pushing tags still wait for Dan to ask.
 - Flag undeployed work — a fix isn't "live" until deployed (web) or shipped through TestFlight (mobile).
 - Prefer editing existing patterns over introducing new dependencies.
 - Redesign work follows `docs/redesign-tasks.md`: do one session's chunk, tick its boxes, and commit the ticked file with `docs:`.
