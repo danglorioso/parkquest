@@ -4,13 +4,13 @@ Branch `chore/deps`, audited 2026-11-28 at `58cefa8`.
 
 ## Result
 
-**124 advisories down to 16, and 71 high down to 5.** Web production dependencies went from 5 to 1 (moderate). Nothing here is live until `chore/deps` is merged (web) and a new iOS build ships.
+**124 advisories down to 15, and 71 high down to 5.** Web production dependencies went from 5 to 0. Nothing here is live until `chore/deps` is merged (web) and a new iOS build ships.
 
 | | Before | After |
 |---|---|---|
-| All advisories | 124 | 16 |
+| All advisories | 124 | 15 |
 | High | 71 | 5 |
-| Web, production dependencies | 5 | 1 |
+| Web, production dependencies | 5 | 0 |
 | Web, dev dependencies | 27 | 1 |
 | Mobile, all dependencies | 119 | 14 |
 
@@ -69,7 +69,9 @@ An advisory that affects more than one place is counted in each, so the rows add
 ## What changed
 
 - **Web:** Next.js 16.4.6, React 19.2.9, Clerk 6.39.9, plus patch and minor updates to the other web packages.
-- **`effect`:** a root override moves it to 3.22.x, because `uploadthing` pins a vulnerable version.
+- **UploadThing removed:** the `/api/uploadthing` route, its config, an unused copy of the route in the root `src/`, both packages and their two `turbo.json` variables. This removes `effect` and `@effect/platform`, so there's no override. No iOS release point checked from 1.0.3 to 2.1.0, nor the current code, uses it. The only mention ever found in the mobile code was a TODO comment, removed before 1.0.3. Photos go through `/api/upload`.
+- **`@hookform/resolvers` removed:** web never imported it.
+- **Park image sync:** `postbuild` now updates `parks.image_url` only when `VERCEL_ENV` is `production`. Preview and local builds skip it, and running the script by hand works as before. `turbo.json` includes `VERCEL_ENV` in the build cache key, so a production build can't reuse a cached preview build and skip the sync.
 - **React types:** limited to 19.2.x in the root override and web. With 19.3, web and mobile used different versions, which broke the web typecheck and build. The 19.2 types also match the React version web runs.
 - **Mobile:** Expo 54.0.38 and Clerk 2.20.0, plus NativeWind, React Query and Babel. Only four pods changed: Expo, EXConstants, ExpoAsset and ExpoFileSystem. React (19.1.0), React Native (0.81.5), worklets (0.5.1) and the three patched packages didn't change.
 - **Indirect packages:** vulnerable ones were updated within the ranges their parent packages allow.
@@ -82,13 +84,14 @@ An advisory that affects more than one place is counted in each, so the rows add
 |---|---|
 | Typecheck, both apps | Pass |
 | `pnpm install --frozen-lockfile` | Pass |
-| Web build | Pass, with the same 109 routes after the web and mobile updates, and again after the Turbo update. Run as `next build`, because `pnpm build` also runs `postbuild`, which updates the production `parks` table. |
-| Built web app, signed out (after the web updates) | The pages and API routes tried respond. A signed-out upload is refused. Signed-in uploads weren't tested. |
+| Web build (`pnpm build`) | Pass. The only route missing compared with before is `/api/uploadthing`. The park image sync was skipped. |
+| Park image sync check | Skips when `VERCEL_ENV` is unset, `preview` or `development`. Continues for `production` and for runs by hand. Tested with no database available. |
+| Built web app, signed out (all changes) | The pages and API routes tried respond. `/api/uploadthing` returns 404, and a signed-out upload to `/api/upload` returns 401. Signed-in uploads weren't tested. |
 | iOS Debug build, iPhone Air simulator (iOS 26.5) | Builds and launches to the signed-out landing screen, with no crash. Signed-in screens weren't tested. |
 | iOS Release build | **Not tested.** The project blocks local Release builds that use a `pk_test_` Clerk key, so this needs Xcode Cloud. |
 | ESLint (web) | 57 errors and 59 warnings, the same as before the updates. |
 
-## Still flagged (16)
+## Still flagged (15)
 
 | Package | App | Severity | What's blocking the fix |
 |---|---|---|---|
@@ -97,16 +100,15 @@ An advisory that affects more than one place is counted in each, so the rows add
 | `decode-uri-component` 0.2.2 | **Mobile, runs in the app** | 1 high, 1 moderate | `query-string` 7 needs 0.2.x; the fix is in 0.5.1 |
 | `stream-json` 1.9.1, `uuid` 8.3.2 | Mobile | 4 moderate | Clerk's Solana dependencies (`jayson`) need these majors. Not confirmed to be in the app bundle. |
 | `glob` 13, `minimatch` 9 and 10 | Mobile build tools | 2 moderate | The fixes are new majors; Expo's tools need the current ones |
-| `@effect/platform` 0.90.3 | **Web, production** | 1 moderate | `uploadthing` 7.7.4 (the latest 7.x) pins it; the fix is in 0.97.1 |
 | `esbuild` 0.18.20 | Web dev tools | 1 moderate | An old dependency of `drizzle-kit` |
 
 ## For Dan
 
-### Decisions
+### To do
 
-1. **Remove UploadThing?** Nothing in the current web or mobile code calls `/api/uploadthing`, and web never imports `@uploadthing/react`. Removing the route and both packages would clear the last web production advisory, and the `effect` override might no longer be needed. It would also remove a live API route, so first make sure that iOS 1.0.3 doesn't use it.
-2. **Remove `@hookform/resolvers`?** Web never imports it.
-3. **Should preview builds update production data?** `postbuild` runs `sync-park-images.mjs`, which updates `parks.image_url`. If Vercel previews use the production `DATABASE_URL`, every preview build does this too. Running it only when `VERCEL_ENV` is `production` would stop that.
+1. **After merging:** check the production build log for `Updated N parks`. If it says `Skipping park image sync (VERCEL_ENV=unset)`, turn on "Automatically expose System Environment Variables" in the Vercel project settings. Otherwise the sync won't run in production.
+2. **After the merge is live:** delete `UPLOADTHING_TOKEN` and `NEXT_PUBLIC_UPLOADTHING_APP_ID` from Vercel if they're there, and revoke the token in UploadThing.
+3. **Check which iOS version is live.** The checklist says 1.0.3, which matches `app.json`, but the Xcode project says 2.1.0. The code at the 1.0.3 version bump uploads photos through `/api/upload/presign`, which isn't in the web app now and wasn't before this branch either. Newer versions use `/api/upload`.
 
 ### Major upgrades
 
@@ -117,7 +119,6 @@ An advisory that affects more than one place is counted in each, so the rows add
 | TypeScript 5 to 7, ESLint 9 to 10, `@types/node` 20 to 26, `@babel/core` 7 to 8 | Development tools. The installed ESLint 9 is marked deprecated. |
 | `lucide-react` 0.562 to 1.x, `react-day-picker` 9 to 10 | Web UI, so check the affected screens. |
 | `svix` 1 to 2, `web-push` 3 to 4, `dotenv` 17 to 18, `@vercel/analytics` 1 to 2 | `svix` verifies Clerk webhooks, so test sign-ups after updating it. |
-| `@hookform/resolvers` 5 to 7 | Skip this if you remove the package. |
 | Mobile Tailwind 3 to 4 | Check that NativeWind supports it first. |
 
 ### Smaller updates held back
