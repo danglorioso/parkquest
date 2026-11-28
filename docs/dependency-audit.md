@@ -2,9 +2,21 @@
 
 Branch `chore/deps`, audited 2026-11-28 at `58cefa8`.
 
-## Summary
+## Result
 
-There are 124 advisories: 71 high, 38 moderate, 15 low, none critical. Only 5 are in code the web app runs in production. Most of the rest are in build tools (Expo CLI, Metro, Tailwind, ESLint) that never reach users.
+**124 advisories down to 16, and 71 high down to 5.** Web production dependencies went from 5 to 1 (moderate). Nothing here is live until `chore/deps` is merged (web) and a new iOS build ships.
+
+| | Before | After |
+|---|---|---|
+| All advisories | 124 | 16 |
+| High | 71 | 5 |
+| Web, production dependencies | 5 | 1 |
+| Web, dev dependencies | 27 | 1 |
+| Mobile, all dependencies | 119 | 14 |
+
+## Summary of the original audit
+
+There were 124 advisories: 71 high, 38 moderate, 15 low, none critical. Only 5 were in code the web app runs in production. Most of the rest were in build tools (Expo CLI, Metro, Tailwind, ESLint) that never reach users.
 
 Source: `pnpm audit`, with each package traced back to its app through `pnpm-lock.yaml`. `pnpm audit` on its own lists only one route per package, so it misses some web exposure (`js-cookie`, for example). The totals match Dependabot's count of 124 (71 high). Its alert list wasn't read directly, because that needs a GitHub login.
 
@@ -53,3 +65,63 @@ An advisory that affects more than one place is counted in each, so the rows add
 | `minimatch` 9.0.9, 10.2.5 | Mobile, web dev | 1 moderate |
 | `uuid` 7.0.3 | Mobile | 1 moderate (same advisory as `uuid` 8.3.2 above) |
 | `@babel/core` 7.29.0 | Mobile, web dev | 1 low |
+
+## What changed
+
+- **Web:** Next.js 16.4.6, React 19.2.9, Clerk 6.39.9, plus patch and minor updates to the other web packages.
+- **`effect`:** a root override moves it to 3.22.x, because `uploadthing` pins a vulnerable version.
+- **React types:** limited to 19.2.x in the root override and web. With 19.3, web and mobile used different versions, which broke the web typecheck and build. The 19.2 types also match the React version web runs.
+- **Mobile:** Expo 54.0.38 and Clerk 2.20.0, plus NativeWind, React Query and Babel. Only four pods changed: Expo, EXConstants, ExpoAsset and ExpoFileSystem. React (19.1.0), React Native (0.81.5), worklets (0.5.1) and the three patched packages didn't change.
+- **Indirect packages:** vulnerable ones were updated within the ranges their parent packages allow.
+- **Shared:** Turbo 2.11.13.
+- **Release age:** installs used a 7-day minimum release age (`--config.minimum-release-age=10080`), a per-command setting that isn't saved in the repo.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Typecheck, both apps | Pass |
+| `pnpm install --frozen-lockfile` | Pass |
+| Web build | Pass, with the same 109 routes after the web and mobile updates, and again after the Turbo update. Run as `next build`, because `pnpm build` also runs `postbuild`, which updates the production `parks` table. |
+| Built web app, signed out (after the web updates) | The pages and API routes tried respond. A signed-out upload is refused. Signed-in uploads weren't tested. |
+| iOS Debug build, iPhone Air simulator (iOS 26.5) | Builds and launches to the signed-out landing screen, with no crash. Signed-in screens weren't tested. |
+| iOS Release build | **Not tested.** The project blocks local Release builds that use a `pk_test_` Clerk key, so this needs Xcode Cloud. |
+| ESLint (web) | 57 errors and 59 warnings, the same as before the updates. |
+
+## Still flagged (16)
+
+| Package | App | Severity | What's blocking the fix |
+|---|---|---|---|
+| `postcss` 8.4.49 | Mobile build tools | 2 high, 2 moderate | Expo SDK 54's Metro config holds it at 8.4.x |
+| `image-size` 1.2.1 | Mobile build tools | 2 high | Metro 0.83 needs 1.x; the fix is in 2.x |
+| `decode-uri-component` 0.2.2 | **Mobile, runs in the app** | 1 high, 1 moderate | `query-string` 7 needs 0.2.x; the fix is in 0.5.1 |
+| `stream-json` 1.9.1, `uuid` 8.3.2 | Mobile | 4 moderate | Clerk's Solana dependencies (`jayson`) need these majors. Not confirmed to be in the app bundle. |
+| `glob` 13, `minimatch` 9 and 10 | Mobile build tools | 2 moderate | The fixes are new majors; Expo's tools need the current ones |
+| `@effect/platform` 0.90.3 | **Web, production** | 1 moderate | `uploadthing` 7.7.4 (the latest 7.x) pins it; the fix is in 0.97.1 |
+| `esbuild` 0.18.20 | Web dev tools | 1 moderate | An old dependency of `drizzle-kit` |
+
+## For Dan
+
+### Decisions
+
+1. **Remove UploadThing?** Nothing in the current web or mobile code calls `/api/uploadthing`, and web never imports `@uploadthing/react`. Removing the route and both packages would clear the last web production advisory, and the `effect` override might no longer be needed. It would also remove a live API route, so first make sure that iOS 1.0.3 doesn't use it.
+2. **Remove `@hookform/resolvers`?** Web never imports it.
+3. **Should preview builds update production data?** `postbuild` runs `sync-park-images.mjs`, which updates `parks.image_url`. If Vercel previews use the production `DATABASE_URL`, every preview build does this too. Running it only when `VERCEL_ENV` is `production` would stop that.
+
+### Major upgrades
+
+| Upgrade | Notes |
+|---|---|
+| Expo SDK 54 to 58 | Includes React Native 0.81 to 0.88 and matching versions of React, Reanimated, worklets, Gesture Handler, Screens and the other native modules. Best chance of clearing the Metro and Expo advisories; run the audit again afterwards. The three patches need to be redone or dropped. |
+| Clerk Core 3 | `@clerk/clerk-expo` is deprecated and replaced by `@clerk/expo`. Web goes from `@clerk/nextjs` 6 to 7. Plan the two together. |
+| TypeScript 5 to 7, ESLint 9 to 10, `@types/node` 20 to 26, `@babel/core` 7 to 8 | Development tools. The installed ESLint 9 is marked deprecated. |
+| `lucide-react` 0.562 to 1.x, `react-day-picker` 9 to 10 | Web UI, so check the affected screens. |
+| `svix` 1 to 2, `web-push` 3 to 4, `dotenv` 17 to 18, `@vercel/analytics` 1 to 2 | `svix` verifies Clerk webhooks, so test sign-ups after updating it. |
+| `@hookform/resolvers` 5 to 7 | Skip this if you remove the package. |
+| Mobile Tailwind 3 to 4 | Check that NativeWind supports it first. |
+
+### Smaller updates held back
+
+- **React 19.3 (web):** a minor update, but its types are what broke the web build. Plan it with the Expo upgrade.
+- **Native modules:** `react-native-maps`, `@react-native-menu/menu`, the slider, the segmented control and Sentry have newer versions. The current ones are exact pins or match SDK 54, and none of these packages is flagged itself. Test them on a device when updating.
+- **Less than 7 days old on 2026-11-28:** `maplibre-gl` 6.20.0 (check the maps in a browser after updating), `sharp` 0.35.6, `tar` 7.5.24, and the newest AWS SDK and Resend releases.
