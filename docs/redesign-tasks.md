@@ -18,10 +18,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 ## Phase 0: Safety net (on `main`)
 
 - [ ] **0. Setup** (short session)
-  - [ ] Commit the CLAUDE.md convention change (`docs: commit rules and redesign checklist`)
+  - [x] Commit the CLAUDE.md convention change (`docs: commit rules and redesign checklist`)
   - [ ] Copy the project design docs into `docs/design/` (`docs: add redesign design docs`)
-  - [ ] `git tag pre-redesign` (local only; Dan pushes it)
-  - [ ] Export the design assets into the repo: icon 1024, splash images (phone + iPad, both orientations), splash emblem (`add: redesign brand assets`). Don't wire them up yet.
+  - [x] `git tag pre-redesign` (local only; Dan pushes it)
+  - [x] Export the design assets into the repo: icon 1024, splash images (phone + iPad, both orientations), splash emblem (`add: redesign brand assets`). Don't wire them up yet.
 
 - [ ] **0b. Dependency updates** (on a `chore/deps` branch; GitHub's Dependabot flagged 124 known vulnerabilities on `main`, 71 high)
   - [ ] `pnpm audit` and the Dependabot list: write down what's flagged and which app it's in
