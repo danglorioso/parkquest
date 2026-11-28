@@ -17,7 +17,6 @@
   "pnpm": {
     "overrides": {
       "@types/react": "~19.2.15",
-      "effect": "^3.22.4",
       "expo-auth-session": "~7.0.11",
       "expo-application": "~7.0.8",
       "expo-constants": "~18.0.13",
