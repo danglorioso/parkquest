@@ -1,0 +1,99 @@
+# ParkQuest: later / someday backlog
+
+Ideas the owner wants remembered, outside the current redesign scope. Add to this list over time.
+
+## Recent decisions folded into the redesign
+
+- **Easy access to past trips / journal** (Nov 26, 2026):
+  - Web: **Journal** is its own sidebar item under YOU, next to Passport, with the entry count shown. It opens Passport → Journal. Discover's right rail has a **"Your recent trips"** card (the last 3 visits plus "Open journal →").
+  - Mobile: the merged design will mirror this. Journal is a tab on You, and Discover gets a "Your recent trips" row.
+  - Ideas to consider: an "On this day" memory card, and a journal shortcut in the park page's "Your visits".
+- **Drafts** stay for both the detailed log and Add past trips (one shared list via `lib/drafts.ts`). Mocked in Wanderer.
+- **Comments** stay on posts: a one-line preview, an "Add a comment…" field and the full thread. Mocked in the web feed.
+- **Bucket list from a friend's post:** every PostCard has an **Add to bucket list** action (it becomes "On your bucket list", or "You've been" if you've already visited). The save remembers its source, and Plans shows "Saved from Katherine's post". Mocked in the web feed.
+
+## ⏰ REMINDER: "Best time to visit" algorithm  (owner request, Nov 26, 2026)
+
+The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
+
+**Inputs to combine (per park, per month):**
+1. **Climate normals:** average high and low temperature, precipitation and snowfall. Sources: NOAA climate normals for the nearest station, and the NPS "weather" narrative already shown on park Info.
+2. **Access:** seasonal road and area closures (Going-to-the-Sun Road, Tioga Pass, Crater Lake rim), from NPS alerts and operating hours.
+3. **Crowds:** NPS monthly visitation statistics (IRMA). Fewer visitors scores higher for "Fewer crowds" users and lower for "everyone".
+4. **Daylight hours:** computed from latitude.
+5. **Seasonal highlights** (hand-curated tags): wildflowers, fall color, elk rut, synchronous fireflies, dark-sky / new-moon windows, migrations, waterfalls at peak flow.
+6. **ParkQuest's own data, later:** average star rating of logged visits by month. As the community grows, this crowdsourced signal can carry more weight.
+
+**Scoring sketch:**
+- Score each month 0–1 per input:
+  - Comfort: temperatures in a 50–80°F band, low precipitation.
+  - Access: open = 1, partly open = 0.5, mostly closed = 0.
+  - Crowds: inverted visitation percentile.
+  - Highlights: +bonus.
+- Combine them with weights, then put the result into **0–3 buckets** (closed / shoulder / good / peak).
+- **Personalize** with the user's interests: "Fewer crowds" weights the crowd input heavily, "Dark skies" adds new-moon and long-night months, "Big hikes" penalizes heat more.
+- "Best months" label = the run of months that score 3 (e.g. "Best May–Jun, Sep–Oct").
+
+**Rollout:**
+- **Hand-curate the 64 first** (a reviewed table, editable in Admin → Parks). Use the algorithm for Park Areas, then use it to sanity-check the curated values over time.
+- Store the result as `park_month_scores(park_code, month, score, reasons[])` so the UI can say *why* ("Peak: wildflowers + mild temps").
+
+**Where it's used:** park page BestTimeBar and "now" line, map panel, Discover "Great in {month}", collections, Plans sorting and readiness labels, and trip-idea generation.
+
+## Park rankings: "My parks, ranked"  (owner request, Nov 26, 2026; "eventually")
+
+**Goal:** let people rank every park they've visited and show off their **Top 5** on their profile and passport, like the Letterboxd "Top 4 films".
+
+**A. Free ranking (Letterboxd / drag-to-order)**
+- A drag-to-reorder list of every visited park, saved as you go; the Top 5 is the first five.
+- Pros: full control, simple to build.
+- Cons: tedious past about 20 parks, and new visits need a place to land.
+
+**B. Comparative ranking (Beli-style)**
+- After each new visit: "Which did you like more: Zion or Bryce?" Binary insertion places the park in about log₂(n) comparisons.
+- An optional quick tier first ("Loved it / It was fine / Didn't love it").
+- Produces a 0–10 score per park, which could feed Discover's match score.
+- Pros: fun, quick and keeps itself fresh.
+- Cons: more to build, and bad comparisons need manual fixes.
+
+**Possible criteria:** scenery, hiking, wildlife, solitude / crowds, uniqueness, would go back.
+
+**Recommendation to evaluate later: a hybrid.**
+- **B** when logging a visit (2–4 "Which did you like more?" cards after "Stamped!").
+- **A** for edits (a drag-to-reorder list on Passport).
+- Pin the **Top 5** on the passport, profile and share card.
+- Seed the order from existing star ratings.
+
+**Open questions:**
+- Rank only National Parks, or Park Areas too?
+- Public by default?
+- Compare with friends and the community?
+
+**Where it lives:**
+- A "Ranked" tab on Passport.
+- A Top 5 strip on passports and profiles.
+- A comparison prompt after logging a visit.
+- Data: `park_rankings(user_id, park_code, position, score, updated_at)` plus a `comparisons` log. Write the SQL by hand, following the repo's CLAUDE.md.
+
+## Seeing your Park Areas  (owner request, Nov 26, 2026; "another time")
+
+**Problem:** the passport shows "Park Areas 7", but nowhere lists *which* Park Areas you've visited. The Stamps tab shows National Parks only, and the Map's "All Park Areas" list shows every unit, not just yours.
+
+**Proposal (approved in principle, not built):**
+- **Filter on the Stamps tab:** All · National Parks · Park Areas, with counts. Defaults to All, so the year timeline stays complete.
+- **A different stamp shape for Park Areas:** oval or rectangular, versus round for National Parks, like real passport cancellation stamps. Print the designation on the stamp ("NATIONAL MONUMENT", "HISTORIC SITE").
+- **Grid ↔ list toggle:** a compact list grouped by year, showing name, designation, state and date.
+- **Tappable passport stats:** "National Parks 16/64" and "Park Areas 7" open Stamps with that filter applied.
+- **Web:** the same filter on Passport → Stamps.
+
+## Custom stamp art for every park  (owner request, Nov 26, 2026; "way later")
+
+- **Goal:** hand-made illustrated stamp art for each park, built around one signature feature (Acadia's lighthouse, Arches' Delicate Arch, Yellowstone's bison, Zion's Angels Landing, Pinnacles' condor…).
+- **What exists today:**
+  - Per-park glyphs in a scalloped badge, managed in Admin → Parks → **Stamp glyphs** (`StampGlyphManager.tsx`, `api/admin/parks/[park_code]/stamp-glyph`).
+  - Rendering lives in `ParkStamp.tsx`.
+  - Stamps are also used as the PostCard watermark (`PassportWatermark.tsx`).
+- **The art must work at every size and use:** hero stamp, grid (about 84pt), faint cropped watermark (about 12%), single color and full color, light and dark mode, and the holographic foil.
+- **Format:** one SVG per park on a shared template, uploaded through the existing admin flow so it can roll out without app releases.
+- **Order:** the 64 first, then Park Areas (designation-template stamps until then).
+- **Extras:** an unlock "press" animation; a stamp detail story (`StampDetailModal.tsx` exists).
