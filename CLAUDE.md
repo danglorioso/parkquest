@@ -47,8 +47,10 @@ pnpm-workspaces monorepo:
 
 ## Conventions
 
-- Commit on your own, without being asked: one commit per feature or fix as soon as it typechecks, on the current working branch. Don't save everything for one large commit, and never commit straight to `main` unless the task says so (Phase 1 groundwork).
-- Push the working branch after each commit, without asking. Merging into `main`, opening PRs and pushing tags still wait for Dan to ask.
+- **Never commit to `main`.** Every push to `main` deploys to production (parkquest.me, and the API the live iOS app uses). Work on a branch: `groundwork` for Phase 1, `redesign` or a short branch off it for screens, `chore/...` for maintenance. Only Dan merges into `main`, or says to.
+- Commit on your own, without being asked: one commit per feature or fix as soon as it typechecks. Don't save everything for one large commit.
+- Push the working branch after each commit, without asking, so Vercel builds a preview. Merging into `main`, opening PRs and pushing tags still wait for Dan to ask.
+- Nothing that changes live behavior happens outside git either: no Clerk dashboard edits, no Xcode Cloud or App Store Connect changes, and no database scripts beyond additive ones from the checklist, unless Dan says so.
 - Flag undeployed work — a fix isn't "live" until deployed (web) or shipped through TestFlight (mobile).
 - Prefer editing existing patterns over introducing new dependencies.
 - Redesign work follows `docs/redesign-tasks.md`: do one session's chunk, tick its boxes, and commit the ticked file with `docs:`.

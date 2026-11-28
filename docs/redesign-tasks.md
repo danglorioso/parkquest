@@ -4,7 +4,17 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 **How to run a session.** Open Claude Code in the repo and say: *"Do session N from docs/redesign-tasks.md."* Claude reads this file, `CLAUDE.md`, and the design docs, does the chunk, typechecks, commits each piece on its own (one-line prefixed messages, no AI credit), ticks the boxes, and stops. If a session runs long, stop at a ticked box. The next session picks up from the first unticked one.
 
-**Sources of truth** (claude.ai Project "ParkQuest"; copy into `docs/design/` in session 0):
+**Release plan: one launch day, tested first.** Nothing in this plan reaches `main` (production) until launch week. Web and the iOS app go live on the same day.
+- `main` stays exactly what's live today. Claude never commits to it.
+- `groundwork`: Phase 1 (backend, data, tokens). Branched from `main`.
+- `redesign`: Phases 2 and 3 (every screen). Branched from `groundwork`, and `groundwork` is merged into it whenever it changes. Session branches (for example `redesign/feed`) come off `redesign` and merge back into it.
+- **Testing before launch:**
+  - Web: Vercel builds a private preview URL for every pushed branch. `redesign` gets a fixed branch URL to bookmark.
+  - iPhone and iPad: a second Xcode Cloud workflow builds `redesign` to TestFlight internal testing only, pointed at the `redesign` preview API, so it never needs anything on `main`.
+  - Both previews use the production database. That's why database changes are additive only: the live app ignores new tables and columns.
+- **Launch week** (session 45) is the only time `main` changes. The backend goes first, so App Review can test against it, and the visible redesign follows on launch day.
+
+**Sources of truth** (in `docs/design/`, copied from the claude.ai Project "ParkQuest"):
 - `parkquest-redesign-sync-spec.md`: what changes, rollout plan (§9), ground rules
 - `parkquest-design-details.md`: exact visuals, copy, sizes, states
 - `parkquest-interactions-to-keep.md`, `parkquest-gestures-inventory.md`, `parkquest-native-ios-patterns.md`: what must not regress
@@ -15,11 +25,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 ---
 
-## Phase 0: Safety net (on `main`)
+## Phase 0: Safety net
 
-- [ ] **0. Setup** (short session)
+- [x] **0. Setup** (short session)
   - [x] Commit the CLAUDE.md convention change (`docs: commit rules and redesign checklist`)
-  - [ ] Copy the project design docs into `docs/design/` (`docs: add redesign design docs`)
+  - [x] Copy the project design docs into `docs/design/` (`docs: add redesign design docs`)
   - [x] `git tag pre-redesign` (local only; Dan pushes it)
   - [x] Export the design assets into the repo: icon 1024, splash images (phone + iPad, both orientations), splash emblem (`add: redesign brand assets`). Don't wire them up yet.
 
@@ -29,9 +39,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Mobile: patch and minor updates that stay inside the current Expo SDK. Keep `react-native-worklets` pinned at 0.5.1. Typecheck, `pod install`, run on the simulator (`chore: update mobile dependencies`)
   - [ ] Shared and dev-only packages (`chore: update shared dependencies`)
   - [ ] Anything needing a major upgrade (a new Expo SDK, React or Next.js major) goes on a list for Dan, not into this session
-  - [ ] Dan: merge to `main`, check a Vercel preview, and run one TestFlight build of 1.0.3 + new deps before Phase 1
+  - [ ] Dan: check the branch's Vercel preview and one TestFlight build of 1.0.3 + new deps, then merge `chore/deps` into `main`. This is the one change that goes live before launch day, because the vulnerabilities affect the live app today. Or hold it for launch day if you'd rather.
 
-## Phase 1: Shared groundwork (on `main`, invisible to users)
+## Phase 1: Shared groundwork (on `groundwork`, not live until launch week)
+
+- [ ] **0c. Create `groundwork`** from `main` (after 0b is merged or set aside) and push it. Every Phase 1 session works here. Database scripts run against production but only add tables and nullable columns, so the live app is unaffected.
 
 - [ ] **1. Design tokens**
   - [ ] One token source (light and dark): colors, type scale, radii, spacing, sentence-case label rule
@@ -58,13 +70,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Other-person profile endpoint: stamps, badges, mutual friends count (omit the field when 0), privacy-aware
   - [ ] Change-email flow endpoints (start, verify code, confirm) if the current one is a single call
 - [ ] **7. Emails**
-  - [ ] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark
+  - [ ] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark, as files in the repo
   - [ ] Send a test of each to Dan's address only
+  - [ ] Don't change the Clerk templates yet: Clerk sends to every live user immediately. Pasting them into Clerk is a launch-day step (session 45).
 
-## Phase 2: iPhone and iPad (on `redesign`)
+## Phase 2: iPhone and iPad (on `redesign`, tested on TestFlight internal)
 
 - [ ] **8. Branch and builds**
-  - [ ] Create `redesign` from `main`
+  - [ ] Create `redesign` from `groundwork` and push it
+  - [ ] Point redesign builds at the `redesign` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
   - [ ] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
 - [ ] **9. Brand on device**
   - [ ] App icon 1c in `app.json` (all sizes)
@@ -145,7 +159,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
 
-## Phase 3: Web (same `redesign` branch, Vercel preview)
+## Phase 3: Web (same `redesign` branch, tested on the Vercel preview)
 
 - [ ] **32. Shell**
   - [ ] Sidebar with Passport / Journal / Badges
@@ -180,10 +194,12 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **44. Final pass**
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
-- [ ] **45. Ship** (Dan-led)
-  - [ ] Submit iOS for App Review from `redesign`
-  - [ ] On approval: merge `redesign` → `main` with a merge commit, deploy web the same day, release the app
-  - [ ] Keep `pre-redesign` and the previous build for two weeks
+- [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
+  - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and iOS 1.0.3 still work.
+  - [ ] Build the release from `redesign` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
+  - [ ] Once approved, pick the launch date
+  - [ ] **Launch day:** merge `redesign` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
+  - [ ] Check web and a fresh App Store install; keep `pre-redesign` and the 1.0.3 build for two weeks as the rollback
 
 ---
 

@@ -253,11 +253,13 @@ Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in redesi
 - Typecheck after every edit: `cd apps/web && npx tsc --noEmit -p .` and `cd apps/mobile && npx tsc --noEmit -p .`
 
 ### Phase 0: Safety net (on `main`)
+**Release model (Dan, Nov 28): one launch day for web and iOS, everything tested first.** Nothing reaches `main`, which is production, until launch week. Claude never commits to `main`. Branches: `groundwork` (Phase 1), `redesign` (Phases 2 and 3, branched from `groundwork`), and `chore/...` for maintenance. Full checklist: `docs/redesign-tasks.md`.
+
 1. Tag the current state: `git tag pre-redesign` on `main` (push the tag only when Dan approves).
 2. Keep the current App Store / TestFlight build (1.0.3) available as the rollback for iOS. On web, the rollback is redeploying the `pre-redesign` commit in Vercel.
 
-### Phase 1: Shared groundwork (small PRs straight to `main`, no visible UI change)
-Everything here is additive and invisible to current users, so it ships to production early and both redesigns build on it.
+### Phase 1: Shared groundwork (on the `groundwork` branch, no visible UI change)
+Everything here is additive and invisible to current users. It stays on `groundwork` and is tested on its Vercel preview, then merges into `main` about a week before launch (Phase 4), so App Review can test the new app against the production API. Database scripts still run against production, but only add tables and nullable columns.
 1. **API and data:**
    - Interests: stored per user, plus inference from journal activities.
    - Collections: curated membership lists, plus an admin-editable banner image and description.
@@ -269,8 +271,8 @@ Everything here is additive and invisible to current users, so it ships to produ
 3. **Design tokens:** one source with light and dark values for colors, type, radii and the sentence-case label rule (no all-caps tracked labels; see `parkquest-design-details.md`). Web gets CSS variables mapped into the Tailwind/shadcn theme; iOS gets a theme module. Nothing consumes them yet.
 
 ### Phase 2: iPhone and iPad (on the `redesign` branch)
-- Create `redesign` from `main` **after Phase 1 is merged**. Each screen gets its own short branch and PR into `redesign`. Merge `main` into `redesign` at least weekly.
-- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number so it installs alongside 1.0.3 testing. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
+- Create `redesign` from `groundwork`. Each screen gets its own short branch into `redesign`. Merge `groundwork` (and any `main` hotfixes) into `redesign` whenever they change.
+- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number so it installs alongside 1.0.3 testing. Point it at the `redesign` Vercel branch URL for the API, so testing never needs anything on `main`. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
 - **Build order:**
   1. Shell: the tab bar with real Liquid Glass and the orange + kept in the middle, native sheets, the top fade, Appearance in Settings only
   2. You / Passport: the card graphics, seal, microprint and foil stats. **Don't touch the gyroscope effect**; remove the tilt only.
@@ -304,8 +306,9 @@ Everything here is additive and invisible to current users, so it ships to produ
 
 ### Phase 4: Launch
 1. Final pass on both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`.
-2. Submit the iOS build for App Review from `redesign`.
-3. When it's approved, merge `redesign` into `main` with a merge commit, not a squash, so the history stays readable. Deploy web the same day and release the app version.
-4. Keep `pre-redesign` and the previous app build available for at least two weeks.
+2. About a week before launch, merge `groundwork` into `main` (backend only; the live web and app look the same).
+3. Submit the iOS build from `redesign`, pointed at the production API, with **"Manually release this version"** selected.
+4. On launch day: merge `redesign` into `main` with a merge commit, not a squash, so the history stays readable (web goes live), switch the Clerk email templates, then press Release in App Store Connect.
+5. Keep `pre-redesign` and the previous app build available for at least two weeks.
 
 **Not chosen, and why:** a feature flag on `main` (a per-user Clerk metadata `redesign: true`) avoids one large merge at the end, but every screen would exist twice in the code until launch. For a mostly visual redesign that touches every screen, the integration branch is simpler. Flags are still the right tool for individual post-launch features.
