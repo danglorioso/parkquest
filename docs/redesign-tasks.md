@@ -21,7 +21,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - `parkquest-codebase-map.md`: where things live
 - Claude Design artifact (Mobile v3, iPad, Web Redesign, Web Admin, Launch screen, Emails, Brand): screenshot whichever screen the session is building
 
-**Every session's guardrails:** never run `drizzle-kit generate`/`push`. `.env.local` is the production DB. API changes are additive only, because iOS 1.0.3 depends on them. Typecheck both apps before each commit.
+**Every session's guardrails:** never run `drizzle-kit generate`/`push`. `.env.local` is the production DB. API changes are additive only, because the live app (2.0.5) depends on them. Typecheck both apps before each commit.
 
 ---
 
@@ -39,7 +39,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Mobile: patch and minor updates that stay inside the current Expo SDK. Keep `react-native-worklets` pinned at 0.5.1. Typecheck, `pod install`, run on the simulator (`chore: update mobile dependencies`)
   - [x] Shared and dev-only packages (`chore: update shared dependencies`)
   - [x] Anything needing a major upgrade (a new Expo SDK, React or Next.js major) goes on a list for Dan, not into this session
-  - [ ] Dan: check the branch's Vercel preview and one TestFlight build of 1.0.3 + new deps, then merge `chore/deps` into `main`. This is the one change that goes live before launch day, because the vulnerabilities affect the live app today. Or hold it for launch day if you'd rather.
+  - [ ] Dan: check the branch's Vercel preview and one TestFlight build of the live app (2.0.5) + new deps, then merge `chore/deps` into `main`. This is the one change that goes live before launch day, because the vulnerabilities affect the live app today. Or hold it for launch day if you'd rather.
 
 ## Phase 1: Shared groundwork (on `groundwork`, not live until launch week)
 
@@ -78,6 +78,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 - [ ] **8. Branch and builds**
   - [ ] Create `redesign` from `groundwork` and push it
+  - [ ] Set the version to 3.0.0 on `redesign`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
+    - Change both `MARKETING_VERSION` lines in the Xcode project and `version` in `app.json`.
+    - Edit Profile (`apps/mobile/app/profile/edit.tsx`) reads its version and build from `app.json`, so it shows 1.0.3 (58) whatever the real version is. Read the installed app's real numbers from `expo-application` instead (it's already a dependency).
+    - Let Xcode Cloud number the builds. Check that each new 3.0.0 build has a higher number than the last, and that TestFlight and Edit Profile show the same version and build.
   - [ ] Point redesign builds at the `redesign` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
   - [ ] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
 - [ ] **9. Brand on device**
@@ -195,11 +199,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
-  - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and iOS 1.0.3 still work.
+  - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
   - [ ] Build the release from `redesign` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
   - [ ] **Launch day:** merge `redesign` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
-  - [ ] Check web and a fresh App Store install; keep `pre-redesign` and the 1.0.3 build for two weeks as the rollback
+  - [ ] Check web and a fresh App Store install; keep `pre-redesign` and the build of the live app (2.0.5) for two weeks as the rollback
 
 ---
 

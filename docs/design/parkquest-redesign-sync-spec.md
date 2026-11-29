@@ -1,6 +1,6 @@
 # ParkQuest redesign: web ↔ mobile sync spec and Claude Code handoff
 
-Status: v4 · Nov 27, 2026. §9 is now the rollout plan (branch strategy, phases, build order). **Direction decided** (see the box below). §0 describes the mobile app today (iOS 1.0.3, build 58), taken from real screenshots.
+Status: v4 · Nov 27, 2026. §9 is now the rollout plan (branch strategy, phases, build order). **Direction decided** (see the box below). §0 describes the live app (2.0.5), taken from real screenshots.
 
 Design source: Claude Design canvas "National Parks Passport Redesign". Its pages:
 - **ParkQuest Current** — an earlier recreation of the mobile app. Where it disagrees with §0, §0 wins.
@@ -23,7 +23,7 @@ Design source: Claude Design canvas "National Parks Passport Redesign". Its page
 
 ---
 
-## 0. Mobile today (ground truth, iOS 1.0.3 (58))
+## 0. Mobile today (ground truth: the live app (2.0.5))
 
 - **Shell:** floating tab bar with Feed · Map · + (orange FAB with a red dot) · Parks · Profile. The header has the logo plus bell, search and settings. The user runs it in **dark mode**: warm near-black background, green primary, orange FAB.
 - **Feed "Out there":** filters All / Friends / Visits / Badges.
@@ -249,14 +249,14 @@ Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in redesi
   - **No AI attribution anywhere:** no `Co-Authored-By` trailer, no Claude or Claude Code credit or session links in commit messages, and no "Generated with" lines in PR descriptions.
   - **Push the working branch after each commit, without asking (Dan, Nov 28).** Merging into `main`, opening PRs and pushing tags still wait for Dan to ask (repo CLAUDE.md).
 - **Database changes only add things:** new tables and new nullable columns, never renames or drops. Use hand-written SQL in `apps/web/scripts/*.mjs`, run with `node`. **Never run `drizzle-kit generate`/`push`.** Local `.env.local` and Vercel preview deployments both point at the **production** database.
-- **The web API is also the live iOS 1.0.3 app's backend.** Every API change must keep old clients working: add fields and endpoints, never change or remove existing response shapes.
+- **The web API is also the backend for the live app (2.0.5).** Every API change must keep old clients working: add fields and endpoints, never change or remove existing response shapes.
 - Typecheck after every edit: `cd apps/web && npx tsc --noEmit -p .` and `cd apps/mobile && npx tsc --noEmit -p .`
 
 ### Phase 0: Safety net (on `main`)
 **Release model (Dan, Nov 28): one launch day for web and iOS, everything tested first.** Nothing reaches `main`, which is production, until launch week. Claude never commits to `main`. Branches: `groundwork` (Phase 1), `redesign` (Phases 2 and 3, branched from `groundwork`), and `chore/...` for maintenance. Full checklist: `docs/redesign-tasks.md`.
 
 1. Tag the current state: `git tag pre-redesign` on `main` (push the tag only when Dan approves).
-2. Keep the current App Store / TestFlight build (1.0.3) available as the rollback for iOS. On web, the rollback is redeploying the `pre-redesign` commit in Vercel.
+2. Keep the current App Store / TestFlight build of the live app (2.0.5) available as the rollback for iOS. On web, the rollback is redeploying the `pre-redesign` commit in Vercel.
 
 ### Phase 1: Shared groundwork (on the `groundwork` branch, no visible UI change)
 Everything here is additive and invisible to current users. It stays on `groundwork` and is tested on its Vercel preview, then merges into `main` about a week before launch (Phase 4), so App Review can test the new app against the production API. Database scripts still run against production, but only add tables and nullable columns.
@@ -272,7 +272,7 @@ Everything here is additive and invisible to current users. It stays on `groundw
 
 ### Phase 2: iPhone and iPad (on the `redesign` branch)
 - Create `redesign` from `groundwork`. Each screen gets its own short branch into `redesign`. Merge `groundwork` (and any `main` hotfixes) into `redesign` whenever they change.
-- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number so it installs alongside 1.0.3 testing. Point it at the `redesign` Vercel branch URL for the API, so testing never needs anything on `main`. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
+- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number so it installs alongside testing of the live app (2.0.5). Point it at the `redesign` Vercel branch URL for the API, so testing never needs anything on `main`. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
 - **Build order:**
   1. Shell: the tab bar with real Liquid Glass and the orange + kept in the middle, native sheets, the top fade, Appearance in Settings only
   2. You / Passport: the card graphics, seal, microprint and foil stats. **Don't touch the gyroscope effect**; remove the tilt only.
