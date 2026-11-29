@@ -53,9 +53,9 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Additive columns on `custom_badges`: level, color family, line icon (hand-written SQL script)
   - [x] Backfill script mapping current tiers and emoji to the new fields
   - [x] API returns the new fields alongside the old ones; types in `packages/types`
-- [ ] **3. Interests**
-  - [ ] Per-user interests table + GET/PUT endpoint
-  - [ ] Inference from journal activities (script, then an endpoint that returns suggestions)
+- [x] **3. Interests**
+  - [x] Per-user interests table + GET/PUT endpoint
+  - [x] Inference from journal activities (script, then an endpoint that returns suggestions)
 - [ ] **4. Collections**
   - [ ] Tables: collections, membership, banner image, description
   - [ ] Public read endpoints; admin CRUD endpoints behind `requireAdmin()`
