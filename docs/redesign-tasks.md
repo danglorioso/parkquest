@@ -33,13 +33,13 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] `git tag pre-redesign` (local only; Dan pushes it)
   - [x] Export the design assets into the repo: icon 1024, splash images (phone + iPad, both orientations), splash emblem (`add: redesign brand assets`). Don't wire them up yet.
 
-- [ ] **0b. Dependency updates** (on a `chore/deps` branch; GitHub's Dependabot flagged 124 known vulnerabilities on `main`, 71 high)
+- [x] **0b. Dependency updates** (on a `chore/deps` branch; GitHub's Dependabot flagged 124 known vulnerabilities on `main`, 71 high)
   - [x] `pnpm audit` and the Dependabot list: write down what's flagged and which app it's in
   - [x] Web: patch and minor updates first (Next.js security releases especially), then `pnpm build` and typecheck (`chore: update web dependencies`)
   - [x] Mobile: patch and minor updates that stay inside the current Expo SDK. Keep `react-native-worklets` pinned at 0.5.1. Typecheck, `pod install`, run on the simulator (`chore: update mobile dependencies`)
   - [x] Shared and dev-only packages (`chore: update shared dependencies`)
   - [x] Anything needing a major upgrade (a new Expo SDK, React or Next.js major) goes on a list for Dan, not into this session
-  - [ ] Dan: check the branch's Vercel preview and one TestFlight build of the live app (2.0.5) + new deps, then merge `chore/deps` into `main`. This is the one change that goes live before launch day, because the vulnerabilities affect the live app today. Or hold it for launch day if you'd rather.
+  - [x] Dan: check the branch's Vercel preview and one TestFlight build of the live app (2.0.5) + new deps, then merge `chore/deps` into `main`. This is the one change that goes live before launch day, because the vulnerabilities affect the live app today. Or hold it for launch day if you'd rather.
 
 ## Phase 1: Shared groundwork (on `groundwork`, not live until launch week)
 
