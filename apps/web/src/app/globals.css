@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "react-day-picker/style.css";
+@import "./design-tokens.css";
 
 :root {
   /* ── ParkQuest design tokens — Forest palette (light) ─────── */
