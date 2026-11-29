@@ -210,7 +210,7 @@ export async function POST(request: Request) {
           title: 'New friend request',
           body: `${name} wants to be your friend.`,
           url: '/friends',
-        }).catch(() => {}));
+        }, 'friend_requests').catch(() => {}));
       }
     }
 
@@ -275,7 +275,7 @@ export async function PATCH(request: Request) {
         title: 'Friend request accepted',
         body: `${name} accepted your friend request.`,
         url: '/friends',
-      }).catch(() => {}));
+      }, 'friend_requests').catch(() => {}));
     } else {
       await db.update(friendships).set({ status: 'rejected', updated_at: new Date() }).where(eq(friendships.id, friendshipId));
     }

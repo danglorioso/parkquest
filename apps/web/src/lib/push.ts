@@ -2,6 +2,8 @@ import webpush from "web-push";
 import { db } from "@/lib/db";
 import { pushSubscriptions, expoPushTokens } from "@/lib/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import type { PushCategory } from "@parkquest/types";
+import { filterPushRecipients } from "@/lib/preferences";
 
 interface PushPayload {
   title: string;
@@ -64,7 +66,14 @@ async function sendExpoNotifications(tokens: string[], payload: PushPayload) {
   await Promise.allSettled(chunk(tokens, EXPO_BATCH_SIZE).map((batch) => sendExpoBatch(batch, payload)));
 }
 
-export async function sendPushToUser(recipientId: string, payload: PushPayload) {
+// Sends nothing if the person has turned off push or this category.
+export async function sendPushToUser(
+  recipientId: string,
+  payload: PushPayload,
+  category: PushCategory
+) {
+  if ((await filterPushRecipients([recipientId], category)).length === 0) return;
+
   const [webSubs, expoRows] = await Promise.all([
     db.select().from(pushSubscriptions).where(eq(pushSubscriptions.clerk_user_id, recipientId)),
     db.select().from(expoPushTokens).where(eq(expoPushTokens.clerk_user_id, recipientId)),
@@ -102,8 +111,10 @@ export async function sendPushToUser(recipientId: string, payload: PushPayload) 
 }
 
 // Same delivery as sendPushToUser, but fetches tokens for many recipients in
-// two queries instead of looping a per-user lookup — for admin broadcasts.
-export async function sendPushToUsers(recipientIds: string[], payload: PushPayload) {
+// two queries instead of looping a per-user lookup — for admin broadcasts,
+// which only follow the master push switch.
+export async function sendPushToUsers(allRecipientIds: string[], payload: PushPayload) {
+  const recipientIds = await filterPushRecipients(allRecipientIds);
   if (recipientIds.length === 0) return;
 
   const [webSubs, expoRows] = await Promise.all([

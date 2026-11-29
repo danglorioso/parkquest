@@ -61,7 +61,7 @@ export async function GET() {
             title: 'Badge earned!',
             body: `${b.emoji} ${b.name} — ${b.description}`,
             url: '/badges',
-          }).catch(() => {})
+          }, 'badges').catch(() => {})
         ))
       );
     }
