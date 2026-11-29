@@ -103,6 +103,12 @@ Design source: Claude Design canvas "National Parks Passport Redesign". Its page
 
 ## 4. Design tokens (shared, light and dark; dark is the default)
 
+**In code:** `packages/types/src/tokens.ts` is the one source. Where it differs from this list, use the file:
+- **Labels:** sentence case with no letter-spacing (owner decision, Nov 27). This replaces the uppercase, +1.2px labels below.
+- **Accent, gold and the end of the passport gradient:** these use the values that the mobile and web prototypes share.
+
+After editing the file, run `node apps/web/scripts/generate-design-tokens.mjs` to update the web CSS. iOS reads the file through `apps/mobile/lib/theme.ts`.
+
 ```
 color.page         light #E7E0CE   dark #0B0A08   (web canvas behind the window)
 color.bg            light #F2EBDB   dark #12110E
