@@ -6,6 +6,7 @@ import { friendships, userProfiles, notifications } from '@/lib/db/schema';
 import { sendPushToUser } from '@/lib/push';
 import { getBlockedIds } from '@/lib/blocks';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
+import { isUserId } from '@/lib/userId';
 
 // GET /api/friends?userId=...&type=friends|pending_incoming|pending_outgoing
 // userId defaults to the authenticated caller — only needed to view someone
@@ -138,6 +139,7 @@ export async function POST(request: Request) {
 
     const { userId: targetId } = await request.json();
     if (!targetId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    if (!isUserId(targetId)) return NextResponse.json({ error: 'Invalid userId' }, { status: 400 });
     if (targetId === userId) return NextResponse.json({ error: 'Cannot friend yourself' }, { status: 400 });
 
     const blockedIds = await getBlockedIds(userId);
