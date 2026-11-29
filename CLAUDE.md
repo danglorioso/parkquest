@@ -49,6 +49,7 @@ pnpm-workspaces monorepo:
 
 - **Never commit to `main`.** Every push to `main` deploys to production (parkquest.me, and the API the live iOS app uses). Work on a branch: `groundwork` for Phase 1, `redesign` or a short branch off it for screens, `chore/...` for maintenance. Only Dan merges into `main`, or says to.
 - New branches always start from the latest `origin/main` (run `git fetch` first), so they include the park image sync fix. Without it, preview builds run the sync too, which can change production data. The only exceptions are in the release plan: `redesign` starts from `groundwork`, and session branches start from `redesign`. They get the fix through `groundwork`.
+- At the start of every session, merge `origin/main` into the working branch (`groundwork` or `redesign`) and push, so the rules and fixes on `main` are current. Run `git fetch` first. If the merge changes CLAUDE.md or `docs/redesign-tasks.md`, reread them before starting.
 - Commit on your own, without being asked: one commit per feature or fix as soon as it typechecks. Don't save everything for one large commit.
 - Push the working branch after each commit, without asking, so Vercel builds a preview. Merging into `main`, opening PRs and pushing tags still wait for Dan to ask.
 - Nothing that changes live behavior happens outside git either: no Clerk dashboard edits, no Xcode Cloud or App Store Connect changes, and no database scripts beyond additive ones from the checklist, unless Dan says so.
