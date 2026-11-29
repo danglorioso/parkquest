@@ -52,7 +52,7 @@ async function getRecipients(audience: Audience, filters: Filter[], userIds: str
     // mistyped ids silently drop out instead of inserting orphan notifications.
     const rows = await db.execute(sql`
       SELECT clerk_user_id, username, display_name, avatar_url
-      FROM user_profiles WHERE clerk_user_id = ANY(${userIds})
+      FROM user_profiles WHERE clerk_user_id IN ${userIds}
     `);
     return rows.rows as unknown as Recipient[];
   }
