@@ -2,7 +2,8 @@
  * How to pick a greeting. The first kind with a match wins: context, special,
  * season, time, then default. Use 'fun' now and then, only when the match would
  * have been time or default. Show at most one new greeting per app open, and
- * never the same one two days in a row.
+ * never the same one two days in a row. Move to the next kind if that leaves
+ * nothing. The default can repeat, so there's always a greeting.
  */
 export type GreetingKind = 'context' | 'special' | 'season' | 'time' | 'fun' | 'default';
 
@@ -25,9 +26,15 @@ export interface GreetingConditions {
 export interface Greeting {
   id: number;
   /**
-   * May include {first_name}, {park}, {days}, {badge} or {to_go}. Skip the line
-   * if a value is missing. On iPhone, also skip it if it's over 28 characters
-   * once filled in.
+   * May include these placeholders. Skip the line if a value is missing. On
+   * iPhone, also skip it if it's over 28 characters once filled in.
+   * - {first_name}
+   * - {park}: the short name ("Zion"). It's the park for the line's situation or
+   *   occasion, or one from their bucket list if the line has neither.
+   * - {days}: until the trip, with the unit ("12 days", "1 day"). Missing on the
+   *   day itself.
+   * - {badge}: the badge they're one park away from.
+   * - {to_go}: National Parks they haven't visited. Missing at 0.
    */
   text: string;
   kind: GreetingKind;
