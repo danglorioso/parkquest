@@ -74,7 +74,7 @@
   --pq-glass-top: rgba(255,255,255,0.14);
   --pq-glass-bottom: rgba(255,255,255,0.05);
   --pq-glass-highlight: rgba(255,255,255,0.22);
-  --pq-primary: #3F8A63;
+  --pq-primary: #3B815D;
   --pq-stamp-opacity: 0.18;
 }
 
@@ -93,7 +93,7 @@
 }
 
 .dark[data-pq-palette="glacier"] {
-  --pq-primary: #3F7FA8;
+  --pq-primary: #3D7AA2;
 }
 
 [data-pq-palette="dusk"] {

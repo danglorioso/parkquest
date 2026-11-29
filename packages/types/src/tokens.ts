@@ -85,13 +85,15 @@ const color = {
 
 /**
  * Palettes change only the primary color. The light values come from the iPhone
- * design and are used on both platforms (owner decision, Nov 28). White and
- * `onPrimary` text pass AA on all four.
+ * design and are used on both platforms. Dark Forest and Glacier are slightly
+ * darker than the design (both owner decisions, Nov 28). White and `onPrimary`
+ * text pass AA (4.5:1) on all eight, so use these as fills. Don't use the dark
+ * ones for text on dark backgrounds, where they fall below 4.5:1.
  */
 const palette = {
-  forest: { light: '#2F6B4D', dark: '#3F8A63' },
+  forest: { light: '#2F6B4D', dark: '#3B815D' },
   canyon: { light: '#8C4325', dark: '#B4592F' },
-  glacier: { light: '#2D5F80', dark: '#3F7FA8' },
+  glacier: { light: '#2D5F80', dark: '#3D7AA2' },
   dusk: { light: '#4A3C7A', dark: '#6A5AA8' },
 } as const satisfies Record<string, ModeColor>;
 
