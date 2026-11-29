@@ -4,6 +4,7 @@ import { eq, and, or, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { blocks, reports, userProfiles, friendships } from '@/lib/db/schema';
 import { notifyAdmin } from '@/lib/notifyAdmin';
+import { isUserId } from '@/lib/userId';
 
 // GET /api/blocks — list users the current user has blocked
 export async function GET() {
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
 
     const { userId: targetId, reason } = await request.json();
     if (!targetId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    if (!isUserId(targetId)) return NextResponse.json({ error: 'Invalid userId' }, { status: 400 });
     if (targetId === userId) return NextResponse.json({ error: 'Cannot block yourself' }, { status: 400 });
 
     const [inserted] = await db
