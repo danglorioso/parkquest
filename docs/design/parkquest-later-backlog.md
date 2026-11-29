@@ -40,6 +40,18 @@ The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Pea
 
 **Where it's used:** park page BestTimeBar and "now" line, map panel, Discover "Great in {month}", collections, Plans sorting and readiness labels, and trip-idea generation.
 
+## ⏰ REMINDER: check the collections that state facts, every spring
+
+Nothing in the app updates these, so they can become wrong. NPS published its 2025 visit numbers in March 2026. Change the parks in the admin collections editor (session 43) or the admin API.
+
+- **Under the radar** ("Fewer than 1M visits"):
+  - Check each park's yearly total in NPS's statistics service, and make sure all 12 months are there: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=THRO&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`
+  - In 2025, all 12 were under 1M. The highest was Theodore Roosevelt, at 729,893.
+- **Dark Sky Parks** ("Certified dark skies"):
+  - Compare it with NPS's list, where * means certified (last updated July 2025 when we checked), and its newer announcements: https://www.nps.gov/subjects/nightskies/stargaze.htm
+  - Badlands was certified after that update, in July 2026. Dan confirmed that Chiricahua is still certified.
+  - Theodore Roosevelt was left out because NPS doesn't list it as certified.
+
 ## Park rankings: "My parks, ranked"  (owner request, Nov 26, 2026; "eventually")
 
 **Goal:** let people rank every park they've visited and show off their **Top 5** on their profile and passport, like the Letterboxd "Top 4 films".
