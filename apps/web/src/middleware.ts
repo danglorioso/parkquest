@@ -1,7 +1,8 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+import { withoutMalformedTokens } from '@/lib/malformedTokens';
 
-export default clerkMiddleware(async (auth, req) => {
+const withClerk = clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
   
   // Always allow landing page
@@ -80,6 +81,10 @@ export default clerkMiddleware(async (auth, req) => {
   // User is authenticated, allow access
   return NextResponse.next();
 });
+
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  return withClerk(withoutMalformedTokens(req), event);
+}
 
 export const config = {
   matcher: [
