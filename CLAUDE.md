@@ -25,6 +25,10 @@ pnpm-workspaces monorepo:
 - Schema: `apps/web/src/lib/db/schema.ts`.
 - **Never run `drizzle-kit generate`/`push`** — migration journal is stale and push offers destructive TRUNCATEs. Hand-write SQL in `apps/web/scripts/*.mjs` (see `create-app-store-stats-table.mjs` for the pattern) and run with `node`.
 - Local `apps/web/.env.local` DATABASE_URL **is the production Neon DB** — every local script/query runs against real user data; treat deletes/updates accordingly.
+- **When SQL needs Dan's OK:**
+  - **Can run once Dan has been shown the SQL, without waiting for an OK or making a backup:** SQL that only creates new tables or adds nullable columns, with no changes to existing rows.
+  - **Must wait for Dan's OK:** anything that updates, deletes or fills in existing rows. First make a fresh Neon backup branch, then show Dan its name, the exact SQL and the row counts.
+  - If it doesn't clearly fit the first group, treat it as the second.
 - The neon serverless driver returns `DATE` columns as full ISO timestamps. Any query whose day-keys a client compares as strings needs `to_char(..., 'YYYY-MM-DD')` — or better, zero-fill the series in SQL (`generate_series`) so the client never builds its own keys.
 - User-facing timestamps/aggregations should use `America/New_York`, not raw UTC.
 
