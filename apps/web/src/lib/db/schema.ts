@@ -239,6 +239,7 @@ export const userPreferences = pgTable('user_preferences', {
   clerk_user_id: varchar('clerk_user_id', { length: 255 }).primaryKey(),
   notifications: jsonb('notifications').$type<Partial<import('@parkquest/types').NotificationPreferences>>().default({}).notNull(),
   map_view: jsonb('map_view').$type<import('@parkquest/types').MapView>(), // null = never saved
+  privacy: jsonb('privacy').$type<Partial<import('@parkquest/types').PrivacyPreferences>>(), // null = never saved
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });

@@ -35,6 +35,17 @@ export type PushCategory = Exclude<
   'push' | 'email_recap' | 'email_news'
 >;
 
+export interface PrivacyPreferences {
+  /**
+   * Only friends can see your stamps, journal and badges. Everyone else only
+   * sees your passport card.
+   */
+  private_profile: boolean;
+}
+
+/** Used for any switch the person hasn't changed. */
+export const DEFAULT_PRIVACY_PREFERENCES: PrivacyPreferences = { private_profile: false };
+
 export type MapShow = 'all' | 'visited' | 'bucket_list' | 'to_go';
 
 export interface MapView {
@@ -51,10 +62,12 @@ export interface UserPreferences {
   notifications: NotificationPreferences;
   /** null = never saved, so use DEFAULT_MAP_VIEW or an older choice saved on the device. */
   map_view: MapView | null;
+  privacy: PrivacyPreferences;
 }
 
 /** PUT /api/preferences body. Needs at least one change; anything left out stays the same. */
 export interface UpdateUserPreferences {
   notifications?: Partial<NotificationPreferences>;
   map_view?: MapView;
+  privacy?: Partial<PrivacyPreferences>;
 }

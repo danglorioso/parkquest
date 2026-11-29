@@ -1,17 +1,18 @@
 import { inArray } from 'drizzle-orm';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  DEFAULT_PRIVACY_PREFERENCES,
   PARK_TYPE_DEFS,
   type MapShow,
   type MapView,
   type NotificationPreferences,
+  type PrivacyPreferences,
   type PushCategory,
   type UpdateUserPreferences,
 } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { userPreferences } from '@/lib/db/schema';
 
-const SWITCHES = Object.keys(DEFAULT_NOTIFICATION_PREFERENCES) as (keyof NotificationPreferences)[];
 const MAP_SHOWS: MapShow[] = ['all', 'visited', 'bucket_list', 'to_go'];
 const PARK_TYPE_KEYS = PARK_TYPE_DEFS.map((t) => t.key);
 
@@ -19,15 +20,32 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Every switch: the saved value if there is one, or the default. */
-export function resolveNotifications(
-  saved: Partial<NotificationPreferences> | null | undefined
-): NotificationPreferences {
-  const resolved = { ...DEFAULT_NOTIFICATION_PREFERENCES };
-  for (const key of SWITCHES) {
-    const value = saved?.[key];
-    if (typeof value === 'boolean') resolved[key] = value;
+function resolveSwitches<T extends object>(defaults: T, saved: Partial<T> | null | undefined): T {
+  const resolved = { ...defaults };
+  for (const key of Object.keys(defaults) as (keyof T)[]) {
+    const value: unknown = saved?.[key];
+    if (typeof value === 'boolean') resolved[key] = value as T[keyof T];
   }
   return resolved;
+}
+
+export const resolveNotifications = (saved: Partial<NotificationPreferences> | null | undefined) =>
+  resolveSwitches(DEFAULT_NOTIFICATION_PREFERENCES, saved);
+
+export const resolvePrivacy = (saved: Partial<PrivacyPreferences> | null | undefined) =>
+  resolveSwitches(DEFAULT_PRIVACY_PREFERENCES, saved);
+
+/** Checks the switches in one group. Returns the changes, or a message saying what's wrong. */
+function parseSwitches<T extends object>(group: string, defaults: T, raw: unknown): Partial<T> | string {
+  if (!isObject(raw)) return `${group} must be an object`;
+  const changes: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(defaults, key)) return `Unknown ${group} setting: ${key.slice(0, 40)}`;
+    if (typeof value !== 'boolean') return `${key} must be true or false`;
+    changes[key] = value;
+  }
+  if (Object.keys(changes).length === 0) return `${group} needs at least one setting`;
+  return changes as Partial<T>;
 }
 
 function parseMapView(raw: unknown): MapView | string {
@@ -48,14 +66,8 @@ export function parsePreferencesUpdate(body: unknown): UpdateUserPreferences | s
   const update: UpdateUserPreferences = {};
 
   if (body.notifications !== undefined) {
-    if (!isObject(body.notifications)) return 'notifications must be an object';
-    const changes: Partial<NotificationPreferences> = {};
-    for (const [key, value] of Object.entries(body.notifications)) {
-      if (!(SWITCHES as string[]).includes(key)) return `Unknown notification setting: ${key.slice(0, 40)}`;
-      if (typeof value !== 'boolean') return `${key} must be true or false`;
-      changes[key as keyof NotificationPreferences] = value;
-    }
-    if (Object.keys(changes).length === 0) return 'notifications needs at least one setting';
+    const changes = parseSwitches('notifications', DEFAULT_NOTIFICATION_PREFERENCES, body.notifications);
+    if (typeof changes === 'string') return changes;
     update.notifications = changes;
   }
 
@@ -65,7 +77,13 @@ export function parsePreferencesUpdate(body: unknown): UpdateUserPreferences | s
     update.map_view = mapView;
   }
 
-  if (!update.notifications && !update.map_view) return 'notifications or map_view is required';
+  if (body.privacy !== undefined) {
+    const changes = parseSwitches('privacy', DEFAULT_PRIVACY_PREFERENCES, body.privacy);
+    if (typeof changes === 'string') return changes;
+    update.privacy = changes;
+  }
+
+  if (Object.keys(update).length === 0) return 'notifications, map_view or privacy is required';
   return update;
 }
 
