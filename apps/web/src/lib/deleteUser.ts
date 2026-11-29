@@ -12,7 +12,9 @@ import {
   friendships,
   userBadges,
   userInterests,
+  userPreferences,
   userProfiles,
+  visitDrafts,
   blocks,
   reports,
 } from '@/lib/db/schema';
@@ -36,6 +38,8 @@ export async function deleteUserData(userId: string) {
   );
   await db.delete(userBadges).where(eq(userBadges.clerk_user_id, userId));
   await db.delete(userInterests).where(eq(userInterests.clerk_user_id, userId));
+  await db.delete(userPreferences).where(eq(userPreferences.clerk_user_id, userId));
+  await db.delete(visitDrafts).where(eq(visitDrafts.clerk_user_id, userId));
   await db.delete(blocks).where(
     or(eq(blocks.blocker_id, userId), eq(blocks.blocked_id, userId))
   );

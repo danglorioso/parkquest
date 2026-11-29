@@ -222,6 +222,38 @@ export const collectionParks = pgTable('collection_parks', {
   sort_order: integer('sort_order').notNull(),
 }, (t) => [primaryKey({ columns: [t.collection_id, t.park_code] })]);
 
+// Unfinished logs, private to each person. Each person keeps the newest few (see lib/drafts.ts).
+export const visitDrafts = pgTable('visit_drafts', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).notNull(),
+  id: varchar('id', { length: 64 }).notNull(), // made by the client
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').DraftKind>().notNull(),
+  park_name: varchar('park_name', { length: 255 }),
+  edit_visit_id: integer('edit_visit_id'),
+  edit_post_id: integer('edit_post_id'),
+  draft: jsonb('draft').$type<Record<string, unknown>>().notNull(),
+  saved_at: timestamp('saved_at').defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.clerk_user_id, t.id] })]);
+
+// Only what each person has changed. Defaults are filled in when it's read.
+export const userPreferences = pgTable('user_preferences', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).primaryKey(),
+  notifications: jsonb('notifications').$type<Partial<import('@parkquest/types').NotificationPreferences>>().default({}).notNull(),
+  map_view: jsonb('map_view').$type<import('@parkquest/types').MapView>(), // null = never saved
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Lines for the Explore greeting. Hidden until enabled.
+export const greetings = pgTable('greetings', {
+  id: serial('id').primaryKey(),
+  text: varchar('text', { length: 80 }).notNull().unique(),
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').GreetingKind>().notNull(),
+  conditions: jsonb('conditions').$type<import('@parkquest/types').GreetingConditions>().default({}).notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
 export type CustomBadgeRow = typeof customBadges.$inferSelect;
 export type NewCustomBadgeRow = typeof customBadges.$inferInsert;
 
