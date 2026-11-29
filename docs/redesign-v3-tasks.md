@@ -218,6 +218,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
   - [ ] Check web and a fresh App Store install; keep `pre-redesign-v3` and the build of the live app (2.0.5) for two weeks as the rollback
   - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
+  - [ ] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then.
+  - [ ] Once most people have 3.0.0 (check App Store Connect), Dan says when to start sharing random post links. Set `SHARE_RANDOM_LINKS` to `true` in `apps/web/src/lib/postLinks.ts` and deploy. It doesn't need an app update. Version 2.0.5 shows "Post not found" for these links.
 
 ---
 

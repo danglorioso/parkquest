@@ -112,6 +112,8 @@ Companion to `parkquest-redesign-sync-spec.md` and `parkquest-interactions-to-ke
 - Drafts appear under "Saved drafts (N)" at the top of the sheet, with Restore and delete.
 
 ## Feed post card
+- **Who sees likes and comments (owner decision, Nov 29):** everyone who can see the post sees all its likes and comments, whoever made them, like on Venmo or Instagram. That includes people who aren't friends with each other, and people with private profiles. If a post's visibility changes, its likes and comments follow it. People who've blocked each other don't see each other's, and anyone not signed in only sees the counts. Only people with accounts can post, like or comment.
+- **Links (owner decision, Nov 29):** `/p/` plus a random ID, like `/p/8f2ITOpmU5uU`. The link never changes who can see the post. Older number links still work, but their previews don't show who posted. Share links with `postUrl(post)`.
 - **"★ FIRST VISIT" band:** solid (opaque) tinted color, sitting above the stamp watermark. The watermark tucks under the band cleanly, with no see-through overlap.
 - **Bucket-list action:** right-aligned in the actions row. It has three states:
   - Not saved: **"+ Bucket list"** pill with a plus icon.
