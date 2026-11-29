@@ -49,10 +49,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] One token source (light and dark): colors, type scale, radii, spacing, sentence-case label rule
   - [x] Web: CSS variables mapped into the Tailwind/shadcn theme, unused
   - [x] iOS: `theme` module, unused
-- [ ] **2. Badges data**
-  - [ ] Additive columns on `custom_badges`: level, color family, line icon (hand-written SQL script)
-  - [ ] Backfill script mapping current tiers and emoji to the new fields
-  - [ ] API returns the new fields alongside the old ones; types in `packages/types`
+- [x] **2. Badges data**
+  - [x] Additive columns on `custom_badges`: level, color family, line icon (hand-written SQL script)
+  - [x] Backfill script mapping current tiers and emoji to the new fields
+  - [x] API returns the new fields alongside the old ones; types in `packages/types`
 - [ ] **3. Interests**
   - [ ] Per-user interests table + GET/PUT endpoint
   - [ ] Inference from journal activities (script, then an endpoint that returns suggestions)
@@ -99,6 +99,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Stamp lightbox (date visited, journal entries, open park page)
 - [ ] **13. Badges**
   - [ ] Badges as patches (level, color family, line icon)
+  - [ ] Draw the 14 line icons that aren't in the design: `mesa`, `bridge`, `island`, `palm`, `flower`, `gator`, `volcano`, `lizard`, `bat`, `tree`, `car`, `house`, `ridge`, `medal`
+  - [ ] Dan: check the grid, since 19 of the 32 badges are green
   - [ ] Badge lightbox
 - [ ] **14. Feed**
   - [ ] PostCard fixes
@@ -204,6 +206,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Once approved, pick the launch date
   - [ ] **Launch day:** merge `redesign` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
   - [ ] Check web and a fresh App Store install; keep `pre-redesign` and the build of the live app (2.0.5) for two weeks as the rollback
+  - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
 
 ---
 
