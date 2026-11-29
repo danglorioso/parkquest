@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { profileFields } from '@/lib/profileFields';
 
 export async function GET(
   _req: Request,
@@ -145,7 +146,7 @@ export async function GET(
     })).reverse();
 
     return NextResponse.json({
-      ...profile,
+      ...profileFields(profile, isOwnProfile),
       parks_visited: visitStats.count,
       parks_total: parksTotalRow.count,
       friend_count: friendCountRow.count,

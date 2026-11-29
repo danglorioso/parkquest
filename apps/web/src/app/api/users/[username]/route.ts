@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { profileFields } from '@/lib/profileFields';
 
 export async function GET(
   _req: Request,
@@ -189,6 +190,10 @@ export async function GET(
     const isFriend = friendship_status === 'accepted';
     const canSeeFriends = isOwnProfile || isFriend;
     const canSeePrivate = isOwnProfile;
+    const canSeeVisit = (visibility: string | null) => {
+      const vis = visibility ?? 'private';
+      return canSeePrivate || vis === 'public' || (canSeeFriends && vis === 'friends');
+    };
 
     // Derive visit subsets
     const actualVisits = allVisitsRaw.filter((v) => !v.is_bucket_list && v.visited_date);
@@ -201,17 +206,15 @@ export async function GET(
       }
     }
 
-    // Visited parks (map + stamps): all actual visits, no visibility filter (just counts/locations)
-    const visitedParks = actualVisits;
+    // Visited parks (map + stamps): all actual visits, so the counts and locations
+    // are complete. Journal details follow each visit's visibility.
+    const visitedParks = actualVisits.map((v) =>
+      canSeeVisit(v.visibility) ? v : { ...v, title: null, notes: null, rating: null, activities: null }
+    );
 
     // Journal entries: visible ones shown in full, private ones shown as redacted placeholders
     const journal = actualVisits.map((v) => {
-      const vis = v.visibility ?? 'private';
-      const canSee = canSeePrivate
-        || (canSeeFriends && (vis === 'public' || vis === 'friends'))
-        || vis === 'public';
-
-      if (canSee) {
+      if (canSeeVisit(v.visibility)) {
         return {
           visit_id:     v.id,
           visited_date: v.visited_date,
@@ -297,7 +300,7 @@ export async function GET(
       }));
 
     return NextResponse.json({
-      ...profile,
+      ...profileFields(profile, isOwnProfile),
       parks_visited:     visitCountRow.count,
       parks_total:       parksTotalRow.count,
       areas_visited:     areasVisitedRow.count,
