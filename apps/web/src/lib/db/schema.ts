@@ -196,6 +196,32 @@ export const userInterests = pgTable('user_interests', {
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// Curated park sets on Explore. Hidden until enabled.
+export const collections = pgTable('collections', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 80 }).notNull().unique(),
+  name: varchar('name', { length: 100 }).notNull(),
+  subtitle: varchar('subtitle', { length: 100 }).notNull(),
+  description: text('description').notNull(),
+  icon: varchar('icon', { length: 40 }).notNull(),
+  color_start: varchar('color_start', { length: 7 }).notNull(),
+  color_end: varchar('color_end', { length: 7 }).notNull(),
+  banner_image: text('banner_image'), // null = placeholder
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').CollectionKind>().notNull().default('parks'),
+  enabled: boolean('enabled').default(false).notNull(),
+  sort_order: integer('sort_order').default(0).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// park_code isn't linked to parks. The admin API checks the codes, and reads
+// skip any that aren't parks anymore.
+export const collectionParks = pgTable('collection_parks', {
+  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+  park_code: varchar('park_code', { length: 10 }).notNull(),
+  sort_order: integer('sort_order').notNull(),
+}, (t) => [primaryKey({ columns: [t.collection_id, t.park_code] })]);
+
 export type CustomBadgeRow = typeof customBadges.$inferSelect;
 export type NewCustomBadgeRow = typeof customBadges.$inferInsert;
 
