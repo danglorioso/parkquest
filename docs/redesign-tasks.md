@@ -57,8 +57,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Per-user interests table + GET/PUT endpoint
   - [x] Inference from journal activities (script, then an endpoint that returns suggestions)
 - [ ] **4. Collections**
-  - [ ] Tables: collections, membership, banner image, description
-  - [ ] Public read endpoints; admin CRUD endpoints behind `requireAdmin()`
+  - [x] Tables: collections, membership, banner image, description
+  - [x] Public read endpoints; admin CRUD endpoints behind `requireAdmin()`
   - [ ] Seed the first collections from the design
 - [ ] **5. Server-side bits for new screens**
   - [ ] Log drafts on the server (skip if already there)
