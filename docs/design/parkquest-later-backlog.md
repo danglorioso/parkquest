@@ -118,3 +118,13 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
   - Whether people can choose to leave private visits out of their totals, and which way it starts. GitHub makes this a choice.
   - Whether a private profile shows the same totals.
 - **Keep in mind:** totals higher than the stamps someone can see show that some visits are hidden, and a total that goes up shows there's a new one.
+
+## Decide: private accounts, or just private by default?  (owner question, Nov 29, 2026)
+
+- **What the v3 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
+- **The other option:** no private accounts. People choose who sees new visits and posts by default (Public, Friends or Private) and can change it on any one. That default already exists in Settings.
+- **What to compare:**
+  - With a private profile, a post set to Public only reaches friends, so the labels and captions have to say so. With just a default, Public always means public.
+  - A private profile covers everything already logged at once. A new default only covers new visits and posts, so older ones would need a "change all past posts" option.
+  - With just a default, stamps and badges need their own rule. Today stamps follow each visit's setting, and badges show to everyone.
+- **When:** before the Private profile switch is built (session 27).

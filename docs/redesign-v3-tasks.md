@@ -73,6 +73,9 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Change-email flow endpoints (start, verify code, confirm) if the current one is a single call (not needed: Clerk's app SDK already has separate steps, and the iPhone app uses them)
 - [ ] **7. Emails**
   - [ ] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark, as files in the repo
+    - Clerk has no separate template for change-email codes. `verification_code` is the only one for codes other than password reset, and it can't tell why a code was requested. Write one version that works for sign-in, sign-up and changing an email, so this becomes 4 templates.
+    - The heads-up is Clerk's `primary_email_address_changed`. Its variables are the app's details and `new_email_address`, with no time or place.
+    - Both code templates can use `requested_from` and `requested_at`. Check a real email before using `requested_from`: the design never shows an IP address.
   - [ ] Send a test of each to Dan's address only
   - [ ] Don't change the Clerk templates yet: Clerk sends to every live user immediately. Pasting them into Clerk is a launch-day step (session 45).
 
@@ -151,11 +154,12 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Settings root restyle
   - [ ] Sign-in & security
   - [ ] Privacy & moderation
+    - Dan: first decide whether to keep private accounts or only a default with per-post changes (see "Decide: private accounts" in `parkquest-later-backlog.md`). If they stay, the switch must say that only friends will see Public posts.
     - The Private profile switch saves `privacy.private_profile` with `PUT /api/preferences`. "Suggest me to others" and "Show friends my activity" still need a saved setting and code that follows it.
 - [ ] **28. Settings, part 2**
   - [ ] Notifications (new)
   - [ ] Change email (multi-step)
-    - Check whether Clerk emails the old address when the email changes. If not, add a server step that sends the heads-up.
+    - Clerk's "Primary email address changed" email is on in the test instance. Change a test account's email there and check that the old address gets it. If it doesn't, add a server step that sends the heads-up.
     - Clerk can ask people to confirm it's them before changing an email. Handle that step.
   - [ ] Offline data
   - [ ] Default map view
