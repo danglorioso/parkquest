@@ -109,3 +109,12 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Format:** one SVG per park on a shared template, uploaded through the existing admin flow so it can roll out without app releases.
 - **Order:** the 64 first, then Park Areas (designation-template stamps until then).
 - **Extras:** an unlock "press" animation; a stamp detail story (`StampDetailModal.tsx` exists).
+
+## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v3 redesign)
+
+- **Idea:** other people can see how many parks you've visited, or how many visits you've logged, including visits only you can see. It's like private contributions on GitHub's graph: the number shows, but not which parks or when.
+- **Today:** the parks, areas and states totals already count every visit. Profiles don't show a total number of visits, so that would be new.
+- **To decide:**
+  - Whether people can choose to leave private visits out of their totals, and which way it starts. GitHub makes this a choice.
+  - Whether a private profile shows the same totals.
+- **Keep in mind:** totals higher than the stamps someone can see show that some visits are hidden, and a total that goes up shows there's a new one.
