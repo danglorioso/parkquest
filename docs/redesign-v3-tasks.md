@@ -67,10 +67,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Greeting lines stored as data with conditions + endpoint
   - [x] Notification preferences (new: there are none today) table + endpoint
   - [x] Default map view preference, if it's not already stored per user
-- [ ] **6. Redaction and profiles API**
-  - [ ] Extend `lib/redactAnonPost.ts` to the new public surfaces
-  - [ ] Other-person profile endpoint: stamps, badges, mutual friends count (omit the field when 0), privacy-aware
-  - [ ] Change-email flow endpoints (start, verify code, confirm) if the current one is a single call
+- [x] **6. Redaction and profiles API**
+  - [x] Extend `lib/redactAnonPost.ts` to the new public surfaces
+  - [x] Other-person profile endpoint: stamps, badges, mutual friends count (omit the field when 0), privacy-aware
+  - [x] Change-email flow endpoints (start, verify code, confirm) if the current one is a single call (not needed: Clerk's app SDK already has separate steps, and the iPhone app uses them)
 - [ ] **7. Emails**
   - [ ] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark, as files in the repo
   - [ ] Send a test of each to Dan's address only
@@ -151,9 +151,12 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Settings root restyle
   - [ ] Sign-in & security
   - [ ] Privacy & moderation
+    - The Private profile switch saves `privacy.private_profile` with `PUT /api/preferences`. "Suggest me to others" and "Show friends my activity" still need a saved setting and code that follows it.
 - [ ] **28. Settings, part 2**
   - [ ] Notifications (new)
   - [ ] Change email (multi-step)
+    - Check whether Clerk emails the old address when the email changes. If not, add a server step that sends the heads-up.
+    - Clerk can ask people to confirm it's them before changing an email. Handle that step.
   - [ ] Offline data
   - [ ] Default map view
 - [ ] **29. iPad, part 1**
@@ -188,6 +191,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **39. Public signed-out pages**
   - [ ] Park, parks list, map, contact, terms, privacy
   - [ ] Redaction checked against the API, not just the UI
+    - Show "Sign up to see all N posts" with `community_total` from `/api/parks/[park_code]/posts`
+    - Once the new landing page replaces the old one, remove `/api/public/showcase`
 - [ ] **40. Sign-in, create account, onboarding** (`Dialog`)
 - [ ] **41. Admin, part 1**
   - [ ] Admin shell: gold admin accent, sticky "Admin mode" bar, Exit admin
