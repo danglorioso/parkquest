@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
+import { posts, parks, visits } from '@/lib/db/schema';
 import { PostFallbackClient } from './PostFallbackClient';
 
 export const APP_STORE_ID: string | null = '6778208311';
@@ -12,16 +12,12 @@ async function getMetaPost(id: string) {
   if (isNaN(postId)) return null;
   const [post] = await db
     .select({
-      caption: posts.caption,
       photos: posts.photos,
       park_name: parks.name,
-      display_name: userProfiles.display_name,
-      username: userProfiles.username,
       visibility: sql<string>`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`,
     })
     .from(posts)
     .leftJoin(parks, eq(posts.park_code, parks.park_code))
-    .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
     .leftJoin(visits, eq(posts.visit_id, visits.id))
     .where(eq(posts.id, postId))
     .limit(1);
@@ -41,9 +37,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     };
   }
 
-  const author = post.display_name || (post.username ? `@${post.username}` : 'A ParkQuest explorer');
-  const title = post.park_name ? `${author} at ${post.park_name}` : `A post from ${author}`;
-  const description = post.caption || `See ${author}'s national park adventure on ParkQuest.`;
+  const title = post.park_name ? `${post.park_name} on ParkQuest` : 'A post on ParkQuest';
+  const description = 'See this national park adventure on ParkQuest.';
   const image = Array.isArray(post.photos) && post.photos.length > 0
     ? (typeof post.photos[0] === 'string' ? post.photos[0] : (post.photos[0] as { url: string }).url)
     : undefined;
