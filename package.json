@@ -12,11 +12,11 @@
     "db:studio": "turbo db:studio"
   },
   "devDependencies": {
-    "turbo": "^2.5.3"
+    "turbo": "^2.11.13"
   },
   "pnpm": {
     "overrides": {
-      "@types/react": "^19.2.15",
+      "@types/react": "~19.2.15",
       "expo-auth-session": "~7.0.11",
       "expo-application": "~7.0.8",
       "expo-constants": "~18.0.13",

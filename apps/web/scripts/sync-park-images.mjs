@@ -9,6 +9,19 @@
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 
+// postbuild passes --production-only. Preview and local builds can point at the
+// production database, so only a production deploy may sync during a build.
+// This must stay above the .env.local loading below.
+if (
+  process.argv.includes("--production-only") &&
+  process.env.VERCEL_ENV !== "production"
+) {
+  console.log(
+    `Skipping park image sync (VERCEL_ENV=${process.env.VERCEL_ENV ?? "unset"})`
+  );
+  process.exit(0);
+}
+
 // Load .env.local when present; Vercel builds rely on injected env vars.
 const envPath = resolve(process.cwd(), ".env.local");
 if (existsSync(envPath)) {

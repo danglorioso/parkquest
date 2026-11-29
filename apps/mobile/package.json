@@ -12,7 +12,7 @@
     "eas-build-post-install": "if [ \"$EAS_BUILD_PLATFORM\" = \"ios\" ]; then cd ios && pod install; fi"
   },
   "dependencies": {
-    "@clerk/clerk-expo": "^2.7.2",
+    "@clerk/clerk-expo": "^2.20.0",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo/vector-icons": "^15.0.3",
     "@parkquest/types": "workspace:*",
@@ -24,12 +24,12 @@
     "@react-native-menu/menu": "2.0.0",
     "@react-native-segmented-control/segmented-control": "^2.5.7",
     "@sentry/react-native": "8.18.0",
-    "@tanstack/react-query": "^5.56.2",
-    "expo": "^54.0.35",
+    "@tanstack/react-query": "^5.108.2",
+    "expo": "^54.0.38",
     "expo-application": "~7.0.8",
     "expo-auth-session": "~7.0.11",
     "expo-blur": "~15.0.8",
-    "expo-constants": "~18.0.13",
+    "expo-constants": "~18.0.14",
     "expo-crypto": "~15.0.9",
     "expo-dev-client": "~6.0.21",
     "expo-document-picker": "~14.0.8",
@@ -51,7 +51,7 @@
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
     "expo-web-browser": "~15.0.11",
-    "nativewind": "^4.1.0",
+    "nativewind": "^4.2.7",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "react-native-gesture-handler": "~2.28.0",
@@ -65,9 +65,9 @@
     "tailwindcss": "^3.4.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2",
+    "@babel/core": "^7.29.13",
     "@types/react": "^19.2.15",
-    "babel-preset-expo": "~54.0.10",
+    "babel-preset-expo": "~54.0.12",
     "patch-package": "^8.0.1",
     "typescript": "^5.3.3"
   }
