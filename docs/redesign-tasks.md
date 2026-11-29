@@ -61,10 +61,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Public read endpoints; admin CRUD endpoints behind `requireAdmin()`
   - [x] Seed the first collections from the design
 - [ ] **5. Server-side bits for new screens**
-  - [ ] Log drafts on the server (skip if already there)
+  - [x] Log drafts on the server (skip if already there)
   - [ ] Greeting lines stored as data with conditions + endpoint
-  - [ ] Notification preferences (new: there are none today) table + endpoint
-  - [ ] Default map view preference, if it's not already stored per user
+  - [x] Notification preferences (new: there are none today) table + endpoint
+  - [x] Default map view preference, if it's not already stored per user
 - [ ] **6. Redaction and profiles API**
   - [ ] Extend `lib/redactAnonPost.ts` to the new public surfaces
   - [ ] Other-person profile endpoint: stamps, badges, mutual friends count (omit the field when 0), privacy-aware
