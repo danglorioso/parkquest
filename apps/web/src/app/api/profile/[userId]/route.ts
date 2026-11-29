@@ -6,6 +6,7 @@ import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/s
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
 import { profileFields } from '@/lib/profileFields';
+import { canSeeVisit } from '@/lib/visitAccess';
 
 export async function GET(
   _req: Request,
@@ -100,41 +101,25 @@ export async function GET(
     }
 
     const isFriend = friendship_status === 'accepted';
-    const canSeeFriends = isOwnProfile || isFriend;
-    const canSeePrivate = isOwnProfile;
 
-    const journal = allVisitsRaw.map((v) => {
-      const vis = v.visibility ?? 'private';
-      const canSee = canSeePrivate
-        || (canSeeFriends && (vis === 'public' || vis === 'friends'))
-        || vis === 'public';
-      if (canSee) {
-        return {
-          visit_id:     v.visit_id,
-          visited_date: v.visited_date,
-          park_code:    v.park_code,
-          park_name:    v.park_name,
-          title:        v.title,
-          notes:        v.notes,
-          rating:       v.rating,
-          activities:   v.activities,
-          visibility:   v.visibility,
-          redacted:     false,
-        };
-      }
-      return {
-        visit_id:     v.visit_id,
-        visited_date: v.visited_date,
-        park_code:    null,
-        park_name:    null,
-        title:        null,
-        notes:        null,
-        rating:       null,
-        activities:   null,
-        visibility:   v.visibility,
-        redacted:     true,
-      };
-    });
+    // The map, stamps and journal only include visits the viewer can see. The
+    // totals count every visit.
+    const visibleVisits = allVisitsRaw.filter((v) =>
+      canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
+    );
+
+    const journal = visibleVisits.map((v) => ({
+      visit_id:     v.visit_id,
+      visited_date: v.visited_date,
+      park_code:    v.park_code,
+      park_name:    v.park_name,
+      title:        v.title,
+      notes:        v.notes,
+      rating:       v.rating,
+      activities:   v.activities,
+      visibility:   v.visibility,
+      redacted:     false,
+    }));
 
     const badges = earnedBadges.map((b) => ({
       badge_id:  b.badge_id,
@@ -152,7 +137,7 @@ export async function GET(
       friend_count: friendCountRow.count,
       friendship_status,
       badges,
-      visited_parks: allVisitsRaw.map((v) => ({
+      visited_parks: visibleVisits.map((v) => ({
         park_code:    v.park_code,
         name:         v.park_name,
         states:       v.states,

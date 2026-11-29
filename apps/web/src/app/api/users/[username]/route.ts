@@ -6,6 +6,7 @@ import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/l
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
 import { profileFields } from '@/lib/profileFields';
+import { canSeeVisit } from '@/lib/visitAccess';
 
 export async function GET(
   _req: Request,
@@ -190,10 +191,6 @@ export async function GET(
     const isFriend = friendship_status === 'accepted';
     const canSeeFriends = isOwnProfile || isFriend;
     const canSeePrivate = isOwnProfile;
-    const canSeeVisit = (visibility: string | null) => {
-      const vis = visibility ?? 'private';
-      return canSeePrivate || vis === 'public' || (canSeeFriends && vis === 'friends');
-    };
 
     // Derive visit subsets
     const actualVisits = allVisitsRaw.filter((v) => !v.is_bucket_list && v.visited_date);
@@ -206,44 +203,25 @@ export async function GET(
       }
     }
 
-    // Visited parks (map + stamps): all actual visits, so the counts and locations
-    // are complete. Journal details follow each visit's visibility.
-    const visitedParks = actualVisits.map((v) =>
-      canSeeVisit(v.visibility) ? v : { ...v, title: null, notes: null, rating: null, activities: null }
+    // The map, stamps and journal only include visits the viewer can see. The
+    // totals above count every visit.
+    const visitedParks = actualVisits.filter((v) =>
+      canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
 
-    // Journal entries: visible ones shown in full, private ones shown as redacted placeholders
-    const journal = actualVisits.map((v) => {
-      if (canSeeVisit(v.visibility)) {
-        return {
-          visit_id:     v.id,
-          visited_date: v.visited_date,
-          park_code:    v.park_code,
-          park_name:    v.name,
-          states:       v.states,
-          title:        v.title,
-          notes:        v.notes,
-          rating:       v.rating,
-          activities:   v.activities,
-          visibility:   v.visibility,
-          redacted:     false,
-        };
-      }
-      // Redacted: only preserve the date so it can be grouped by month/year
-      return {
-        visit_id:     v.id,
-        visited_date: v.visited_date,
-        park_code:    null,
-        park_name:    null,
-        states:       null,
-        title:        null,
-        notes:        null,
-        rating:       null,
-        activities:   null,
-        visibility:   v.visibility,
-        redacted:     true,
-      };
-    });
+    const journal = visitedParks.map((v) => ({
+      visit_id:     v.id,
+      visited_date: v.visited_date,
+      park_code:    v.park_code,
+      park_name:    v.name,
+      states:       v.states,
+      title:        v.title,
+      notes:        v.notes,
+      rating:       v.rating,
+      activities:   v.activities,
+      visibility:   v.visibility,
+      redacted:     false,
+    }));
 
     // Badges with metadata, most recent first
     const badges = earnedBadges.map((b) => ({
