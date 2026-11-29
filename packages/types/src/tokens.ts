@@ -83,12 +83,16 @@ const color = {
   glassHighlight: { light: 'rgba(255,255,255,0.90)', dark: 'rgba(255,255,255,0.22)' },
 } as const satisfies Record<string, ModeColor>;
 
-/** Palettes change only the primary color. */
+/**
+ * Palettes change only the primary color. The light values come from the iPhone
+ * design and are used on both platforms (owner decision, Nov 28). White and
+ * `onPrimary` text pass AA on all four.
+ */
 const palette = {
-  forest: { light: '#1F3D2E', dark: '#3F8A63' },
-  canyon: { light: '#7A3A22', dark: '#B4592F' },
-  glacier: { light: '#2D4F66', dark: '#3F7FA8' },
-  dusk: { light: '#3A2E5C', dark: '#6A5AA8' },
+  forest: { light: '#2F6B4D', dark: '#3F8A63' },
+  canyon: { light: '#8C4325', dark: '#B4592F' },
+  glacier: { light: '#2D5F80', dark: '#3F7FA8' },
+  dusk: { light: '#4A3C7A', dark: '#6A5AA8' },
 } as const satisfies Record<string, ModeColor>;
 
 const gradient = {

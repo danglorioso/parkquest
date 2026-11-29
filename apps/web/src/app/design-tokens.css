@@ -29,7 +29,7 @@
   --pq-glass-top: rgba(255,251,241,0.72);
   --pq-glass-bottom: rgba(255,251,241,0.72);
   --pq-glass-highlight: rgba(255,255,255,0.90);
-  --pq-primary: #1F3D2E;
+  --pq-primary: #2F6B4D;
   --pq-stamp-opacity: 0.12;
   --pq-stamp-rotate: -14deg;
   --pq-stamp-size: 190px;
@@ -81,7 +81,7 @@
 /* Palettes change only the primary color. Forest is the default. Set
    data-pq-palette on <html>, the element that gets .dark. */
 [data-pq-palette="canyon"] {
-  --pq-primary: #7A3A22;
+  --pq-primary: #8C4325;
 }
 
 .dark[data-pq-palette="canyon"] {
@@ -89,7 +89,7 @@
 }
 
 [data-pq-palette="glacier"] {
-  --pq-primary: #2D4F66;
+  --pq-primary: #2D5F80;
 }
 
 .dark[data-pq-palette="glacier"] {
@@ -97,7 +97,7 @@
 }
 
 [data-pq-palette="dusk"] {
-  --pq-primary: #3A2E5C;
+  --pq-primary: #4A3C7A;
 }
 
 .dark[data-pq-palette="dusk"] {
