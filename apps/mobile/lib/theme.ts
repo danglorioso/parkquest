@@ -22,11 +22,13 @@ type TextToken = { size: number; weight: number; tracking: number; lineHeight?: 
 
 const colorTokens: Record<ColorTokenName, ModeColor> = designTokens.color;
 const paletteTokens: Record<PaletteName, ModeColor> = designTokens.palette;
+const paletteTextTokens: Record<PaletteName, ModeColor> = designTokens.paletteText;
 const textTokens: Record<TextTokenName, TextToken> = designTokens.text;
 
 const stringsFor = (mode: ColorMode) => ({
   color: mapValues(colorTokens, (c) => c[mode]),
   primary: mapValues(paletteTokens, (c) => c[mode]),
+  primaryText: mapValues(paletteTextTokens, (c) => c[mode]),
 });
 
 export const theme = {
@@ -34,7 +36,9 @@ export const theme = {
   // light, like lib/palette). Don't use them in Reanimated or Animated styles,
   // where they crash, or add alpha to them. Use `themeStrings` for that.
   color: mapValues(colorTokens, (c): ColorValue => dyn(c.light, c.dark)),
+  // `primary` is for fills. `primaryText` is for text, links and icons.
   primary: mapValues(paletteTokens, (c): ColorValue => dyn(c.light, c.dark)),
+  primaryText: mapValues(paletteTextTokens, (c): ColorValue => dyn(c.light, c.dark)),
 
   // No fontFamily, so iOS uses SF Pro. `textTransform: 'none'` is the
   // sentence-case label rule.

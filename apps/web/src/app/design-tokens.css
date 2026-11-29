@@ -30,6 +30,7 @@
   --pq-glass-bottom: rgba(255,251,241,0.72);
   --pq-glass-highlight: rgba(255,255,255,0.90);
   --pq-primary: #2F6B4D;
+  --pq-primary-text: #2F6B4D;
   --pq-stamp-opacity: 0.12;
   --pq-stamp-rotate: -14deg;
   --pq-stamp-size: 190px;
@@ -75,33 +76,41 @@
   --pq-glass-bottom: rgba(255,255,255,0.05);
   --pq-glass-highlight: rgba(255,255,255,0.22);
   --pq-primary: #3B815D;
+  --pq-primary-text: #7CC49A;
   --pq-stamp-opacity: 0.18;
 }
 
-/* Palettes change only the primary color. Forest is the default. Set
+/* Palettes change only the primary colors: --pq-primary for fills and
+   --pq-primary-text for text, links and icons. Forest is the default. Set
    data-pq-palette on <html>, the element that gets .dark. */
 [data-pq-palette="canyon"] {
   --pq-primary: #8C4325;
+  --pq-primary-text: #8C4325;
 }
 
 .dark[data-pq-palette="canyon"] {
   --pq-primary: #B4592F;
+  --pq-primary-text: #DDAA92;
 }
 
 [data-pq-palette="glacier"] {
   --pq-primary: #2D5F80;
+  --pq-primary-text: #2D5F80;
 }
 
 .dark[data-pq-palette="glacier"] {
   --pq-primary: #3D7AA2;
+  --pq-primary-text: #94BAD2;
 }
 
 [data-pq-palette="dusk"] {
   --pq-primary: #4A3C7A;
+  --pq-primary-text: #4A3C7A;
 }
 
 .dark[data-pq-palette="dusk"] {
   --pq-primary: #6A5AA8;
+  --pq-primary-text: #B8AFDB;
 }
 
 /* shadcn/ui on the new tokens. Add this class to <body> to turn it on, which
@@ -165,6 +174,7 @@
   --color-pq-glass-bottom: var(--pq-glass-bottom);
   --color-pq-glass-highlight: var(--pq-glass-highlight);
   --color-pq-primary: var(--pq-primary);
+  --color-pq-primary-text: var(--pq-primary-text);
   --radius-pq-chip: var(--pq-radius-chip);
   --radius-pq-input-small: var(--pq-radius-input-small);
   --radius-pq-input: var(--pq-radius-input);

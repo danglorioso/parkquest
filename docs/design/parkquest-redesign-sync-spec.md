@@ -120,7 +120,8 @@ color.line          light rgba(27,26,22,.11)   dark rgba(255,251,241,.10)
 color.ink           light #1B1A16   dark #F2EBDB
 color.ink-soft      light #3C3A33   dark #C9C1AF
 color.ink-mute      light #7A746A   dark #8E8676
-color.primary       light / dark: Forest #2F6B4D / #3B815D · Canyon #8C4325 / #B4592F · Glacier #2D5F80 / #3D7AA2 · Dusk #4A3C7A / #6A5AA8
+color.primary       light / dark: Forest #2F6B4D / #3B815D · Canyon #8C4325 / #B4592F · Glacier #2D5F80 / #3D7AA2 · Dusk #4A3C7A / #6A5AA8   (fills)
+color.primary-text  light / dark: Forest #2F6B4D / #7CC49A · Canyon #8C4325 / #DDAA92 · Glacier #2D5F80 / #94BAD2 · Dusk #4A3C7A / #B8AFDB   (text, links, icons)
 status.visited      light #2F7A4A   dark #5DB582
 glass               light rgba(255,251,241,.72) + blur 22 saturate 1.7 · dark rgba(255,255,255,.14→.05) + blur 22 · 0.5px inner highlight
                     (iOS: expo-glass-effect GlassView; web: backdrop-filter)
@@ -135,7 +136,7 @@ radius              chip 100 · input 10–12 · card 16–20 · hero 24
 type                system / SF Pro; display 800 with tight tracking (−0.6 to −1.4px); labels 11–12px / 700 / +1.2px tracking, uppercase
 ```
 
-- Themes swap `color.primary` only. Status colors never change.
+- Themes swap `color.primary` (fills) and `color.primary-text` (text, links and icons) only. Status colors never change. Don't use the fill color as text on dark backgrounds.
 - Appearance is Light / Dark / System on both platforms.
 - **Keep the illustrated stamp artwork everywhere.** The circle stamps in the redesign mocks are placeholders.
 

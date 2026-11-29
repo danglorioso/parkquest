@@ -21,10 +21,12 @@ const gradient = ({ angle, stops }) =>
 
 const colors = Object.entries(t.color);
 const { forest, ...otherPalettes } = t.palette;
+const text = t.paletteText;
 
 const light = [
   ...colors.map(([k, v]) => [`--pq-${kebab(k)}`, v.light]),
   ["--pq-primary", forest.light],
+  ["--pq-primary-text", text.forest.light],
   ["--pq-stamp-opacity", t.stampWatermark.opacity.light],
   ["--pq-stamp-rotate", `${t.stampWatermark.rotate}deg`],
   ["--pq-stamp-size", px(t.stampWatermark.size.web)],
@@ -39,12 +41,19 @@ const light = [
 const dark = [
   ...colors.filter(([, v]) => v.light !== v.dark).map(([k, v]) => [`--pq-${kebab(k)}`, v.dark]),
   ["--pq-primary", forest.dark],
+  ["--pq-primary-text", text.forest.dark],
   ["--pq-stamp-opacity", t.stampWatermark.opacity.dark],
 ];
 
 const palettes = Object.entries(otherPalettes).flatMap(([name, v]) => [
-  block(`[data-pq-palette="${name}"]`, [["--pq-primary", v.light]]),
-  block(`.dark[data-pq-palette="${name}"]`, [["--pq-primary", v.dark]]),
+  block(`[data-pq-palette="${name}"]`, [
+    ["--pq-primary", v.light],
+    ["--pq-primary-text", text[name].light],
+  ]),
+  block(`.dark[data-pq-palette="${name}"]`, [
+    ["--pq-primary", v.dark],
+    ["--pq-primary-text", text[name].dark],
+  ]),
 ]);
 
 // shadcn/ui variable → token. Keep the "--": Tailwind scans this file, and would
@@ -79,7 +88,7 @@ const shadcn = {
 };
 
 const tailwind = [
-  ...[...colors.map(([k]) => kebab(k)), "primary"].map((k) => [
+  ...[...colors.map(([k]) => kebab(k)), "primary", "primary-text"].map((k) => [
     `--color-pq-${k}`,
     `var(--pq-${k})`,
   ]),
@@ -111,7 +120,8 @@ ${block(":root", light)}
 
 ${block(".dark", dark)}
 
-/* Palettes change only the primary color. Forest is the default. Set
+/* Palettes change only the primary colors: --pq-primary for fills and
+   --pq-primary-text for text, links and icons. Forest is the default. Set
    data-pq-palette on <html>, the element that gets .dark. */
 ${palettes.join("\n\n")}
 

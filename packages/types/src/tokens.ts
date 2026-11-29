@@ -84,11 +84,13 @@ const color = {
 } as const satisfies Record<string, ModeColor>;
 
 /**
- * Palettes change only the primary color. The light values come from the iPhone
- * design and are used on both platforms. Dark Forest and Glacier are slightly
- * darker than the design (both owner decisions, Nov 28). White and `onPrimary`
- * text pass AA (4.5:1) on all eight, so use these as fills. Don't use the dark
- * ones for text on dark backgrounds, where they fall below 4.5:1.
+ * FILLS: the primary color behind buttons and other filled shapes. For colored
+ * text, links and icons on a background, use `paletteText`: the dark fills fall
+ * below 4.5:1 there.
+ *
+ * The light values come from the iPhone design and are used on both platforms.
+ * Dark Forest and Glacier are slightly darker than the design (both owner
+ * decisions, Nov 28). White and `onPrimary` text pass AA (4.5:1) on all eight.
  */
 const palette = {
   forest: { light: '#2F6B4D', dark: '#3B815D' },
@@ -96,6 +98,21 @@ const palette = {
   glacier: { light: '#2D5F80', dark: '#3D7AA2' },
   dusk: { light: '#4A3C7A', dark: '#6A5AA8' },
 } as const satisfies Record<string, ModeColor>;
+
+/**
+ * TEXT: the primary color for text, links and icons on `bg` or `surface`. Don't
+ * put white or `onPrimary` text on the dark values: they're too light.
+ *
+ * Light mode uses the fill color. In dark mode, Forest is the iPhone design's
+ * link color, and the others keep their palette's hue at about the same
+ * contrast (8.3:1 or higher on `bg` and `surface`).
+ */
+const paletteText = {
+  forest: { light: palette.forest.light, dark: '#7CC49A' },
+  canyon: { light: palette.canyon.light, dark: '#DDAA92' },
+  glacier: { light: palette.glacier.light, dark: '#94BAD2' },
+  dusk: { light: palette.dusk.light, dark: '#B8AFDB' },
+} as const satisfies Record<keyof typeof palette, ModeColor>;
 
 const gradient = {
   passport: {
@@ -137,6 +154,7 @@ const label = {
 export const designTokens = {
   color,
   palette,
+  paletteText,
   gradient,
   text: { ...text, ...label },
   font: {
