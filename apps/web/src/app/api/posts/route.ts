@@ -6,28 +6,9 @@ import { posts, parks, userProfiles, friendships, notifications, visits } from '
 import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
+import { canViewPost, effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 
 const VISIBILITIES = ['public', 'friends', 'private'] as const;
-
-// Visit posts inherit the linked visit's visibility; everything else uses the post's own
-const effectiveVisibility = sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`;
-
-function visibilityFilter(viewerId: string | null) {
-  if (!viewerId) return sql`${effectiveVisibility} = 'public'`;
-  return or(
-    eq(posts.clerk_user_id, viewerId),
-    sql`${effectiveVisibility} = 'public'`,
-    and(
-      sql`${effectiveVisibility} = 'friends'`,
-      sql`EXISTS(
-        SELECT 1 FROM friendships f
-        WHERE f.status = 'accepted'
-          AND ((f.requester_id = ${viewerId} AND f.recipient_id = ${posts.clerk_user_id})
-            OR (f.recipient_id = ${viewerId} AND f.requester_id = ${posts.clerk_user_id}))
-      )`
-    )
-  );
-}
 
 export async function GET(request: Request) {
   try {
@@ -105,6 +86,19 @@ export async function POST(request: Request) {
 
     if (!isBadgePost && !isQuotePost && !isVisitPost && !caption && (!photos || photos.length === 0)) {
       return NextResponse.json({ error: 'Post must have a caption or photos' }, { status: 400 });
+    }
+
+    if (isVisitPost) {
+      const [visit] = await db
+        .select({ id: visits.id })
+        .from(visits)
+        .where(and(eq(visits.id, Number(visit_id) || 0), eq(visits.clerk_user_id, userId)))
+        .limit(1);
+      if (!visit) return NextResponse.json({ error: 'Visit not found' }, { status: 404 });
+    }
+
+    if (isQuotePost && !(await canViewPost(Number(quoted_post_id), userId))) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
     if (isBadgePost) {

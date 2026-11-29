@@ -6,6 +6,7 @@ import { likes, posts, notifications, userProfiles } from '@/lib/db/schema';
 import { sendPushToUser } from '@/lib/push';
 import { getBlockedIds } from '@/lib/blocks';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
+import { canViewPost } from '@/lib/postAccess';
 
 export async function GET(request: Request) {
   try {
@@ -13,6 +14,9 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const postId = searchParams.get('postId');
     if (!postId) return NextResponse.json({ error: 'postId is required' }, { status: 400 });
+    if (!(await canViewPost(Number(postId), viewerId))) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
 
     const blockedIds = viewerId ? await getBlockedIds(viewerId) : [];
 
@@ -55,6 +59,10 @@ export async function POST(request: Request) {
       if (blockedIds.includes(targetPost.clerk_user_id)) {
         return NextResponse.json({ error: 'Cannot interact with this post' }, { status: 403 });
       }
+    }
+
+    if (!(await canViewPost(Number(postId), userId))) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
     const [inserted] = await db

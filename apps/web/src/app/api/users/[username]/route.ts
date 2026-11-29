@@ -5,6 +5,8 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { profileFields } from '@/lib/profileFields';
+import { canSeeVisit } from '@/lib/visitAccess';
 
 export async function GET(
   _req: Request,
@@ -201,46 +203,25 @@ export async function GET(
       }
     }
 
-    // Visited parks (map + stamps): all actual visits, no visibility filter (just counts/locations)
-    const visitedParks = actualVisits;
+    // The map, stamps and journal only include visits the viewer can see. The
+    // totals above count every visit.
+    const visitedParks = actualVisits.filter((v) =>
+      canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
+    );
 
-    // Journal entries: visible ones shown in full, private ones shown as redacted placeholders
-    const journal = actualVisits.map((v) => {
-      const vis = v.visibility ?? 'private';
-      const canSee = canSeePrivate
-        || (canSeeFriends && (vis === 'public' || vis === 'friends'))
-        || vis === 'public';
-
-      if (canSee) {
-        return {
-          visit_id:     v.id,
-          visited_date: v.visited_date,
-          park_code:    v.park_code,
-          park_name:    v.name,
-          states:       v.states,
-          title:        v.title,
-          notes:        v.notes,
-          rating:       v.rating,
-          activities:   v.activities,
-          visibility:   v.visibility,
-          redacted:     false,
-        };
-      }
-      // Redacted: only preserve the date so it can be grouped by month/year
-      return {
-        visit_id:     v.id,
-        visited_date: v.visited_date,
-        park_code:    null,
-        park_name:    null,
-        states:       null,
-        title:        null,
-        notes:        null,
-        rating:       null,
-        activities:   null,
-        visibility:   v.visibility,
-        redacted:     true,
-      };
-    });
+    const journal = visitedParks.map((v) => ({
+      visit_id:     v.id,
+      visited_date: v.visited_date,
+      park_code:    v.park_code,
+      park_name:    v.name,
+      states:       v.states,
+      title:        v.title,
+      notes:        v.notes,
+      rating:       v.rating,
+      activities:   v.activities,
+      visibility:   v.visibility,
+      redacted:     false,
+    }));
 
     // Badges with metadata, most recent first
     const badges = earnedBadges.map((b) => ({
@@ -300,7 +281,7 @@ export async function GET(
       }));
 
     return NextResponse.json({
-      ...profile,
+      ...profileFields(profile, isOwnProfile),
       parks_visited:     visitCountRow.count,
       parks_total:       parksTotalRow.count,
       areas_visited:     areasVisitedRow.count,

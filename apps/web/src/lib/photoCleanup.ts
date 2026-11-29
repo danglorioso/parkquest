@@ -28,18 +28,11 @@ async function deleteR2Keys(keys: string[]): Promise<number> {
   return keys.length;
 }
 
-// For client-supplied URLs — restricts deletion to keys owned by the requesting user.
+// Only deletes photos in this user's own folder. Other URLs are skipped.
 export async function deleteR2PhotosForUser(urls: string[], userId: string): Promise<number> {
   const ownerPrefix = `visits/${userId}/`;
   const keys = urls
     .map(r2KeyFromUrl)
     .filter((k): k is string => !!k && k.startsWith(ownerPrefix));
-  return deleteR2Keys(keys);
-}
-
-// For server-internal cleanup where ownership was already established by the
-// caller's own auth-scoped DB query (e.g. a row fetched WHERE clerk_user_id = userId).
-export async function deleteR2PhotosTrusted(urls: string[]): Promise<number> {
-  const keys = urls.map(r2KeyFromUrl).filter((k): k is string => !!k);
   return deleteR2Keys(keys);
 }
