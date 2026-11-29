@@ -186,6 +186,16 @@ export const customBadges = pgTable('custom_badges', {
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// One row for each person who has chosen interests or dismissed the check-in
+// card. Suggestions aren't stored (see lib/interests.ts).
+export const userInterests = pgTable('user_interests', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).primaryKey(),
+  interests: jsonb('interests').$type<import('@parkquest/types').InterestId[]>(), // null = never chosen
+  check_in_dismissed_at: timestamp('check_in_dismissed_at'),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
 export type CustomBadgeRow = typeof customBadges.$inferSelect;
 export type NewCustomBadgeRow = typeof customBadges.$inferInsert;
 

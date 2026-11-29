@@ -11,6 +11,7 @@ import {
   visits,
   friendships,
   userBadges,
+  userInterests,
   userProfiles,
   blocks,
   reports,
@@ -34,6 +35,7 @@ export async function deleteUserData(userId: string) {
     or(eq(friendships.requester_id, userId), eq(friendships.recipient_id, userId))
   );
   await db.delete(userBadges).where(eq(userBadges.clerk_user_id, userId));
+  await db.delete(userInterests).where(eq(userInterests.clerk_user_id, userId));
   await db.delete(blocks).where(
     or(eq(blocks.blocker_id, userId), eq(blocks.blocked_id, userId))
   );
