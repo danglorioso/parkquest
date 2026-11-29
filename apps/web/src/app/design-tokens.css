@@ -116,7 +116,7 @@
 /* shadcn/ui on the new tokens. Add this class to <body> to turn it on, which
    also covers dialogs and menus that render there. Don't use <html>: today's
    palette code sets inline colors there, and they would win. */
-.pq-redesign {
+.pq-redesign-v3 {
   --background: var(--pq-bg);
   --foreground: var(--pq-ink);
   --card: var(--pq-surface);

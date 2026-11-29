@@ -177,7 +177,7 @@ export const customBadges = pgTable('custom_badges', {
   tier: varchar('tier', { length: 20 }).notNull().default('bronze'), // BadgeTier
   colors: jsonb('colors').$type<import('@parkquest/types').BadgeColors>(), // null = tier colors
   conditions: jsonb('conditions').$type<import('@parkquest/types').BadgeCondition[]>().notNull(),
-  // Redesign fields (see BadgeDesign). Null until a badge has been given a design.
+  // v3 redesign fields (see BadgeDesign). Null until a badge has been given a design.
   level: smallint('level').$type<import('@parkquest/types').BadgeLevel>(),
   color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
   icon: varchar('icon', { length: 40 }),

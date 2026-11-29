@@ -168,7 +168,7 @@ export type BadgeLevel = 1 | 2 | 3;
 export type BadgeColorFamily = 'forest' | 'canyon' | 'glacier' | 'gold' | 'ember' | 'legend';
 
 /**
- * The redesign's patch fields. Older API responses don't have them, and they're
+ * The v3 redesign's patch fields. Older API responses don't have them, and they're
  * null for badges without a design yet, so be ready to fall back to `emoji` and
  * `tier`. Some `icon` names are stored before their icon has been drawn.
  */

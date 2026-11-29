@@ -1,4 +1,4 @@
-// Design tokens for the redesign: the one source for web and iOS.
+// Design tokens for the v3 redesign: the one source for web and iOS.
 //
 // - Web: CSS variables are generated from this file. After any edit, run
 //   `node apps/web/scripts/generate-design-tokens.mjs`.

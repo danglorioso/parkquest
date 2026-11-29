@@ -129,7 +129,7 @@ ${palettes.join("\n\n")}
    also covers dialogs and menus that render there. Don't use <html>: today's
    palette code sets inline colors there, and they would win. */
 ${block(
-  ".pq-redesign",
+  ".pq-redesign-v3",
   Object.entries(shadcn).map(([k, v]) => [k, `var(--pq-${v})`])
 )}
 

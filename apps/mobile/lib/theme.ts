@@ -1,4 +1,4 @@
-// The redesign's theme, built from the shared tokens in
+// The v3 redesign's theme, built from the shared tokens in
 // packages/types/src/tokens.ts. Change values there, not here.
 // Nothing uses this yet: today's screens use lib/palette.
 import type { ColorValue, TextStyle } from 'react-native';
