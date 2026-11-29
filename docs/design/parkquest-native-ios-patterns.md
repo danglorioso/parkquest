@@ -48,6 +48,6 @@ Reference: Apple Music (iOS 26).
 - **Sheets:** use system sheet detents (medium / large) where the custom sheet isn't needed. The **map park sheet stays custom** because of its hero-grow transition (see the interactions doc §1).
 - **Haptics:** light impact on stamping a visit, selection feedback on chips and segmented controls, and success on saving.
 
-## 4. Applies to the redesign mocks
+## 4. Applies to the v3 redesign mocks
 
 The Claude Design mocks currently use flat translucent fills where these native pieces would go. When they're turned into code, use the system components above instead of copying the mock styling pixel for pixel.

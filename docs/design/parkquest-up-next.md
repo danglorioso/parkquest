@@ -3,9 +3,9 @@
 Short-term queue and owner reminders. The long-term ideas live in `parkquest-later-backlog.md`.
 
 ## ⏰ REMINDER: App Store screenshots  (owner request, Nov 28, 2026; "remind me later")
-- Design new App Store screenshots for the redesign once the iPhone build is close to final. Use the 6.9" iPhone and 13" iPad sizes.
+- Design new App Store screenshots for the v3 redesign once the iPhone build is close to final. Use the 6.9" iPhone and 13" iPad sizes.
 - Lead candidates: Explore with the dusk greeting, the passport card, the map, a park page, the Stamped moment, and a friend's profile.
-- Bring this up when the redesign reaches TestFlight.
+- Bring this up when the v3 redesign reaches TestFlight.
 
 ## Queued after the iPhone/iPad review (owner, Nov 28, 2026)
 - **Web Friends and Settings as full pages**, not dialogs:

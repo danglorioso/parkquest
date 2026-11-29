@@ -1,8 +1,8 @@
 # ParkQuest: later / someday backlog
 
-Ideas the owner wants remembered, outside the current redesign scope. Add to this list over time.
+Ideas the owner wants remembered, outside the current v3 redesign scope. Add to this list over time.
 
-## Recent decisions folded into the redesign
+## Recent decisions folded into the v3 redesign
 
 - **Easy access to past trips / journal** (Nov 26, 2026):
   - Web: **Journal** is its own sidebar item under YOU, next to Passport, with the entry count shown. It opens Passport → Journal. Discover's right rail has a **"Your recent trips"** card (the last 3 visits plus "Open journal →").
@@ -14,7 +14,7 @@ Ideas the owner wants remembered, outside the current redesign scope. Add to thi
 
 ## ⏰ REMINDER: "Best time to visit" algorithm  (owner request, Nov 26, 2026)
 
-The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
+The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
 
 **Inputs to combine (per park, per month):**
 1. **Climate normals:** average high and low temperature, precipitation and snowfall. Sources: NOAA climate normals for the nearest station, and the NPS "weather" narrative already shown on park Info.

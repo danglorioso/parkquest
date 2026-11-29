@@ -1,6 +1,6 @@
 # ParkQuest: gesture and shortcut inventory (must keep)
 
-Source: a screen recording of the park page (Acadia, Jul 2026) plus a read of `apps/mobile` at commit `26d6092`. These are deliberate, hand-tuned behaviors. Many of them have long code comments explaining earlier attempts that failed. **The redesign must not lose any of them.** When restyling a screen, keep its gesture code and change only the visuals.
+Source: a screen recording of the park page (Acadia, Jul 2026) plus a read of `apps/mobile` at commit `26d6092`. These are deliberate, hand-tuned behaviors. Many of them have long code comments explaining earlier attempts that failed. **The v3 redesign must not lose any of them.** When restyling a screen, keep its gesture code and change only the visuals.
 
 Search to find everything: `grep -rn "Gesture\.\|PanResponder\|onLongPress\|setInterval" apps/mobile/app apps/mobile/components`
 
@@ -66,6 +66,6 @@ Search to find everything: `grep -rn "Gesture\.\|PanResponder\|onLongPress\|setI
 - **Panels and modals:** Esc closes them and ⌘K opens search (already on web).
 - **Segmented controls:** keyboard ←/→.
 
-## Rule for the redesign
+## Rule for the v3 redesign
 
 Each component above keeps its gesture logic exactly. Visual changes (tokens, glass, layout) wrap around it. If a redesigned layout moves an element (for example, the thumbnail strip, or new guide blocks on the park page), make sure the gesture's hit areas and claiming order still work. For example, the edge-swipe strip must stay clear of new buttons.

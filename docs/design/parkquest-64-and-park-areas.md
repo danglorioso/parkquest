@@ -62,7 +62,7 @@ People must be able to log **any** of them, but the app should be **about the 64
 - **New designations or new National Parks** (Congress adds them): adding a row with `is_national_park = true` should update every count automatically.
 - **Designations not in `PARK_TYPE_DEFS`** (Parkways, Battlefields, Memorials, Lakeshores, Rivers…): decide whether to add them as types or group them under "Other Park Areas" so they can still be logged and filtered.
 
-## Where this shows up in the redesign mocks
+## Where this shows up in the v3 redesign mocks
 
 - The **v1 mobile Redesign** had a Tweaks exploration for exactly this ("The 64 vs. other NPS sites": hero64 / unified / sidequests). **This rule picks "hero64"**, with the side-quest badges taken from the "sidequests" variant.
-- The **web redesign** already leads with "16 of 64" and "+N other NPS sites". Rename that line to **"+N Park Areas"** for consistent vocabulary.
+- The **v3 web redesign** already leads with "16 of 64" and "+N other NPS sites". Rename that line to **"+N Park Areas"** for consistent vocabulary.

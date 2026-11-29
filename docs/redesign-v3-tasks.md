@@ -1,18 +1,20 @@
-# Redesign build checklist
+# v3 redesign build checklist
+
+**Name:** this project is the **v3 redesign**. It covers iPhone, iPad and web, and the app ships as 3.0.0. ParkQuest has had other redesigns and may have more, so always include "v3". "Mobile v3" is just a Claude Design page name.
 
 One numbered item is one Claude Code session, sized to fit comfortably inside a single usage window. Do them in order: each one assumes the ones above it are done. Tick the boxes as they land and commit this file with `docs: tick session N`.
 
-**How to run a session.** Open Claude Code in the repo and say: *"Do session N from docs/redesign-tasks.md."* Claude reads this file, `CLAUDE.md`, and the design docs, does the chunk, typechecks, commits each piece on its own (one-line prefixed messages, no AI credit), ticks the boxes, and stops. If a session runs long, stop at a ticked box. The next session picks up from the first unticked one.
+**How to run a session.** Open Claude Code in the repo and say: *"Do session N from docs/redesign-v3-tasks.md."* Claude reads this file, `CLAUDE.md`, and the design docs, does the chunk, typechecks, commits each piece on its own (one-line prefixed messages, no AI credit), ticks the boxes, and stops. If a session runs long, stop at a ticked box. The next session picks up from the first unticked one.
 
 **Release plan: one launch day, tested first.** Nothing in this plan reaches `main` (production) until launch week. Web and the iOS app go live on the same day.
 - `main` stays exactly what's live today. Claude never commits to it.
 - `groundwork`: Phase 1 (backend, data, tokens). Branched from `main`.
-- `redesign`: Phases 2 and 3 (every screen). Branched from `groundwork`, and `groundwork` is merged into it whenever it changes. Session branches (for example `redesign/feed`) come off `redesign` and merge back into it.
+- `redesign-v3`: Phases 2 and 3 (every screen). Branched from `groundwork`, and `groundwork` is merged into it whenever it changes. Session branches (for example `redesign-v3-feed`) come off `redesign-v3` and merge back into it. Use a hyphen: Git can't have both `redesign-v3` and `redesign-v3/feed`.
 - **Testing before launch:**
-  - Web: Vercel builds a private preview URL for every pushed branch. `redesign` gets a fixed branch URL to bookmark.
-  - iPhone and iPad: a second Xcode Cloud workflow builds `redesign` to TestFlight internal testing only, pointed at the `redesign` preview API, so it never needs anything on `main`.
+  - Web: Vercel builds a private preview URL for every pushed branch. `redesign-v3` gets a fixed branch URL to bookmark.
+  - iPhone and iPad: a second Xcode Cloud workflow builds `redesign-v3` to TestFlight internal testing only, pointed at the `redesign-v3` preview API, so it never needs anything on `main`.
   - Both previews use the production database. That's why database changes are additive only: the live app ignores new tables and columns.
-- **Launch week** (session 45) is the only time `main` changes. The backend goes first, so App Review can test against it, and the visible redesign follows on launch day.
+- **Launch week** (session 45) is the only time `main` changes. The backend goes first, so App Review can test against it, and the visible v3 redesign follows on launch day.
 
 **Sources of truth** (in `docs/design/`, copied from the claude.ai Project "ParkQuest"):
 - `parkquest-redesign-sync-spec.md`: what changes, rollout plan (§9), ground rules
@@ -30,7 +32,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [x] **0. Setup** (short session)
   - [x] Commit the CLAUDE.md convention change (`docs: commit rules and redesign checklist`)
   - [x] Copy the project design docs into `docs/design/` (`docs: add redesign design docs`)
-  - [x] `git tag pre-redesign` (local only; Dan pushes it)
+  - [x] `git tag pre-redesign-v3` (local only; Dan pushes it)
   - [x] Export the design assets into the repo: icon 1024, splash images (phone + iPad, both orientations), splash emblem (`add: redesign brand assets`). Don't wire them up yet.
 
 - [x] **0b. Dependency updates** (on a `chore/deps` branch; GitHub's Dependabot flagged 124 known vulnerabilities on `main`, 71 high)
@@ -74,15 +76,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Send a test of each to Dan's address only
   - [ ] Don't change the Clerk templates yet: Clerk sends to every live user immediately. Pasting them into Clerk is a launch-day step (session 45).
 
-## Phase 2: iPhone and iPad (on `redesign`, tested on TestFlight internal)
+## Phase 2: iPhone and iPad (on `redesign-v3`, tested on TestFlight internal)
 
 - [ ] **8. Branch and builds**
-  - [ ] Create `redesign` from `groundwork` and push it
-  - [ ] Set the version to 3.0.0 on `redesign`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
+  - [ ] Create `redesign-v3` from `groundwork` and push it
+  - [ ] Set the version to 3.0.0 on `redesign-v3`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
     - Change both `MARKETING_VERSION` lines in the Xcode project and `version` in `app.json`.
     - Edit Profile (`apps/mobile/app/profile/edit.tsx`) reads its version and build from `app.json`, so it shows 1.0.3 (58) whatever the real version is. Read the installed app's real numbers from `expo-application` instead (it's already a dependency).
     - Let Xcode Cloud number the builds. Check that each new 3.0.0 build has a higher number than the last, and that TestFlight and Edit Profile show the same version and build.
-  - [ ] Point redesign builds at the `redesign` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
+  - [ ] Point v3 redesign builds at the `redesign-v3` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
   - [ ] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
 - [ ] **9. Brand on device**
   - [ ] App icon 1c in `app.json` (all sizes)
@@ -165,7 +167,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
 
-## Phase 3: Web (same `redesign` branch, tested on the Vercel preview)
+## Phase 3: Web (same `redesign-v3` branch, tested on the Vercel preview)
 
 - [ ] **32. Shell**
   - [ ] Sidebar with Passport / Journal / Badges
@@ -202,10 +204,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
-  - [ ] Build the release from `redesign` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
+  - [ ] Build the release from `redesign-v3` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
-  - [ ] **Launch day:** merge `redesign` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
-  - [ ] Check web and a fresh App Store install; keep `pre-redesign` and the build of the live app (2.0.5) for two weeks as the rollback
+  - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
+  - [ ] Check web and a fresh App Store install; keep `pre-redesign-v3` and the build of the live app (2.0.5) for two weeks as the rollback
   - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
 
 ---
