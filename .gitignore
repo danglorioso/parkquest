@@ -34,8 +34,9 @@ yarn-error.log*
 # Turbo
 .turbo
 
-# claude
-.claude
+# claude (only the shared root settings are committed)
+**/.claude/*
+!/.claude/settings.json
 .env*.local
 
 # design-sync (durable: config.json, NOTES.md, conventions.md, previews/, overrides/ — committed)

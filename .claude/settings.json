@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git push origin groundwork*)",
+      "Bash(git push origin redesign*)",
+      "Bash(git push origin chore/*)",
+      "Bash(git push origin docs/*)",
+      "Bash(git push -u origin *)"
+    ],
+    "deny": [
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push * main:*)",
+      "Bash(git push * +main*)",
+      "Bash(git push *:main*)",
+      "Bash(git push *heads/main*)",
+      "Bash(git push *refs/heads/*)",
+      "Bash(git push *\"main\"*)",
+      "Bash(git push *'main'*)",
+      "Bash(git push *HEAD*)",
+      "Bash(git push * @*)",
+      "Bash(git push * :*)",
+      "Bash(git push * +:*)",
+      "Bash(git push *--all*)",
+      "Bash(git push *--branches*)",
+      "Bash(git push *--mirror*)",
+      "Bash(git push)",
+      "Bash(git push origin)",
+      "Bash(git push -u origin)",
+      "Bash(git push -f)",
+      "Bash(git push --force)",
+      "Bash(git -C * push * main*)",
+      "Bash(git -C * push *:main*)",
+      "Bash(git -c * push * main*)",
+      "Bash(git -c * push *:main*)",
+      "Bash(gh pr merge*)"
+    ]
+  }
+}
