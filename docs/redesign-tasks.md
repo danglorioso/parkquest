@@ -43,7 +43,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 ## Phase 1: Shared groundwork (on `groundwork`, not live until launch week)
 
-- [ ] **0c. Create `groundwork`** from `main` (after 0b is merged or set aside) and push it. Every Phase 1 session works here. Database scripts run against production but only add tables and nullable columns, so the live app is unaffected.
+- [x] **0c. Create `groundwork`** from `main` (after 0b is merged or set aside) and push it. Every Phase 1 session works here. Database scripts run against production but only add tables and nullable columns, so the live app is unaffected.
 
 - [ ] **1. Design tokens**
   - [ ] One token source (light and dark): colors, type scale, radii, spacing, sentence-case label rule
