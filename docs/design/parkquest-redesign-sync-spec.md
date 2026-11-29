@@ -247,7 +247,7 @@ Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in redesi
     - `fix: keep log a visit dialog at fixed height`
     - `add: interests table and inference script`
   - **No AI attribution anywhere:** no `Co-Authored-By` trailer, no Claude or Claude Code credit or session links in commit messages, and no "Generated with" lines in PR descriptions.
-  - **Push the working branch after each commit, without asking (Dan, Nov 28).** Merging into `main`, opening PRs and pushing tags still wait for Dan to ask (repo CLAUDE.md).
+  - **Push the working branch after each commit, without asking (Dan, Nov 28).** When a branch is ready, open a filled-in PR for Dan to review (no AI credit); merging and pushing tags still wait for Dan (repo CLAUDE.md).
 - **Database changes only add things:** new tables and new nullable columns, never renames or drops. Use hand-written SQL in `apps/web/scripts/*.mjs`, run with `node`. **Never run `drizzle-kit generate`/`push`.** Local `.env.local` and Vercel preview deployments both point at the **production** database.
 - **The web API is also the backend for the live app (2.0.5).** Every API change must keep old clients working: add fields and endpoints, never change or remove existing response shapes.
 - Typecheck after every edit: `cd apps/web && npx tsc --noEmit -p .` and `cd apps/mobile && npx tsc --noEmit -p .`
