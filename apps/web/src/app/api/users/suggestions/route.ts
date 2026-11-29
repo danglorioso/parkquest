@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and, or, ne, inArray, isNotNull, sql } from 'drizzle-orm';
+import { eq, and, or, ne, inArray, notInArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { friendships, userProfiles, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
@@ -112,8 +112,7 @@ export async function GET(request: Request) {
     // ── Step 5: fill up to FETCH_COUNT with most-active explorers ───────────
     const needed = FETCH_COUNT - ranked.length;
     if (needed > 0) {
-      const alreadyIncluded = new Set([...excludeIds, ...ranked.map(r => r.clerk_user_id)]);
-      const excludeList = [...alreadyIncluded];
+      const excludeList = [...new Set([...excludeIds, ...ranked.map(r => r.clerk_user_id)])];
       // Inner-join with userProfiles so every fill result is guaranteed to have a profile
       const activeUsers = await db
         .select({ clerk_user_id: userProfiles.clerk_user_id })
@@ -123,9 +122,7 @@ export async function GET(request: Request) {
           and(
             isNotNull(visits.visited_date),
             eq(visits.is_bucket_list, false),
-            ...(excludeList.length > 0
-              ? [sql`${userProfiles.clerk_user_id} != ALL(${sql.raw(`ARRAY[${excludeList.map(id => `'${id}'`).join(',')}]::text[]`)})`]
-              : []),
+            notInArray(userProfiles.clerk_user_id, excludeList),
           ),
         )
         .groupBy(userProfiles.clerk_user_id)
