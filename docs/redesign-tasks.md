@@ -60,9 +60,9 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Tables: collections, membership, banner image, description
   - [x] Public read endpoints; admin CRUD endpoints behind `requireAdmin()`
   - [x] Seed the first collections from the design
-- [ ] **5. Server-side bits for new screens**
+- [x] **5. Server-side bits for new screens**
   - [x] Log drafts on the server (skip if already there)
-  - [ ] Greeting lines stored as data with conditions + endpoint
+  - [x] Greeting lines stored as data with conditions + endpoint
   - [x] Notification preferences (new: there are none today) table + endpoint
   - [x] Default map view preference, if it's not already stored per user
 - [ ] **6. Redaction and profiles API**
