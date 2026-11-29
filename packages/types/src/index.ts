@@ -156,7 +156,24 @@ export interface BadgeColors {
   light: string; // lighter accent, hex
 }
 
-export interface Badge {
+/** Difficulty. Never shown to users: it only sets how detailed the patch's finish is. */
+export type BadgeLevel = 1 | 2 | 3;
+
+/** The patch's color series. */
+export type BadgeColorFamily = 'forest' | 'canyon' | 'glacier' | 'gold' | 'ember' | 'legend';
+
+/**
+ * The redesign's patch fields. Older API responses don't have them, and they're
+ * null for badges without a design yet, so be ready to fall back to `emoji` and
+ * `tier`. Some `icon` names are stored before their icon has been drawn.
+ */
+export interface BadgeDesign {
+  level?: BadgeLevel | null;
+  color_family?: BadgeColorFamily | null;
+  icon?: string | null;
+}
+
+export interface Badge extends BadgeDesign {
   id: string;
   name: string;
   description: string;
@@ -222,7 +239,7 @@ export interface BadgeCondition {
   mode?: 'all' | 'any';
 }
 
-export interface CustomBadge {
+export interface CustomBadge extends BadgeDesign {
   id: number;
   badge_id: string;
   name: string;
@@ -237,7 +254,7 @@ export interface CustomBadge {
 }
 
 /** Minimal display info for any badge (static or custom), for rendering share posts etc. */
-export interface BadgeDef {
+export interface BadgeDef extends BadgeDesign {
   id: string;
   name: string;
   description: string;

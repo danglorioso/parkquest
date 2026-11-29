@@ -250,6 +250,9 @@ export async function GET(
       emoji:       BADGE_MAP.get(b.badge_id)?.emoji ?? '🏅',
       tier:        BADGE_MAP.get(b.badge_id)?.tier ?? 'bronze',
       colors:      BADGE_MAP.get(b.badge_id)?.colors ?? null,
+      level:       BADGE_MAP.get(b.badge_id)?.level ?? null,
+      color_family: BADGE_MAP.get(b.badge_id)?.color_family ?? null,
+      icon:        BADGE_MAP.get(b.badge_id)?.icon ?? null,
       description: BADGE_MAP.get(b.badge_id)?.description ?? null,
     })).reverse();
 

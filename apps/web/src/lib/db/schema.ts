@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, varchar, integer, real,
+  pgTable, text, timestamp, varchar, integer, smallint, real,
   serial, jsonb, boolean, unique, primaryKey, date,
 } from 'drizzle-orm/pg-core';
 
@@ -177,6 +177,10 @@ export const customBadges = pgTable('custom_badges', {
   tier: varchar('tier', { length: 20 }).notNull().default('bronze'), // BadgeTier
   colors: jsonb('colors').$type<import('@parkquest/types').BadgeColors>(), // null = tier colors
   conditions: jsonb('conditions').$type<import('@parkquest/types').BadgeCondition[]>().notNull(),
+  // Redesign fields (see BadgeDesign). Null until a badge has been given a design.
+  level: smallint('level').$type<import('@parkquest/types').BadgeLevel>(),
+  color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
+  icon: varchar('icon', { length: 40 }),
   enabled: boolean('enabled').default(true).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
