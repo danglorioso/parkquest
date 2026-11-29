@@ -6,6 +6,7 @@ import { posts, friendships, parks, userProfiles, visits } from '@/lib/db/schema
 import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { touchActivity } from '@/lib/activity';
+import { visibilityFilter } from '@/lib/postAccess';
 
 export async function GET(request: Request) {
   try {
@@ -137,7 +138,8 @@ export async function GET(request: Request) {
         .from(posts)
         .leftJoin(parks, eq(posts.park_code, parks.park_code))
         .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
-        .where(inArray(posts.id, quotedIds));
+        .leftJoin(visits, eq(posts.visit_id, visits.id))
+        .where(and(inArray(posts.id, quotedIds), visibilityFilter(userId)));
 
       for (const qp of quotedPosts) {
         quotedMap.set(qp.id, {

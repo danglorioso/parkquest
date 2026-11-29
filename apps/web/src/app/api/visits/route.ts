@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and, desc, or, sql } from 'drizzle-orm';
-import { deleteR2PhotosTrusted, extractPhotoUrls } from '@/lib/photoCleanup';
+import { eq, and, desc, inArray, or, sql } from 'drizzle-orm';
+import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
 
@@ -245,15 +245,25 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Park code is required' }, { status: 400 });
     }
 
+    const visitsToDelete = and(eq(visits.clerk_user_id, userId), eq(visits.park_code, park_code));
+
     const [visit] = await db
       .select({ id: visits.id, photos: visits.photos, cover_photo: visits.cover_photo })
       .from(visits)
-      .where(and(eq(visits.clerk_user_id, userId), eq(visits.park_code, park_code)))
+      .where(visitsToDelete)
       .limit(1);
 
-    await db
-      .delete(visits)
-      .where(and(eq(visits.clerk_user_id, userId), eq(visits.park_code, park_code)));
+    // A linked post stays after its visit is deleted, so it keeps the visit's
+    // visibility. Both steps are one transaction.
+    await db.batch([
+      db
+        .update(posts)
+        .set({
+          visibility: sql`COALESCE((SELECT v.visibility FROM visits v WHERE v.id = ${posts.visit_id}), ${posts.visibility})`,
+        })
+        .where(inArray(posts.visit_id, db.select({ id: visits.id }).from(visits).where(visitsToDelete))),
+      db.delete(visits).where(visitsToDelete),
+    ]);
 
     // Deleting a visit only ever shrinks a user's stats, so this only needs to
     // check for badges they've now dropped below — the award side still runs
@@ -270,7 +280,7 @@ export async function DELETE(request: Request) {
         .limit(1);
       if (!linkedPost) {
         const urls = [...extractPhotoUrls(visit.photos), ...(visit.cover_photo ? [visit.cover_photo] : [])];
-        deleteR2PhotosTrusted(urls).catch(e => console.error('Visit photo cleanup failed:', e));
+        deleteR2PhotosForUser(urls, userId).catch(e => console.error('Visit photo cleanup failed:', e));
       }
     }
 

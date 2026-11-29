@@ -21,6 +21,10 @@ export async function GET(request: Request) {
     const offset = Number(searchParams.get('offset') ?? '0');
 
     if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    // Friend requests are only listed for the signed-in user.
+    if (type !== 'friends' && userId !== viewerId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: viewerId ? 403 : 401 });
+    }
 
     if (type === 'friends') {
       const friendIds = await db
