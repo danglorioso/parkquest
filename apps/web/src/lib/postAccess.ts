@@ -1,5 +1,6 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 import { requireAdmin } from '@/lib/admin';
+import { getBlockedIds } from '@/lib/blocks';
 import { db } from '@/lib/db';
 import { posts, visits } from '@/lib/db/schema';
 
@@ -24,16 +25,20 @@ export function visibilityFilter(viewerId: string | null) {
   );
 }
 
-/** Whether the viewer can see a post. Admins can see every post, for moderation. */
+/**
+ * Whether the viewer can see a post. Neither person can if one has blocked the
+ * other. Admins can see every post, for moderation.
+ */
 export async function canViewPost(postId: number, viewerId: string | null): Promise<boolean> {
   if (Number.isInteger(postId)) {
     const [post] = await db
-      .select({ id: posts.id })
+      .select({ author: posts.clerk_user_id })
       .from(posts)
       .leftJoin(visits, eq(posts.visit_id, visits.id))
       .where(and(eq(posts.id, postId), visibilityFilter(viewerId)))
       .limit(1);
-    if (post) return true;
+    const blockedIds = post && viewerId ? await getBlockedIds(viewerId) : [];
+    if (post && !blockedIds.includes(post.author)) return true;
   }
   return viewerId !== null && (await requireAdmin()) !== null;
 }

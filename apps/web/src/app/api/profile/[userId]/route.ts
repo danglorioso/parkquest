@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { isPrivateProfile } from '@/lib/profileAccess';
 import { profileFields } from '@/lib/profileFields';
 import { canSeeVisit } from '@/lib/visitAccess';
 
@@ -14,6 +15,8 @@ export async function GET(
 ) {
   try {
     const { userId: viewerId } = await auth();
+    if (!viewerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
     const { userId } = await params;
     const BADGE_MAP = await getBadgeDisplayMap();
 
@@ -26,18 +29,18 @@ export async function GET(
     if (!profile) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
     const isOwnProfile = viewerId === userId;
-    const isOtherUser = !isOwnProfile && !!viewerId;
+    const isOtherUser = !isOwnProfile;
 
     // A block severs visibility in both directions — treat the profile as
     // gone entirely rather than leaking its existence to either party.
     if (isOtherUser) {
-      const blockedIds = await getBlockedIds(viewerId!);
+      const blockedIds = await getBlockedIds(viewerId);
       if (blockedIds.includes(userId)) {
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
       }
     }
 
-    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows] = await Promise.all([
+    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows, isPrivate] = await Promise.all([
       // Distinct park_code, scoped to National Parks (the curated 64) — not
       // a raw visit-log count, which double-counts repeat visits and would
       // include every park designation with no distinction.
@@ -84,10 +87,11 @@ export async function GET(
         .orderBy(sql`${visits.visited_date} desc nulls last`),
       isOtherUser
         ? db.select().from(friendships).where(or(
-            and(eq(friendships.requester_id, viewerId!), eq(friendships.recipient_id, userId)),
-            and(eq(friendships.requester_id, userId), eq(friendships.recipient_id, viewerId!)),
+            and(eq(friendships.requester_id, viewerId), eq(friendships.recipient_id, userId)),
+            and(eq(friendships.requester_id, userId), eq(friendships.recipient_id, viewerId)),
           )).limit(1)
         : Promise.resolve([] as typeof friendships.$inferSelect[]),
+      isPrivateProfile(userId),
     ]);
 
     let friendship_status: 'none' | 'pending_sent' | 'pending_received' | 'accepted' = 'none';
@@ -101,11 +105,12 @@ export async function GET(
     }
 
     const isFriend = friendship_status === 'accepted';
+    const isLocked = isPrivate && !isOwnProfile && !isFriend;
 
     // The map, stamps and journal only include visits the viewer can see. The
-    // totals count every visit.
+    // totals count every visit. A locked profile has none of them, and no badges.
     const visibleVisits = allVisitsRaw.filter((v) =>
-      canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
+      !isLocked && canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
 
     const journal = visibleVisits.map((v) => ({
@@ -121,7 +126,7 @@ export async function GET(
       redacted:     false,
     }));
 
-    const badges = earnedBadges.map((b) => ({
+    const badges = (isLocked ? [] : earnedBadges).map((b) => ({
       badge_id:  b.badge_id,
       earned_at: b.earned_at,
       name:      BADGE_MAP.get(b.badge_id)?.name ?? b.badge_id,

@@ -18,7 +18,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    const blockedIds = viewerId ? await getBlockedIds(viewerId) : [];
+    // Signed-out visitors only get the post's count.
+    if (!viewerId) return NextResponse.json([]);
+
+    const blockedIds = await getBlockedIds(viewerId);
 
     const rows = await db
       .select({

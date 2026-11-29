@@ -1,34 +1,121 @@
+import { and, eq, inArray, or } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { friendships, userProfiles } from '@/lib/db/schema';
+import { hideNames, type NamedPerson } from '@/lib/hideNames';
+
 // Strips identity + personal fields from a post before it's sent to a
 // signed-out caller — not just hidden in the UI, actually left out of the
 // response, so a crawler or scraper hitting the API directly never sees a
-// real name, avatar, or date either. Caption/highlight are teased (cut
+// real name, avatar, or date either. Text is teased (names hidden, then cut
 // short with an ellipsis), not hidden outright, so the content still reads
 // as worth signing up for.
 const TEASE_CHARS = 140;
 
-function tease(text: string | null | undefined): string | null {
-  if (!text) return text ?? null;
+// The only fields sent as they are. Any other field is null, so a field added
+// to a post later stays hidden until it's listed here.
+const PUBLIC_FIELDS = new Set([
+  'id',
+  'park_code',
+  'park_name',
+  'park_image_url',
+  'park_states',
+  'park_stamp_glyph',
+  'is_national_park',
+  'visit_id',
+  'visit_ordinal',
+  'visit_rating',
+  'visit_activities',
+  'visit_weather',
+  'visit_crowd',
+  'visit_difficulty',
+  'visit_would_return',
+  'visit_companion_count',
+  'visit_distance_meters',
+  'visit_duration_seconds',
+  'visit_elevation_gain_meters',
+  'badge_id',
+  'visibility',
+  'like_count',
+  'comment_count',
+  // Always false when signed out.
+  'liked_by_me',
+  'viewer_visited',
+  'viewer_bucket_listed',
+  'is_friend_post',
+]);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PostFields = Record<string, any>;
+
+function tease(text: string): string {
   if (text.length <= TEASE_CHARS) return text;
   const cut = text.slice(0, TEASE_CHARS);
   const lastSpace = cut.lastIndexOf(" ");
   return `${cut.slice(0, lastSpace > 40 ? lastSpace : TEASE_CHARS)}…`;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function redactAnonPost<T extends Record<string, any>>(post: T): T {
+/** `friends` are the author's friends, who could be named in the text. */
+export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPerson[]): T {
+  const people: NamedPerson[] = [
+    { username: post.username, display_name: post.display_name },
+    ...(post.visit_companion_names ?? []),
+    ...friends,
+  ];
+  // Hide names before cutting, so the cut can't leave part of one.
+  const cleanText = (text: string | null | undefined) =>
+    text ? tease(hideNames(text, people, post.park_name ?? '')) : text ?? null;
+
+  const redacted: PostFields = {};
+  for (const key of Object.keys(post)) redacted[key] = PUBLIC_FIELDS.has(key) ? post[key] : null;
+
   return {
-    ...post,
+    ...redacted,
     clerk_user_id: "",
-    username: null,
-    display_name: null,
-    avatar_url: null,
-    created_at: null,
-    visit_date: null,
-    caption: tease(post.caption),
-    visit_highlight: tease(post.visit_highlight),
-    visit_notes: null,
-    visit_companion_names: null,
+    caption: cleanText(post.caption),
+    ...('visit_title' in post && { visit_title: cleanText(post.visit_title) }),
+    ...('visit_highlight' in post && { visit_highlight: cleanText(post.visit_highlight) }),
     // One photo is enough of a teaser — the rest stay behind sign-up.
-    photos: Array.isArray(post.photos) ? post.photos.slice(0, 1) : post.photos,
-  };
+    photos: Array.isArray(post.photos) ? post.photos.slice(0, 1) : null,
+  } as unknown as T;
+}
+
+/** Each author's friends. */
+async function getFriendNames(authorIds: string[]): Promise<Map<string, NamedPerson[]>> {
+  const friendsByAuthor = new Map<string, NamedPerson[]>(authorIds.map((id) => [id, []]));
+  if (authorIds.length === 0) return friendsByAuthor;
+
+  const rows = await db
+    .select({ requester_id: friendships.requester_id, recipient_id: friendships.recipient_id })
+    .from(friendships)
+    .where(
+      and(
+        eq(friendships.status, 'accepted'),
+        or(inArray(friendships.requester_id, authorIds), inArray(friendships.recipient_id, authorIds))
+      )
+    );
+  if (rows.length === 0) return friendsByAuthor;
+
+  const profiles = await db
+    .select({
+      id: userProfiles.clerk_user_id,
+      username: userProfiles.username,
+      display_name: userProfiles.display_name,
+    })
+    .from(userProfiles)
+    .where(inArray(userProfiles.clerk_user_id, [...new Set(rows.flatMap((r) => [r.requester_id, r.recipient_id]))]));
+  const profileById = new Map(profiles.map((p) => [p.id, p]));
+
+  for (const { requester_id, recipient_id } of rows) {
+    for (const [author, friend] of [[requester_id, recipient_id], [recipient_id, requester_id]]) {
+      const profile = profileById.get(friend);
+      if (profile) friendsByAuthor.get(author)?.push(profile);
+    }
+  }
+  return friendsByAuthor;
+}
+
+/** Redacts posts for a signed-out caller. Use this in routes. */
+export async function redactAnonPosts<T extends PostFields>(posts: T[]): Promise<T[]> {
+  const friends = await getFriendNames([...new Set(posts.map((p) => p.clerk_user_id as string))]);
+  return posts.map((post) => redactAnonPost(post, friends.get(post.clerk_user_id) ?? []));
 }

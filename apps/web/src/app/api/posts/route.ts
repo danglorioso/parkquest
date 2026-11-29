@@ -7,12 +7,15 @@ import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { canViewPost, effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
+import { isProfileLocked } from '@/lib/profileAccess';
 
 const VISIBILITIES = ['public', 'friends', 'private'] as const;
 
 export async function GET(request: Request) {
   try {
     const { userId: viewerId } = await auth();
+    if (!viewerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
     const parkCode = searchParams.get('parkCode');
@@ -37,9 +40,7 @@ export async function GET(request: Request) {
         avatar_url: userProfiles.avatar_url,
         like_count: sql<number>`(SELECT COUNT(*)::int FROM likes WHERE likes.post_id = ${posts.id})`,
         comment_count: sql<number>`(SELECT COUNT(*)::int FROM comments WHERE comments.post_id = ${posts.id})`,
-        liked_by_me: viewerId
-          ? sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`
-          : sql<boolean>`false`,
+        liked_by_me: sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`,
       })
       .from(posts)
       .leftJoin(parks, eq(posts.park_code, parks.park_code))
@@ -52,12 +53,11 @@ export async function GET(request: Request) {
     if (userId) conditions.push(eq(posts.clerk_user_id, userId));
     if (parkCode) conditions.push(eq(posts.park_code, parkCode));
     if (badgeId) conditions.push(eq(posts.badge_id, badgeId));
-    if (viewerId) {
-      const blockedIds = await getBlockedIds(viewerId);
-      if (blockedIds.length > 0) conditions.push(notInArray(posts.clerk_user_id, blockedIds));
-      const reportedPostIds = await getReportedPostIds(viewerId);
-      if (reportedPostIds.length > 0) conditions.push(notInArray(posts.id, reportedPostIds));
-    }
+    if (userId && (await isProfileLocked(userId, viewerId))) return NextResponse.json([]);
+    const blockedIds = await getBlockedIds(viewerId);
+    if (blockedIds.length > 0) conditions.push(notInArray(posts.clerk_user_id, blockedIds));
+    const reportedPostIds = await getReportedPostIds(viewerId);
+    if (reportedPostIds.length > 0) conditions.push(notInArray(posts.id, reportedPostIds));
 
     const results = await query
       .where(and(...conditions))

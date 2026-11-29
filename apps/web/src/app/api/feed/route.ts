@@ -7,6 +7,7 @@ import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { touchActivity } from '@/lib/activity';
 import { visibilityFilter } from '@/lib/postAccess';
+import { isProfileLocked } from '@/lib/profileAccess';
 
 export async function GET(request: Request) {
   try {
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
     // Optional: restrict to a single author (profile pages). Same visibility
     // rules apply, so strangers only ever see the author's public posts.
     const author = searchParams.get('author');
+    if (author && (await isProfileLocked(author, userId))) return NextResponse.json([]);
     // Optional: restrict to a single park (park page's Community tab).
     const park = searchParams.get('park');
 

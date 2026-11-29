@@ -8,6 +8,9 @@ import { getBlockedIds } from '@/lib/blocks';
 export async function GET(request: Request) {
   try {
     const { userId } = await auth();
+    // Signed-out search has no people in it.
+    if (!userId) return NextResponse.json([]);
+
     const { searchParams } = new URL(request.url);
 
     // Batch lookup by clerk_user_ids
@@ -42,9 +45,8 @@ export async function GET(request: Request) {
 
     // Blocked users (either direction) never surface in search — hides their
     // identity from the blocker and keeps the blocker hidden from them too.
-    const blockedIds = userId ? await getBlockedIds(userId) : [];
-    const conditions = [nameMatch];
-    if (userId) conditions.push(ne(userProfiles.clerk_user_id, userId));
+    const blockedIds = await getBlockedIds(userId);
+    const conditions = [nameMatch, ne(userProfiles.clerk_user_id, userId)];
     if (blockedIds.length > 0) conditions.push(notInArray(userProfiles.clerk_user_id, blockedIds));
 
     const results = await db

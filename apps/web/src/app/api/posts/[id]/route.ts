@@ -5,7 +5,8 @@ import { db } from '@/lib/db';
 import { posts, parks, userProfiles, visits, friendships } from '@/lib/db/schema';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { requireAdmin } from '@/lib/admin';
-import { redactAnonPost } from '@/lib/redactAnonPost';
+import { getBlockedIds } from '@/lib/blocks';
+import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 export async function PATCH(
   req: Request,
@@ -122,6 +123,9 @@ export async function GET(
 
     // Visibility gate — 404 (not 403) so post existence isn't leaked
     const isOwner = viewerId != null && viewerId === post.clerk_user_id;
+    if (viewerId && !isOwner && (await getBlockedIds(viewerId)).includes(post.clerk_user_id)) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
     if (!isOwner && post.visibility === 'private') {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
@@ -152,7 +156,9 @@ export async function GET(
         : null,
       visit_date: post.visit_date ? post.visit_date.toISOString() : null,
     };
-    return NextResponse.json(viewerId ? payload : redactAnonPost(payload));
+    if (viewerId) return NextResponse.json(payload);
+    const [redacted] = await redactAnonPosts([payload]);
+    return NextResponse.json(redacted);
   } catch (error) {
     console.error('Error fetching post:', error);
     return NextResponse.json({ error: 'Failed to fetch post' }, { status: 500 });

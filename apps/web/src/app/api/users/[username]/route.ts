@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { isPrivateProfile } from '@/lib/profileAccess';
 import { profileFields } from '@/lib/profileFields';
 import { canSeeVisit } from '@/lib/visitAccess';
 
@@ -51,6 +52,7 @@ export async function GET(
       friendshipRows,
       viewerFriends,
       targetFriends,
+      isPrivate,
     ] = await Promise.all([
       // Distinct park_code, scoped to National Parks (the curated 64) — not
       // a raw visit-log count, which double-counts repeat visits and would
@@ -168,6 +170,7 @@ export async function GET(
             eq(friendships.status, 'accepted'),
           ))
         : Promise.resolve([] as { friend_id: string }[]),
+      isPrivateProfile(targetId),
     ]);
 
     // Resolve friendship status
@@ -189,6 +192,7 @@ export async function GET(
 
     // Visibility rules for journal entries
     const isFriend = friendship_status === 'accepted';
+    const isLocked = isPrivate && !isOwnProfile && !isFriend;
     const canSeeFriends = isOwnProfile || isFriend;
     const canSeePrivate = isOwnProfile;
 
@@ -204,9 +208,10 @@ export async function GET(
     }
 
     // The map, stamps and journal only include visits the viewer can see. The
-    // totals above count every visit.
+    // totals above count every visit. A locked profile has none of them, and no
+    // badges or posts.
     const visitedParks = actualVisits.filter((v) =>
-      canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
+      !isLocked && canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
 
     const journal = visitedParks.map((v) => ({
@@ -224,7 +229,7 @@ export async function GET(
     }));
 
     // Badges with metadata, most recent first
-    const badges = earnedBadges.map((b) => ({
+    const badges = (isLocked ? [] : earnedBadges).map((b) => ({
       badge_id:    b.badge_id,
       earned_at:   b.earned_at,
       name:        BADGE_MAP.get(b.badge_id)?.name ?? b.badge_id,
@@ -241,6 +246,7 @@ export async function GET(
     // visibility, all other posts (badge/quote/plain) use their own
     const visiblePosts = recentPosts
       .filter((p) => {
+        if (isLocked) return false;
         const vis = p.visit_visibility ?? p.post_visibility ?? 'public';
         if (canSeePrivate) return true;
         if (vis === 'private') return false;
@@ -275,7 +281,7 @@ export async function GET(
         visit_crowd:          p.visit_crowd,
         visit_difficulty:     p.visit_difficulty,
         visit_companion_count: p.visit_companion_count,
-        visit_companion_names: p.visit_companion_names,
+        visit_companion_names: viewerId ? p.visit_companion_names : null,
         visit_highlight:      p.visit_highlight,
         visit_title:          p.visit_title,
       }));
