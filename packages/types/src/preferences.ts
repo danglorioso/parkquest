@@ -37,8 +37,8 @@ export type PushCategory = Exclude<
 
 export interface PrivacyPreferences {
   /**
-   * Only friends can see your stamps, journal and badges. Everyone else only
-   * sees your passport card.
+   * Only friends can see your stamps, journal, badges and posts, including
+   * public posts. Everyone else only sees your passport card.
    */
   private_profile: boolean;
 }

@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
+import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 // GET /api/parks/:park_code/posts — recent community activity for a park's
@@ -13,8 +14,6 @@ import { redactAnonPosts } from '@/lib/redactAnonPost';
 // not a badge share) so the section never shows an empty-looking card.
 const CANDIDATE_LIMIT = 30;
 const SECTION_LIMIT = 4;
-
-const effectiveVisibility = sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`;
 
 // The same rule as the content filter below, for counting every post.
 const hasContent = sql`(
@@ -49,23 +48,7 @@ export async function GET(
       : [];
     const friendIdSet = new Set(friendIds);
 
-    const visibilityFilter = viewerId
-      ? or(
-          eq(posts.clerk_user_id, viewerId),
-          sql`${effectiveVisibility} = 'public'`,
-          and(
-            sql`${effectiveVisibility} = 'friends'`,
-            sql`EXISTS(
-              SELECT 1 FROM friendships f
-              WHERE f.status = 'accepted'
-                AND ((f.requester_id = ${viewerId} AND f.recipient_id = ${posts.clerk_user_id})
-                  OR (f.recipient_id = ${viewerId} AND f.requester_id = ${posts.clerk_user_id}))
-            )`
-          )
-        )
-      : sql`${effectiveVisibility} = 'public'`;
-
-    const conditions = [eq(posts.park_code, park_code), visibilityFilter];
+    const conditions = [eq(posts.park_code, park_code), visibilityFilter(viewerId)];
     if (viewerId) {
       const blockedIds = await getBlockedIds(viewerId);
       if (blockedIds.length > 0) conditions.push(notInArray(posts.clerk_user_id, blockedIds));

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
+import { hasOpenProfile } from '@/lib/profileAccess';
 
 // Unauthenticated: a random sample of real public posts for the marketing
 // landing page. Only posts with no open/actioned report, effectively-public
@@ -30,6 +31,7 @@ export async function GET() {
       LEFT JOIN parks pk ON pk.park_code = p.park_code
       LEFT JOIN visits v ON v.id = p.visit_id
       WHERE COALESCE(v.visibility, p.visibility, 'public') = 'public'
+        AND ${hasOpenProfile(sql`p.clerk_user_id`)}
         AND (
           (p.caption IS NOT NULL AND length(p.caption) > 12)
           OR (v.highlight IS NOT NULL AND length(v.highlight) > 12)

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and, or, sql } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { posts, parks, userProfiles, visits, friendships } from '@/lib/db/schema';
+import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { requireAdmin } from '@/lib/admin';
 import { getBlockedIds } from '@/lib/blocks';
+import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 export async function PATCH(
@@ -92,7 +93,7 @@ export async function GET(
         liked_by_me: viewerId
           ? sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`
           : sql<boolean>`false`,
-        visibility: sql<string>`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`,
+        visibility: sql<string>`${effectiveVisibility}`,
         visit_date:             visits.visited_date,
         visit_rating:           visits.rating,
         visit_activities:       visits.activities,
@@ -116,33 +117,15 @@ export async function GET(
       .leftJoin(parks, eq(posts.park_code, parks.park_code))
       .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
       .leftJoin(visits, eq(posts.visit_id, visits.id))
-      .where(eq(posts.id, postId))
+      .where(and(eq(posts.id, postId), visibilityFilter(viewerId)))
       .limit(1);
 
+    // 404 (not 403) when it's hidden too, so post existence isn't leaked
     if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
 
-    // Visibility gate — 404 (not 403) so post existence isn't leaked
     const isOwner = viewerId != null && viewerId === post.clerk_user_id;
     if (viewerId && !isOwner && (await getBlockedIds(viewerId)).includes(post.clerk_user_id)) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
-    }
-    if (!isOwner && post.visibility === 'private') {
-      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
-    }
-    if (!isOwner && post.visibility === 'friends') {
-      if (!viewerId) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
-      const [friendship] = await db
-        .select({ id: friendships.id })
-        .from(friendships)
-        .where(and(
-          eq(friendships.status, 'accepted'),
-          or(
-            and(eq(friendships.requester_id, viewerId), eq(friendships.recipient_id, post.clerk_user_id)),
-            and(eq(friendships.requester_id, post.clerk_user_id), eq(friendships.recipient_id, viewerId)),
-          )
-        ))
-        .limit(1);
-      if (!friendship) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
     // Match the feed response shape so clients can reuse feed components

@@ -43,8 +43,6 @@ export async function GET(request: Request) {
     const blockedIds = await getBlockedIds(userId);
     const reportedPostIds = await getReportedPostIds(userId);
 
-    // Fetch only the user's own posts and friends' posts
-    const allowedIds = [userId, ...friendIdList];
     const feedPosts = await db
       .select({
         id: posts.id,
@@ -99,17 +97,7 @@ export async function GET(request: Request) {
           park ? eq(posts.park_code, park) : undefined,
           blockedIds.length > 0 ? notInArray(posts.clerk_user_id, blockedIds) : undefined,
           reportedPostIds.length > 0 ? notInArray(posts.id, reportedPostIds) : undefined,
-          or(
-            // Own posts regardless of visibility
-            eq(posts.clerk_user_id, userId),
-            // Public posts from anyone
-            sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public') = 'public'`,
-            // Friends-only posts from accepted friends
-            and(
-              inArray(posts.clerk_user_id, allowedIds),
-              sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public') = 'friends'`
-            )
-          )
+          visibilityFilter(userId)
         )
       )
       .orderBy(desc(posts.created_at))

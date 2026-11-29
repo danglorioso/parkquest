@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
+import { visibilityFilter } from '@/lib/postAccess';
 import { PostFallbackClient } from './PostFallbackClient';
 
 export const APP_STORE_ID: string | null = '6778208311';
 export const APP_STORE_URL: string | null = 'https://apps.apple.com/us/app/parkquest-national-park-log/id6778208311';
 
+/** Null unless anyone can see the post. */
 async function getMetaPost(id: string) {
   const postId = Number(id);
   if (isNaN(postId)) return null;
@@ -17,13 +19,12 @@ async function getMetaPost(id: string) {
       park_name: parks.name,
       display_name: userProfiles.display_name,
       username: userProfiles.username,
-      visibility: sql<string>`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`,
     })
     .from(posts)
     .leftJoin(parks, eq(posts.park_code, parks.park_code))
     .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
     .leftJoin(visits, eq(posts.visit_id, visits.id))
-    .where(eq(posts.id, postId))
+    .where(and(eq(posts.id, postId), visibilityFilter(null)))
     .limit(1);
   return post ?? null;
 }
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   // Only public posts get a real preview — private/friends-only posts (and
   // missing posts) fall back to a generic teaser so nothing leaks to crawlers.
-  if (!post || post.visibility !== 'public') {
+  if (!post) {
     return {
       title: 'A post on ParkQuest',
       description: "Download ParkQuest to see this post and follow friends' national park adventures.",

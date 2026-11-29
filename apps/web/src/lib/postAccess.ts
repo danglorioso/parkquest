@@ -3,18 +3,24 @@ import { requireAdmin } from '@/lib/admin';
 import { getBlockedIds } from '@/lib/blocks';
 import { db } from '@/lib/db';
 import { posts, visits } from '@/lib/db/schema';
+import { hasOpenProfile } from '@/lib/profileAccess';
 
 // Visit posts inherit the linked visit's visibility; everything else uses the post's own
 export const effectiveVisibility = sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`;
 
-/** Posts the viewer can see. The query has to left join visits on posts.visit_id. */
+/**
+ * Posts the viewer can see: their own, public posts, and friends' posts that
+ * aren't private. If an author's profile is private, only friends see their
+ * public posts. The query has to left join visits on posts.visit_id.
+ */
 export function visibilityFilter(viewerId: string | null) {
-  if (!viewerId) return sql`${effectiveVisibility} = 'public'`;
+  const isPublic = and(sql`${effectiveVisibility} = 'public'`, hasOpenProfile(posts.clerk_user_id));
+  if (!viewerId) return isPublic;
   return or(
     eq(posts.clerk_user_id, viewerId),
-    sql`${effectiveVisibility} = 'public'`,
+    isPublic,
     and(
-      sql`${effectiveVisibility} = 'friends'`,
+      sql`${effectiveVisibility} IN ('public', 'friends')`,
       sql`EXISTS(
         SELECT 1 FROM friendships f
         WHERE f.status = 'accepted'
