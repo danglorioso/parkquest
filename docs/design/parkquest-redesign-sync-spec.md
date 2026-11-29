@@ -272,7 +272,7 @@ Everything here is additive and invisible to current users. It stays on `groundw
 
 ### Phase 2: iPhone and iPad (on the `redesign` branch)
 - Create `redesign` from `groundwork`. Each screen gets its own short branch into `redesign`. Merge `groundwork` (and any `main` hotfixes) into `redesign` whenever they change.
-- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number so it installs alongside testing of the live app (2.0.5). Point it at the `redesign` Vercel branch URL for the API, so testing never needs anything on `main`. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
+- Add a second **Xcode Cloud workflow** that builds `redesign` to **TestFlight internal testing only**, with a distinct build number. These builds use the same bundle ID as the live app (2.0.5), so installing one replaces the App Store app on that device. That's expected: data is server-side, and reinstalling from the App Store goes back. Don't create a separate bundle ID. Point it at the `redesign` Vercel branch URL for the API, so testing never needs anything on `main`. Make sure `ci_post_clone.sh` provides the same env vars (see CLAUDE.md: a missing Clerk key once shipped a crashing build).
 - **Build order:**
   1. Shell: the tab bar with real Liquid Glass and the orange + kept in the middle, native sheets, the top fade, Appearance in Settings only
   2. You / Passport: the card graphics, seal, microprint and foil stats. **Don't touch the gyroscope effect**; remove the tilt only.
