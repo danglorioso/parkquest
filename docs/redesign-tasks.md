@@ -45,10 +45,10 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 - [x] **0c. Create `groundwork`** from `main` (after 0b is merged or set aside) and push it. Every Phase 1 session works here. Database scripts run against production but only add tables and nullable columns, so the live app is unaffected.
 
-- [ ] **1. Design tokens**
-  - [ ] One token source (light and dark): colors, type scale, radii, spacing, sentence-case label rule
-  - [ ] Web: CSS variables mapped into the Tailwind/shadcn theme, unused
-  - [ ] iOS: `theme` module, unused
+- [x] **1. Design tokens**
+  - [x] One token source (light and dark): colors, type scale, radii, spacing, sentence-case label rule
+  - [x] Web: CSS variables mapped into the Tailwind/shadcn theme, unused
+  - [x] iOS: `theme` module, unused
 - [ ] **2. Badges data**
   - [ ] Additive columns on `custom_badges`: level, color family, line icon (hand-written SQL script)
   - [ ] Backfill script mapping current tiers and emoji to the new fields
