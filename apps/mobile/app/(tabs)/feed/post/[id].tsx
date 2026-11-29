@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Wordmark } from '@/components/Wordmark';
 import { STATIC, dyn, useColors } from '@/lib/palette';
 import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { isPostNumber, isPostShareId } from '@parkquest/types';
 
 // Offshoot of the feed tab, so back navigation and the bottom tab bar behave
 // like any other feed screen. Also the target for the `/p/<id>` Universal
@@ -34,7 +35,7 @@ export default function PostDetailScreen() {
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
-    if (!id || isNaN(Number(id))) { setFailed(true); return; }
+    if (!id || !(isPostNumber(id) || isPostShareId(id))) { setFailed(true); return; }
     const tok = await getToken();
     if (!tok) { setFailed(true); return; }
     setToken(tok);

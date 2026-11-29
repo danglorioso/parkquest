@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { and, eq } from 'drizzle-orm';
+import { isPostShareId } from '@parkquest/types';
 import { db } from '@/lib/db';
-import { posts, parks, visits } from '@/lib/db/schema';
+import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
 import { visibilityFilter } from '@/lib/postAccess';
+import { postFromLink } from '@/lib/postLinks';
 import { PostFallbackClient } from './PostFallbackClient';
 
 export const APP_STORE_ID: string | null = '6778208311';
@@ -10,17 +12,21 @@ export const APP_STORE_URL: string | null = 'https://apps.apple.com/us/app/parkq
 
 /** Null unless anyone can see the post. */
 async function getMetaPost(id: string) {
-  const postId = Number(id);
-  if (isNaN(postId)) return null;
+  const matchesLink = postFromLink(id);
+  if (!matchesLink) return null;
   const [post] = await db
     .select({
+      caption: posts.caption,
       photos: posts.photos,
       park_name: parks.name,
+      display_name: userProfiles.display_name,
+      username: userProfiles.username,
     })
     .from(posts)
     .leftJoin(parks, eq(posts.park_code, parks.park_code))
+    .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
     .leftJoin(visits, eq(posts.visit_id, visits.id))
-    .where(and(eq(posts.id, postId), visibilityFilter(null)))
+    .where(and(matchesLink, visibilityFilter(null)))
     .limit(1);
   return post ?? null;
 }
@@ -38,8 +44,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     };
   }
 
-  const title = post.park_name ? `${post.park_name} on ParkQuest` : 'A post on ParkQuest';
-  const description = 'See this national park adventure on ParkQuest.';
+  let title = post.park_name ? `${post.park_name} on ParkQuest` : 'A post on ParkQuest';
+  let description = 'See this national park adventure on ParkQuest.';
+  // Only random links show who posted. Numbers can be guessed, and signed-out
+  // posts include them without a name.
+  if (isPostShareId(id)) {
+    const author = post.display_name || (post.username ? `@${post.username}` : 'A ParkQuest explorer');
+    title = post.park_name ? `${author} at ${post.park_name}` : `A post from ${author}`;
+    description = post.caption || `See ${author}'s national park adventure on ParkQuest.`;
+  }
   const image = Array.isArray(post.photos) && post.photos.length > 0
     ? (typeof post.photos[0] === 'string' ? post.photos[0] : (post.photos[0] as { url: string }).url)
     : undefined;

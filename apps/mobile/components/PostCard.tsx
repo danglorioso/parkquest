@@ -29,12 +29,13 @@ import { ParkStamp } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgeDetailModal';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { ReportTargetType, ReportReason, CustomStampGlyph } from '@parkquest/types';
+import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph } from '@parkquest/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface FeedPost {
   id: number;
+  link_id?: string | null;
   caption: string | null;
   photos: string[] | null;
   park_code: string | null;
@@ -1516,7 +1517,7 @@ function PostCardImpl({
           onPress={async () => {
             // Universal Link — opens the app if installed, web fallback otherwise
             try {
-              await Share.share({ message: `Check out this post on ParkQuest! https://parkquest.me/p/${post.id}` });
+              await Share.share({ message: `Check out this post on ParkQuest! ${postUrl(post)}` });
             } catch {
               // user dismissed the share sheet
             }

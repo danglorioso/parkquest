@@ -153,7 +153,8 @@ export async function POST(request: Request) {
         .catch(() => {});
     }
 
-    return NextResponse.json(post, { status: 201 });
+    // Apps share link_id, never the random ID itself.
+    return NextResponse.json({ ...post, share_id: undefined }, { status: 201 });
   } catch (error) {
     console.error('Error creating post:', error);
     return NextResponse.json({ error: 'Failed to create post' }, { status: 500 });

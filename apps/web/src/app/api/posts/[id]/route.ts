@@ -7,6 +7,7 @@ import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { requireAdmin } from '@/lib/admin';
 import { getBlockedIds } from '@/lib/blocks';
 import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
+import { postFromLink, postLinkId } from '@/lib/postLinks';
 import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 export async function PATCH(
@@ -60,12 +61,13 @@ export async function GET(
   try {
     const { userId: viewerId } = await auth();
     const { id } = await params;
-    const postId = Number(id);
-    if (isNaN(postId)) return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
+    const matchesLink = postFromLink(id);
+    if (!matchesLink) return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
 
     const [post] = await db
       .select({
         id: posts.id,
+        link_id: postLinkId,
         caption: posts.caption,
         photos: posts.photos,
         park_code: posts.park_code,
@@ -117,7 +119,7 @@ export async function GET(
       .leftJoin(parks, eq(posts.park_code, parks.park_code))
       .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
       .leftJoin(visits, eq(posts.visit_id, visits.id))
-      .where(and(eq(posts.id, postId), visibilityFilter(viewerId)))
+      .where(and(matchesLink, visibilityFilter(viewerId)))
       .limit(1);
 
     // 404 (not 403) when it's hidden too, so post existence isn't leaked

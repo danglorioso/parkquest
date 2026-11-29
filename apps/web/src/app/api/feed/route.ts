@@ -7,6 +7,7 @@ import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { touchActivity } from '@/lib/activity';
 import { visibilityFilter } from '@/lib/postAccess';
+import { postLinkId } from '@/lib/postLinks';
 import { isProfileLocked } from '@/lib/profileAccess';
 
 export async function GET(request: Request) {
@@ -46,6 +47,7 @@ export async function GET(request: Request) {
     const feedPosts = await db
       .select({
         id: posts.id,
+        link_id: postLinkId,
         caption: posts.caption,
         photos: posts.photos,
         park_code: posts.park_code,

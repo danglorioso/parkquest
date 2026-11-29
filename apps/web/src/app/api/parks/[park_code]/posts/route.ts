@@ -6,6 +6,7 @@ import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema
 import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
 import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
+import { postLinkId } from '@/lib/postLinks';
 import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 // GET /api/parks/:park_code/posts — recent community activity for a park's
@@ -59,6 +60,7 @@ export async function GET(
     const rows = await db
       .select({
         id: posts.id,
+        link_id: postLinkId,
         caption: posts.caption,
         photos: posts.photos,
         park_code: posts.park_code,

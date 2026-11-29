@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { postLinkId } from '@/lib/postLinks';
 import { isPrivateProfile } from '@/lib/profileAccess';
 import { profileFields } from '@/lib/profileFields';
 import { canSeeVisit } from '@/lib/visitAccess';
@@ -108,6 +109,7 @@ export async function GET(
         .orderBy(userBadges.earned_at),
       db.select({
         id:                   posts.id,
+        link_id:              postLinkId,
         caption:              posts.caption,
         photos:               posts.photos,
         park_code:            posts.park_code,
@@ -255,6 +257,7 @@ export async function GET(
       })
       .map((p) => ({
         id:                   p.id,
+        link_id:              viewerId ? p.link_id : null,
         caption:              p.caption,
         visit_id:             p.visit_id,
         photos:               Array.isArray(p.photos)
