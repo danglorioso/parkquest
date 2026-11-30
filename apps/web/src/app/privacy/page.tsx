@@ -269,7 +269,7 @@ function PolicyContent() {
         <Ul items={[
           "To operate the app and provide all features: visit tracking, badges, journaling, the map, the planner, and the social feed.",
           "To authenticate you and keep your account secure.",
-          "To send transactional emails (email verification, password reset codes, device verification).",
+          "To send account emails: email verification, password reset codes, device verification, and a welcome email when you sign up.",
           "To calculate and award badges and achievements based on your visit history.",
           "To show your content to followers when you choose to share it publicly.",
           "To respond to support requests you submit.",
@@ -289,7 +289,7 @@ function PolicyContent() {
           "Expo — delivers push notifications in the iOS app. Receives your device's push token and the notification's text. expo.dev/privacy",
           "Sentry — error and performance reports from the iOS app, which can include device details and recent activity in the app. sentry.io/privacy",
           "Formspree — processes support form submissions and forwards them to us. formspree.io/legal/privacy-policy",
-          "Resend — sends email alerts to our team about new accounts, reports, and feedback. These can include your name, username, account ID, contact details, and what you wrote. resend.com/legal/privacy-policy",
+          "Resend — sends our welcome email, using your email address and first name. Also sends email alerts to our team about new accounts, reports, and feedback. The alerts can include your name, username, account ID, contact details, and what you wrote. resend.com/legal/privacy-policy",
         ]} />
         <P>We only share with these services the minimum data needed for them to perform their function.</P>
       </Section>
@@ -319,7 +319,7 @@ function PolicyContent() {
         <P><strong>Access and correction.</strong> You can view and update your profile information (username, name, profile photo) at any time in your account settings.</P>
         <P><strong>Deletion.</strong> You can delete your account from the account settings. This removes your personal data, visit records, journal entries, posts, and uploaded photos.</P>
         <P><strong>Data export.</strong> If you want a copy of your data, contact us through the support page and we will provide it within a reasonable time.</P>
-        <P><strong>Email communications.</strong> Transactional emails (verification codes, password resets) are necessary for the service to function and cannot be opted out of while you hold an account.</P>
+        <P><strong>Email communications.</strong> Transactional emails (verification codes, password resets) are necessary for the service to function and cannot be opted out of while you hold an account. We also send one welcome email when you create an account.</P>
       </Section>
 
       <Section title="9. Children's Privacy">
