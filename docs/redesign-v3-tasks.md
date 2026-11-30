@@ -72,12 +72,12 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Other-person profile endpoint: stamps, badges, mutual friends count (omit the field when 0), privacy-aware
   - [x] Change-email flow endpoints (start, verify code, confirm) if the current one is a single call (not needed: Clerk's app SDK already has separate steps, and the iPhone app uses them)
 - [ ] **7. Emails**
-  - [ ] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark, as files in the repo
+  - [x] Rebuild the 5 templates (verification code, password reset, change-email confirm, change-email heads-up, welcome), each light and dark, as files in the repo
     - Clerk has no separate template for change-email codes. `verification_code` is the only one for codes other than password reset, and it can't tell why a code was requested. Write one version that works for sign-in, sign-up and changing an email, so this becomes 4 templates.
     - The heads-up is Clerk's `primary_email_address_changed`. Its variables are the app's details and `new_email_address`, with no time or place.
     - Both code templates can use `requested_from` and `requested_at`. Check a real email before using `requested_from`: the design never shows an IP address.
   - [ ] Send a test of each to Dan's address only
-  - [ ] Don't change the Clerk templates yet: Clerk sends to every live user immediately. Pasting them into Clerk is a launch-day step (session 45).
+  - [x] Don't change the Clerk templates yet: Clerk sends to every live user immediately. Updating them in Clerk is a launch-day step (session 45).
 
 ## Phase 2: iPhone and iPad (on `redesign-v3`, tested on TestFlight internal)
 
@@ -198,6 +198,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Show "Sign up to see all N posts" with `community_total` from `/api/parks/[park_code]/posts`
     - Once the new landing page replaces the old one, remove `/api/public/showcase`
 - [ ] **40. Sign-in, create account, onboarding** (`Dialog`)
+  - Nothing sends the welcome email yet. Decide when it should go out, then send it once per new account with `welcomeEmail()` and the real counts.
 - [ ] **41. Admin, part 1**
   - [ ] Admin shell: gold admin accent, sticky "Admin mode" bar, Exit admin
   - [ ] Dashboard: tiles with comparisons, Needs attention, funnel, heatmap, 12-month calendar, top parks, new people, latest activity
@@ -215,7 +216,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
   - [ ] Build the release from `redesign-v3` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
-  - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), paste the new email templates into Clerk, then press Release in App Store Connect
+  - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), update the email templates in Clerk, then press Release in App Store Connect
+    - Custom email templates need Clerk Pro. Check the plan well before launch day.
+    - First check that https://www.parkquest.me/email/app-icon.png loads, and save a copy of each current template.
+    - Update each one through Clerk's API with its file in `apps/web/emails/clerk/`. The files are regular HTML, and Clerk's docs don't say the dashboard editor accepts that. Claude writes the exact commands, and Dan runs them.
+    - Check that each sender is right and that replies go to support@parkquest.me. Then request a sign-in code and a password reset code on Dan's account, and check that each arrives and works. If one doesn't, put its saved copy back.
   - [ ] Check web and a fresh App Store install; keep `pre-redesign-v3` and the build of the live app (2.0.5) for two weeks as the rollback
   - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
   - [ ] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then.
