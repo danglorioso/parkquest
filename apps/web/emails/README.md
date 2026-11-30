@@ -8,23 +8,31 @@ node apps/web/scripts/build-emails.mjs
 
 Add `--check` to see whether the files are up to date. The emails include light and dark styles.
 
-| Email | Sent by | File |
+| Email | In use? | File |
 |---|---|---|
-| Code for signing in, signing up or changing an email | Clerk | `clerk/verification_code` |
-| Password reset code | Clerk | `clerk/reset_password_code` |
-| Email changed | Clerk | `clerk/primary_email_address_changed` |
-| Welcome | Resend, with `welcomeEmail()` | `welcome` (an example). Nothing sends it yet. |
+| Welcome | **Yes.** `src/lib/sendWelcomeEmail.ts` sends it through Resend when Clerk reports a new account. | `welcome` (an example) |
+| Code for signing in, signing up or changing an email | No | `clerk/verification_code` |
+| Password reset code | No | `clerk/reset_password_code` |
+| Email changed | No | `clerk/primary_email_address_changed` |
+
+**ParkQuest uses Clerk's free plan, which doesn't include custom templates.** People get Clerk's standard versions of the other three. These files are only for Clerk Pro.
 
 - **`.html`** is the email. **`.txt`** is the plain-text version. Clerk's templates don't have a field for it.
 - **`.json`** is what Clerk's API needs: the name, subject, HTML and Reply-To (`support`). It doesn't set the sender.
 
-## Clerk's limits
+## Clerk's limits, if these are ever used
 
-- **Plan:** custom email templates need Clerk Pro.
 - **Code:** it can't be split into separate boxes, so it's in one box. The same email covers sign-in, sign-up and changing an email, because the template can't tell which one it's for.
 - **Place:** `requested_from` includes an IP address, so don't use it. `requested_at` is only a time.
 - **New address:** the changed-email notice has to include `new_email_address`, so it can't be partly hidden.
+- **Updating:** changes to a live template reach every user right away, so save a copy of the current one first.
 
-## Launch day
+## Sending tests
 
-**Don't update Clerk before then.** Changes there reach every live user right away. The steps are in session 45 of `docs/redesign-v3-tasks.md`.
+From `apps/web`, with `RESEND_API_KEY` in `.env.local`:
+
+```sh
+node scripts/send-test-emails.mjs --to you@example.com
+```
+
+Add `--dry-run` to list the emails without sending them. Remove the key afterward. With it there, a local server can send real emails, such as admin alerts.
