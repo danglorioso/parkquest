@@ -80,11 +80,15 @@ export async function deleteUserData(userId: string) {
   ]);
 }
 
-// Each step throws if it fails, and it's safe to run them all again.
-export async function deleteUserAccount(userId: string) {
-  // Photos first: if they can't be deleted, the account is kept.
+// Photos first: if they can't be deleted, the data is kept.
+async function deletePhotosAndData(userId: string) {
   await deleteAllR2PhotosForUser(userId);
   await deleteUserData(userId);
+}
+
+// Each step throws if it fails, and it's safe to run them all again.
+export async function deleteUserAccount(userId: string) {
+  await deletePhotosAndData(userId);
 
   const clerk = await clerkClient();
   try {
@@ -95,4 +99,22 @@ export async function deleteUserAccount(userId: string) {
     // a missing Clerk user instead of failing the whole purge.
     if ((error as { status?: number }).status !== 404) throw error;
   }
+}
+
+/**
+ * Cleans up an account that was deleted in Clerk. Throws without changing
+ * anything unless Clerk confirms the account is gone. Safe to run again.
+ */
+export async function cleanUpDeletedAccount(userId: string) {
+  const clerk = await clerkClient();
+  const exists = await clerk.users.getUser(userId).then(
+    () => true,
+    (error) => {
+      if ((error as { status?: number } | null)?.status === 404) return false;
+      throw error;
+    }
+  );
+  if (exists) throw new Error('The account still exists in Clerk');
+
+  await deletePhotosAndData(userId);
 }

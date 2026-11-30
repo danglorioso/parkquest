@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Webhook } from 'svix';
+import { cleanUpDeletedAccount } from '@/lib/deleteUser';
 import { createUserProfileFromWebhook } from '@/lib/ensureUserProfile';
+import { isUserId } from '@/lib/userId';
 
 // Closes the gap where a user exists in Clerk but never gets a
 // user_profiles row — previously that only happened reactively, via
@@ -14,9 +16,12 @@ import { createUserProfileFromWebhook } from '@/lib/ensureUserProfile';
 // so the row gets created unconditionally, at signup, regardless of which
 // client flow (or none) runs afterward.
 //
+// `user.deleted` cleans up accounts deleted in Clerk. Our own delete buttons
+// also trigger it, after they've cleaned up, so it finds nothing left to do.
+//
 // Setup required in the Clerk Dashboard (Webhooks): endpoint URL
-// https://www.parkquest.me/api/webhooks/clerk, subscribed to `user.created`,
-// with the signing secret set here as CLERK_WEBHOOK_SECRET.
+// https://www.parkquest.me/api/webhooks/clerk, subscribed to `user.created`
+// and `user.deleted`, with the signing secret set here as CLERK_WEBHOOK_SECRET.
 export async function POST(request: Request) {
   const secret = process.env.CLERK_WEBHOOK_SECRET;
   if (!secret) {
@@ -64,6 +69,20 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error('Error creating user_profiles row from Clerk webhook:', error);
       return NextResponse.json({ error: 'Failed to create profile' }, { status: 500 });
+    }
+  }
+
+  if (event.type === 'user.deleted') {
+    const { id } = event.data;
+    if (!isUserId(id)) {
+      return NextResponse.json({ error: 'Invalid user ID' }, { status: 400 });
+    }
+    try {
+      await cleanUpDeletedAccount(id);
+    } catch (error) {
+      // Clerk sends the event again after an error.
+      console.error('Error cleaning up a deleted account:', error);
+      return NextResponse.json({ error: 'Failed to clean up account' }, { status: 500 });
     }
   }
 
