@@ -1,6 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { Webhook } from 'svix';
 import { createUserProfileFromWebhook } from '@/lib/ensureUserProfile';
+import { sendWelcomeEmail } from '@/lib/sendWelcomeEmail';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Closes the gap where a user exists in Clerk but never gets a
 // user_profiles row — previously that only happened reactively, via
@@ -13,6 +16,9 @@ import { createUserProfileFromWebhook } from '@/lib/ensureUserProfile';
 // the account is real. This listens for Clerk's own `user.created` event
 // so the row gets created unconditionally, at signup, regardless of which
 // client flow (or none) runs afterward.
+//
+// It also sends the welcome email. That isn't done when the profile row is
+// created, because older accounts can get theirs much later.
 //
 // Setup required in the Clerk Dashboard (Webhooks): endpoint URL
 // https://www.parkquest.me/api/webhooks/clerk, subscribed to `user.created`,
@@ -48,7 +54,9 @@ export async function POST(request: Request) {
     const data = event.data as {
       id: string;
       username: string | null;
-      email_addresses: { email_address: string }[];
+      email_addresses: { id: string; email_address: string }[];
+      primary_email_address_id: string | null;
+      created_at: number;
       first_name: string | null;
       last_name: string | null;
       image_url: string | null;
@@ -64,6 +72,21 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error('Error creating user_profiles row from Clerk webhook:', error);
       return NextResponse.json({ error: 'Failed to create profile' }, { status: 500 });
+    }
+
+    const email =
+      data.email_addresses.find((e) => e.id === data.primary_email_address_id) ?? data.email_addresses[0];
+    // Clerk can send an event again later. Resend ignores repeats for a day, so
+    // skip anything older than that.
+    const isNewAccount = Date.now() - data.created_at < DAY_MS;
+    if (email && isNewAccount) {
+      after(() =>
+        sendWelcomeEmail({
+          userId: data.id,
+          email: email.email_address,
+          firstName: data.first_name,
+        }).catch((error) => console.error('Error sending the welcome email:', error))
+      );
     }
   }
 

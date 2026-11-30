@@ -1,9 +1,11 @@
 // The account emails, based on the "Emails" page in the v3 design.
 //
-// - Clerk sends the codes and the changed-email notice. Their files are
-//   generated from here, with Clerk's {{variables}} left in. After any edit, run
-//   `node apps/web/scripts/build-emails.mjs`. See apps/web/emails/README.md.
-// - Resend sends the welcome email, from welcomeEmail().
+// - Only welcomeEmail() is in use (see sendWelcomeEmail.ts). Resend sends it.
+// - The codes and the changed-email notice are Clerk's standard emails, because
+//   its free plan doesn't include custom templates. These versions are for Clerk
+//   Pro, and their files keep Clerk's {{variables}}.
+// - After any edit, run `node apps/web/scripts/build-emails.mjs`. See
+//   apps/web/emails/README.md.
 //
 // Node runs this file directly, so keep it free of imports and of TypeScript
 // that needs compiling (enums, namespaces).
@@ -141,7 +143,7 @@ const footerText = (reason = 'You’re getting this because someone used this ad
   `--\nParkQuest · Every park. One journal.\n${reason}\nHelp: ${SITE}/support\nPrivacy: ${SITE}/privacy\n`;
 
 /**
- * Clerk uses this for every code except password resets: signing in, signing up
+ * Clerk would use this for every code except password resets: signing in, signing up
  * and changing an email. It can't tell which one it's for, so the wording has to
  * work for all three.
  *
