@@ -262,7 +262,8 @@ function PolicyContent() {
         <P><strong>Profile and social content.</strong> We store your profile photo, bio, follower/following relationships, posts you publish to the feed, reactions, and comments.</P>
         <P><strong>Trip plans.</strong> Itineraries, dates, and parks you add to the planner are stored in your account.</P>
         <P><strong>Support communications.</strong> If you contact us through the support form we collect your name, email address, and the message you send.</P>
-        <P><strong>Usage data.</strong> We collect anonymized analytics about how pages are visited — page views and general interaction events — to understand how the app is being used and to improve it. This data does not include personally identifiable information.</P>
+        <P><strong>Usage data.</strong> We collect anonymized analytics about how pages are visited — page views and general interaction events — to understand how the app is being used and to improve it. These page analytics do not include personally identifiable information.</P>
+        <P><strong>Device and activity data.</strong> We store a token so we can send push notifications to your device. We also record the days your account is active, and the last time it was active each day. The iOS app may also send error and performance reports, which can include device details and recent activity in the app.</P>
       </Section>
 
       <Section title="2. How We Use Your Information">
