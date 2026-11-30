@@ -218,6 +218,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
       - Set the privacy policy's effective date to the merge date. Dan has approved the welcome email wording.
       - Done Nov 29: Dan registered our senders with Apple's private email relay. They're the domains `parkquest.me` and `send.parkquest.me`, and the address `notifications@parkquest.me`. If the sender changes, register the new one, or Apple blocks the email for people using Hide My Email.
     - After merging: check that https://www.parkquest.me/email/app-icon.png loads. Then create a test account and check that it gets one welcome email.
+    - Also after merging, check account deletion again on parkquest.me, never on a preview (previews use the production database). Make a throwaway account, log a visit with a photo, then delete the account. Check that its profile is gone and the photo's link stops working (a cached copy may still load briefly).
+  - [ ] Before 3.0.0, clean up the nine old posts (June 8–11) that have no profile and can show as by "Explorer". Recheck the count, then make a fresh Neon backup. Show Dan its name, the exact SQL and the row counts, and wait for an OK. This also removes any likes and comments on those posts. Leave the photos, visits and other data alone.
   - [ ] Build the release from `redesign-v3` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
   - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), then press Release in App Store Connect
