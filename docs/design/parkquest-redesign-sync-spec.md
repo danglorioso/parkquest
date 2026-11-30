@@ -315,7 +315,7 @@ Everything here is additive and invisible to current users. It stays on `groundw
 1. Final pass on both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`.
 2. About a week before launch, merge `groundwork` into `main` (backend only; the live web and app look the same).
 3. Submit the iOS build from `redesign-v3`, pointed at the production API, with **"Manually release this version"** selected.
-4. On launch day: merge `redesign-v3` into `main` with a merge commit, not a squash, so the history stays readable (web goes live), switch the Clerk email templates, then press Release in App Store Connect.
+4. On launch day: merge `redesign-v3` into `main` with a merge commit, not a squash, so the history stays readable (web goes live), then press Release in App Store Connect.
 5. Keep `pre-redesign-v3` and the previous app build available for at least two weeks.
 
 **Not chosen, and why:** a feature flag on `main` (a per-user Clerk metadata `redesign: true`) avoids one large merge at the end, but every screen would exist twice in the code until launch. For a mostly visual redesign that touches every screen, the integration branch is simpler. Flags are still the right tool for individual post-launch features.

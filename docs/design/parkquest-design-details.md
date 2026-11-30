@@ -444,10 +444,10 @@ There's no permission prompt during onboarding. Location is asked for in context
 - **Subject lines:** lead with the code ("482913 is your ParkQuest code") so it shows on the lock screen and in iOS autofill.
 - **Privacy:** show a city and time, never a raw IP address.
 - **Build:** codes go through Clerk custom templates, notices through Resend. Use table-based HTML with inline styles, plus a plain-text part.
-- **As built (Nov 29):** Clerk's limits changed a few things (see `apps/web/emails/README.md`).
-  - Clerk sends the changed-email notice, with the full new address. There are 4 templates, because one code email covers sign-in, sign-up and changing an email.
+- **As built (Nov 29):** only the **welcome email** uses these designs. ParkQuest stays on Clerk's free plan, which doesn't include custom templates, so people get Clerk's standard versions of the others (owner decision). The three Clerk designs are kept in case that changes, with these differences (see `apps/web/emails/README.md`):
+  - Clerk would send the changed-email notice, with the full new address. There are 4 templates, because one code email covers sign-in, sign-up and changing an email.
   - The code is in one box instead of six. Emails show no place, because Clerk only gives it together with an IP address. The sign-in code email shows a time.
-  - Security emails say to write to support@parkquest.me instead of replying. "ParkQuest will never ask you for this code" is now "We'll never ask you to share this code", because the app does ask people to enter it.
+  - Password reset says to write to support@parkquest.me instead of replying. The changed-email notice says to contact us there right away, and no longer promises to undo the change within 7 days (owner decision). "ParkQuest will never ask you for this code" is now "We'll never ask you to share this code", because the app does ask people to enter it.
   - The welcome email shows ParkQuest's real counts and says "Park Areas". Small gray text is a little stronger, so it passes AA.
 
 ## iPhone + iPad review before build (✅ Nov 28)
