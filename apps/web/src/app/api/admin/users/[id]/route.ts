@@ -45,7 +45,15 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     return NextResponse.json({ error: 'Confirmation text does not match username' }, { status: 400 });
   }
 
-  await deleteUserAccount(id);
+  try {
+    await deleteUserAccount(id);
+  } catch (error) {
+    console.error('Error deleting account:', error);
+    return NextResponse.json(
+      { error: "Couldn't finish deleting this account. Try again. If they're no longer listed, delete them in Clerk." },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({ success: true });
 }
