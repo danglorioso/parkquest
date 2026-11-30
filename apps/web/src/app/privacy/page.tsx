@@ -12,7 +12,7 @@ function topoPattern(color: string, opacity: number): string {
 }
 
 export default function PrivacyPage() {
-  const EFFECTIVE_DATE = "June 9, 2026";
+  const EFFECTIVE_DATE = "November 29, 2026";
 
   return (
     <div style={{ minHeight: "100dvh", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
@@ -262,7 +262,8 @@ function PolicyContent() {
         <P><strong>Profile and social content.</strong> We store your profile photo, bio, follower/following relationships, posts you publish to the feed, reactions, and comments.</P>
         <P><strong>Trip plans.</strong> Itineraries, dates, and parks you add to the planner are stored in your account.</P>
         <P><strong>Support communications.</strong> If you contact us through the support form we collect your name, email address, and the message you send.</P>
-        <P><strong>Usage data.</strong> We collect anonymized analytics about how pages are visited — page views and general interaction events — to understand how the app is being used and to improve it. This data does not include personally identifiable information.</P>
+        <P><strong>Usage data.</strong> We collect anonymized analytics about how pages are visited — page views and general interaction events — to understand how the app is being used and to improve it. These page analytics do not include personally identifiable information.</P>
+        <P><strong>Device and activity data.</strong> We store a token so we can send push notifications to your device. We also record the days your account is active, and the last time it was active each day. The iOS app may also send error and performance reports, which can include device details and recent activity in the app.</P>
       </Section>
 
       <Section title="2. How We Use Your Information">
@@ -284,8 +285,12 @@ function PolicyContent() {
           "Clerk — authentication and user management. Handles sign-in, sign-up, OAuth flows, session management, and email verification. clerk.com/privacy",
           "Apple Sign In / Google Sign In — OAuth identity providers. Used only if you choose to sign in with Apple or Google.",
           "Vercel — hosting and edge infrastructure. Also provides the anonymous analytics we use. vercel.com/legal/privacy-policy",
+          "Neon — database hosting. Stores your account details, visits, posts, and other ParkQuest data. neon.com/privacy-policy",
           "Cloudflare R2 — object storage used to host photos and files you upload.",
+          "Expo — delivers push notifications in the iOS app. Receives your device's push token and the notification's text. expo.dev/privacy",
+          "Sentry — error and performance reports from the iOS app, which can include device details and recent activity in the app. sentry.io/privacy",
           "Formspree — processes support form submissions and forwards them to us. formspree.io/legal/privacy-policy",
+          "Resend — sends email alerts to our team about new accounts, reports, and feedback. These can include your name, username, account ID, contact details, and what you wrote. resend.com/legal/privacy-policy",
         ]} />
         <P>We only share with these services the minimum data needed for them to perform their function.</P>
       </Section>
