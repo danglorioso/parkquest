@@ -23,12 +23,15 @@ export function touchActivity(userId: string) {
 
   after(async () => {
     try {
+      // Only if they have a profile, so a deleted account isn't recorded again.
       await db.execute(sql`
-        UPDATE user_profiles SET last_seen_at = NOW() WHERE clerk_user_id = ${userId}
-      `);
-      await db.execute(sql`
+        WITH seen AS (
+          UPDATE user_profiles SET last_seen_at = NOW()
+          WHERE clerk_user_id = ${userId}
+          RETURNING clerk_user_id
+        )
         INSERT INTO user_activity_days (clerk_user_id, day, last_seen_at)
-        VALUES (${userId}, (NOW() AT TIME ZONE 'America/New_York')::date, NOW())
+        SELECT clerk_user_id, (NOW() AT TIME ZONE 'America/New_York')::date, NOW() FROM seen
         ON CONFLICT (clerk_user_id, day) DO UPDATE SET last_seen_at = NOW()
       `);
     } catch (err) {

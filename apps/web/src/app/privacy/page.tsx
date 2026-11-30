@@ -318,7 +318,7 @@ function PolicyContent() {
 
       <Section title="8. Your Rights and Choices">
         <P><strong>Access and correction.</strong> You can view and update your profile information (username, name, profile photo) at any time in your account settings.</P>
-        <P><strong>Deletion.</strong> You can delete your account from the account settings. This removes your personal data, visit records, journal entries, posts, and uploaded photos.</P>
+        <P><strong>Deletion.</strong> You can delete your account from the account settings. This removes your personal data, visit records, journal entries, posts, and uploaded photos. We keep any feedback you sent, but remove your account ID, name, and email address from it. If you included personal details in a message, contact us and we&apos;ll remove those too. We also keep a record of active days under a random ID, so our active-user counts stay accurate. It doesn&apos;t identify you.</P>
         <P><strong>Data export.</strong> If you want a copy of your data, contact us through the support page and we will provide it within a reasonable time.</P>
         <P><strong>Email communications.</strong> Transactional emails (verification codes, password resets) are necessary for the service to function and cannot be opted out of while you hold an account. We also send one welcome email when you create an account.</P>
       </Section>
