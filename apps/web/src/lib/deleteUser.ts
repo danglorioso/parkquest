@@ -65,6 +65,11 @@ export async function deleteUserData(userId: string) {
     db.delete(comments).where(eq(comments.user_id, userId)),
     db.delete(posts).where(eq(posts.clerk_user_id, userId)),
     db.delete(visits).where(eq(visits.clerk_user_id, userId)),
+    // Remove them from trips where other people tagged them.
+    db
+      .update(visits)
+      .set({ companions: sql`${visits.companions} - ${userId}::text` })
+      .where(sql`${visits.companions} @> ${JSON.stringify([userId])}::jsonb`),
     db.delete(friendships).where(
       or(eq(friendships.requester_id, userId), eq(friendships.recipient_id, userId))
     ),
