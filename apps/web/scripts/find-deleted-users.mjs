@@ -1,8 +1,8 @@
 /**
  * Finds user_profiles rows whose Clerk account no longer exists — i.e. users
- * who deleted their account (or were deleted in the Clerk dashboard). There
- * is no user.deleted webhook wired up, so deletion leaves the profile row
- * (and all their content rows) behind; this diff surfaces them.
+ * who deleted their account (or were deleted in the Clerk dashboard) and
+ * weren't cleaned up. The Clerk webhook cleans up on user.deleted, so this
+ * finds accounts deleted before that, or whose cleanup failed.
  *
  * Read-only. Prints username, display name, clerk_user_id, signup date, and
  * content counts for each profile missing from Clerk.
