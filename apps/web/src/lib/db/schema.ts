@@ -303,13 +303,14 @@ export type NewReport = typeof reports.$inferInsert;
 
 export const feedback = pgTable('feedback', {
   id: serial('id').primaryKey(),
-  // Always attached server-side (auth'd user), even for "anonymous" submissions —
-  // used for abuse prevention/follow-up, never shown to the submitter as a caveat.
+  // Always attached server-side (auth'd user), even when the contact info is
+  // blank, for abuse prevention/follow-up. The form says so. It becomes
+  // 'deleted' when the account is deleted (see lib/deleteUser.ts).
   user_id: varchar('user_id', { length: 255 }).notNull(),
   category: varchar('category', { length: 20 }).notNull(), // 'bug' | 'suggestion' | 'question' | 'other'
   page: varchar('page', { length: 100 }),                  // which screen/section they were on, free text
   message: text('message').notNull(),
-  contact_name: varchar('contact_name', { length: 255 }),   // optional — blank means they chose to stay anonymous
+  contact_name: varchar('contact_name', { length: 255 }),   // optional
   contact_email: varchar('contact_email', { length: 255 }),
   status: varchar('status', { length: 20 }).notNull().default('open'), // 'open' | 'read' | 'resolved'
   created_at: timestamp('created_at').defaultNow().notNull(),
