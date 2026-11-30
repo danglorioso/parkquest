@@ -215,8 +215,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
     - This also starts the welcome email. Before merging:
-      - Dan approves the privacy policy update, which adds Resend and the welcome email.
-      - Dan adds `parkquest.me` and `send.parkquest.me` to Apple's private email relay settings. Otherwise Apple blocks the email for people using Hide My Email.
+      - Set the privacy policy's effective date to the merge date. Dan has approved the welcome email wording.
+      - Dan registers our senders with Apple's private email relay: the domains `parkquest.me` and `send.parkquest.me`, and the address `notifications@parkquest.me`. Otherwise Apple blocks the email for people using Hide My Email. Keep any senders already listed.
     - After merging: check that https://www.parkquest.me/email/app-icon.png loads. Then create a test account and check that it gets one welcome email.
   - [ ] Build the release from `redesign-v3` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
