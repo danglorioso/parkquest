@@ -189,20 +189,20 @@ export function passwordResetEmail(code: string): Email {
 /** Clerk's template has to include the whole new address, so it can't be partly hidden. */
 export function emailChangedEmail(newEmail: string): Email {
   const subject = 'Your ParkQuest email was changed';
-  const undo = 'within 7 days and we’ll undo it and lock the account while we check.';
+  const help = 'and we’ll help.';
   return {
     subject,
     html: renderHtml({
       subject,
-      preheader: `Wasn’t you? Email ${SUPPORT} within 7 days.`,
+      preheader: `Wasn’t you? Contact us right away at ${SUPPORT}.`,
       title: 'Your email was changed',
       intro: `Your ParkQuest sign-in email is now ${bold(newEmail)}. Codes and notices will go there from now on.`,
       content: `${gap(20)}
 <table ${TABLE}><tr><td class="box soft" style="padding:14px;border-radius:12px;background-color:${c.box};color:${c.soft};${FONT};font-size:14px;line-height:20px">${bold(
         'Wasn’t you?'
-      )} Email ${supportLink} ${undo}</td></tr></table>`,
+      )} Contact us right away at ${supportLink} ${help}</td></tr></table>`,
     }),
-    text: `Your ParkQuest sign-in email is now ${newEmail}. Codes and notices will go there from now on.\n\nWasn’t you? Email ${SUPPORT} ${undo}\n\n${footerText()}`,
+    text: `Your ParkQuest sign-in email is now ${newEmail}. Codes and notices will go there from now on.\n\nWasn’t you? Contact us right away at ${SUPPORT} ${help}\n\n${footerText()}`,
   };
 }
 
