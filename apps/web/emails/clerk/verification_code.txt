@@ -1,0 +1,12 @@
+Your ParkQuest code: {{otp_code}}
+
+Enter this code in ParkQuest to continue. It expires in 10 minutes.
+
+Didn’t ask for this? Someone may have typed your email by mistake. You can ignore this.
+Requested {{requested_at}}. We’ll never ask you to share this code.
+
+--
+ParkQuest · Every park. One journal.
+You’re getting this because someone used this address on parkquest.me.
+Help: https://www.parkquest.me/support
+Privacy: https://www.parkquest.me/privacy

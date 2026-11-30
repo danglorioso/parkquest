@@ -1,0 +1,9 @@
+Your ParkQuest sign-in email is now {{new_email_address}}. Codes and notices will go there from now on.
+
+Wasn’t you? Email support@parkquest.me within 7 days and we’ll undo it and lock the account while we check.
+
+--
+ParkQuest · Every park. One journal.
+You’re getting this because someone used this address on parkquest.me.
+Help: https://www.parkquest.me/support
+Privacy: https://www.parkquest.me/privacy
