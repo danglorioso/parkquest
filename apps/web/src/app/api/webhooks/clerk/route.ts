@@ -1,7 +1,9 @@
 import { NextResponse, after } from 'next/server';
 import { Webhook } from 'svix';
+import { cleanUpDeletedAccount } from '@/lib/deleteUser';
 import { createUserProfileFromWebhook } from '@/lib/ensureUserProfile';
 import { sendWelcomeEmail } from '@/lib/sendWelcomeEmail';
+import { isUserId } from '@/lib/userId';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -20,9 +22,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // It also sends the welcome email. That isn't done when the profile row is
 // created, because older accounts can get theirs much later.
 //
+// `user.deleted` cleans up accounts deleted in Clerk. Our own delete buttons
+// also trigger it, after they've cleaned up, so it finds nothing left to do.
+//
 // Setup required in the Clerk Dashboard (Webhooks): endpoint URL
-// https://www.parkquest.me/api/webhooks/clerk, subscribed to `user.created`,
-// with the signing secret set here as CLERK_WEBHOOK_SECRET.
+// https://www.parkquest.me/api/webhooks/clerk, subscribed to `user.created`
+// and `user.deleted`, with the signing secret set here as CLERK_WEBHOOK_SECRET.
 export async function POST(request: Request) {
   const secret = process.env.CLERK_WEBHOOK_SECRET;
   if (!secret) {
@@ -87,6 +92,20 @@ export async function POST(request: Request) {
           firstName: data.first_name,
         }).catch((error) => console.error('Error sending the welcome email:', error))
       );
+    }
+  }
+
+  if (event.type === 'user.deleted') {
+    const { id } = event.data;
+    if (!isUserId(id)) {
+      return NextResponse.json({ error: 'Invalid user ID' }, { status: 400 });
+    }
+    try {
+      await cleanUpDeletedAccount(id);
+    } catch (error) {
+      // Clerk sends the event again after an error.
+      console.error('Error cleaning up a deleted account:', error);
+      return NextResponse.json({ error: 'Failed to clean up account' }, { status: 500 });
     }
   }
 
