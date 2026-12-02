@@ -83,12 +83,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 ## Phase 2: iPhone and iPad (on `redesign-v3`, tested on TestFlight internal)
 
 - [ ] **8. Branch and builds**
-  - [ ] Create `redesign-v3` from `groundwork` and push it
+  - [x] Create `redesign-v3` from `groundwork` and push it
   - [ ] Set the version to 3.0.0 on `redesign-v3`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
     - Change both `MARKETING_VERSION` lines in the Xcode project and `version` in `app.json`.
     - Edit Profile (`apps/mobile/app/profile/edit.tsx`) reads its version and build from `app.json`, so it shows 1.0.3 (58) whatever the real version is. Read the installed app's real numbers from `expo-application` instead (it's already a dependency).
     - Let Xcode Cloud number the builds. Check that each new 3.0.0 build has a higher number than the last, and that TestFlight and Edit Profile show the same version and build.
+    - Done on `redesign-v3`, apart from that check. It needs the first TestFlight build.
   - [ ] Point v3 redesign builds at the `redesign-v3` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
+    - The branch URL is https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app. The workflow sets `EXPO_PUBLIC_API_URL` to it. `ci_post_clone.sh` only allows that URL in builds of `redesign-v3`, and requires the live Clerk key in every build.
+    - Previews use the same Clerk keys as production, so the preview API accepts the app's sign-ins.
+    - Dan: add the branch URL as a Deployment Protection Exception in Vercel (free on every plan). Never put a bypass secret in the app.
   - [ ] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
 - [ ] **9. Brand on device**
   - [ ] App icon 1c in `app.json` (all sizes)
@@ -226,6 +230,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Check web and a fresh App Store install; keep `pre-redesign-v3` and the build of the live app (2.0.5) for two weeks as the rollback
   - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
   - [ ] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then.
+  - [ ] After launch, remove the Vercel Deployment Protection Exception for the `redesign-v3` branch URL, and turn off the v3 redesign's Xcode Cloud workflow.
   - [ ] Once most people have 3.0.0 (check App Store Connect), Dan says when to start sharing random post links. Set `SHARE_RANDOM_LINKS` to `true` in `apps/web/src/lib/postLinks.ts` and deploy. It doesn't need an app update. Version 2.0.5 shows "Post not found" for these links.
 
 ---
