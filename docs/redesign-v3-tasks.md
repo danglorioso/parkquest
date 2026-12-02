@@ -217,6 +217,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
+  - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
     - This also starts the welcome email. Before merging:
       - Set the privacy policy's effective date to the merge date. Dan has approved the welcome email wording.
