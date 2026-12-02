@@ -44,11 +44,32 @@ if [ -z "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" ]; then
   echo "error: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not set in the Xcode Cloud workflow environment" >&2
   exit 1
 fi
+case "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" in
+  pk_live_*) ;;
+  *)
+    echo "error: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY must be the live Clerk key (pk_live_...)" >&2
+    exit 1
+    ;;
+esac
+
+# Builds use the production API. The v3 redesign's TestFlight workflow sets
+# EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
+# branch may use it, so the variable can't end up in another workflow's builds.
+PRODUCTION_API_URL=https://www.parkquest.me
+V3_PREVIEW_API_URL=https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app
+API_URL="${EXPO_PUBLIC_API_URL:-$PRODUCTION_API_URL}"
+if [ "$API_URL" != "$PRODUCTION_API_URL" ]; then
+  if [ "$API_URL" != "$V3_PREVIEW_API_URL" ] || [ "$CI_BRANCH" != "redesign-v3" ]; then
+    echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL, or $V3_PREVIEW_API_URL in builds of the redesign-v3 branch" >&2
+    exit 1
+  fi
+fi
+echo "==> API: $API_URL (branch: ${CI_BRANCH:-none})"
 
 echo "==> writing .env.local"
 cat > "$CI_PRIMARY_REPOSITORY_PATH/apps/mobile/.env.local" <<EOF
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
-EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL:-https://www.parkquest.me}
+EXPO_PUBLIC_API_URL=${API_URL}
 EXPO_PUBLIC_PROJECT_ID=${EXPO_PUBLIC_PROJECT_ID:-2689b440-3af8-4807-9f93-e606c68556bb}
 EXPO_PUBLIC_SENTRY_DSN=${EXPO_PUBLIC_SENTRY_DSN:-}
 EOF
