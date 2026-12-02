@@ -6,7 +6,7 @@ import {
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRouter } from 'expo-router';
-import Constants from 'expo-constants';
+import * as Application from 'expo-application';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import type { EmailAddressResource } from '@clerk/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,11 +28,11 @@ import { clearLastAccount } from '@/lib/lastAccount';
 
 const ERROR = '#C04040';
 
+// The installed app's own version and build number, which Xcode Cloud sets.
+// app.json's values aren't used by the iOS build.
 const APP_VERSION = (() => {
-  const version = Constants.expoConfig?.version;
-  const build = Platform.OS === 'ios'
-    ? Constants.expoConfig?.ios?.buildNumber
-    : String(Constants.expoConfig?.android?.versionCode ?? '');
+  const version = Application.nativeApplicationVersion;
+  const build = Application.nativeBuildVersion;
   if (!version) return null;
   return build ? `${version} (${build})` : version;
 })();
