@@ -94,9 +94,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Previews use the same Clerk keys as production, so the preview API accepts the app's sign-ins.
     - Done Dec 2: Dan added the branch URL as a Deployment Protection Exception in Vercel (free on every plan). Other previews still need a Vercel login. Never put a bypass secret in the app.
   - [x] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
-- [ ] **9. Brand on device**
-  - [ ] App icon 1c in `app.json` (all sizes)
-  - [ ] Sunrise launch screen: static splash + animated overlay (sun rise and glow), center-out mask reveal exit kept
+- [x] **9. Brand on device**
+  - [x] App icon 1c in `app.json` (all sizes)
+  - [x] Sunrise launch screen: static splash + animated overlay (sun rise and glow), center-out mask reveal exit kept
+    - `apps/mobile/scripts/splash/build.sh` renders the layers from the design and writes both the overlay's images and the native launch image, so they always match. Rerun it after changing the art.
+    - Tested on the iPhone 15 Pro and iPad Pro 11" simulators. On the iPad simulator (iPadOS 26, apps open in windows), the system shows only the background color before the app starts, then the image. Dan: check both on a real iPhone and iPad with the next TestFlight build.
 - [ ] **10. Shell**
   - [ ] Tab bar with real Liquid Glass, the orange + in the middle
   - [ ] Top fade, native sheets
