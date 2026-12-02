@@ -19,7 +19,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import * as Sentry from '@sentry/react-native';
-import LoadingScreen from '../components/LoadingScreen';
+import * as SplashScreen from 'expo-splash-screen';
+import LoadingScreen, { LAUNCH_FADE_MS } from '../components/LoadingScreen';
 import { ToastHost } from '../lib/toast';
 import { PinchZoomHost } from '../lib/pinchZoom';
 import { ImageLightboxHost } from '../lib/imageLightbox';
@@ -27,6 +28,12 @@ import { AvatarViewerHost } from '../lib/avatarViewer';
 import { useAuthBootstrapReady } from '../lib/network';
 import { useFeedBootstrapReady } from '../lib/feedReady';
 import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+
+// The native launch screen stays up until LoadingScreen has drawn the same
+// frame underneath it, then fades out quickly. Called here, at module scope,
+// so it runs before the launch screen could auto-hide.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: LAUNCH_FADE_MS });
 
 // enableNative captures native crashes (e.g. uncaught worklet exceptions —
 // the SIGABRT class of crash that shows up with zero JS context in Apple's

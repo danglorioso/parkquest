@@ -1,55 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+  AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View, useWindowDimensions,
+  type ImageSourcePropType,
+} from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
-import Svg, { Circle, Defs, Ellipse, G, Line, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-
-const { width: W, height: H } = Dimensions.get('window');
-// Reveal circle only ever needs to grow from screen-center to just past the
-// farthest corner — the exact point a circle centered on the screen fully
-// covers it.
-const MASK_RMAX = Math.hypot(W, H) / 2 * 1.08;
+import Svg, { Circle, Defs, Line, Mask, Path, Rect } from 'react-native-svg';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import LAYOUT from '../assets/splash/layout.json';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-const STARS: [number, number, number, number][] = [
-  [0.11, 0.09, 0.8, 0],   [0.21, 0.07, 0.7, 500], [0.32, 0.13, 0.6, 1100],
-  [0.43, 0.08, 0.85, 1800],[0.59, 0.11, 0.75, 300], [0.70, 0.15, 0.6, 2200],
-  [0.16, 0.20, 0.65, 1500],[0.37, 0.20, 0.7, 800],  [0.51, 0.22, 0.55, 2600],
-  [0.64, 0.20, 0.7, 1300], [0.11, 0.25, 0.6, 900],  [0.27, 0.29, 0.65, 2100],
-  [0.08, 0.16, 0.55, 3200],[0.80, 0.10, 0.7, 1000], [0.93, 0.19, 0.6, 400],
-];
-
-function Star({ x, y, size, opacity, delay }: { x: number; y: number; size: number; opacity: number; delay: number }) {
-  const anim = useRef(new Animated.Value(opacity)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(anim, { toValue: opacity * 0.25, duration: 1800, useNativeDriver: true }),
-        Animated.timing(anim, { toValue: opacity, duration: 1800, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
-
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        left: x * W,
-        top: y * H * 0.65,
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: '#FFFBF1',
-        opacity: anim,
-      }}
-    />
-  );
-}
 
 export function CompassSpinner({ size = 44, dark = false }: { size?: number; dark?: boolean }) {
   const rotation = useRef(new Animated.Value(0)).current;
@@ -105,208 +65,185 @@ export function CompassSpinner({ size = 44, dark = false }: { size?: number; dar
   );
 }
 
-function CloudLayer() {
-  const anim = useRef(new Animated.Value(-W * 0.55)).current;
+// ─── Launch screen ("Sunrise") ──────────────────────────────────────────────
+// scripts/splash renders these layers from the design. The native launch image
+// (SplashScreen in Images.xcassets) is the same layers stacked, so the first
+// frame here matches it. Every layer sits on one canvas that's cover-fitted to
+// the window, the same way the native image is.
 
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(anim, {
-        toValue: W * 1.1,
-        duration: 22000,
-        useNativeDriver: true,
-      })
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
+// How long the native launch screen takes to fade out (see app/_layout.tsx).
+export const LAUNCH_FADE_MS = 200;
 
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        top: H * 0.18,
-        left: 0,
-        transform: [{ translateX: anim }],
-        opacity: 0.11,
-      }}
-    >
-      <Svg width={W * 0.55} height={58} viewBox="0 0 200 36">
-        <Ellipse cx="40" cy="16" rx="32" ry="9" fill="#FFFBF1" />
-        <Ellipse cx="82" cy="14" rx="38" ry="10" fill="#FFFBF1" />
-        <Ellipse cx="128" cy="17" rx="28" ry="8" fill="#FFFBF1" />
-      </Svg>
-    </Animated.View>
-  );
+const IMAGES: Record<'phone' | 'pad', Record<string, ImageSourcePropType>> = {
+  phone: {
+    bg: require('../assets/splash/phone/bg.jpg'),
+    back: require('../assets/splash/phone/back.png'),
+    glow: require('../assets/splash/phone/glow.png'),
+    core: require('../assets/splash/phone/core.png'),
+    front: require('../assets/splash/phone/front.png'),
+    words: require('../assets/splash/phone/words.png'),
+  },
+  pad: {
+    bg: require('../assets/splash/pad/bg.jpg'),
+    back: require('../assets/splash/pad/back.png'),
+    glow: require('../assets/splash/pad/glow.png'),
+    core: require('../assets/splash/pad/core.png'),
+    front: require('../assets/splash/pad/front.png'),
+    words: require('../assets/splash/pad/words.png'),
+  },
+};
+// Same split as the asset catalog's iphone/ipad images.
+const DEVICE = Platform.OS === 'ios' && Platform.isPad ? 'pad' : 'phone';
+const IMG = IMAGES[DEVICE];
+const SPEC = LAYOUT[DEVICE];
+const IMAGE_COUNT = Object.keys(IMG).length;
+// If the layers haven't all loaded by then, skip the overlay rather than show
+// it half-drawn, so a slow decode never holds the app on the launch screen.
+const HANDOFF_TIMEOUT_MS = 3000;
+
+// Emblem geometry, as fractions of the emblem's size (the design's 0–100 box).
+const CLIP_R = 0.346;          // the sun is clipped to this circle, inside the ring
+const SUN_DIP = 0.28;          // how far the sun sinks
+const GLOW_MIN = 0.7 / 1.15;   // the glow shrinks from 1.15× to 0.7× (it's drawn at 1.15×)
+
+// Builds an interpolation from a curve over one loop, sampled finely enough
+// that the steps don't show. The loops are a single linear timing each, so
+// they run entirely on the native driver while JS is busy starting the app.
+function sampled(fn: (t: number) => number, steps = 120) {
+  const inputRange: number[] = [];
+  const outputRange: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    inputRange.push(i / steps);
+    outputRange.push(fn(i / steps));
+  }
+  return { inputRange, outputRange };
 }
+// Eases v0→v1 between t0 and t1.
+const segment = (t: number, t0: number, t1: number, v0: number, v1: number, ease: (x: number) => number) =>
+  v0 + (v1 - v0) * ease(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
 
-function CloudLayer2() {
-  const anim = useRef(new Animated.Value(-W * 0.35)).current;
+// The sun: sinks behind the peaks (38% of the loop), rests until 50%, then
+// climbs back. Its glow shrinks until 45%, then swells. 2.6s per loop.
+const SUN_MS = 2600;
+const sunEase = Easing.bezier(0.45, 0, 0.25, 1);
+const glowEase = Easing.bezier(0.42, 0, 0.58, 1);
+const DIP = sampled((t) => (t < 0.38 ? segment(t, 0, 0.38, 0, 1, sunEase) : t < 0.5 ? 1 : segment(t, 0.5, 1, 1, 0, sunEase)));
+const BREATHE = sampled((t) => (t < 0.45 ? segment(t, 0, 0.45, 0, 1, glowEase) : segment(t, 0.45, 1, 1, 0, glowEase)));
 
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(anim, {
-        toValue: W * 1.2,
-        duration: 34000,
-        useNativeDriver: true,
-      })
-    );
-    // Offset start
-    setTimeout(() => loop.start(), 12000);
-    return () => loop.stop();
-  }, []);
-
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        top: H * 0.26,
-        left: 0,
-        transform: [{ translateX: anim }],
-        opacity: 0.08,
-      }}
-    >
-      <Svg width={W * 0.35} height={44} viewBox="0 0 200 36">
-        <Ellipse cx="30" cy="17" rx="22" ry="5" fill="#FFFBF1" />
-        <Ellipse cx="75" cy="15" rx="45" ry="7" fill="#FFFBF1" />
-        <Ellipse cx="140" cy="16" rx="48" ry="6" fill="#FFFBF1" />
-        <Ellipse cx="183" cy="18" rx="18" ry="4" fill="#FFFBF1" />
-      </Svg>
-    </Animated.View>
-  );
-}
-
-function SunGlow() {
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
-
-  const haloOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0.8] });
-  const haloScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
-
-  const box = 160;
-  const halo = 300;
-  const haloOffset = (box - halo) / 2;
-
-  return (
-    <View style={{ position: 'absolute', right: W * 0.12, top: H * 0.14, width: box, height: box }}>
-      {/* Soft ambient halo — breathes independently of the disc */}
-      <Animated.View
-        style={{
-          position: 'absolute',
-          left: haloOffset,
-          top: haloOffset,
-          width: halo,
-          height: halo,
-          opacity: haloOpacity,
-          transform: [{ scale: haloScale }],
-        }}
-      >
-        <Svg width={halo} height={halo} viewBox={`0 0 ${halo} ${halo}`}>
-          <Defs>
-            <RadialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#F2C572" stopOpacity="0.5" />
-              <Stop offset="40%" stopColor="#D89A3A" stopOpacity="0.22" />
-              <Stop offset="100%" stopColor="#D89A3A" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={halo / 2} cy={halo / 2} r={halo / 2} fill="url(#sunHalo)" />
-        </Svg>
-      </Animated.View>
-
-      {/* Disc — limb-darkened gradient (bright hotspot off-center, deeper
-          amber toward the edge) plus a thin bright rim, instead of a flat fill */}
-      <Svg width={box} height={box} viewBox={`0 0 ${box} ${box}`}>
-        <Defs>
-          <RadialGradient id="sunCore" cx="38%" cy="35%" r="70%">
-            <Stop offset="0%" stopColor="#FFEEC2" stopOpacity="1" />
-            <Stop offset="50%" stopColor="#F2B44A" stopOpacity="1" />
-            <Stop offset="100%" stopColor="#C77F2A" stopOpacity="1" />
-          </RadialGradient>
-          <RadialGradient id="sunRim" cx="50%" cy="50%" r="50%">
-            <Stop offset="86%" stopColor="#FFFFFF" stopOpacity="0" />
-            <Stop offset="96%" stopColor="#FFE9B8" stopOpacity="0.4" />
-            <Stop offset="100%" stopColor="#FFE9B8" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={box / 2} cy={box / 2} r={box / 2} fill="url(#sunCore)" />
-        <Circle cx={box / 2} cy={box / 2} r={box / 2} fill="url(#sunRim)" />
-      </Svg>
-    </View>
-  );
-}
+// Status lines take turns, a third of the loop apart. Each fades in (and
+// rises 6pt) by 6% of its turn, stays to 28%, and is gone by 34%.
+const STATUS = ['Unfolding the map…', 'Checking the weather…', 'Finding your passport…'];
+const STATUS_MS = 4800;
+const cssEase = Easing.bezier(0.25, 0.1, 0.25, 1);
+const statusPhase = (t: number, line: number) => (((t - line / STATUS.length) % 1) + 1) % 1;
+const STATUS_OPACITY = STATUS.map((_, line) => sampled((t) => {
+  const p = statusPhase(t, line);
+  return p < 0.06 ? segment(p, 0, 0.06, 0, 1, cssEase) : p < 0.28 ? 1 : segment(p, 0.28, 0.34, 1, 0, cssEase);
+}, 240));
+const STATUS_RISE = STATUS.map((_, line) => sampled((t) => {
+  const p = statusPhase(t, line);
+  return p < 0.06 ? segment(p, 0, 0.06, 6, 0, cssEase) : 0;
+}, 240));
 
 export default function LoadingScreen({ visible }: { visible: boolean }) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const maskRadius = useRef(new Animated.Value(0)).current;
-  const contentFade = useRef(new Animated.Value(0)).current;
-  const contentRise = useRef(new Animated.Value(16)).current;
-  // Wordmark + tagline peel upward, the spinner + copyright drop away below —
-  // a deliberate split rather than the whole card fading/sliding as one unit.
-  const topFade = useRef(new Animated.Value(1)).current;
-  const topExitY = useRef(new Animated.Value(0)).current;
-  const bottomFade = useRef(new Animated.Value(1)).current;
-  const bottomExitY = useRef(new Animated.Value(0)).current;
-  // Once the reveal finishes, unmount the decorative layers entirely (stars/
-  // clouds/sun all run their own perpetual loops) rather than leaving them
-  // ticking behind an invisible, non-interactive view.
-  const [fullyHidden, setFullyHidden] = useState(false);
+  const { width: W, height: H } = useWindowDimensions();
+
+  const sun = useRef(new Animated.Value(0)).current;
+  const status = useRef(new Animated.Value(0)).current;
+  const wordsOpacity = useRef(new Animated.Value(1)).current;
+  const emblemScale = useRef(new Animated.Value(1)).current;
+  const emblemOpacity = useRef(new Animated.Value(1)).current;
+  const fade = useRef(new Animated.Value(1)).current;
+  const holeRadius = useRef(new Animated.Value(0)).current;
+
+  const loaded = useRef(new Set<string>()).current;
+  const handoffStarted = useRef(false);
+  const [showing, setShowing] = useState(false); // the native launch screen has faded out
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
-      // Exit: the wordmark lifts away, the spinner sinks away, and — like an
-      // aperture opening — a circular hole punches through screen-center and
-      // grows past the corners while the whole backdrop zooms outward, so the
-      // app underneath feels revealed rather than swiped-to. Touches already
-      // pass through (pointerEvents flips below) before this finishes.
-      Animated.parallel([
-        Animated.timing(topFade, { toValue: 0, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(topExitY, { toValue: -44, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(bottomFade, { toValue: 0, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(bottomExitY, { toValue: 56, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(scaleAnim, { toValue: 1.15, duration: 760, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.sequence([
-          Animated.delay(90),
-          Animated.timing(maskRadius, {
-            toValue: MASK_RMAX,
-            duration: 680,
-            easing: Easing.bezier(0.22, 1, 0.36, 1),
-            useNativeDriver: false,
-          }),
-        ]),
-      ]).start(({ finished }) => { if (finished) setFullyHidden(true); });
-    } else {
-      setFullyHidden(false);
-      scaleAnim.setValue(1);
-      maskRadius.setValue(0);
-      topFade.setValue(1);
-      topExitY.setValue(0);
-      bottomFade.setValue(1);
-      bottomExitY.setValue(0);
-      contentFade.setValue(0);
-      contentRise.setValue(16);
-      Animated.parallel([
-        Animated.timing(contentFade, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.spring(contentRise, { toValue: 0, friction: 7, tension: 40, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible]);
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+  }, []);
 
-  if (fullyHidden && !visible) return null;
+  // Hand off from the native launch screen once every layer has drawn.
+  const handOff = () => {
+    if (handoffStarted.current) return;
+    handoffStarted.current = true;
+    const ready = loaded.size >= IMAGE_COUNT;
+    if (!ready) setDone(true);
+    SplashScreen.hideAsync()
+      .catch(() => {})
+      .finally(() => { if (ready) setTimeout(() => setShowing(true), LAUNCH_FADE_MS); });
+  };
+  const onLayerLoaded = (key: string) => () => {
+    loaded.add(key);
+    if (loaded.size >= IMAGE_COUNT) handOff();
+  };
+  useEffect(() => {
+    const timer = setTimeout(handOff, HANDOFF_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // The sun and status lines start once the overlay is what's on screen, so
+  // the handoff happens on the still frame. They stop when it unmounts.
+  useEffect(() => {
+    if (!showing || reduceMotion) return;
+    const loops = [
+      Animated.loop(Animated.timing(sun, { toValue: 1, duration: SUN_MS, easing: Easing.linear, useNativeDriver: true })),
+      Animated.loop(Animated.timing(status, { toValue: 1, duration: STATUS_MS, easing: Easing.linear, useNativeDriver: true })),
+    ];
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [showing, reduceMotion]);
+
+  // Exit, once the app is ready: the words fade, the emblem flies toward you
+  // (2.2× and fading), and a hole opens from the compass center past the
+  // screen edges. Touches already reach the app underneath.
+  useEffect(() => {
+    if (visible || !showing) return;
+    const finish = ({ finished }: { finished: boolean }) => { if (finished) setDone(true); };
+    if (reduceMotion) {
+      Animated.timing(fade, { toValue: 0, duration: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(finish);
+      return;
+    }
+    Animated.parallel([
+      Animated.timing(wordsOpacity, { toValue: 0, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(emblemScale, { toValue: 2.2, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(emblemOpacity, { toValue: 0, duration: 600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.sequence([
+        Animated.delay(90),
+        Animated.timing(holeRadius, { toValue: 1, duration: 510, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+      ]),
+    ]).start(finish);
+  }, [visible, showing, reduceMotion]);
+
+  if (done) return null;
+
+  // Cover-fit the canvas to the window, like the native image's aspect fill.
+  const scale = Math.max(W / SPEC.canvas.w, H / SPEC.canvas.h);
+  const left = (W - SPEC.canvas.w * scale) / 2;
+  const top = (H - SPEC.canvas.h * scale) / 2;
+  const emblem = SPEC.emblem.size * scale;
+  const emblemLeft = left + SPEC.emblem.x * scale;
+  const emblemTop = top + SPEC.emblem.y * scale;
+  const holeX = emblemLeft + emblem / 2;
+  const holeY = emblemTop + emblem / 2;
+  const holeMax = Math.max(
+    Math.hypot(holeX, holeY), Math.hypot(W - holeX, holeY),
+    Math.hypot(holeX, H - holeY), Math.hypot(W - holeX, H - holeY),
+  ) + 2;
+  const clipInset = emblem * (0.5 - CLIP_R);
+  // Explicit sizes: a bundled image otherwise keeps its own pixel size, which
+  // would win over absoluteFill.
+  const emblemFill = { position: 'absolute' as const, left: 0, top: 0, width: emblem, height: emblem };
 
   return (
     <Animated.View
       pointerEvents={visible ? 'auto' : 'none'}
-      style={[StyleSheet.absoluteFill, { transform: [{ scale: scaleAnim }], zIndex: 999 }]}
+      style={[StyleSheet.absoluteFill, { zIndex: 999, opacity: fade }]}
     >
+      <StatusBar style="light" />
       <MaskedView
         style={StyleSheet.absoluteFill}
         maskElement={
@@ -314,144 +251,124 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
             <Defs>
               <Mask id="splashReveal" maskUnits="userSpaceOnUse">
                 <Rect x={0} y={0} width={W} height={H} fill="#fff" />
-                <AnimatedCircle cx={W / 2} cy={H / 2} r={maskRadius} fill="#000" />
+                <AnimatedCircle
+                  cx={holeX}
+                  cy={holeY}
+                  r={holeRadius.interpolate({ inputRange: [0, 1], outputRange: [0, holeMax] })}
+                  fill="#000"
+                />
               </Mask>
             </Defs>
             <Rect x={0} y={0} width={W} height={H} fill="#fff" mask="url(#splashReveal)" />
           </Svg>
         }
       >
-        <LinearGradient
-          colors={['#0D2B1E', '#1F3D2E', '#2A5240']}
-          style={StyleSheet.absoluteFill}
+        <Image
+          source={IMG.bg}
+          onLoad={onLayerLoaded('bg')}
+          onError={onLayerLoaded('bg')}
+          resizeMode="stretch"
+          style={{ position: 'absolute', left, top, width: SPEC.canvas.w * scale, height: SPEC.canvas.h * scale }}
         />
 
-        {/* Clouds — rendered before the sun so they drift behind it */}
-        <CloudLayer />
-        <CloudLayer2 />
-
-        {/* Sun glow behind mountains */}
-        <SunGlow />
-
-        {/* Stars */}
-        {STARS.map(([x, y, o, delay], i) => (
-          <Star key={i} x={x} y={y} size={2 + (i % 3)} opacity={o} delay={delay} />
-        ))}
-
-        {/* Mountains — 3 SVG layers */}
-        <View style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end' }]}>
-          <Svg
-            width={W}
-            height={H * 0.55}
-            viewBox={`0 0 ${W} ${H * 0.55}`}
-            style={{ position: 'absolute', bottom: 0 }}
-          >
-            {/* Far layer */}
-            <Path
-              d={`M0 ${H * 0.55} L0 ${H * 0.30} L${W * 0.13} ${H * 0.22} L${W * 0.27} ${H * 0.28} L${W * 0.40} ${H * 0.15} L${W * 0.53} ${H * 0.22} L${W * 0.67} ${H * 0.10} L${W * 0.80} ${H * 0.19} L${W * 0.93} ${H * 0.14} L${W} ${H * 0.17} L${W} ${H * 0.55} Z`}
-              fill="rgba(0,0,0,0.22)"
-            />
-            {/* Mid layer */}
-            <Path
-              d={`M0 ${H * 0.55} L0 ${H * 0.38} L${W * 0.17} ${H * 0.32} L${W * 0.33} ${H * 0.36} L${W * 0.47} ${H * 0.28} L${W * 0.63} ${H * 0.34} L${W * 0.77} ${H * 0.28} L${W * 0.93} ${H * 0.34} L${W} ${H * 0.32} L${W} ${H * 0.55} Z`}
-              fill="rgba(0,0,0,0.36)"
-            />
-            {/* Near layer */}
-            <Path
-              d={`M0 ${H * 0.55} L0 ${H * 0.46} L${W * 0.20} ${H * 0.43} L${W * 0.40} ${H * 0.44} L${W * 0.60} ${H * 0.42} L${W * 0.80} ${H * 0.44} L${W} ${H * 0.43} L${W} ${H * 0.55} Z`}
-              fill="rgba(0,0,0,0.50)"
-            />
-          </Svg>
-        </View>
-
-        {/* Center content — wordmark + spinner */}
         <Animated.View
-          style={[
-            styles.center,
-            { opacity: contentFade, transform: [{ translateY: contentRise }] },
-          ]}
+          style={{
+            position: 'absolute', left: emblemLeft, top: emblemTop, width: emblem, height: emblem,
+            opacity: emblemOpacity, transform: [{ scale: emblemScale }],
+          }}
         >
-          {/* Wordmark + tagline — exits upward */}
-          <Animated.View style={{ alignItems: 'center', opacity: topFade, transform: [{ translateY: topExitY }] }}>
-            <View style={styles.wordmark}>
-              <Svg width={28} height={28} viewBox="0 0 24 24" style={{ marginTop: -2 }}>
-                <Path
-                  d="M3 20L9 9l3 5 3-7 6 13H3z"
-                  stroke="#FFFBF1"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-                <Circle cx="20" cy="4" r="3.5" fill="#FFFBF1" />
-              </Svg>
-              <View style={{ flexDirection: 'row' }}>
-                <Animated.Text style={styles.wordmarkBold}>Park</Animated.Text>
-                <Animated.Text style={styles.wordmarkLight}>Quest</Animated.Text>
-              </View>
-            </View>
-
-            <View style={styles.tagline}>
-              <Animated.Text style={styles.taglineText}>EVERY PARK · ONE QUEST</Animated.Text>
-            </View>
-          </Animated.View>
-
-          {/* Compass spinner — exits downward */}
-          <Animated.View style={{ marginTop: 48, opacity: bottomFade, transform: [{ translateY: bottomExitY }] }}>
-            <CompassSpinner />
-          </Animated.View>
+          <Image source={IMG.back} onLoad={onLayerLoaded('back')} onError={onLayerLoaded('back')} style={emblemFill} />
+          {/* The sky inside the ring: the sun sinks behind the peaks and is clipped by the ring. */}
+          <View
+            style={{
+              position: 'absolute', left: clipInset, top: clipInset,
+              width: emblem * 2 * CLIP_R, height: emblem * 2 * CLIP_R,
+              borderRadius: emblem * CLIP_R, overflow: 'hidden',
+            }}
+          >
+            <Animated.View
+              style={{
+                position: 'absolute', left: -clipInset, top: -clipInset, width: emblem, height: emblem,
+                opacity: sun.interpolate({ ...DIP, outputRange: DIP.outputRange.map((v) => 1 - 0.55 * v) }),
+                transform: [{ translateY: sun.interpolate({ ...DIP, outputRange: DIP.outputRange.map((v) => v * SUN_DIP * emblem) }) }],
+              }}
+            >
+              <Animated.Image
+                source={IMG.glow}
+                onLoad={onLayerLoaded('glow')}
+                onError={onLayerLoaded('glow')}
+                style={[
+                  emblemFill,
+                  {
+                    transformOrigin: '66.5% 29%',
+                    transform: [{ scale: sun.interpolate({ ...BREATHE, outputRange: BREATHE.outputRange.map((v) => 1 - (1 - GLOW_MIN) * v) }) }],
+                  },
+                ]}
+              />
+              <Image source={IMG.core} onLoad={onLayerLoaded('core')} onError={onLayerLoaded('core')} style={emblemFill} />
+            </Animated.View>
+          </View>
+          <Image source={IMG.front} onLoad={onLayerLoaded('front')} onError={onLayerLoaded('front')} style={emblemFill} />
         </Animated.View>
 
-        {/* Copyright — exits downward alongside the spinner */}
-        <Animated.Text style={[styles.copyright, { opacity: bottomFade, transform: [{ translateY: bottomExitY }] }]}>
-          © {new Date().getFullYear()} ParkQuest. All rights reserved.
-        </Animated.Text>
+        <Animated.Image
+          source={IMG.words}
+          onLoad={onLayerLoaded('words')}
+          onError={onLayerLoaded('words')}
+          resizeMode="stretch"
+          style={{
+            position: 'absolute',
+            left: left + SPEC.words.x * scale, top: top + SPEC.words.y * scale,
+            width: SPEC.words.w * scale, height: SPEC.words.h * scale,
+            opacity: wordsOpacity,
+          }}
+        />
+
+        {!reduceMotion && (
+          <Animated.View style={[styles.status, DEVICE === 'pad' && styles.statusPad, { opacity: wordsOpacity }]}>
+            {STATUS.map((line, i) => (
+              <Animated.Text
+                key={line}
+                style={[
+                  styles.statusText,
+                  DEVICE === 'pad' && styles.statusTextPad,
+                  {
+                    opacity: status.interpolate(STATUS_OPACITY[i]),
+                    transform: [{ translateY: status.interpolate(STATUS_RISE[i]) }],
+                  },
+                ]}
+              >
+                {line}
+              </Animated.Text>
+            ))}
+          </Animated.View>
+        )}
       </MaskedView>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  copyright: {
+  status: {
     position: 'absolute',
-    // Below the near mountain ridge (which crests around 0.91H) so the text
-    // sits fully on the darkest layer instead of straddling two shades
-    bottom: 44,
-    alignSelf: 'center',
-    color: 'rgba(255,251,241,0.28)',
-    fontSize: 13,
-    fontWeight: '400',
-    letterSpacing: 0.5,
+    left: 0,
+    right: 0,
+    bottom: 70,
+    height: 20,
   },
-  center: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
+  statusPad: {
+    bottom: 96,
+    height: 24,
   },
-  wordmark: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  statusText: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    fontSize: 14,
+    color: '#C9C1AF',
   },
-  wordmarkBold: {
-    color: '#FFFBF1',
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  wordmarkLight: {
-    color: '#FFFBF1',
-    fontSize: 32,
-    fontWeight: '400',
-    letterSpacing: -0.5,
-  },
-  tagline: {
-    marginTop: 10,
-  },
-  taglineText: {
-    color: 'rgba(255,251,241,0.60)',
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 3,
+  statusTextPad: {
+    fontSize: 16,
   },
 });
