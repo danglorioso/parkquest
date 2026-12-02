@@ -82,18 +82,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 ## Phase 2: iPhone and iPad (on `redesign-v3`, tested on TestFlight internal)
 
-- [ ] **8. Branch and builds**
+- [x] **8. Branch and builds**
   - [x] Create `redesign-v3` from `groundwork` and push it
-  - [ ] Set the version to 3.0.0 on `redesign-v3`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
+  - [x] Set the version to 3.0.0 on `redesign-v3`, so every internal TestFlight build shows as 3.0.0 with build numbers counting up (`chore: set version to 3.0.0`). Leave the unreleased 2.1.0 on `main` alone.
     - Change both `MARKETING_VERSION` lines in the Xcode project and `version` in `app.json`.
     - Edit Profile (`apps/mobile/app/profile/edit.tsx`) reads its version and build from `app.json`, so it shows 1.0.3 (58) whatever the real version is. Read the installed app's real numbers from `expo-application` instead (it's already a dependency).
     - Let Xcode Cloud number the builds. Check that each new 3.0.0 build has a higher number than the last, and that TestFlight and Edit Profile show the same version and build.
-    - Done on `redesign-v3`, apart from that check. It needs the first TestFlight build.
-  - [ ] Point v3 redesign builds at the `redesign-v3` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
+    - Checked by Dan on Dec 2 with the first v3 TestFlight build: TestFlight and Edit Profile show the same 3.0.0 build.
+  - [x] Point v3 redesign builds at the `redesign-v3` Vercel branch URL for the API (an env var set in `ci_post_clone.sh` for this workflow only). Check the preview's Deployment Protection and Clerk setup let the app through.
     - The branch URL is https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app. The workflow sets `EXPO_PUBLIC_API_URL` to it. `ci_post_clone.sh` only allows that URL in builds of `redesign-v3`, and requires the live Clerk key in every build.
     - Previews use the same Clerk keys as production, so the preview API accepts the app's sign-ins.
-    - Dan: add the branch URL as a Deployment Protection Exception in Vercel (free on every plan). Never put a bypass secret in the app.
-  - [ ] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
+    - Done Dec 2: Dan added the branch URL as a Deployment Protection Exception in Vercel (free on every plan). Other previews still need a Vercel login. Never put a bypass secret in the app.
+  - [x] Second Xcode Cloud workflow → TestFlight internal only, distinct build number. Check `ci_post_clone.sh` env vars (Clerk key). Dan does the Xcode Cloud UI steps; Claude writes the instructions.
 - [ ] **9. Brand on device**
   - [ ] App icon 1c in `app.json` (all sizes)
   - [ ] Sunrise launch screen: static splash + animated overlay (sun rise and glow), center-out mask reveal exit kept
