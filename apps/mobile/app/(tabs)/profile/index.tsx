@@ -9,7 +9,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
 import { BadgeDetailModal, BadgePatch } from '@/components/BadgeDetailModal';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
@@ -152,21 +152,32 @@ function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
       style={[styles.skelCard, { backgroundColor: T.primaryDeep }]}
       onLayout={e => onLayout(e.nativeEvent.layout.height)}
     >
-      <Animated.View style={[styles.skelAvatar, { opacity: pulse }]} />
-      <Bar w={150} h={20} mt={12} />
-      <Bar w={90} h={12} mt={8} />
-      <Bar w={110} h={12} mt={8} />
-      <View style={styles.skelStatsRow}>
-        {[0, 1, 2, 3].map(i => (
-          <View key={i} style={styles.skelStatItem}>
-            <Bar w={48} h={10} />
-            <Bar w={34} h={20} mt={5} />
+      {/* Same shape as PassportFace: band, holder row, three stats,
+          ticks, MRZ. */}
+      <View style={styles.skelBand} />
+      <View style={styles.skelBody}>
+        <View style={styles.skelHolder}>
+          <Animated.View style={[styles.skelAvatar, { opacity: pulse }]} />
+          <View style={{ flex: 1 }}>
+            <Bar w={120} h={8} />
+            <Bar w={150} h={24} mt={6} />
+            <Bar w={70} h={11} mt={6} />
           </View>
-        ))}
+        </View>
+        <View style={styles.skelStatsRow}>
+          {[1.25, 1, 0.7].map((flex, i) => (
+            <View key={i} style={{ flex }}>
+              <Bar w={50} h={9} />
+              <Bar w={34} h={24} mt={4} />
+            </View>
+          ))}
+        </View>
+        <Bar w="100%" h={5} />
       </View>
-      <Bar w="100%" h={3} mt={18} />
-      <Bar w="70%" h={9} mt={16} />
-      <Bar w="55%" h={9} mt={4} />
+      <View style={styles.skelMrz}>
+        <Bar w="80%" h={10} />
+        <Bar w="65%" h={10} mt={4} />
+      </View>
     </View>
   );
 }
@@ -808,15 +819,22 @@ export default function ProfileScreen() {
               />
             );
           })}
-          {/* Share profile — top-right corner of the card */}
+          {/* Share passport: a target over the face's own share button,
+              which can't take touches through the hole. */}
           <TouchableOpacity
-            style={[styles.shareBtn, { top: HOLE_TOP + 34 }]}
-            activeOpacity={0.7}
+            style={{
+              position: 'absolute',
+              top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
+              left: PASSPORT_CARD_INSET + PASSPORT_CARD_W - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
+              width: PASSPORT_SHARE_TARGET.size,
+              height: PASSPORT_SHARE_TARGET.size,
+              borderRadius: PASSPORT_SHARE_TARGET.size / 2,
+            }}
+            activeOpacity={1}
             onPress={handleShare}
             hitSlop={8}
-          >
-            <Ionicons name="share-outline" size={16} color={GOLD} />
-          </TouchableOpacity>
+            accessibilityLabel="Share passport"
+          />
         </View>
 
         {/* Everything below the card — plain opaque cream, continuing the
@@ -1213,17 +1231,6 @@ const styles = StyleSheet.create({
   },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
   expandHintText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: C.inkMute },
-  shareBtn: {
-    // Deliberately smaller than the app-wide 44pt round buttons — it's a
-    // quiet corner affordance on the passport card, not primary chrome.
-    // `top` is set inline (relative to the hole's measured position).
-    position: 'absolute', right: PASSPORT_CARD_INSET + 16, zIndex: 2,
-    width: 34, height: 34, borderRadius: 17,
-    overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(201,169,74,0.35)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-
   // Badges preview
   badgesPreview: {
     marginBottom: 20, paddingLeft: 16,
@@ -1321,24 +1328,23 @@ const styles = StyleSheet.create({
 
   // Passport card skeleton — see PassportSkeleton above.
   skelCard: {
-    width: PASSPORT_CARD_W, alignItems: 'center',
+    width: PASSPORT_CARD_W,
     borderRadius: PASSPORT_CARD_RADIUS,
-    paddingHorizontal: 20, paddingVertical: 24,
+    overflow: 'hidden',
   },
+  skelBand: { height: 31 },
+  skelBody: { paddingHorizontal: 18, paddingTop: 22, paddingBottom: 20, gap: 22 },
+  skelHolder: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  skelMrz: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16 },
   skelAvatar: {
-    width: 84, height: 84, borderRadius: 42,
+    width: 54, height: 54, borderRadius: 27,
     backgroundColor: 'rgba(240,197,80,0.16)',
   },
   skelBar: {
     borderRadius: 5,
     backgroundColor: 'rgba(240,197,80,0.16)',
   },
-  skelStatsRow: {
-    flexDirection: 'row', alignSelf: 'stretch', justifyContent: 'space-between',
-    marginTop: 26, paddingTop: 12,
-    borderTopWidth: 0.5, borderTopColor: 'rgba(201,169,74,0.2)',
-  },
-  skelStatItem: { flex: 1, alignItems: 'center' },
+  skelStatsRow: { flexDirection: 'row', gap: 6 },
 
   // Attribution
   attribution: {

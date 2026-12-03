@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PassportFace, type PassportFaceStatItem, type PassportStatsRect } from '@/components/PassportFace';
+import { PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { GrowTouchable } from '@/components/GrowTouchable';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp } from '@/components/ParkStamp';
@@ -86,16 +86,11 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 // which cuts its hole to exactly this rect. Keep these the single source of
 // truth for both sides.
 /** Horizontal inset of the card block (and hole) from the screen edges. */
-export const PASSPORT_CARD_INSET = 16;
+export const PASSPORT_CARD_INSET = 20;
 /** Corner radius of the hole the profile screen cuts. */
-export const PASSPORT_CARD_RADIUS = 14;
+export const PASSPORT_CARD_RADIUS = 24;
 /** Rendered width of the card block (and hole). */
 export const PASSPORT_CARD_W = SCREEN_W - PASSPORT_CARD_INSET * 2;
-// Must equal PassportFace's own hardcoded PADDING_H — it subtracts that from
-// containerWidth internally to size its stat grid, so the block's real
-// padding and the containerWidth it's handed have to agree with it.
-const CARD_PAD_H = 20;
-const CARD_PAD_V = 18;
 // Gap between the card block's bottom and the stamps sheet below it.
 const CARD_GAP_BELOW = 20;
 
@@ -249,8 +244,9 @@ function BadgeCell({ badge, index, onPress }: { badge: BadgeSummary; index: numb
     the passport instead — but every stat here links somewhere now.
     Shared with the profile screen so the closed card's own floating tap
     targets land on the same places. */
+// The card's three stats, in order: National Parks, Park Areas, Badges.
 export const PASSPORT_STAT_LINKS: readonly (string | null)[] = [
-  '/profile/journal', '/profile/journal', '/profile/badges', '/profile/friends',
+  '/profile/journal', '/profile/journal', '/profile/badges',
 ];
 
 /** The compact bar's own stat row — independent from PassportFace's grid,
@@ -266,7 +262,7 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
     { label: 'NP VISITED', value: badgesLoaded ? `${stats.parksVisited}/${stats.parksTotal}` : '–', href: PASSPORT_STAT_LINKS[0] },
     { label: 'NPS AREAS', value: badgesLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
     { label: 'BADGES', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
-    { label: stats.friendCount === 1 ? 'FRIEND' : 'FRIENDS', value: friendsLoaded ? String(stats.friendCount) : '–', href: PASSPORT_STAT_LINKS[3] },
+    { label: stats.friendCount === 1 ? 'FRIEND' : 'FRIENDS', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
   ];
   return (
     <View style={st.compactStatsRow}>
@@ -517,25 +513,33 @@ export function PassportBackdrop({
 
   const go = useCallback((path: string) => { requestClose(); router.push(path as never); }, [requestClose, router]);
 
-  const statItems: PassportFaceStatItem[] = [
-    { label: 'NP VISITED', value: badgesLoaded ? `${stats.parksVisited}/${stats.parksTotal}` : '–' },
-    { label: 'NPS AREAS', value: badgesLoaded ? String(stats.areasVisited) : '–' },
-    { label: 'BADGES', value: badgesLoaded ? String(stats.badgesEarned) : '–' },
-    { label: stats.friendCount === 1 ? 'FRIEND' : 'FRIENDS', value: friendsLoaded ? String(stats.friendCount) : '–' },
+  const faceStats: PassportFaceStat[] = [
+    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || 64) },
+    { label: 'Park Areas', value: badgesLoaded ? String(stats.areasVisited) : '–' },
+    { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–' },
   ].map((item, i) => {
     const href = PASSPORT_STAT_LINKS[i];
     return href ? { ...item, onPress: () => go(href) } : item;
   });
-  const progressLabel = !badgesLoaded
-    ? 'Loading…'
-    : stats.parksTotal > 0 ? `${stats.parksVisited} of ${stats.parksTotal} parks stamped` : 'No parks stamped yet';
 
-  // The cover never collapses now, so PassportFace's own (still-present,
-  // untouched) collapse machinery just needs a value that's permanently 0
-  // — passing a plain, never-animated Value is enough to keep it rendering
-  // its one, full "expanded" layout forever.
-  const zeroAnim = useRef(new Animated.Value(0)).current;
-  const containerWidthAnim = useRef(new Animated.Value(PASSPORT_CARD_W)).current;
+  // The band's microprint, personal to the holder:
+  // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦"
+  const microprint = useMemo(() => {
+    const visited = rawVisits
+      .filter((v: any) => !v.is_bucket_list && v.visited_date)
+      .sort((a: any, b: any) => String(a.visited_date).localeCompare(String(b.visited_date)));
+    const first = visited[0];
+    const since = first
+      ? new Date(`${String(first.visited_date).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      : profile.joinDate?.replace(/^(\w{3})\w*/, '$1') ?? null;
+    const parts = [
+      (profile.name || profile.username || 'Explorer').toUpperCase(),
+      since ? `HOLDER SINCE ${since.toUpperCase()}` : null,
+      first ? `FIRST STAMP ${String(first.park_name ?? first.park_code).toUpperCase()}` : null,
+      `${stats.parksVisited} OF ${stats.parksTotal || 64}`,
+    ].filter(Boolean);
+    return `${parts.join(' ✦ ')} ✦ `.repeat(3);
+  }, [rawVisits, profile.name, profile.username, profile.joinDate, stats.parksVisited, stats.parksTotal]);
 
   // The pattern's edge logo lockup is sized/centered for the card block's
   // own span (what the profile hole shows), not the whole pattern's height.
@@ -600,22 +604,16 @@ export function PassportBackdrop({
               onCardHeight(h);
             }}
           >
-            <Text style={st.watermark} numberOfLines={1} ellipsizeMode="clip">
-              {'PARKQUEST • '.repeat(16)}
-            </Text>
             <PassportFace
               avatarUrl={profile.avatarUrl}
               name={profile.name}
               username={profile.username || null}
-              joinDate={profile.joinDate}
-              bio={profile.bio}
-              statItems={statItems}
-              progressLabel={progressLabel}
-              progressPct={stats.parksTotal > 0 ? (stats.parksVisited / stats.parksTotal) * 100 : 0}
+              microprint={microprint}
+              stats={faceStats}
+              ticksFilled={badgesLoaded ? stats.parksVisited : 0}
               mrzLine1={mrzLine1}
               mrzLine2={mrzLine2}
-              containerWidth={containerWidthAnim}
-              collapseFrac={zeroAnim}
+              onShare={() => go('/passport-share')}
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
             />
@@ -769,20 +767,10 @@ const st = StyleSheet.create({
   hero: {
     overflow: 'hidden',
   },
+  // The face draws its own padding, so its band runs edge to edge.
   cardBlock: {
     marginLeft: PASSPORT_CARD_INSET,
     width: PASSPORT_CARD_W,
-    paddingHorizontal: CARD_PAD_H,
-    paddingVertical: CARD_PAD_V,
-  },
-  watermark: {
-    marginTop: -8,
-    marginHorizontal: -CARD_PAD_H,
-    marginBottom: 12,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 2.2,
-    color: 'rgba(201,169,74,0.28)',
   },
   edgeSwipeZone: {
     position: 'absolute', top: 0, bottom: 0, left: 0, width: 24, zIndex: 15,
