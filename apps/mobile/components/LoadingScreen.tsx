@@ -131,9 +131,12 @@ const DIP = sampled((t) => (t < 0.38 ? segment(t, 0, 0.38, 0, 1, sunEase) : t < 
 const BREATHE = sampled((t) => (t < 0.45 ? segment(t, 0, 0.45, 0, 1, glowEase) : segment(t, 0.45, 1, 1, 0, glowEase)));
 
 // Status lines take turns, a third of the loop apart. Each fades in (and
-// rises 6pt) by 6% of its turn, stays to 28%, and is gone by 34%.
+// rises 6pt) by 6% of its turn, stays to 28%, and is gone by 34%. They're
+// only for slow launches: the first starts 1.2s after the handoff, so a
+// normal launch opens before any line shows.
 const STATUS = ['Unfolding the map…', 'Checking the weather…', 'Finding your passport…'];
 const STATUS_MS = 4800;
+const STATUS_DELAY_MS = 1200;
 const cssEase = Easing.bezier(0.25, 0.1, 0.25, 1);
 const statusPhase = (t: number, line: number) => (((t - line / STATUS.length) % 1) + 1) % 1;
 const STATUS_OPACITY = STATUS.map((_, line) => sampled((t) => {
@@ -185,17 +188,25 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     return () => clearTimeout(timer);
   }, []);
 
-  // The sun and status lines start once the overlay is what's on screen, so
-  // the handoff happens on the still frame. They stop when it unmounts.
+  // The sun starts once the overlay is what's on screen, so the handoff
+  // happens on the still frame. It stops when the overlay unmounts.
   useEffect(() => {
     if (!showing || reduceMotion) return;
-    const loops = [
-      Animated.loop(Animated.timing(sun, { toValue: 1, duration: SUN_MS, easing: Easing.linear, useNativeDriver: true })),
-      Animated.loop(Animated.timing(status, { toValue: 1, duration: STATUS_MS, easing: Easing.linear, useNativeDriver: true })),
-    ];
-    loops.forEach((loop) => loop.start());
-    return () => loops.forEach((loop) => loop.stop());
+    const loop = Animated.loop(Animated.timing(sun, { toValue: 1, duration: SUN_MS, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
   }, [showing, reduceMotion]);
+
+  // Status lines wait, and never start once the exit has begun.
+  useEffect(() => {
+    if (!showing || reduceMotion || !visible) return;
+    const loop = Animated.loop(Animated.timing(status, { toValue: 1, duration: STATUS_MS, easing: Easing.linear, useNativeDriver: true }));
+    const timer = setTimeout(() => loop.start(), STATUS_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      loop.stop();
+    };
+  }, [showing, reduceMotion, visible]);
 
   // Exit, once the app is ready: the words fade, the emblem flies toward you
   // (2.2× and fading), and a hole opens from the compass center past the
