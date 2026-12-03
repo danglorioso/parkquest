@@ -47,7 +47,7 @@ export interface ExploreVisit {
   visited_date: string | null;
 }
 
-const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+export const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
 
 function miles(lat1: number, lng1: number, lat2: number, lng2: number) {
   const R = 3958.8;
