@@ -1405,8 +1405,8 @@ export default function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: insets.top + 62 + 32 + 8, left: 0, right: 0, zIndex: 38 }}>
-          <OfflineBanner fetchedAt={offlineFetchedAt} solid />
+        <View style={{ position: 'absolute', top: insets.top + 62 + 36 + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+          <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}
 
