@@ -14,6 +14,9 @@ import { BADGE_ICONS } from '@/components/badgeIcons';
 // Badges without the design fields yet (older API responses, or new badges
 // nobody has designed) fall back to a level from their tier and their emoji.
 
+/** The old admin-set two-color field on badges. Patches use color_family instead. */
+export type BadgeColorPair = { fill: string; light: string };
+
 export const BADGE_FAMILIES: Record<BadgeColorFamily, [string, string]> = {
   forest: ['#4E9A6B', '#1F4D33'],
   canyon: ['#D27A4A', '#7A3418'],

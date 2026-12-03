@@ -15,7 +15,7 @@ import { GrowTouchable } from '@/components/GrowTouchable';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
-import { BadgePatch, type BadgeColorPair } from '@/components/BadgeDetailModal';
+import { BadgePatch, type BadgeColorPair } from '@/components/BadgePatch';
 import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';

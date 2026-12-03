@@ -1,8 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { BadgeDesign } from '@parkquest/types';
 import { STATIC as C } from '@/lib/palette';
-import { BadgePatch, badgeColor } from '@/components/BadgePatch';
-import type { BadgeColorPair } from '@/components/BadgeDetailModal';
+import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
 // The v3 redesign's badge grid: patches with the name and the month earned,
 // or "have / goal" for locked ones, plus the "N of M earned" header and the

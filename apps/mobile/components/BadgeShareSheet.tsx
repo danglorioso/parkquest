@@ -6,8 +6,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
 import type { BadgeDesign } from '@parkquest/types';
-import type { BadgeColorPair } from '@/components/BadgeDetailModal';
-import { BadgePatch, badgeColor } from '@/components/BadgePatch';
+import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
 // Share-to-feed sheet for an earned badge — matches web BadgeShareModal.
 // Shared by the badges screen and the profile preview row so both open the

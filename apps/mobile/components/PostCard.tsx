@@ -26,7 +26,7 @@ import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
 import { fullStateName } from '@/lib/stateNames';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
-import { BadgePatch } from '@/components/BadgeDetailModal';
+import { BadgePatch } from '@/components/BadgePatch';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph } from '@parkquest/types';
