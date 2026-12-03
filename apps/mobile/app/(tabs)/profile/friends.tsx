@@ -1,23 +1,32 @@
 import {
-  ActivityIndicator, Alert, Animated, FlatList,
+  ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import { MenuView } from '@react-native-menu/menu';
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
+import { GlassIconBg } from '@/components/GlassIconBg';
+import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
+import { relTime } from '@/lib/dates';
+import { showToast } from '@/lib/toast';
 
-const DANGER = '#DC2626';
-
-// Cap on "People you may know" — keeps the section skimmable and bounds the
-// suggestions query/response size. Bump this if product wants a longer list.
-const MAX_SUGGESTIONS = 4;
+// Friends (v3 redesign): back and Invite, "Your people / Friends" with the
+// counts, a search field (filters your friends and finds anyone by name or
+// @handle), then Requests, People you may know, and Your friends sorted by
+// latest activity. Pull to refresh. Swipe a friend left, or long-press, to
+// unfriend.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const RED = '#E5484D';
+const MAX_SUGGESTIONS = 8;
+const INVITE_URL = 'https://parkquest.me/download';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -27,6 +36,9 @@ interface FriendUser {
   display_name: string | null;
   avatar_url: string | null;
   friends_since: string | null;
+  parks_visited?: number;
+  parks_total?: number;
+  latest?: { park_name: string; logged_at: string | null; visited_date: string | null; end_date: string | null } | null;
 }
 
 interface PendingUser {
@@ -36,6 +48,9 @@ interface PendingUser {
   display_name: string | null;
   avatar_url: string | null;
   requested_at: string | null;
+  shared_parks?: number;
+  mutual_friends?: number;
+  mutual_friend?: { username: string; display_name: string | null } | null;
 }
 
 interface SuggestedUser {
@@ -55,308 +70,107 @@ interface SearchUser {
   avatar_url: string | null;
 }
 
-// ── List row types ─────────────────────────────────────────────────────────────
-
-type ListRow =
-  | { _t: 'header' }
-  | { _t: 'searchbar' }
-  | { _t: 'search_results'; results: SearchUser[] }
-  | { _t: 'section'; label: string; icon: string; count?: number; accent?: boolean }
-  | { _t: 'friend';    item: FriendUser }
-  | { _t: 'incoming';  item: PendingUser }
-  | { _t: 'outgoing';  item: PendingUser }
-  | { _t: 'suggestions' }
-  | { _t: 'skeleton' }
-  | { _t: 'empty';    message: string };
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function uid(u: { clerk_user_id?: string; id?: string }): string {
-  return u.clerk_user_id ?? u.id ?? '';
+const nameOf = (u: { display_name: string | null; username: string | null }) =>
+  u.display_name || (u.username ? `@${u.username}` : 'Explorer');
+
+/** "Maya Rivera" → "Maya R." */
+function shortName(u: { display_name: string | null; username: string | null }) {
+  const parts = (u.display_name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return u.username ? `@${u.username}` : 'a friend';
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
 }
 
-function displayName(u: { display_name: string | null; username: string | null | undefined }): string {
-  return u.display_name ?? u.username ?? 'Explorer';
+const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const DAY = 86400000;
+
+/** "In Grand Teton now" while a visit is happening, else "Logged Olympic · 2d". */
+function activityLine(f: FriendUser): { text: string; live: boolean } {
+  const l = f.latest;
+  if (!l) {
+    return {
+      text: f.friends_since
+        ? `Friends since ${new Date(f.friends_since).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+        : 'No visits shared yet',
+      live: false,
+    };
+  }
+  const now = Date.now();
+  const start = l.visited_date ? new Date(l.visited_date).getTime() : NaN;
+  const end = l.end_date ? new Date(l.end_date).getTime() + DAY : start + DAY;
+  if (start <= now && now < end) return { text: `In ${shortPark(l.park_name)} now`, live: true };
+  return { text: `Logged ${shortPark(l.park_name)}${l.logged_at ? ` · ${relTime(l.logged_at)}` : ''}`, live: false };
 }
 
-// ── Skeleton row ──────────────────────────────────────────────────────────────
-
-function SkeletonRow() {
-  return (
-    <View style={[st.row, { borderBottomWidth: 0.5, borderBottomColor: C.hairline }]}>
-      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.surfaceAlt, flexShrink: 0 }} />
-      <View style={{ flex: 1, marginLeft: 14, gap: 7 }}>
-        <View style={{ height: 13, width: '55%', backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
-        <View style={{ height: 11, width: '35%', backgroundColor: C.surfaceAlt, borderRadius: 3 }} />
-      </View>
-      <View style={{ height: 32, width: 80, backgroundColor: C.surfaceAlt, borderRadius: 8, flexShrink: 0 }} />
-    </View>
-  );
+function requestReason(r: PendingUser) {
+  const bits: string[] = [];
+  if (r.shared_parks) bits.push(`${plural(r.shared_parks, 'park')} in common`);
+  if (r.mutual_friend) {
+    const more = (r.mutual_friends ?? 1) - 1;
+    bits.push(`Friends with ${shortName(r.mutual_friend)}${more > 0 ? ` and ${plural(more, 'other')}` : ''}`);
+  }
+  return bits.join(' · ') || 'Wants to be friends';
 }
 
-// ── Section head ──────────────────────────────────────────────────────────────
+function suggestionReason(u: SuggestedUser) {
+  const bits: string[] = [];
+  if (u.mutual_friends) bits.push(`${plural(u.mutual_friends, 'friend')} in common`);
+  if (u.shared_parks) bits.push(`${plural(u.shared_parks, 'park')} in common`);
+  if (bits.length === 0 && u.visit_count) bits.push(`${plural(u.visit_count, 'park')} visited`);
+  return bits.join(' · ') || 'New to ParkQuest';
+}
 
-function SectionHead({
-  label, icon, count, accent, collapsed, onToggle,
-}: {
-  label: string; icon: string; count?: number; accent?: boolean;
-  // When present, the whole head becomes a toggle — used to collapse
-  // "People you may know" out of the way while there are incoming friend
-  // requests to act on first.
-  collapsed?: boolean; onToggle?: () => void;
+// ── Friend row: swipe left or long-press to unfriend ─────────────────────────
+
+function FriendRow({ friend, onOpen, onUnfriend }: {
+  friend: FriendUser;
+  onOpen: () => void;
+  onUnfriend: (close: () => void) => void;
 }) {
-  const content = (
-    <View style={st.sectionHead}>
-      <Ionicons name={icon as any} size={13} color={C.inkMute} />
-      <Text style={st.sectionLabel}>{label}</Text>
-      {count != null && count > 0 && (
-        <View style={[st.badge, accent && { backgroundColor: DANGER }]}>
-          <Text style={st.badgeText}>{count}</Text>
-        </View>
-      )}
-      {onToggle && (
-        <Ionicons
-          name={collapsed ? 'chevron-up' : 'chevron-down'}
-          size={14}
-          color={C.inkMute}
-          style={{ marginLeft: 'auto' }}
-        />
-      )}
-    </View>
-  );
-  if (!onToggle) return content;
-  return <TouchableOpacity onPress={onToggle} activeOpacity={0.7}>{content}</TouchableOpacity>;
-}
-
-// ── Collapsible body ──────────────────────────────────────────────────────────
-
-// Same measured-height technique as the park profile's Section wrapper:
-// LayoutAnimation doesn't animate child mount/unmount under Fabric, so the
-// children stay permanently mounted inside a clipped Animated.View whose
-// height is hand-driven between 0 and the content's measured height. An
-// invisible probe measures the natural height once, outside the animated
-// container, so mid-collapse layout passes can't corrupt the reading.
-function CollapsibleBody({ open, children }: { open: boolean; children: React.ReactNode }) {
-  const [contentHeight, setContentHeight] = useState(0);
-  const anim = useRef(new Animated.Value(open ? 1 : 0)).current;
-  const openRef = useRef(open);
-  useEffect(() => {
-    if (openRef.current === open) return;
-    openRef.current = open;
-    Animated.timing(anim, { toValue: open ? 1 : 0, duration: 300, useNativeDriver: false }).start();
-  }, [open, anim]);
+  const ref = useRef<SwipeableMethods>(null);
+  const close = () => ref.current?.close();
+  const act = activityLine(friend);
   return (
-    <View>
-      {contentHeight === 0 && (
-        <View
-          style={{ position: 'absolute', opacity: 0, left: 0, right: 0, zIndex: -1 }}
-          pointerEvents="none"
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            if (h > 0) setContentHeight(h);
-          }}
-        >
-          {children}
-        </View>
-      )}
-      <Animated.View
-        pointerEvents={open ? 'auto' : 'none'}
-        style={{
-          overflow: 'hidden',
-          opacity: anim,
-          height: contentHeight ? anim.interpolate({ inputRange: [0, 1], outputRange: [0, contentHeight] }) : undefined,
-        }}
-      >
-        <View
-          // Only trusted while settled open — during the close animation the
-          // shrinking ancestor propagates transient near-zero heights down.
-          onLayout={(e) => {
-            if (!openRef.current) return;
-            const h = e.nativeEvent.layout.height;
-            if (h > 0 && h !== contentHeight) setContentHeight(h);
-          }}
-        >
-          {children}
-        </View>
-      </Animated.View>
-    </View>
-  );
-}
-
-// ── User row ──────────────────────────────────────────────────────────────────
-
-interface ActionState {
-  busy: boolean;
-  sent: boolean;
-}
-
-function FriendRow({
-  avatarUrl, name, username, subtext, busy, onUnfriend, onPressUser,
-}: {
-  avatarUrl: string | null; name: string; username: string; subtext?: string;
-  busy: boolean; onUnfriend: () => void; onPressUser: () => void;
-}) {
-  return (
-    <View style={st.row}>
-      <TouchableOpacity onPress={onPressUser} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        <Avatar url={avatarUrl} name={name} size={44} />
-        <View style={{ flex: 1, marginLeft: 14, minWidth: 0 }}>
-          <Text style={st.rowName} numberOfLines={1}>{name}</Text>
-          <Text style={st.rowHandle}>@{username}</Text>
-          {subtext ? <Text style={st.rowSub}>{subtext}</Text> : null}
-        </View>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={onUnfriend} disabled={busy}
-        style={[st.btn, st.btnSecondary, busy && { opacity: 0.5 }]}
-      >
-        <Ionicons name="person-remove-outline" size={12} color={C.inkSoft} style={{ marginRight: 4 }} />
-        <Text style={st.btnSecondaryText}>Unfriend</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function IncomingRow({
-  avatarUrl, name, username, busy, onAccept, onDecline, onPressUser,
-}: {
-  avatarUrl: string | null; name: string; username: string;
-  busy: boolean; onAccept: () => void; onDecline: () => void; onPressUser: () => void;
-}) {
-  const T = useColors();
-  return (
-    <View style={st.row}>
-      <TouchableOpacity onPress={onPressUser} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        <Avatar url={avatarUrl} name={name} size={44} />
-        <View style={{ flex: 1, marginLeft: 14, minWidth: 0 }}>
-          <Text style={st.rowName} numberOfLines={1}>{name}</Text>
-          <Text style={st.rowHandle}>@{username}</Text>
-        </View>
-      </TouchableOpacity>
-      <View style={{ flexDirection: 'row', gap: 7, flexShrink: 0 }}>
-        <TouchableOpacity onPress={onDecline} disabled={busy} style={[st.btn, st.btnSecondary, busy && { opacity: 0.5 }]}>
-          <Text style={st.btnSecondaryText}>Decline</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onAccept} disabled={busy} style={[st.btn, { backgroundColor: T.primary }, busy && { opacity: 0.7 }]}>
-          {busy
-            ? <ActivityIndicator size="small" color={C.onPrimary} />
-            : <Text style={st.btnPrimaryText}>Accept</Text>}
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
-
-function OutgoingRow({
-  avatarUrl, name, username, busy, onCancel, onPressUser,
-}: {
-  avatarUrl: string | null; name: string; username: string;
-  busy: boolean; onCancel: () => void; onPressUser: () => void;
-}) {
-  return (
-    <View style={st.row}>
-      <TouchableOpacity onPress={onPressUser} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        <Avatar url={avatarUrl} name={name} size={44} />
-        <View style={{ flex: 1, marginLeft: 14, minWidth: 0 }}>
-          <Text style={st.rowName} numberOfLines={1}>{name}</Text>
-          <Text style={st.rowHandle}>@{username}</Text>
-        </View>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onCancel} disabled={busy} style={[st.btn, st.btnSecondary, busy && { opacity: 0.5 }]}>
-        <Ionicons name="time-outline" size={12} color={C.inkMute} style={{ marginRight: 3 }} />
-        <Text style={st.btnSecondaryText}>Cancel</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function SuggestedRow({
-  avatarUrl, name, username, subtext, state, onAdd, onPressUser,
-}: {
-  avatarUrl: string | null; name: string; username: string | null; subtext: string;
-  state: ActionState; onAdd: () => void; onPressUser: () => void;
-}) {
-  const T = useColors();
-  return (
-    <View style={st.row}>
-      <TouchableOpacity onPress={onPressUser} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        <Avatar url={avatarUrl} name={name} size={44} />
-        <View style={{ flex: 1, marginLeft: 14, minWidth: 0 }}>
-          <Text style={st.rowName} numberOfLines={1}>{name}</Text>
-          <Text style={st.rowHandle} numberOfLines={1}>
-            {username ? `@${username} · ` : ''}{subtext}
-          </Text>
-        </View>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={onAdd}
-        disabled={state.sent || state.busy}
-        style={[
-          st.btn,
-          state.sent ? st.btnSecondary : { backgroundColor: T.primary },
-          (state.busy || state.sent) && { opacity: state.busy ? 0.6 : 1 },
-        ]}
-      >
-        {state.busy ? (
-          <ActivityIndicator size="small" color={state.sent ? C.inkMute : C.onPrimary} />
-        ) : state.sent ? (
-          <>
-            <Ionicons name="checkmark" size={12} color={C.inkMute} style={{ marginRight: 3 }} />
-            <Text style={st.btnSecondaryText}>Sent</Text>
-          </>
-        ) : (
-          <>
-            <Ionicons name="person-add-outline" size={12} color={C.onPrimary} style={{ marginRight: 3 }} />
-            <Text style={st.btnPrimaryText}>Add Friend</Text>
-          </>
-        )}
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-// ── Search result row ─────────────────────────────────────────────────────────
-
-function SearchResultRow({
-  user, isFriend, isIncoming, isSent, busy, onAdd, onPressUser,
-}: {
-  user: SearchUser;
-  isFriend: boolean; isIncoming: boolean; isSent: boolean;
-  busy: boolean; onAdd: () => void; onPressUser: () => void;
-}) {
-  const T = useColors();
-  const name = displayName(user);
-  return (
-    <View style={[st.row, { borderBottomWidth: 0.5, borderBottomColor: C.hairline }]}>
-      <TouchableOpacity onPress={onPressUser} activeOpacity={0.7} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        <Avatar url={user.avatar_url} name={name} size={36} />
-        <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
-          <Text style={st.rowName} numberOfLines={1}>{name}</Text>
-          <Text style={st.rowHandle}>@{user.username}</Text>
-        </View>
-      </TouchableOpacity>
-      {isFriend ? (
-        <View style={st.statusChip}>
-          <Ionicons name="people-outline" size={11} color={T.primary} style={{ marginRight: 3 }} />
-          <Text style={[st.statusChipText, { color: T.primary }]}>Friends</Text>
-        </View>
-      ) : isIncoming ? (
-        <View style={st.statusChip}>
-          <Text style={st.statusChipText}>Respond ↑</Text>
-        </View>
-      ) : isSent ? (
-        <View style={st.statusChip}>
-          <Ionicons name="time-outline" size={11} color={C.inkMute} style={{ marginRight: 3 }} />
-          <Text style={st.statusChipText}>Pending</Text>
-        </View>
-      ) : (
-        <TouchableOpacity onPress={onAdd} disabled={busy} style={[st.btn, { backgroundColor: T.primary }, busy && { opacity: 0.6 }]}>
-          {busy
-            ? <ActivityIndicator size="small" color={C.onPrimary} />
-            : <><Ionicons name="person-add-outline" size={12} color={C.onPrimary} style={{ marginRight: 3 }} /><Text style={st.btnPrimaryText}>Add</Text></>}
+    <ReanimatedSwipeable
+      ref={ref}
+      friction={2}
+      rightThreshold={40}
+      overshootRight={false}
+      renderRightActions={() => (
+        <TouchableOpacity style={styles.unfriendAction} onPress={() => onUnfriend(close)} activeOpacity={0.8}>
+          <Ionicons name="person-remove-outline" size={18} color="#FFFFFF" />
+          <Text style={styles.unfriendText}>Unfriend</Text>
         </TouchableOpacity>
       )}
-    </View>
+    >
+      <MenuView
+        shouldOpenOnLongPress
+        actions={[{
+          id: 'unfriend', title: 'Unfriend', image: 'person.badge.minus',
+          imageColor: '#FF3B30', attributes: { destructive: true },
+        }]}
+        onPressAction={({ nativeEvent }) => { if (nativeEvent.event === 'unfriend') onUnfriend(close); }}
+      >
+        <TouchableOpacity style={styles.friendRow} onPress={onOpen} activeOpacity={0.7}>
+          <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.friendTop}>
+              <Text style={styles.friendName} numberOfLines={1}>{nameOf(friend)}</Text>
+              {friend.parks_visited != null && (
+                <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || 64}</Text>
+              )}
+            </View>
+            <Text style={[styles.friendAct, act.live && { color: C.visited, fontWeight: '600' }]} numberOfLines={1}>
+              {act.text}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
+        </TouchableOpacity>
+      </MenuView>
+    </ReanimatedSwipeable>
   );
 }
 
@@ -365,513 +179,433 @@ function SearchResultRow({
 export default function FriendsScreen() {
   const { getToken } = useAuth();
   const router = useRouter();
+  const T = useColors();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
 
-  const [friends,    setFriends]    = useState<FriendUser[]  | null>(null);
-  const [incoming,   setIncoming]   = useState<PendingUser[] | null>(null);
-  const [outgoing,   setOutgoing]   = useState<PendingUser[] | null>(null);
-  const [suggested,  setSuggested]  = useState<SuggestedUser[]>([]);
-  const [sugLoading, setSugLoading] = useState(true);
-  // "People you may know" is expanded by default; tapping the head collapses
-  // it (animated — see CollapsibleBody).
-  const [sugCollapsed, setSugCollapsed] = useState(false);
-
-  const [searchQ,    setSearchQ]    = useState('');
-  const [results,    setResults]    = useState<SearchUser[]>([]);
-  const [searching,  setSearching]  = useState(false);
-
-  const [respondedTo,     setRespondedTo]     = useState<Set<number>>(new Set());
-  const [busyFriend,      setBusyFriend]      = useState<Set<string>>(new Set());
-  const [busyPending,     setBusyPending]     = useState<Set<number>>(new Set());
-  const [busySearch,      setBusySearch]      = useState<Set<string>>(new Set());
-  const [sentSearch,      setSentSearch]      = useState<Set<string>>(new Set());
-  const [sentSuggestion,  setSentSuggestion]  = useState<Set<string>>(new Set());
-  const [busySuggestion,  setBusySuggestion]  = useState<Set<string>>(new Set());
-
+  const [friends,   setFriends]   = useState<FriendUser[] | null>(null);
+  const [incoming,  setIncoming]  = useState<PendingUser[]>([]);
+  const [outgoing,  setOutgoing]  = useState<PendingUser[]>([]);
+  const [suggested, setSuggested] = useState<SuggestedUser[]>([]);
+  const [hidden,    setHidden]    = useState<Set<string>>(new Set());
+  const [sent,      setSent]      = useState<Set<string>>(new Set());
+  const [busy,      setBusy]      = useState<Set<string>>(new Set());
+  const [handled,   setHandled]   = useState<Set<number>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
 
-  const debounce    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [query,     setQuery]     = useState('');
+  const [results,   setResults]   = useState<SearchUser[]>([]);
+  const [searching, setSearching] = useState(false);
+
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
-  const loading  = friends === null;
-
-  // ── Load ───────────────────────────────────────────────────────────────────
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadAll = useCallback(async () => {
     const tok = await getTokenRef.current();
-    if (!tok) return;
+    if (!tok) { setFriends(f => f ?? []); return; }
     const h = { Authorization: `Bearer ${tok}` };
-
-    const [fr, inc, out] = await Promise.allSettled([
-      fetch(`${BASE}/api/friends?type=friends`,          { headers: h }).then(r => r.ok ? r.json() : []),
-      fetch(`${BASE}/api/friends?type=pending_incoming`, { headers: h }).then(r => r.ok ? r.json() : []),
-      fetch(`${BASE}/api/friends?type=pending_outgoing`, { headers: h }).then(r => r.ok ? r.json() : []),
+    const get = (path: string) => fetch(`${BASE}${path}`, { headers: h }).then(r => (r.ok ? r.json() : [])).catch(() => []);
+    const [fr, inc, out, sug] = await Promise.all([
+      get('/api/friends?type=friends'),
+      get('/api/friends?type=pending_incoming'),
+      get('/api/friends?type=pending_outgoing'),
+      get(`/api/users/suggestions?limit=${MAX_SUGGESTIONS}`),
     ]);
-
-    setFriends(fr.status  === 'fulfilled' ? (fr.value  ?? []) : []);
-    if (inc.status === 'fulfilled') setIncoming(inc.value ?? []);
-    if (out.status === 'fulfilled') setOutgoing(out.value ?? []);
-
-    setSugLoading(true);
-    fetch(`${BASE}/api/users/suggestions?limit=${MAX_SUGGESTIONS}`, { headers: h })
-      .then(r => r.ok ? r.json() : [])
-      .then(setSuggested)
-      .catch(() => {})
-      .finally(() => setSugLoading(false));
+    setFriends(Array.isArray(fr) ? fr : []);
+    setIncoming(Array.isArray(inc) ? inc : []);
+    setOutgoing(Array.isArray(out) ? out : []);
+    setSuggested(Array.isArray(sug) ? sug : []);
   }, []);
 
   useFocusEffect(useCallback(() => { loadAll(); }, [loadAll]));
 
-  const handleRefresh = useCallback(async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadAll();
     setRefreshing(false);
+    showToast('Up to date');
   }, [loadAll]);
 
-  // ── Search ─────────────────────────────────────────────────────────────────
-
+  // Anyone by name or @handle, while typing.
   useEffect(() => {
     if (debounce.current) clearTimeout(debounce.current);
-    if (!searchQ.trim()) { setResults([]); setSearching(false); return; }
+    const q = query.trim();
+    if (!q) { setResults([]); setSearching(false); return; }
     setSearching(true);
     debounce.current = setTimeout(async () => {
       try {
         const tok = await getTokenRef.current();
         if (!tok) return;
-        const r = await fetch(
-          `${BASE}/api/users?search=${encodeURIComponent(searchQ.trim())}&limit=12`,
-          { headers: { Authorization: `Bearer ${tok}` } },
-        );
+        const r = await fetch(`${BASE}/api/users?search=${encodeURIComponent(q)}&limit=12`, {
+          headers: { Authorization: `Bearer ${tok}` },
+        });
         setResults(r.ok ? await r.json() : []);
-      } catch { /* ignore */ }
+      } catch { /* keep the last results */ }
       finally { setSearching(false); }
     }, 280);
     return () => { if (debounce.current) clearTimeout(debounce.current); };
-  }, [searchQ]);
+  }, [query]);
 
-  // ── Actions ────────────────────────────────────────────────────────────────
+  const withBusy = async (key: string, fn: () => Promise<void>) => {
+    if (busy.has(key)) return;
+    setBusy(s => new Set(s).add(key));
+    try { await fn(); } finally { setBusy(s => { const n = new Set(s); n.delete(key); return n; }); }
+  };
 
-  async function handleRespond(r: PendingUser, action: 'accept' | 'reject') {
-    if (busyPending.has(r.friendship_id)) return;
-    setBusyPending(s => new Set([...s, r.friendship_id]));
-    try {
-      const tok = await getToken(); if (!tok) return;
-      const res = await fetch(`${BASE}/api/friends`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ friendshipId: r.friendship_id, action }),
-      });
-      if (res.ok) {
-        setRespondedTo(s => new Set([...s, r.friendship_id]));
-        if (action === 'accept') {
-          setFriends(s => s ? [{ clerk_user_id: r.clerk_user_id, username: r.username, display_name: r.display_name, avatar_url: r.avatar_url, friends_since: new Date().toISOString() }, ...s] : s);
-        }
-      }
-    } catch { Alert.alert('Error', 'Something went wrong. Try again.'); }
-    finally { setBusyPending(s => { const n = new Set(s); n.delete(r.friendship_id); return n; }); }
-  }
+  const authed = async (path: string, init: RequestInit) => {
+    const tok = await getTokenRef.current();
+    if (!tok) return null;
+    return fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    }).catch(() => null);
+  };
 
-  function confirmUnfriend(f: FriendUser) {
+  const addFriend = (userId: string) => withBusy(userId, async () => {
+    const res = await authed('/api/friends', { method: 'POST', body: JSON.stringify({ userId }) });
+    if (res?.ok) setSent(s => new Set(s).add(userId));
+    else Alert.alert('Error', 'Could not send the request. Try again.');
+  });
+
+  const respond = (r: PendingUser, action: 'accept' | 'reject') => withBusy(`req-${r.friendship_id}`, async () => {
+    const res = await authed('/api/friends', {
+      method: 'PATCH', body: JSON.stringify({ friendshipId: r.friendship_id, action }),
+    });
+    if (!res?.ok) { Alert.alert('Error', 'Something went wrong. Try again.'); return; }
+    setHandled(s => new Set(s).add(r.friendship_id));
+    if (action === 'accept') {
+      showToast(`You and ${nameOf(r).split(' ')[0]} are now friends`);
+      loadAll();
+    }
+  });
+
+  const unfriend = (f: FriendUser, close: () => void) => {
     Alert.alert(
-      'Remove friend',
-      `Remove ${displayName(f)} from your friends?`,
+      `Unfriend ${nameOf(f)}?`,
+      "You'll stop seeing each other's friends-only posts. They won't be notified.",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Cancel', style: 'cancel', onPress: close },
         {
-          text: 'Remove', style: 'destructive',
-          onPress: async () => {
-            setBusyFriend(s => new Set([...s, f.clerk_user_id]));
-            try {
-              const tok = await getToken(); if (!tok) return;
-              const res = await fetch(`${BASE}/api/friends?userId=${f.clerk_user_id}`, {
-                method: 'DELETE', headers: { Authorization: `Bearer ${tok}` },
-              });
-              if (res.ok) setFriends(s => s ? s.filter(u => u.clerk_user_id !== f.clerk_user_id) : s);
-            } catch { Alert.alert('Error', 'Something went wrong.'); }
-            finally { setBusyFriend(s => { const n = new Set(s); n.delete(f.clerk_user_id); return n; }); }
-          },
+          text: 'Unfriend', style: 'destructive',
+          onPress: () => withBusy(f.clerk_user_id, async () => {
+            const res = await authed(`/api/friends?userId=${f.clerk_user_id}`, { method: 'DELETE' });
+            if (res?.ok) setFriends(list => (list ?? []).filter(x => x.clerk_user_id !== f.clerk_user_id));
+            else { close(); Alert.alert('Error', 'Could not unfriend. Try again.'); }
+          }),
         },
       ],
     );
-  }
+  };
 
-  async function handleCancelRequest(r: PendingUser) {
-    const tok = await getToken(); if (!tok) return;
-    const res = await fetch(`${BASE}/api/friends?userId=${r.clerk_user_id}`, {
-      method: 'DELETE', headers: { Authorization: `Bearer ${tok}` },
-    });
-    if (res.ok) setOutgoing(s => s ? s.filter(u => u.clerk_user_id !== r.clerk_user_id) : s);
-  }
-
-  async function handleAddSuggested(u: SuggestedUser) {
-    if (sentSuggestion.has(u.clerk_user_id) || busySuggestion.has(u.clerk_user_id)) return;
-    setBusySuggestion(s => new Set([...s, u.clerk_user_id]));
+  const invite = async () => {
     try {
-      const tok = await getToken(); if (!tok) return;
-      const res = await fetch(`${BASE}/api/friends`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: u.clerk_user_id }),
-      });
-      if (res.ok) setSentSuggestion(s => new Set([...s, u.clerk_user_id]));
-    } catch { /* ignore */ }
-    finally { setBusySuggestion(s => { const n = new Set(s); n.delete(u.clerk_user_id); return n; }); }
-  }
+      await Share.share({ message: `I've been using ParkQuest to log my national park trips. Come join me: ${INVITE_URL}` });
+    } catch { /* dismissed */ }
+  };
 
-  async function handleAddFromSearch(u: SearchUser) {
-    if (sentSearch.has(u.clerk_user_id)) return;
-    setBusySearch(s => new Set([...s, u.clerk_user_id]));
-    try {
-      const tok = await getToken(); if (!tok) return;
-      const res = await fetch(`${BASE}/api/friends`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: u.clerk_user_id }),
-      });
-      if (res.ok) setSentSearch(s => new Set([...s, u.clerk_user_id]));
-      else { /* failed — no optimistic update needed */ }
-    } catch { /* ignore */ }
-    finally { setBusySearch(s => { const n = new Set(s); n.delete(u.clerk_user_id); return n; }); }
-  }
+  const openProfile = (id: string) => router.push(`/user/${id}` as never);
 
-  // ── Build list rows ────────────────────────────────────────────────────────
+  // ── Derived ────────────────────────────────────────────────────────────────
 
-  const friendSet   = new Set((friends  ?? []).map(f => f.clerk_user_id));
-  const incomingSet = new Set((incoming ?? []).map(f => f.clerk_user_id));
-  const outgoingSet = new Set((outgoing ?? []).map(f => f.clerk_user_id));
-  const pendingIncoming = (incoming ?? []).filter(r => !respondedTo.has(r.friendship_id));
+  const q = query.trim().toLowerCase();
+  const friendIds = useMemo(() => new Set((friends ?? []).map(f => f.clerk_user_id)), [friends]);
+  const outgoingIds = useMemo(() => new Set(outgoing.map(o => o.clerk_user_id)), [outgoing]);
+  const requests = incoming.filter(r => !handled.has(r.friendship_id));
 
-  const rows: ListRow[] = [];
+  // Most recent activity first; friends with none, by name.
+  const sortedFriends = useMemo(() => [...(friends ?? [])].sort((a, b) => {
+    const at = a.latest?.logged_at ?? '', bt = b.latest?.logged_at ?? '';
+    if (at !== bt) return bt.localeCompare(at);
+    return nameOf(a).localeCompare(nameOf(b));
+  }), [friends]);
+  const shownFriends = q
+    ? sortedFriends.filter(f => `${f.display_name ?? ''} ${f.username}`.toLowerCase().includes(q))
+    : sortedFriends;
+  const people = results.filter(u => !friendIds.has(u.clerk_user_id));
+  const suggestions = suggested.filter(u => !hidden.has(u.clerk_user_id) && !friendIds.has(u.clerk_user_id));
+  const waiting = new Set([...outgoingIds, ...sent]).size;
 
-  rows.push({ _t: 'header' });
-  rows.push({ _t: 'searchbar' });
+  const countLine = friends == null ? ' ' : [
+    plural(friends.length, 'friend'),
+    requests.length ? plural(requests.length, 'request') : null,
+  ].filter(Boolean).join(' · ');
 
-  if (searchQ.trim()) {
-    rows.push({ _t: 'search_results', results });
-  } else {
-    // Incoming requests — listed first now: they're the most actionable
-    // thing on this screen, more so than suggestions.
-    if (pendingIncoming.length > 0) {
-      rows.push({ _t: 'section', label: 'FRIEND REQUESTS', icon: 'person-add-outline', count: pendingIncoming.length, accent: true });
-      pendingIncoming.forEach(r => rows.push({ _t: 'incoming', item: r }));
-    }
+  const pill = (userId: string) => {
+    const requested = sent.has(userId) || outgoingIds.has(userId);
+    return (
+      <TouchableOpacity
+        style={[styles.addPill, requested ? styles.addPillDone : { backgroundColor: C.visited }]}
+        onPress={() => !requested && addFriend(userId)}
+        disabled={requested || busy.has(userId)}
+        activeOpacity={0.8}
+      >
+        {busy.has(userId)
+          ? <ActivityIndicator size="small" color={requested ? C.inkMute : '#FFFFFF'} />
+          : <Text style={[styles.addPillText, requested && { color: C.inkSoft }]}>{requested ? 'Requested' : 'Add friend'}</Text>}
+      </TouchableOpacity>
+    );
+  };
 
-    // Suggestions — one row carrying the whole block, so collapsing animates
-    // the content in place instead of yanking rows out of the list.
-    if (sugLoading || suggested.length > 0) {
-      rows.push({ _t: 'suggestions' });
-    }
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.screen}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: tabBarSpace + 24 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={T.primary}
+              title="Checking for new friends…"
+              titleColor={T.primary}
+              progressViewOffset={insets.top}
+            />
+          }
+        >
+          <View style={styles.column}>
+            <View style={styles.topBar}>
+              <TouchableOpacity style={styles.glassBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityLabel="Back">
+                <GlassIconBg />
+                <Ionicons name="chevron-back" size={22} color={C.ink} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.invite} onPress={invite} activeOpacity={0.7}>
+                <GlassIconBg />
+                <Ionicons name="share-outline" size={16} color={C.ink} />
+                <Text style={styles.inviteText}>Invite</Text>
+              </TouchableOpacity>
+            </View>
 
-    // Friends
-    rows.push({ _t: 'section', label: 'FRIENDS', icon: 'people-outline', count: (friends ?? []).length });
-    if (loading) {
-      rows.push({ _t: 'skeleton' }, { _t: 'skeleton' }, { _t: 'skeleton' });
-    } else if ((friends ?? []).length === 0) {
-      rows.push({ _t: 'empty', message: 'No friends yet. Search above or check out the suggestions below.' });
-    } else {
-      (friends ?? []).forEach(f => rows.push({ _t: 'friend', item: f }));
-    }
+            <View>
+              <Text style={styles.eyebrow}>Your people</Text>
+              <Text style={styles.title}>Friends</Text>
+              <Text style={styles.countLine}>{countLine}</Text>
+            </View>
 
-    // Sent requests
-    if ((outgoing ?? []).length > 0) {
-      rows.push({ _t: 'section', label: 'SENT REQUESTS', icon: 'time-outline', count: (outgoing ?? []).length });
-      (outgoing ?? []).forEach(r => rows.push({ _t: 'outgoing', item: r }));
-    }
-  }
-
-  // ── Render rows ────────────────────────────────────────────────────────────
-
-  function renderRow({ item }: { item: ListRow }) {
-    switch (item._t) {
-      case 'header':
-        return (
-          <View style={st.pageHeader}>
-            <Text style={st.kicker}>CONNECTIONS</Text>
-            <Text style={st.pageTitle}>Friends</Text>
-            <Text style={st.pageSub}>
-              {loading
-                ? 'Loading…'
-                : `${(friends ?? []).length} friend${(friends ?? []).length !== 1 ? 's' : ''} · ${pendingIncoming.length > 0 ? `${pendingIncoming.length} pending` : 'no pending requests'}`}
-            </Text>
-          </View>
-        );
-
-      case 'searchbar':
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={st.searchBox}>
-              <Ionicons name="search" size={14} color={C.inkMute} />
+            <View style={styles.search}>
+              <Ionicons name="search" size={17} color={C.inkMute} />
               <TextInput
-                value={searchQ} onChangeText={setSearchQ}
-                placeholder="Search by name or username…"
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search friends or find people"
                 placeholderTextColor={C.inkMute}
-                style={st.searchInput}
-                autoCorrect={false} autoCapitalize="none"
+                style={styles.searchInput}
+                autoCapitalize="none"
+                autoCorrect={false}
                 clearButtonMode="while-editing"
                 returnKeyType="search"
               />
-              {searching && <ActivityIndicator size="small" color={C.inkMute} />}
             </View>
-          </View>
-        );
 
-      case 'search_results': {
-        const { results: res } = item;
-        return (
-          <View style={{ paddingHorizontal: 16, marginTop: 22, marginBottom: 24 }}>
-            {res.length === 0 && !searching ? (
-              <View style={[st.card, { padding: 20, alignItems: 'center' }]}>
-                <Text style={{ fontSize: 13, color: C.inkMute }}>No users found for "{searchQ}"</Text>
-              </View>
-            ) : (
-              <View style={st.card}>
-                {res.map(u => (
-                  <SearchResultRow
-                    key={u.clerk_user_id}
-                    user={u}
-                    isFriend={friendSet.has(u.clerk_user_id)}
-                    isIncoming={incomingSet.has(u.clerk_user_id)}
-                    isSent={sentSearch.has(u.clerk_user_id) || outgoingSet.has(u.clerk_user_id)}
-                    busy={busySearch.has(u.clerk_user_id)}
-                    onAdd={() => handleAddFromSearch(u)}
-                    onPressUser={() => router.push(`/user/${u.clerk_user_id}` as never)}
-                  />
+            {!q && requests.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionHead}>
+                  <Text style={styles.sectionTitle}>Requests</Text>
+                  <View style={styles.redCount}><Text style={styles.redCountText}>{requests.length}</Text></View>
+                </View>
+                {requests.map(r => (
+                  <View key={r.friendship_id} style={styles.requestCard}>
+                    <TouchableOpacity style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
+                      <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.requestName} numberOfLines={1}>{nameOf(r)}</Text>
+                        <Text style={styles.handle} numberOfLines={1}>@{r.username}</Text>
+                        <Text style={styles.reason} numberOfLines={2}>{requestReason(r)}</Text>
+                      </View>
+                    </TouchableOpacity>
+                    <View style={styles.requestBtns}>
+                      <TouchableOpacity
+                        style={[styles.requestBtn, styles.neutralBtn]}
+                        onPress={() => respond(r, 'reject')}
+                        disabled={busy.has(`req-${r.friendship_id}`)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.requestBtnText}>Decline</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.requestBtn, { backgroundColor: C.visited }]}
+                        onPress={() => respond(r, 'accept')}
+                        disabled={busy.has(`req-${r.friendship_id}`)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.requestBtnText, { color: '#FFFFFF' }]}>Accept</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 ))}
               </View>
             )}
-          </View>
-        );
-      }
 
-      case 'section':
-        return (
-          <View style={{ paddingHorizontal: 16, marginTop: 28, marginBottom: 8 }}>
-            <SectionHead
-              label={item.label} icon={item.icon} count={item.count} accent={item.accent}
-            />
-          </View>
-        );
-
-      case 'skeleton':
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={st.card}>
-              <SkeletonRow />
-            </View>
-          </View>
-        );
-
-      case 'empty':
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={[st.card, st.emptyCard]}>
-              <Ionicons name="people-outline" size={28} color={C.inkMute} />
-              <Text style={st.emptyText}>{item.message}</Text>
-            </View>
-          </View>
-        );
-
-      case 'friend': {
-        const { item: f } = item;
-        const name = displayName(f);
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={st.card}>
-              <FriendRow
-                avatarUrl={f.avatar_url} name={name} username={f.username}
-                subtext={f.friends_since ? `Friends since ${new Date(f.friends_since).getFullYear()}` : undefined}
-                busy={busyFriend.has(f.clerk_user_id)}
-                onUnfriend={() => confirmUnfriend(f)}
-                onPressUser={() => router.push(`/user/${f.clerk_user_id}` as never)}
-              />
-            </View>
-          </View>
-        );
-      }
-
-      case 'incoming': {
-        const { item: r } = item;
-        const name = displayName(r);
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={st.card}>
-              <IncomingRow
-                avatarUrl={r.avatar_url} name={name} username={r.username}
-                busy={busyPending.has(r.friendship_id)}
-                onAccept={() => handleRespond(r, 'accept')}
-                onDecline={() => handleRespond(r, 'reject')}
-                onPressUser={() => router.push(`/user/${r.clerk_user_id}` as never)}
-              />
-            </View>
-          </View>
-        );
-      }
-
-      case 'outgoing': {
-        const { item: r } = item;
-        const name = displayName(r);
-        return (
-          <View style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-            <View style={st.card}>
-              <OutgoingRow
-                avatarUrl={r.avatar_url} name={name} username={r.username}
-                busy={false}
-                onCancel={() => handleCancelRequest(r)}
-                onPressUser={() => router.push(`/user/${r.clerk_user_id}` as never)}
-              />
-            </View>
-          </View>
-        );
-      }
-
-      case 'suggestions':
-        return (
-          <View style={{ marginTop: 28 }}>
-            <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
-              <SectionHead
-                label="PEOPLE YOU MAY KNOW" icon="sparkles-outline"
-                collapsed={sugCollapsed} onToggle={() => setSugCollapsed(c => !c)}
-              />
-            </View>
-            <CollapsibleBody open={!sugCollapsed}>
-              {sugLoading ? (
-                <>
-                  {[0, 1, 2].map(i => (
-                    <View key={i} style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-                      <View style={st.card}>
-                        <SkeletonRow />
-                      </View>
-                    </View>
+            {!q && suggestions.length > 0 && (
+              <View style={styles.section}>
+                <View style={[styles.sectionHead, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
+                  <Text style={styles.sectionTitle}>People you may know</Text>
+                  {waiting > 0 && <Text style={styles.sentLine}>Sent · {waiting} waiting</Text>}
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.suggestScroll}
+                  contentContainerStyle={styles.suggestRow}
+                >
+                  {suggestions.map(u => (
+                    <TouchableOpacity key={u.clerk_user_id} style={styles.suggestCard} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.8}>
+                      <TouchableOpacity
+                        style={styles.suggestHide}
+                        onPress={() => setHidden(s => new Set(s).add(u.clerk_user_id))}
+                        hitSlop={8}
+                        accessibilityLabel={`Hide ${nameOf(u)}`}
+                      >
+                        <Ionicons name="close" size={16} color={C.inkMute} />
+                      </TouchableOpacity>
+                      <Avatar url={u.avatar_url} name={nameOf(u)} size={60} />
+                      <Text style={styles.suggestName} numberOfLines={1}>{nameOf(u)}</Text>
+                      <Text style={styles.suggestReason} numberOfLines={2}>{suggestionReason(u)}</Text>
+                      {pill(u.clerk_user_id)}
+                    </TouchableOpacity>
                   ))}
-                </>
-              ) : (
-                // Defensive cap in addition to the `limit` query param — keeps
-                // the section bounded even if the API ever returns more than asked.
-                suggested.slice(0, MAX_SUGGESTIONS).map(u => {
-                  const name = displayName(u);
-                  const subtext = u.mutual_friends > 0
-                    ? `${u.mutual_friends} mutual friend${u.mutual_friends !== 1 ? 's' : ''}`
-                    : u.shared_parks > 0
-                    ? `${u.shared_parks} shared park${u.shared_parks !== 1 ? 's' : ''}`
-                    : u.visit_count > 0
-                    ? `${u.visit_count} park${u.visit_count !== 1 ? 's' : ''} visited`
-                    : 'Explorer';
-                  return (
-                    <View key={u.clerk_user_id} style={{ paddingHorizontal: 16, marginBottom: 2 }}>
-                      <View style={st.card}>
-                        <SuggestedRow
-                          avatarUrl={u.avatar_url} name={name} username={u.username}
-                          subtext={subtext}
-                          state={{ sent: sentSuggestion.has(u.clerk_user_id), busy: busySuggestion.has(u.clerk_user_id) }}
-                          onAdd={() => handleAddSuggested(u)}
-                          onPressUser={() => router.push(`/user/${u.clerk_user_id}` as never)}
-                        />
-                      </View>
+                </ScrollView>
+              </View>
+            )}
+
+            {q.length > 0 && (people.length > 0 || searching) && (
+              <View style={styles.section}>
+                <View style={styles.sectionHead}>
+                  <Text style={styles.sectionTitle}>People</Text>
+                  {searching && <ActivityIndicator size="small" color={C.inkMute} />}
+                </View>
+                {people.map(u => (
+                  <TouchableOpacity key={u.clerk_user_id} style={styles.personRow} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.7}>
+                    <Avatar url={u.avatar_url} name={nameOf(u)} size={42} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.friendName} numberOfLines={1}>{nameOf(u)}</Text>
+                      <Text style={styles.handle} numberOfLines={1}>@{u.username}</Text>
                     </View>
-                  );
-                })
+                    <View style={{ width: 110 }}>{pill(u.clerk_user_id)}</View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            <View>
+              <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>Your friends</Text>
+              {friends == null ? (
+                <ActivityIndicator color={T.primary} style={{ marginTop: 20 }} />
+              ) : shownFriends.length === 0 ? (
+                <Text style={styles.none}>
+                  {q ? `No friends match “${query.trim()}”` : 'No friends yet. Search above or add someone you may know.'}
+                </Text>
+              ) : (
+                shownFriends.map(f => (
+                  <FriendRow
+                    key={f.clerk_user_id}
+                    friend={f}
+                    onOpen={() => openProfile(f.clerk_user_id)}
+                    onUnfriend={close => unfriend(f, close)}
+                  />
+                ))
               )}
-            </CollapsibleBody>
+            </View>
           </View>
-        );
-
-      default: return null;
-    }
-  }
-
-  return (
-    <View style={st.screen}>
-      <FlatList
-        data={rows}
-        keyExtractor={(item, index) => {
-          if (item._t === 'friend')      return `friend-${item.item.clerk_user_id}`;
-          if (item._t === 'incoming')    return `incoming-${item.item.friendship_id}`;
-          if (item._t === 'outgoing')    return `outgoing-${item.item.friendship_id}`;
-          // Stable key so the collapsible block never remounts (and loses its
-          // animation state) when rows above it come and go.
-          if (item._t === 'suggestions') return 'suggestions';
-          return `row-${index}`;
-        }}
-        renderItem={renderRow}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}
-      />
-    </View>
+        </ScrollView>
+        <TopFade />
+      </View>
+    </>
   );
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const st = StyleSheet.create({
+const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
+  // iPad: one centered 720pt column.
+  column: { paddingHorizontal: 16, gap: 16, width: '100%', maxWidth: 720, alignSelf: 'center' },
 
-  pageHeader:    { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 },
-  kicker:    { fontSize: 13, fontWeight: '600', color: C.inkMute, letterSpacing: 1.4, marginBottom: 3 },
-  pageTitle: { fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.5 },
-  pageSub:   { fontSize: 13.5, color: C.inkMute, marginTop: 4 },
-
-  searchBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 9,
-    backgroundColor: C.surface, borderRadius: 10,
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  glassBtn: {
+    width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
-    height: 40, paddingHorizontal: 14,
+    alignItems: 'center', justifyContent: 'center',
   },
-  searchInput: { flex: 1, fontSize: 13.5, color: C.ink, padding: 0 },
-
-  sectionHead: {
+  invite: {
+    height: 40, paddingHorizontal: 14, borderRadius: 20, overflow: 'hidden',
+    borderWidth: 0.5, borderColor: C.hairline,
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    marginBottom: 6,
   },
-  sectionLabel: {
-    fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 1.4,
-  },
-  badge: {
-    backgroundColor: C.inkMute, borderRadius: 10,
-    paddingHorizontal: 5, paddingVertical: 1,
-  },
-  badgeText: { fontSize: 13, fontWeight: '700', color: C.onPrimary },
+  inviteText: { fontSize: 13.5, fontWeight: '700', color: C.ink },
 
-  card: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  emptyCard: {
-    padding: 32, alignItems: 'center', gap: 10,
-  },
-  emptyText: {
-    fontSize: 13, color: C.inkMute, textAlign: 'center', lineHeight: 18, maxWidth: 260,
-  },
+  eyebrow: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  title: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink },
+  countLine: { fontSize: 14, color: C.inkMute, marginTop: 4 },
 
-  row: {
-    flexDirection: 'row', alignItems: 'center',
-    padding: 12, paddingHorizontal: 16,
-    gap: 10,
+  search: {
+    height: 44, borderRadius: 14, paddingHorizontal: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
-  rowName:   { fontSize: 14, fontWeight: '700', color: C.ink },
-  rowHandle: { fontSize: 13, color: C.inkMute, marginTop: 1 },
-  rowSub:    { fontSize: 13, color: C.inkMute },
+  searchInput: { flex: 1, fontSize: 15, color: C.ink, padding: 0 },
 
-  btn: {
-    flexDirection: 'row', alignItems: 'center',
-    borderRadius: 8, paddingHorizontal: 14, paddingVertical: 6,
-    flexShrink: 0, minHeight: 32,
+  section: { gap: 10 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
+  redCount: {
+    minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10,
+    backgroundColor: RED, alignItems: 'center', justifyContent: 'center',
   },
-  btnPrimaryText:   { fontSize: 13, fontWeight: '700', color: C.onPrimary },
-  btnSecondary:     { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
-  btnSecondaryText: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
+  redCountText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
 
-  statusChip: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: C.surfaceAlt, borderRadius: 7,
-    paddingHorizontal: 10, paddingVertical: 5,
-    borderWidth: 0.5, borderColor: C.hairline,
+  requestCard: {
+    borderRadius: 20, padding: 14, gap: 12,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
-  statusChipText: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  requestWho: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  requestName: { fontSize: 16, fontWeight: '700', color: C.ink },
+  handle: { fontSize: 13, color: C.inkMute },
+  reason: { fontSize: 12.5, color: C.inkSoft, marginTop: 2 },
+  requestBtns: { flexDirection: 'row', gap: 8 },
+  requestBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  neutralBtn: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
+  requestBtnText: { fontSize: 15, fontWeight: '700', color: C.ink },
+
+  sentLine: { fontSize: 12.5, color: C.inkMute },
+  suggestScroll: { marginHorizontal: -16 },
+  suggestRow: { paddingHorizontal: 16, gap: 10 },
+  suggestCard: {
+    width: 156, borderRadius: 20, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12,
+    alignItems: 'center', gap: 4,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  suggestHide: {
+    position: 'absolute', top: 8, right: 8, zIndex: 1,
+    width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+  },
+  suggestName: { fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 4, maxWidth: '100%' },
+  suggestReason: { fontSize: 12, lineHeight: 16, height: 32, color: C.inkMute, textAlign: 'center' },
+  addPill: {
+    alignSelf: 'stretch', height: 34, borderRadius: 17, marginTop: 6,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  addPillDone: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
+  addPillText: { fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' },
+
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+
+  friendRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10,
+    backgroundColor: C.bg, borderBottomWidth: 0.5, borderBottomColor: C.hairline,
+  },
+  friendTop: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  friendName: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: C.ink },
+  friendCount: { fontSize: 12.5, color: C.inkMute },
+  friendAct: { fontSize: 13, color: C.inkMute },
+  unfriendAction: {
+    width: 96, backgroundColor: RED,
+    alignItems: 'center', justifyContent: 'center', gap: 3,
+  },
+  unfriendText: { fontSize: 12.5, fontWeight: '700', color: '#FFFFFF' },
+  none: { paddingVertical: 24, textAlign: 'center', fontSize: 14, color: C.inkMute },
 });
