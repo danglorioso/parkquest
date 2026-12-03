@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { BADGE_MAP, ensureBadgeDefs } from '@/lib/badges';
+import type { BadgeDesign } from '@parkquest/types';
+import { BadgePatch } from '@/components/BadgePatch';
 
 // Shared rich badge detail modal — the dark animated card from the badges
 // screen, reused by the profile preview row and other users' profiles so a
@@ -34,36 +36,9 @@ export function badgeTheme(tier: string, colors?: BadgeColorPair | null) {
     : t;
 }
 
-// ── BadgePatch — same SVG as web: radial gradient fill, rings, stars ──────────
-
-export function BadgePatch({
-  emoji, tier, colors, size = 72, earned,
-}: { emoji: string; tier: string; colors?: BadgeColorPair | null; size?: number; earned: boolean }) {
-  const id = useId().replace(/:/g, '');
-  const t = badgeTheme(tier, colors);
-
-  return (
-    <View style={{ width: size, height: size, opacity: earned ? 1 : 0.5 }}>
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        <Defs>
-          <RadialGradient id={`g${id}`} cx="38%" cy="32%" r="75%">
-            <Stop offset="0%" stopColor={t.light} />
-            <Stop offset="100%" stopColor={t.fill} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx="50" cy="50" r="49" fill={`url(#g${id})`} />
-        <Circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,251,241,0.55)" strokeWidth={1.5} />
-        <Circle cx="50" cy="50" r="40.5" fill="none" stroke="rgba(255,251,241,0.32)" strokeWidth={1} strokeDasharray="4 3" />
-        <SvgText x="50" y="17" textAnchor="middle" fontSize="6" fill="rgba(255,251,241,0.65)">★ ★ ★</SvgText>
-        <SvgText x="50" y="91" textAnchor="middle" fontSize="6" fill="rgba(255,251,241,0.65)">★ ★ ★</SvgText>
-      </Svg>
-      {/* Emoji — RN Text overlay; SVG <Text> emoji rendering is unreliable on Android */}
-      <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontSize: size * 0.38, lineHeight: size * 0.48 }}>{emoji}</Text>
-      </View>
-    </View>
-  );
-}
+// The v3 redesign's embroidered patch lives in its own file; re-exported here
+// for the screens that already import it from this one.
+export { BadgePatch };
 
 // ── TierGlow — soft radial fade, replicates web's CSS radial-gradient ─────────
 // cx/rx are fractions of measured width, cy/ry of height; fade = transparent stop.
@@ -110,7 +85,7 @@ export function TierGlow({
 
 // ── BadgeDetailModal ──────────────────────────────────────────────────────────
 
-export interface BadgeDetailData {
+export interface BadgeDetailData extends BadgeDesign {
   id: string;
   name: string;
   emoji: string;
@@ -202,7 +177,7 @@ export function BadgeDetailModal({ badge, onClose, onShare }: {
               { translateY: patchAnim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
             ],
           }}>
-            <BadgePatch emoji={badge.emoji} tier={badge.tier} colors={badge.colors} size={120} earned={badge.earned} />
+            <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={120} earned={badge.earned} />
           </Animated.View>
 
           {/* Name + description */}

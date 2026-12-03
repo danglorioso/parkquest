@@ -1,8 +1,10 @@
+import type { BadgeDesign } from '@parkquest/types';
+
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'legendary';
 
 export interface BadgeColors { fill: string; light: string }
 
-export interface BadgeInfo {
+export interface BadgeInfo extends BadgeDesign {
   id: string;
   name: string;
   emoji: string;

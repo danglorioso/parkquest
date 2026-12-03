@@ -16,7 +16,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { BADGE_MAP, badgeColors, ensureBadgeDefs } from '@/lib/badges';
+import { BADGE_MAP, ensureBadgeDefs } from '@/lib/badges';
 import { VisitStatsStrip, VisitFacts, hasVisitDetails } from '@/components/VisitStats';
 import { blockUser, sendFriendRequest } from '@/lib/api';
 import { emitUserBlocked } from '@/lib/blocking';
@@ -531,21 +531,17 @@ function BadgePostBody({ badgeId }: { badgeId: string }) {
   }
 
   // The same embroidered patch the passport and badge pages draw, at post
-  // size — the badge's own artwork carries the tier color, so the row
-  // around it stays plain: name, then "Gold · what it's for" in one muted
-  // line. (Was a tinted, glowing box with a tracked "GOLD BADGE" label.)
+  // size, so the row around it stays plain: the name, then what it's for in
+  // one muted line. No tier name: the v3 redesign never shows one.
   const tier = badge?.tier ?? 'bronze';
   return (
     <View style={styles.badgeRow}>
-      <BadgePatch emoji={badge?.emoji ?? '🏅'} tier={tier} colors={badge?.colors} size={56} earned />
+      <BadgePatch emoji={badge?.emoji ?? '🏅'} tier={tier} design={badge} size={56} earned />
       <View style={styles.badgeText}>
         <Text style={styles.badgeName} numberOfLines={2}>{badge?.name ?? badgeId}</Text>
-        <Text style={styles.badgeMeta} numberOfLines={3}>
-          <Text style={{ color: badgeColors(badge).fill, fontWeight: '700' }}>
-            {tier.charAt(0).toUpperCase() + tier.slice(1)}
-          </Text>
-          {badge?.description ? `  ·  ${badge.description}` : ''}
-        </Text>
+        {badge?.description ? (
+          <Text style={styles.badgeMeta} numberOfLines={3}>{badge.description}</Text>
+        ) : null}
       </View>
     </View>
   );

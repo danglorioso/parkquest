@@ -5,7 +5,9 @@ import {
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { badgeTheme, type BadgeColorPair } from '@/components/BadgeDetailModal';
+import type { BadgeDesign } from '@parkquest/types';
+import type { BadgeColorPair } from '@/components/BadgeDetailModal';
+import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 
 // Share-to-feed sheet for an earned badge — matches web BadgeShareModal.
 // Shared by the badges screen and the profile preview row so both open the
@@ -20,7 +22,7 @@ const AUDIENCE_OPTS = [
 ] as const;
 type Audience = typeof AUDIENCE_OPTS[number]['value'];
 
-export interface ShareableBadge {
+export interface ShareableBadge extends BadgeDesign {
   id: string;
   name: string;
   description?: string | null;
@@ -36,7 +38,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
   const [audience, setAudience]           = useState<Audience>('friends');
   const [submitting, setSubmitting]       = useState(false);
   const [alreadyShared, setAlreadyShared] = useState(false);
-  const t = badgeTheme(badge.tier, badge.colors);
+  const color = badgeColor(badge);
 
   // One-time share: check if this badge was already posted
   useEffect(() => {
@@ -98,18 +100,10 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           </View>
 
           {/* Badge preview */}
-          <View style={[styles.sharePreview, { borderColor: t.fill + '44', backgroundColor: t.fill + '18' }]}>
-            <View style={[styles.sharePreviewPatch, { backgroundColor: t.fill }]}>
-              <View style={{
-                position: 'absolute', top: 0, left: 0, right: 0, height: 32,
-                borderRadius: 26, backgroundColor: t.light, opacity: 0.4,
-              }} />
-              <Text style={{ fontSize: 24 }}>{badge.emoji}</Text>
-            </View>
+          <View style={[styles.sharePreview, { borderColor: color + '44', backgroundColor: color + '18' }]}>
+            <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={56} earned />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.sharePreviewKicker, { color: t.fill }]}>
-                BADGE EARNED · {t.name.toUpperCase()}
-              </Text>
+              <Text style={[styles.sharePreviewKicker, { color }]}>Badge earned</Text>
               <Text style={styles.sharePreviewName}>{badge.name}</Text>
               {badge.description ? (
                 <Text style={styles.sharePreviewDesc} numberOfLines={2}>{badge.description}</Text>
@@ -220,13 +214,8 @@ const styles = StyleSheet.create({
     borderRadius: 12, borderWidth: 0.5,
     flexDirection: 'row', alignItems: 'center', gap: 14,
   },
-  sharePreviewPatch: {
-    width: 52, height: 52, borderRadius: 26,
-    alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden',
-  },
   sharePreviewKicker: {
-    fontSize: 13, fontWeight: '700', letterSpacing: 1.4, marginBottom: 2,
+    fontSize: 13, fontWeight: '700', marginBottom: 2,
   },
   sharePreviewName: {
     fontSize: 16, fontWeight: '800', color: C.ink, letterSpacing: -0.3,

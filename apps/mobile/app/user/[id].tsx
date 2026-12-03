@@ -24,6 +24,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { emitUserBlocked } from '@/lib/blocking';
 import { showToast } from '@/lib/toast';
 import { useFeedColumns } from '@/lib/responsive';
+import type { BadgeDesign } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // iOS system red — matches the native destructive text color these menu
@@ -37,7 +38,7 @@ const FULL_US_REGION = { latitude: 39.0, longitude: -98.5, latitudeDelta: 35, lo
 
 type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'accepted';
 
-interface ProfileBadge {
+interface ProfileBadge extends BadgeDesign {
   badge_id: string;
   earned_at: string | null;
   name: string;
@@ -814,7 +815,7 @@ export default function UserProfileScreen() {
                             activeOpacity={0.7}
                             style={styles.badgePreviewItem}
                           >
-                            <BadgePatch emoji={b.emoji} tier={b.tier} colors={b.colors} size={56} earned />
+                            <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={56} earned />
                             <Text style={styles.badgeChipName} numberOfLines={2}>{b.name}</Text>
                           </TouchableOpacity>
                         ))}

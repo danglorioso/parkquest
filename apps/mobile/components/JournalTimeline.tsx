@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';
 import type { BadgeColors } from '@/lib/badges';
 import { BadgePatch } from '@/components/BadgeDetailModal';
+import type { BadgeDesign } from '@parkquest/types';
 
 const MONTH_NAMES = [
   'January','February','March','April','May','June',
@@ -26,7 +27,7 @@ export interface JournalEntry {
   redacted: boolean;
 }
 
-export interface BadgeTimelineEntry {
+export interface BadgeTimelineEntry extends BadgeDesign {
   badge_id: string;
   earned_at: string;
   name: string;
@@ -130,7 +131,7 @@ export function JournalTimeline({ entries, badges }: { entries: JournalEntry[]; 
                       <View key={key} style={[styles.entryRow, !isLast && styles.entryRowGap]}>
                         <View style={[styles.dot, styles.dotBadge]} />
                         <View style={[styles.card, styles.badgeCard]}>
-                          <BadgePatch emoji={badge.emoji} tier={badge.tier} colors={badge.colors} size={34} earned />
+                          <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={34} earned />
                           <View style={{ flex: 1 }}>
                             <Text style={styles.dateLabel}>{mon} {day}</Text>
                             <Text style={styles.badgeEarnedText} numberOfLines={1}>Earned "{badge.name}"</Text>
