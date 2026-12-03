@@ -591,17 +591,6 @@ export function ParkProfileScreen({
   const [prevHeroImage, setPrevHeroImage] = useState<string | null>(null);
   const [actionBtnHeight, setActionBtnHeight] = useState<number | null>(null);
   const [bottomOverlayHeight, setBottomOverlayHeight] = useState(0);
-  // Measured width of the pinned action row (visited-park pair: "Log
-  // another visit" / "Edit last visit") — flex:1/flexBasis:0/minWidth:0 on
-  // both buttons is the textbook-correct way to force an even split
-  // regardless of content, and IS present below, but it wasn't producing
-  // one on device (real Liquid Glass fills on iOS 26 apparently have their
-  // own intrinsic-size opinion that fights Yoga's flex-basis distribution —
-  // see the "wide pill button" note on GlassIconBg for a related quirk with
-  // this exact button). Measuring the row and setting an explicit pixel
-  // width on each button sidesteps that entirely: whatever native sizing
-  // preference the glass view has, an explicit width wins outright.
-  const [actionRowWidth, setActionRowWidth] = useState<number | null>(null);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
   // Flips true if the frozen title's one line can't fit the full park name —
   // it then re-renders with "National" abbreviated instead of an ellipsis.
@@ -1552,10 +1541,6 @@ export function ParkProfileScreen({
   // big one unmounts the instant the frozen one starts animating in, so
   // there is never a frame where both are visible at once.
 
-  // See actionRowWidth's own comment (near actionBtnHeight above) — explicit
-  // half-width override for the pinned bar's visited-park button pair.
-  // 10 must match styles.actionRow's own `gap`.
-  const halfActionBtnWidth = actionRowWidth != null ? (actionRowWidth - 10) / 2 : undefined;
 
   return (
     <View
@@ -2615,8 +2600,12 @@ export function ParkProfileScreen({
           (this renders inline inside the map tab, not on a separate
           screen) — tabBarSpace clears it instead of just the safe-area
           inset, or these buttons would sit low enough to fight it. */}
+      {/* v3 redesign: on the pushed page the bar sits 34pt above the bottom
+          edge (20pt on iPhones without a home indicator), with 20pt side
+          margins. Apple's tab bar can't be hidden in the map's sheet, so
+          there it still clears it. */}
       <View
-        style={[styles.actionOverlay, { paddingBottom: inSheet ? tabBarSpace : insets.bottom + 8 }]}
+        style={[styles.actionOverlay, { paddingBottom: inSheet ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
         onLayout={(e) => setBottomOverlayHeight(e.nativeEvent.layout.height)}
       >
         {/* Readability fade behind the glass pills — bg-toned alpha ramp
@@ -2627,17 +2616,22 @@ export function ParkProfileScreen({
             of only opaque in the safe-area strip below it. */}
         <LinearGradient
           colors={isDark
-            ? ['rgba(23,21,17,0)', 'rgba(23,21,17,0.85)', 'rgba(23,21,17,0.97)']
-            : ['rgba(242,235,219,0)', 'rgba(242,235,219,0.85)', 'rgba(242,235,219,0.97)']}
-          locations={[0, 0.6, 1]}
-          style={[StyleSheet.absoluteFill, { top: -70 }]}
+            ? ['rgba(23,21,17,0)', 'rgba(23,21,17,0.97)']
+            : ['rgba(242,235,219,0)', 'rgba(242,235,219,0.97)']}
+          locations={[0, 0.62]}
+          style={styles.actionFade}
           pointerEvents="none"
         />
-        <View style={styles.actionRow} onLayout={(e) => setActionRowWidth(e.nativeEvent.layout.width)}>
+        {/* v3 redesign: one pill and one 52pt circle, like the design.
+            Visited parks get Edit last visit in the circle instead of the
+            bookmark (a visited park can't go on the bucket list). This also
+            retires the two half-width pills, which Liquid Glass on iOS 26
+            wouldn't split evenly. */}
+        <View style={styles.actionRow}>
           {parkStatus === 'visited' ? (
             <>
               <TouchableOpacity
-                style={[styles.actionBtn, halfActionBtnWidth != null && { width: halfActionBtnWidth }]}
+                style={styles.actionBtn}
                 onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
                 onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)}
                 activeOpacity={0.8}
@@ -2647,13 +2641,14 @@ export function ParkProfileScreen({
                 <Text style={styles.actionBtnText}>Log another visit</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.actionBtnSecondary, halfActionBtnWidth != null && { width: halfActionBtnWidth }]}
+                style={styles.bucketCircle}
                 onPress={() => { if (lastVisit) pushFromSheet(`/profile/journal/${lastVisit.id}` as never); }}
                 activeOpacity={0.8}
+                hitSlop={4}
+                accessibilityLabel="Edit last visit"
               >
                 <GlassIconBg borderRadius={999} />
-                <Ionicons name="pencil-outline" size={18} color={C.primary} />
-                <Text style={[styles.actionBtnOutlineText, { color: C.primary }]}>Edit last visit</Text>
+                <Ionicons name="pencil" size={20} color={C.primary} />
               </TouchableOpacity>
             </>
           ) : (
@@ -2960,10 +2955,20 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingTop: 12,
   },
+  // The design's fade into the background: from 32pt above the bar to the
+  // bottom edge, 130pt in all on the pushed page (taller in the map's sheet,
+  // where the bar also clears the tab bar).
+  actionFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -32,
+    bottom: 0,
+  },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginHorizontal: 16,
+    marginHorizontal: 20,
     // No bottom margin — the overlay's tabBarSpace padding already leaves
     // a 12pt gap above the floating pill; this was doubling it.
   },
@@ -2991,23 +2996,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   actionBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: C.onPrimary,
-  },
-  actionBtnSecondary: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 52,
-    borderRadius: 26,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
   },
   actionBtnOutlineText: {
     fontSize: 15,
