@@ -208,7 +208,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - Checked in the simulator on Zion with made-up friends, light and dark, both states. Not yet signed in with real friends, or any taps.
 - [ ] **20. Map**
   - [ ] Designation menu, Map options, controls, decluttered labels
-  - The design hides the tab bar on the full park page. The pushed page has none, but the map's sheet at full height still shows Apple's tab bar (`NativeTabs` can't hide it). If a newer expo-router adds a way, hide it when the sheet is full; otherwise leave it and tell Dan.
+  - The map's full park sheet keeps Apple's tab bar (`NativeTabs` can't hide it). Dan, Dec 3: leave it for now. It's in `parkquest-later-backlog.md` to reconsider.
   - [ ] Offline pill (data from N hours/days ago)
   - [ ] **Don't rebuild the half sheet → full park animation or its parallax.**
 - [ ] **21. Location primer**

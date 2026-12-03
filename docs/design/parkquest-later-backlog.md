@@ -128,3 +128,10 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
   - A private profile covers everything already logged at once. A new default only covers new visits and posts, so older ones would need a "change all past posts" option.
   - With just a default, stamps and badges need their own rule. Today stamps follow each visit's setting, and badges show to everyone.
 - **When:** before the Private profile switch is built (session 27).
+
+## Hide the tab bar on the map's full park sheet  (owner decision, Dec 3, 2026: "leave it for now")
+
+- **The design:** the tab bar hides on the full park page, and Log a visit + bookmark sit at the bottom of the screen.
+- **Today:** the pushed park page (from Explore, Feed and You) has no tab bar. The map's park sheet is drawn inside the Map tab, so at full height Apple's tab bar stays, and the action bar sits above it.
+- **Why:** `NativeTabs` (expo-router 6.0, react-native-screens 4.16) has no way to hide the tab bar, only single tabs.
+- **To consider later:** check newer expo-router releases for a tab-bar-hidden option, then hide it while the sheet is full. Don't rebuild the half sheet → full park animation to get there.
