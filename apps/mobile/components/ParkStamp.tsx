@@ -61,6 +61,15 @@ function scallopedCirclePath(cx: number, cy: number, rBase: number, amplitude: n
 // machine punches an identical pattern regardless of what's printed inside.
 const OUTER_SCALLOP = scallopedCirclePath(50, 50, 44, 3, 30);
 
+// A park's own seed for its stamp's ink and tilt (pass it as colorIdx). Used
+// where many stamps sit together: parkGradientIndex sums the code's letters,
+// which puts many parks on the same ink and the same tilt.
+export function stampSeed(parkCode: string): number {
+  let h = 7;
+  for (const ch of parkCode) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  return h;
+}
+
 export function stampColor(idx: number, dark = false): string {
   return (dark ? STAMP_COLORS_DARK : STAMP_COLORS)[idx % STAMP_COLORS.length];
 }

@@ -13,8 +13,8 @@ import { HolographicShine } from '@/components/HolographicShine';
 import { PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { GrowTouchable } from '@/components/GrowTouchable';
 import { Avatar } from '@/components/Avatar';
-import { ParkStamp } from '@/components/ParkStamp';
-import { StampDetailModal } from '@/components/StampDetailModal';
+import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { StampLightbox } from '@/components/StampLightbox';
 import {
   BadgeDetailModal, BadgePatch, type BadgeColorPair, type BadgeDetailData,
 } from '@/components/BadgeDetailModal';
@@ -332,11 +332,13 @@ export function PassportBackdrop({
     });
     const visited: StampItem[] = [];
     const unvisited: StampItem[] = [];
-    nationalParks.forEach((p, idx) => {
+    nationalParks.forEach(p => {
       const date = visitedMap.get(p.park_code) ?? null;
       const entry: StampItem = {
         park_code: p.park_code, name: p.name, states: p.states,
-        visited: !!date, visited_date: date, colorIdx: idx, stamp_glyph: p.stamp_glyph,
+        // Seeded by park, so a park's stamp has the same ink and tilt here
+        // as on the You page.
+        visited: !!date, visited_date: date, colorIdx: stampSeed(p.park_code), stamp_glyph: p.stamp_glyph,
       };
       (date ? visited : unvisited).push(entry);
     });
@@ -739,18 +741,28 @@ export function PassportBackdrop({
       </View>
 
       {selectedStamp && (
-        <StampDetailModal
+        <StampLightbox
           stamp={selectedStamp}
+          visits={rawVisits.filter((v: any) =>
+            v.park_code === selectedStamp.park_code && !v.is_bucket_list && v.visited_date)}
           onClose={() => setSelectedStamp(null)}
-          onViewVisits={s => {
+          onViewPark={() => {
             setSelectedStamp(null);
             requestClose();
-            router.push({ pathname: '/profile/journal', params: { parkCode: s.park_code, parkName: s.name } } as never);
+            router.push(`/park/${selectedStamp.park_code}` as never);
           }}
-          onParkInfo={s => {
+          onLogVisit={() => {
             setSelectedStamp(null);
             requestClose();
-            router.push(`/park/${s.park_code}` as never);
+            router.push({
+              pathname: '/(modals)/log-visit',
+              params: { parkCode: selectedStamp.park_code, parkName: selectedStamp.name, parkStates: selectedStamp.states },
+            } as never);
+          }}
+          onOpenVisit={id => {
+            setSelectedStamp(null);
+            requestClose();
+            router.push(`/profile/journal/${id}` as never);
           }}
         />
       )}
