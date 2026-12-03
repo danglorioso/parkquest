@@ -13,3 +13,7 @@ export const postUrl = (post: { id: number; link_id?: string | null }) =>
 /** A person's public passport page. Who can see what is decided by the page. */
 export const profileUrl = (username: string) =>
   `https://parkquest.me/u/${encodeURIComponent(username)}`;
+
+/** A collection's page. */
+export const collectionUrl = (slug: string) =>
+  `https://parkquest.me/collections/${encodeURIComponent(slug)}`;
