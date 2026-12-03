@@ -219,10 +219,14 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - `OfflineBanner` is now the design's glass pill, "Offline · parks saved 3 hours ago" with an amber cloud-off icon, so the map, park page, Feed and parks list all get it.
   - [x] **Don't rebuild the half sheet → full park animation or its parallax.** (Untouched.)
   - Checked in the simulator from the offline park cache with made-up visits, light and dark: the map, Map options, and Zion's half sheet with the controls lifted. Not yet signed in, or any taps (the menu, sheet rows, controls).
-- [ ] **21. Location primer**
-  - [ ] Primer before the system prompt: Parks "Nearest" sort and the map locate button
-    - Also the Near you collection page's "Use my location" button (`app/collection/[slug].tsx`), which asks with the system prompt directly for now.
-  - [ ] Denied state handled
+- [x] **21. Location primer**
+  - [x] Primer before the system prompt: Parks "Nearest" sort and the map locate button
+    - `ensureLocationPermission()` in `lib/locationPrimer.ts` resolves at once if location is allowed. Otherwise it opens `app/location.tsx`, a small native sheet sized to its content (`SHEET.fit`): a pin over the peaks, "See what's close", Allow location (then the iOS prompt) and Not now. A swipe down counts as Not now.
+    - Used by the parks list's sort (now "Nearest"; it goes back to the previous sort if location stays off), the map's locate button and Near you's "Use my location".
+    - Nothing asks on its own any more: the old "Find parks near you" card that popped over Explore at launch is gone (`LocationPermissionModal` and its "seen" flag are deleted). The parks list starts A to Z and switches to Nearest by itself once location is allowed.
+  - [x] Denied state handled
+    - If location was turned off, the same sheet reads "Location is off … Choose "While using the app"." with Open Settings.
+  - Checked in the simulator, light and dark, both states, and that Explore no longer asks at launch. Not yet: the taps (Allow, the iOS prompt, Open Settings, Not now).
 - [ ] **22. Log a visit**
   - [ ] Present it with `SHEET.large` from `lib/sheets.ts`
   - [ ] Sheet, both modes
