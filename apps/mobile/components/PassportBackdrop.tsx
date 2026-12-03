@@ -101,6 +101,10 @@ const CARD_GAP_BELOW = 20;
 // it, not a rescaled version.
 const PATTERN_H = Math.round(SCREEN_H * 0.85);
 
+// The seal's inner radius on the card. Its outer frame ring (1.76×) spans
+// about the card's height.
+const SEAL_R = 80;
+
 const H_PAD = 16;
 const CELL_GAP = 10;
 const BADGE_CELL_W = (SCREEN_W - H_PAD * 2 - CELL_GAP * 2) / 3;
@@ -360,8 +364,8 @@ export function PassportBackdrop({
   // now. The hero's own height is never set explicitly — it's just
   // whatever its children (the spacer + card block + gap) add up to.
   const blockTopRest = holeTop + insets.top;
-  // For the compact-bar threshold only (see below) and the pattern's edge
-  // lockup sizing — NOT used to size anything anymore.
+  // For the compact-bar threshold only (see below) — NOT used to size
+  // anything anymore.
   const heroH = blockTopRest + cardH + CARD_GAP_BELOW;
 
   const scrollRef = useRef<ScrollView>(null);
@@ -541,12 +545,14 @@ export function PassportBackdrop({
     return `${parts.join(' ✦ ')} ✦ `.repeat(3);
   }, [rawVisits, profile.name, profile.username, profile.joinDate, stats.parksVisited, stats.parksTotal]);
 
-  // The pattern's edge logo lockup is sized/centered for the card block's
-  // own span (what the profile hole shows), not the whole pattern's height.
-  const edgeTextSize = cardH > 0 ? Math.max(8, cardH * 0.08) : undefined;
-  const edgeTextSpan: [number, number] | undefined = cardH > 0
-    ? [blockTopRest / PATTERN_H, (blockTopRest + cardH) / PATTERN_H]
-    : undefined;
+  // The seal sits large and faint, partly off the card's right edge, and
+  // centered on the card's height. That's about 280pt; a constant rather than
+  // the measured height, so the pattern isn't rebuilt when the card is laid out.
+  const seal = useMemo(() => ({
+    cx: SCREEN_W - PASSPORT_CARD_INSET - SEAL_R * 0.62,
+    cy: blockTopRest + 140,
+    r: SEAL_R,
+  }), [blockTopRest]);
 
   return (
     <Animated.View
@@ -585,8 +591,8 @@ export function PassportBackdrop({
           <View style={{ position: 'absolute', top: 0, left: 0, width: SCREEN_W, height: PATTERN_H }}>
             <HolographicShine
               staticSize={{ w: SCREEN_W, h: PATTERN_H }}
-              edgeTextSize={edgeTextSize}
-              edgeTextSpan={edgeTextSpan}
+              seal={seal}
+              edgeLockup={false}
               wavesAboveSeal
             />
           </View>

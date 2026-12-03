@@ -172,6 +172,148 @@ function webBand(cx: number, cy: number, rIn: number, rOut: number, count: numbe
   });
 }
 
+// ── Seal center ── engraved line art of the app icon, in units of the seal
+// radius with y pointing down: a woven band of six phase-shifted sine rings
+// (in place of clock ticks), the mountain outline with fine wavy hatching and
+// snowcap contour lines under the peaks, a spirograph (hypotrochoid) sun with
+// fine rings spreading from it across the sky, and wavy water lines below.
+const MTN: [number, number][] = [[-0.63, 0.47], [-0.21, -0.26], [0, 0.05], [0.24, -0.42], [0.63, 0.47]];
+const MTN_BASE = 0.47;
+// Each peak's snow line: no hatching above it, contour lines just below it.
+const PEAKS = [{ x: -0.21, snow: -0.17 }, { x: 0.24, snow: -0.31 }];
+const SUN = { x: 0.47, y: -0.5, r: 0.15 };
+const SKY_R = 0.95; // rings and water stop just inside the seal's inner circle
+
+function insideMountain(x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = MTN.length - 1; i < MTN.length; j = i++) {
+    const [xi, yi] = MTN[i], [xj, yj] = MTN[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Where the mountain outline crosses height y, left to right; consecutive
+// pairs are the spans inside the mountain.
+function mountainCrossings(y: number): number[] {
+  const xs: number[] = [];
+  for (let i = 0, j = MTN.length - 1; i < MTN.length; j = i++) {
+    const [xi, yi] = MTN[i], [xj, yj] = MTN[j];
+    if ((yi > y) !== (yj > y)) xs.push(xi + ((y - yi) * (xj - xi)) / (yj - yi));
+  }
+  return xs.sort((a, b) => a - b);
+}
+
+const nearestPeak = (x: number) =>
+  PEAKS.reduce((best, pk) => (Math.abs(pk.x - x) < Math.abs(best.x - x) ? pk : best));
+
+// The span at height y that belongs to the given peak.
+function peakSpan(y: number, peakX: number): [number, number] | null {
+  const xs = mountainCrossings(y);
+  let best: [number, number] | null = null;
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    if (!best || Math.abs((xs[k] + xs[k + 1]) / 2 - peakX) < Math.abs((best[0] + best[1]) / 2 - peakX)) {
+      best = [xs[k], xs[k + 1]];
+    }
+  }
+  return best;
+}
+
+function sealGeometry(cx: number, cy: number, r: number) {
+  const pt = (x: number, y: number) => `${(cx + x * r).toFixed(1)} ${(cy + y * r).toFixed(1)}`;
+
+  // Six closed rings around the band, each a sine wave in radius with the
+  // same frequency and a sixth of a turn of phase apart, so they braid.
+  let weave = '';
+  for (let i = 0; i < 6; i++) {
+    const phase = (i * 2 * Math.PI) / 6;
+    for (let s = 0; s <= 480; s++) {
+      const t = (s / 480) * 2 * Math.PI;
+      const rho = 1.08 + 0.06 * Math.sin(16 * t + phase);
+      weave += `${s === 0 ? 'M' : 'L'}${pt(Math.cos(t) * rho, Math.sin(t) * rho)}`;
+    }
+    weave += 'Z';
+  }
+
+  const mountain = `M${MTN.map(([x, y]) => pt(x, y)).join('L')}Z`;
+
+  // Wavy hatching inside the mountain, kept off the outline and out of the
+  // snowcaps.
+  let hatch = '';
+  let row = 0;
+  for (let y = -0.4; y < MTN_BASE - 0.02; y += 0.045, row++) {
+    const xs = mountainCrossings(y);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const x0 = xs[k] + 0.03, x1 = xs[k + 1] - 0.03;
+      if (x1 - x0 < 0.04) continue;
+      if (y < nearestPeak((x0 + x1) / 2).snow + 0.08) continue;
+      for (let x = x0, first = true; ; x += 0.025, first = false) {
+        const xx = Math.min(x, x1);
+        hatch += `${first ? 'M' : 'L'}${pt(xx, y + 0.012 * Math.sin(xx * 38 + row * 1.3))}`;
+        if (xx >= x1) break;
+      }
+    }
+  }
+
+  // Two jagged contour lines under each peak, where the snow ends.
+  let snow = '';
+  for (const pk of PEAKS) {
+    [0, 0.045].forEach((depth, li) => {
+      const y = pk.snow + depth;
+      const span = peakSpan(y, pk.x);
+      if (!span) return;
+      const [xl, xr] = span;
+      const d = xr - xl;
+      const dips = li === 0 ? [0, 0.05, 0.005, 0.045, 0] : [0, 0.035, 0.01, 0.03, 0];
+      snow += dips.map((dy, i) => `${i === 0 ? 'M' : 'L'}${pt(xl + (d * i) / 4, y + dy)}`).join('');
+    });
+  }
+
+  // Hypotrochoid rosette: a 7-unit circle rolling inside a 12-unit one,
+  // traced from 6 units off its center, gives 12 looped petals.
+  let sun = '';
+  {
+    const R = 12, rr = 7, dd = 6;
+    const k = SUN.r / (R - rr + dd);
+    const end = 2 * Math.PI * rr;
+    for (let t = 0, first = true; t <= end + 1e-6; t += 0.04, first = false) {
+      const x = (R - rr) * Math.cos(t) + dd * Math.cos(((R - rr) / rr) * t);
+      const y = (R - rr) * Math.sin(t) - dd * Math.sin(((R - rr) / rr) * t);
+      sun += `${first ? 'M' : 'L'}${pt(SUN.x + x * k, SUN.y + y * k)}`;
+    }
+  }
+
+  // Fine rings around the sun, drawn only in open sky: inside the seal,
+  // above the water, and a little clear of the mountain.
+  let sky = '';
+  for (let rho = SUN.r + 0.06; rho < 1.9; rho += 0.06) {
+    const step = 0.025 / rho;
+    let drawing = false;
+    for (let a = 0; a <= 2 * Math.PI + step / 2; a += step) {
+      const x = SUN.x + Math.cos(a) * rho, y = SUN.y + Math.sin(a) * rho;
+      const ok = x * x + y * y < SKY_R * SKY_R && y < MTN_BASE - 0.02 && !insideMountain(x, y + 0.035);
+      if (ok) sky += `${drawing ? 'L' : 'M'}${pt(x, y)}`;
+      drawing = ok;
+    }
+  }
+
+  // Wavy water lines below the mountain, out to the seal's edge.
+  let water = '';
+  row = 0;
+  for (let y = 0.54; y < 0.92; y += 0.07, row++) {
+    const half = Math.sqrt(SKY_R * SKY_R - y * y) - 0.02;
+    for (let x = -half, first = true; ; x += 0.025, first = false) {
+      const xx = Math.min(x, half);
+      water += `${first ? 'M' : 'L'}${pt(xx, y + 0.018 * Math.sin(xx * 42 + row * 0.9))}`;
+      if (xx >= half) break;
+    }
+  }
+
+  return { weave, mountain, hatch, snow, sun, sky, water };
+}
+
+export type SealPlacement = { cx: number; cy: number; r: number };
+
 // Pure geometry build for a given (w,h) — wave rows, seal/rosette/web
 // mandala, ribbon mesh. Cached below by exact (w,h) since it's the same
 // handful of trig-heavy loops every time a caller asks for that size again
@@ -181,14 +323,19 @@ function webBand(cx: number, cy: number, rIn: number, rOut: number, count: numbe
 // few frames of the overlay's own entrance animation, so it either had to
 // delay mounting this (leaving the cover a flash of plain green with no
 // pattern before popping in) or visibly stutter the animation's start.
-function buildLayers(w: number, h: number) {
+function buildLayers(w: number, h: number, placement?: SealPlacement) {
   const rowsA = waveRows(w, h, -0.6 * h,           h / 9,   h * 0.11); // primary — shimmers
   const rowsB = waveRows(w, h, -0.6 * h + h / 17,   h / 7.6, h * 0.08); // secondary — static crosshatch
-  // Kept deliberately small — the seal + mandala is background texture on
-  // a card full of real text; at h*0.42 with three bands it dominated.
-  // Shrunk further (0.21 → 0.13) so the bottom-left ribbon sweep has the
-  // whole lower-left quadrant to itself without tangling with the rings.
-  const sealCx = w * 0.82, sealCy = h * 0.5, sealR = h * 0.13;
+  // Default: kept deliberately small — the seal + mandala is background
+  // texture on a card full of real text; at h*0.42 with three bands it
+  // dominated. Shrunk further (0.21 → 0.13) so the bottom-left ribbon sweep
+  // has the whole lower-left quadrant to itself without tangling with the
+  // rings. The seal is drawn upright now (the mountain shouldn't lean), so
+  // the default center is where the old TILT_A turn used to put it.
+  const tilt = (TILT_A * Math.PI) / 180;
+  const sealCx = placement?.cx ?? w / 2 + w * 0.32 * Math.cos(tilt);
+  const sealCy = placement?.cy ?? h / 2 + w * 0.32 * Math.sin(tilt);
+  const sealR = placement?.r ?? h * 0.13;
   // Two interleaved rosette rings — different radius, size, and a
   // half-step phase shift, so the circles weave through each other into a
   // moiré lattice instead of one string of evenly-spaced rings. circR is
@@ -209,46 +356,39 @@ function buildLayers(w: number, h: number) {
   ];
   const frameRings = [1.42, 1.76].map(k => sealR * k);
   const ribbon = ribbonPaths(w, h);
-  return { rowsA, rowsB, sealCx, sealCy, sealR, rosetteCircles, webLines, frameRings, ribbon };
+  const seal = sealGeometry(sealCx, sealCy, sealR);
+  return { rowsA, rowsB, sealCx, sealCy, sealR, seal, rosetteCircles, webLines, frameRings, ribbon };
 }
 
 const layersCache = new Map<string, ReturnType<typeof buildLayers>>();
 
-function getCachedLayers(w: number, h: number) {
-  const key = `${w}x${h}`;
+function getCachedLayers(w: number, h: number, placement?: SealPlacement) {
+  const key = placement ? `${w}x${h}@${placement.cx},${placement.cy},${placement.r}` : `${w}x${h}`;
   let cached = layersCache.get(key);
   if (!cached) {
-    cached = buildLayers(w, h);
+    cached = buildLayers(w, h, placement);
     layersCache.set(key, cached);
   }
   return cached;
 }
 
-// Compass-ring + mountain + sun — a simplified line-art take on the app
-// icon, used as an engraved "official seal" watermark. Proportioned off
-// its own radius so it scales cleanly with the measured card size.
-function SealMark({ cx, cy, r, stroke, strokeWidth = 1 }: {
-  cx: number; cy: number; r: number; stroke: string; strokeWidth?: number;
+// The seal: inner and outer rings with the woven band between them, and the
+// engraved scene inside (see sealGeometry). Hatching and sky rings are finer
+// than the outlines, like an engraving.
+function SealMark({ cx, cy, r, seal, stroke, strokeWidth = 1 }: {
+  cx: number; cy: number; r: number; seal: ReturnType<typeof sealGeometry>; stroke: string; strokeWidth?: number;
 }) {
-  const ticks = Array.from({ length: 8 }, (_, i) => {
-    const a = (i * Math.PI) / 4;
-    return {
-      x1: cx + Math.cos(a) * (r - r * 0.18), y1: cy + Math.sin(a) * (r - r * 0.18),
-      x2: cx + Math.cos(a) * (r + r * 0.06), y2: cy + Math.sin(a) * (r + r * 0.06),
-    };
-  });
-  const mtn =
-    `M${cx - r * 0.63} ${cy + r * 0.47} L${cx - r * 0.21} ${cy - r * 0.26} L${cx} ${cy + r * 0.05} ` +
-    `L${cx + r * 0.24} ${cy - r * 0.42} L${cx + r * 0.63} ${cy + r * 0.47} Z`;
   return (
     <G>
       <Circle cx={cx} cy={cy} r={r} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
       <Circle cx={cx} cy={cy} r={r * 1.16} stroke={stroke} strokeWidth={strokeWidth * 0.6} fill="none" opacity={0.6} />
-      {ticks.map((t, i) => (
-        <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={stroke} strokeWidth={strokeWidth} />
-      ))}
-      <Path d={mtn} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
-      <Circle cx={cx + r * 0.34} cy={cy - r * 0.34} r={r * 0.145} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
+      <Path d={seal.weave} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.sky} stroke={stroke} strokeWidth={strokeWidth * 0.35} fill="none" />
+      <Path d={seal.sun} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.water} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.hatch} stroke={stroke} strokeWidth={strokeWidth * 0.4} fill="none" />
+      <Path d={seal.snow} stroke={stroke} strokeWidth={strokeWidth * 0.6} fill="none" />
+      <Path d={seal.mountain} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" fill="none" />
     </G>
   );
 }
@@ -273,7 +413,7 @@ function SealMark({ cx, cy, r, stroke, strokeWidth = 1 }: {
 // Fabric prop-commit path on this RN/reanimated/svg version combo). Plain
 // RN Animated on a normal View only ever touches opacity, which is the
 // standard, safe path.
-export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer }: {
+export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer, seal, edgeLockup = true }: {
   /** Fixed px text size for the ParkQuest logo+wordmark lockup on the right
       edge. Defaults to scaling with container height — right for
       card-sized containers, oversized on the passport page's
@@ -305,6 +445,13 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
       would make the captured frame depend on whatever tilt the phone
       happened to be at when the user tapped "share." */
   staticShimmer?: boolean;
+  /** Where the seal sits and how big, in px of this component's own size.
+      Defaults to a small seal right of center. Pass a constant object (or
+      a memoized one): the geometry is cached by it. */
+  seal?: SealPlacement;
+  /** The ParkQuest logo lockup up the right edge. The You page's passport
+      card turns it off, since its seal sits on that edge. */
+  edgeLockup?: boolean;
 } = {}) {
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
   const size = staticSize ?? measured;
@@ -374,7 +521,11 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
     }, [size, glow, hueGlows])
   );
 
-  const layers = useMemo(() => (size ? getCachedLayers(w, h) : null), [size, w, h]);
+  const sealCx = seal?.cx, sealCy = seal?.cy, sealR = seal?.r;
+  const layers = useMemo(
+    () => (size ? getCachedLayers(w, h, sealCx != null && sealCy != null && sealR != null ? { cx: sealCx, cy: sealCy, r: sealR } : undefined) : null),
+    [size, w, h, sealCx, sealCy, sealR],
+  );
 
   // Wave lines — always fully colorful (not faint-gold-then-shimmer like the
   // rest of the pattern). Four copies of the identical static geometry, each
@@ -440,8 +591,8 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                 stays gold (it's the official mark); the surrounding bands go
                 muted sage/teal like the engraved-certificate reference, which
                 sits naturally against the dark green cover next to the gold. */}
-            <G rotation={TILT_A} origin={[w / 2, h / 2]}>
-              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} stroke="rgba(201,169,74,0.007)" />
+            <G>
+              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke="rgba(201,169,74,0.007)" />
               {layers.rosetteCircles.map((c, i) => (
                 <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="rgba(142,196,166,0.009)" strokeWidth={0.5} fill="none" />
               ))}
@@ -490,8 +641,8 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
 
               {/* opacity on the group halves the mandala's share of the tilt
                   shimmer without dimming the ParkQuest logo lockup below it */}
-              <G rotation={TILT_A} origin={[w / 2, h / 2]} opacity={0.45}>
-                <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} stroke="url(#holo)" />
+              <G opacity={0.45}>
+                <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke="url(#holo)" />
                 {layers.rosetteCircles.map((c, i) => (
                   <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
                 ))}
@@ -520,7 +671,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                   a foil stamp. textLength + lengthAdjust="spacing" pins the
                   text run to a fixed width so the icon's position can be
                   computed exactly. */}
-              {(() => {
+              {edgeLockup && (() => {
                 const [startFrac, endFrac] = edgeTextSpan ?? [0.02, 0.98];
                 const cy = ((startFrac + endFrac) / 2) * h;
                 const fontSize = edgeTextSize ?? Math.max(8, h * 0.08);
