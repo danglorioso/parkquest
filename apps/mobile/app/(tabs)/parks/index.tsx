@@ -31,8 +31,8 @@ import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
-import { hasSeenLocationPrompt, markLocationPromptSeen, distanceMiles } from '@/lib/location';
-import { LocationPermissionModal } from '@/components/LocationPermissionModal';
+import { distanceMiles } from '@/lib/location';
+import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { GlassIconBg } from '@/components/GlassIconBg';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -455,7 +455,7 @@ function Collapsible({ open, children }: { open: boolean; children: React.ReactN
 }
 
 const SORT_OPTIONS: Array<{ key: SortBy; label: string; icon: string }> = [
-  { key: 'closest', label: 'Closest',  icon: 'location.fill' },
+  { key: 'closest', label: 'Nearest',  icon: 'location.fill' },
   { key: 'az',      label: 'A to Z',   icon: 'arrow.up' },
   { key: 'za',      label: 'Z to A',   icon: 'arrow.down' },
 ];
@@ -776,7 +776,10 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const [error,   setError]   = useState(false);
   const [query,   setQuery]   = useState('');
   const [statusFilter,  setStatusFilter]  = useState<StatusFilter>('all');
-  const [sortBy, setSortBy] = useState<SortBy>('closest');
+  // Nearest once location is allowed (checked on focus below); A to Z until
+  // then, so the menu never says Nearest over an alphabetical list.
+  const [sortBy, setSortBy] = useState<SortBy>('az');
+  const pickedSortRef = useRef(false);
   // Starts as the default (National Parks), then swaps to whatever the
   // user's set in Profile → Appearance once that async read resolves (same
   // setting the map tab reads — see lib/settings' getDefaultParkTypes).
@@ -798,7 +801,6 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const [showViewMenu, setShowViewMenu] = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
 
@@ -879,29 +881,18 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     } catch { /* ignore — sort just falls back to alphabetical */ }
   }, []);
 
-  const handleAllowLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === 'granted') fetchLocation();
-  }, [fetchLocation]);
-
-  const handleDismissLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-  }, []);
-
-  // Picking "Closest" without a location fix yet — re-surface the explainer
-  // even if it was dismissed before, since the user is now explicitly asking
-  // for location-based sorting.
+  // Picking Nearest without location: the primer sheet first (v3 redesign).
+  // If location stays off, the sort goes back to what it was.
   const handleSortChange = useCallback((s: SortBy) => {
+    pickedSortRef.current = true;
+    const before = sortBy;
     setSortBy(s);
     if (s !== 'closest' || userLocation) return;
-    Location.getForegroundPermissionsAsync().then(({ status }) => {
-      if (status === 'granted') fetchLocation();
-      else setShowLocationPrompt(true);
+    ensureLocationPermission().then(granted => {
+      if (granted) fetchLocation();
+      else setSortBy(before === 'closest' ? 'az' : before);
     });
-  }, [userLocation, fetchLocation]);
+  }, [sortBy, userLocation, fetchLocation]);
 
   useFocusEffect(useCallback(() => {
     loadDataRef.current();
@@ -910,17 +901,13 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
     // Re-checked on every focus so a permission grant from Settings (or the
     // moderation screen's Location row) picks up without an app restart.
+    // Never asks: location is only asked for when a feature needs it (the
+    // Nearest sort, the map's locate button, Near you).
     (async () => {
       const { status } = await Location.getForegroundPermissionsAsync();
-      if (status === 'granted') {
-        fetchLocation();
-        return;
-      }
-      if (status === 'denied') {
-        await markLocationPromptSeen();
-        return;
-      }
-      if (!(await hasSeenLocationPrompt())) setShowLocationPrompt(true);
+      if (status !== 'granted') return;
+      fetchLocation();
+      if (!pickedSortRef.current) setSortBy('closest');
     })();
   }, [fetchLocation]));
 
@@ -1219,11 +1206,6 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   return (
     <View style={styles.screen}>
-      <LocationPermissionModal
-        visible={showLocationPrompt}
-        onAllow={handleAllowLocation}
-        onDismiss={handleDismissLocation}
-      />
       <FlatList
         ref={flatListRef}
         data={rows}

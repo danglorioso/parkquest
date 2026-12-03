@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Linking, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -26,6 +26,7 @@ import { setBucketListed } from '@/lib/bucketList';
 import { getParks } from '@/lib/api';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import { cachedCollections, loadCollection, loadCollections, nearYouCodes } from '@/lib/collections';
+import { ensureLocationPermission } from '@/lib/locationPrimer';
 
 // A collection's page (v3 redesign), styled like an App Store featured story:
 // a full-width banner under the status bar, the name and description, your
@@ -186,11 +187,9 @@ export default function CollectionScreen() {
     Share.share({ message: `${collection.name} on ParkQuest ${collectionUrl(collection.slug)}` }).catch(() => {});
   };
 
+  // The location primer sheet first (or "Location is off" with Open Settings).
   const askLocation = async () => {
-    if (locationState === 'denied') { Linking.openSettings(); return; }
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === 'granted') loadNearYou();
-    else setLocationState('denied');
+    if (await ensureLocationPermission()) loadNearYou();
   };
 
   const fadeIn = scrollY.interpolate({
@@ -259,7 +258,7 @@ export default function CollectionScreen() {
                   : 'ParkQuest uses your location to find parks within a day\'s drive. It stays on your phone.'}
               </Text>
               <TouchableOpacity style={[styles.cardBtn, { backgroundColor: primary }]} onPress={askLocation} activeOpacity={0.85}>
-                <Text style={styles.cardBtnText}>{locationState === 'denied' ? 'Open Settings' : 'Use my location'}</Text>
+                <Text style={styles.cardBtnText}>Use my location</Text>
               </TouchableOpacity>
             </View>
           )}

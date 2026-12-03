@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, DeviceEventEmitter, Dimensions, Easing, Keyboard, Linking, Platform,
+  Animated, DeviceEventEmitter, Dimensions, Easing, Keyboard, Platform,
   Pressable, StyleSheet,
   Text, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
@@ -25,10 +25,9 @@ import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
-import { LocationPermissionModal } from '@/components/LocationPermissionModal';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassView, liquidGlassAvailable } from '@/lib/glass';
-import { markLocationPromptSeen } from '@/lib/location';
+import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { ParkProfileScreen } from '../park/[id]';
 
 // Not-yet-visited marker gray — map-only, not part of the shared palette
@@ -1117,8 +1116,6 @@ export default function MapScreen() {
   // often already comfortably visible and shouldn't be shifted for no
   // reason), this function is ONLY ever called right before the sheet
   // opens, so the shift is always warranted here.
-  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
-
   const zoomToCoords = useCallback((latitude: number, longitude: number) => {
     const delta = 0.08;
     mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: delta, longitudeDelta: delta }, 500);
@@ -1131,28 +1128,11 @@ export default function MapScreen() {
     } catch { /* location temporarily unavailable — no-op */ }
   }, [zoomToCoords]);
 
-  // Same pre-permission explainer + "seen" bookkeeping the parks tab uses
-  // (LocationPermissionModal, markLocationPromptSeen) — asked here only on
-  // an explicit tap of the locate button, not proactively on focus.
+  // The locate button asks only when tapped: the primer sheet first, or
+  // "Location is off" with Open Settings if it was turned off (v3 redesign).
   const handleLocatePress = useCallback(async () => {
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status === 'granted') { zoomToCurrentLocation(); return; }
-    if (status === 'undetermined') { setShowLocationPrompt(true); return; }
-    // Already asked once and denied/restricted — only the Settings app can change it now.
-    Linking.openSettings();
+    if (await ensureLocationPermission()) zoomToCurrentLocation();
   }, [zoomToCurrentLocation]);
-
-  const handleAllowLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === 'granted') zoomToCurrentLocation();
-  }, [zoomToCurrentLocation]);
-
-  const handleDismissLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-  }, []);
 
   const zoomToPark = useCallback((latitude: number, longitude: number) => {
     const delta = 0.08;
@@ -1258,11 +1238,6 @@ export default function MapScreen() {
 
   return (
     <View style={styles.screen}>
-      <LocationPermissionModal
-        visible={showLocationPrompt}
-        onAllow={handleAllowLocation}
-        onDismiss={handleDismissLocation}
-      />
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}

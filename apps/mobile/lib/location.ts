@@ -1,19 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const SEEN_KEY = 'pq-has-seen-location-prompt';
-
-export async function hasSeenLocationPrompt(): Promise<boolean> {
-  try {
-    return (await AsyncStorage.getItem(SEEN_KEY)) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export async function markLocationPromptSeen(): Promise<void> {
-  try { await AsyncStorage.setItem(SEEN_KEY, 'true'); } catch { /* ignore */ }
-}
-
 const EARTH_RADIUS_MI = 3958.8;
 
 export function distanceMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
