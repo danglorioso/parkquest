@@ -120,14 +120,22 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Checked in the simulator signed out (no stats or stamps) in light and dark mode. Dan: check with real data on a device, and tilt the phone to see the seal shimmer.
   - [x] Remove the tilt only. **Don't touch the gyroscope effect.**
     - The current build has no card rotation or 3D tilt, so there was nothing to remove. The gyroscope color shift (`HolographicShine`'s DeviceMotion code) is unchanged.
-- [ ] **12. You / Passport, part 2**
-  - [ ] Stamps grid
-  - [ ] Stamp lightbox (date visited, journal entries, open park page)
+- [x] **12. You / Passport, part 2**
+  - [x] Stamps grid
+    - Under the passport, a Stamps · Journal · Badges switcher (`components/YouTabs.tsx`, on `GlassScrubTabs`) replaces Recent stamps, Recent badges, the Visited parks map and My collection (Dan, Dec 3). Support, Account and Admin stay below it. Plans waits for its own work (see session 44).
+    - Stamps: one stamp per National Park from its first visit, grouped by year, newest year first. `/api/visits` rows now include `is_national_park`. Inks and tilts come from `stampSeed()` in `ParkStamp.tsx`, the same on the You page and in the opened passport.
+    - Journal: the 20 newest entries as today's cards (now `components/JournalEntryCard.tsx`), then a link to the full journal for search, sort and the grid view.
+    - Badges: today's grid, earned first (now `components/BadgeCell.tsx`), until session 13.
+    - Friends is no longer on the You page itself. It's reachable from the opened passport until session 16 adds the Feed People button.
+  - [x] Stamp lightbox (date visited, journal entries, open park page)
+    - `components/StampLightbox.tsx`, opened from the Stamps tab and the opened passport. The stamp presses in, then "Visited N times", a card per visit (opens that journal entry), Log another visit (park filled in) and View park page. It replaces `StampDetailModal`.
+    - Checked in the simulator with made-up visits and badges, in light and dark mode. Dan: check with your real data on a device, including the tab scrubbing and the lightbox's blur.
 - [ ] **13. Badges**
   - [ ] Badges as patches (level, color family, line icon)
   - [ ] Draw the 14 line icons that aren't in the design: `mesa`, `bridge`, `island`, `palm`, `flower`, `gator`, `volcano`, `lizard`, `bat`, `tree`, `car`, `house`, `ridge`, `medal`
   - [ ] Dan: check the grid, since 19 of the 32 badges are green
   - [ ] Badge lightbox
+  - The Badges screen and the You page's Badges tab both draw `components/BadgeCell.tsx`, so restyle it there. The design's tab also has an "N of M earned" header and a Next up card.
 - [ ] **14. Feed**
   - [ ] Replace the floating top bar with the in-page header and `TopFade`
   - [ ] PostCard fixes
@@ -136,6 +144,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Person screen from the profile endpoint
   - [ ] Hide the mutual-friends line when there are none
   - [ ] Profile menu (Share passport / Report user / Block user), private-profile state
+  - Someone else's stamp ("{name} stamped this", You've been here too / Add to bucket list) is a variant to add to `components/StampLightbox.tsx`.
 - [ ] **16. Friends**
   - [ ] Friends screen, pull to refresh
   - [ ] Swipe to unfriend + confirm alert
@@ -237,6 +246,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **44. Final pass**
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
+  - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
