@@ -206,11 +206,19 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - On the pushed park page: 34pt above the bottom edge (20pt without a home indicator), 20pt side margins, over a 130pt fade. One pill and one 52pt circle: Log a visit + bookmark, or for a visited park Log another visit + a pencil circle for Edit last visit (it was two half-width pills, which Liquid Glass wouldn't split evenly, and a visited park can't use the bookmark).
     - The map's full park sheet still shows Apple's tab bar: `NativeTabs` (expo-router 6.0) has no way to hide it, so the bar sits above it there. See session 20.
   - Checked in the simulator on Zion with made-up friends, light and dark, both states. Not yet signed in with real friends, or any taps.
-- [ ] **20. Map**
-  - [ ] Designation menu, Map options, controls, decluttered labels
+- [x] **20. Map**
+  - [x] Designation menu, Map options, controls, decluttered labels
+    - "Showing: National Parks ▾" is a Liquid Glass pill. Its native menu lists All Park Areas and National Parks, a divider, then the other types. Counts stay in brackets: a native menu can't right-align them. "3 park types" when several are on.
+    - National Parks is the default now, on the map and the parks list (`DEFAULT_PARK_TYPES` in `lib/settings.ts`). A default someone already saved in Settings is kept.
+    - Map options (`components/MapDetailsSheet.tsx`) is a native page sheet: the title, Status with counts and a checkmark (All / Visited / Bucket list / To go, no more all caps), Park types with checkboxes and All Park Areas, and Labels (Show park names and the size slider). At least one type stays on; unticking All Park Areas goes back to National Parks.
+    - Controls are Liquid Glass: Map options, the zoom capsule and Home on the right, My location alone at the bottom-left. They lift to sit above the park's half sheet while one is open.
+    - Labels keep the existing declutter and clustering, unchanged.
+    - Not built: the prototype's row of status pills and its Map/List switch at the top. The map's own search bar sits there, and Status lives in Map options.
   - The map's full park sheet keeps Apple's tab bar (`NativeTabs` can't hide it). Dan, Dec 3: leave it for now. It's in `parkquest-later-backlog.md` to reconsider.
-  - [ ] Offline pill (data from N hours/days ago)
-  - [ ] **Don't rebuild the half sheet → full park animation or its parallax.**
+  - [x] Offline pill (data from N hours/days ago)
+    - `OfflineBanner` is now the design's glass pill, "Offline · parks saved 3 hours ago" with an amber cloud-off icon, so the map, park page, Feed and parks list all get it.
+  - [x] **Don't rebuild the half sheet → full park animation or its parallax.** (Untouched.)
+  - Checked in the simulator from the offline park cache with made-up visits, light and dark: the map, Map options, and Zion's half sheet with the controls lifted. Not yet signed in, or any taps (the menu, sheet rows, controls).
 - [ ] **21. Location primer**
   - [ ] Primer before the system prompt: Parks "Nearest" sort and the map locate button
     - Also the Near you collection page's "Use my location" button (`app/collection/[slug].tsx`), which asks with the system prompt directly for now.
