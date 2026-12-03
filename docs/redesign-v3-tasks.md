@@ -104,7 +104,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Dan chose Apple's own tab bar on Dec 2 (Expo Router `NativeTabs`), for real Liquid Glass: the lens magnifies and morphs, which `GlassView` can't do. Explore · Map · Feed · You, plus a Search tab that iOS draws as its own circle. It shrinks while scrolling down.
     - The + left the bar (Dan's choice, so the tabs could be bigger). It's an orange circle floating just above the Search circle, sized from `lib/tabBar.ts`. The map's right-hand buttons sit above it.
     - Search shows the current search as a screen for now. Explore is the Parks list until session 17.
-    - Lost with the custom bar: refreshing Feed and resetting Map by tapping their tab again. iOS now scrolls to the top and returns to the tab's first screen instead.
+    - The selected tab uses the theme's text color: green with Forest, in light and dark mode (Dan, Dec 2).
+    - A second tap on Feed scrolls to the top and refreshes, and on Map it resets the view, as before. iOS turns those taps into a jump to the selected tab, which `useTabReselect` catches. Other tabs scroll to the top and return to their first screen.
   - [x] Top fade, native sheets
     - `components/TopFade.tsx` is on Explore. Feed and You still have their floating top bars, so they get it with their header rebuilds (sessions 11 and 14).
     - `lib/sheets.ts` has the medium, medium + large and large presets. Log a visit stays a page sheet for now: as a formSheet, its current header overlapped itself (session 22).

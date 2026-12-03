@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useNavigationContainerRef, useRouter } from 'expo-router';
 import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
-import { DynamicColorIOS, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { DeviceEventEmitter, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { STATIC, useColors } from '../../lib/palette';
+import { STATIC, usePalette } from '../../lib/palette';
+import { theme } from '../../lib/theme';
 import { LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, useLogButtonBottom } from '../../lib/tabBar';
 import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
@@ -13,7 +14,8 @@ import { OnboardingWalkthrough } from '../../components/OnboardingWalkthrough';
 // Apple's own tab bar (UITabBarController), so the selection lens, its
 // magnification and the morphing are the real iOS 26 Liquid Glass. Search
 // uses the system search role, which iOS draws as a separate circle.
-// Re-tapping a tab returns to its first screen and scrolls to the top.
+// Re-tapping a tab returns to its first screen and scrolls to the top, except
+// Feed and Map, which handle a second tap themselves (useTabReselect).
 
 // Log a visit floats just above the Search circle (see lib/tabBar.ts): the
 // system bar can't hold a custom orange button.
@@ -52,26 +54,60 @@ function LogVisitButton() {
   );
 }
 
+// A second tap on the selected tab that iOS doesn't handle itself (popping a
+// pushed screen or scrolling to the top) reaches JavaScript as a jump to the
+// tab that's already selected. Feed then scrolls to the top and refreshes,
+// and Map goes back to its home view, as they did with the custom tab bar.
+// The action event fires before the state changes, so the selected tab read
+// here is the one the tap started from.
+type NavState = { index?: number; routes: { name: string; state?: NavState }[] };
+
+// Expo Router nests the app under a root route, so look for the tabs at any depth.
+function findTabs(state: NavState | undefined): NavState | undefined {
+  for (const route of state?.routes ?? []) {
+    if (route.name === '(tabs)') return route.state;
+    const nested = findTabs(route.state);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+function useTabReselect() {
+  const navigation = useNavigationContainerRef();
+  useEffect(() => {
+    return navigation.addListener('__unsafe_action__', ({ data }) => {
+      if (data.action.type !== 'JUMP_TO') return;
+      const name = (data.action.payload as { name?: string } | undefined)?.name;
+      const tabs = findTabs(navigation.getRootState() as NavState | undefined);
+      const selected = tabs?.routes[tabs.index ?? 0]?.name;
+      if (!name || name !== selected) return;
+      if (name === 'feed') DeviceEventEmitter.emit('feedTabPress');
+      if (name === 'map') DeviceEventEmitter.emit('mapTabPress');
+    });
+  }, [navigation]);
+}
+
 export default function TabsLayout() {
-  const C = useColors();
-  // Selected tab: the theme color, or cream in dark mode, as in the design.
-  const selected = Platform.OS === 'ios'
-    ? DynamicColorIOS({ light: C.primary, dark: '#FFFBF1' })
-    : C.primary;
+  const { paletteId } = usePalette();
+  useTabReselect();
 
   return (
     <>
-      <NativeTabs minimizeBehavior="onScrollDown" tintColor={selected}>
+      {/* Selected tab in the theme's text color: green with the default
+          Forest theme, in light and dark mode. */}
+      <NativeTabs minimizeBehavior="onScrollDown" tintColor={theme.primaryText[paletteId]}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
         <NativeTabs.Trigger name="parks">
           <Label>Explore</Label>
           <Icon sf={{ default: 'safari', selected: 'safari.fill' }} />
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="map">
+        <NativeTabs.Trigger name="map" disableScrollToTop>
           <Label>Map</Label>
           <Icon sf={{ default: 'map', selected: 'map.fill' }} />
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="feed">
+        {/* iOS still pops a pushed post on a second tap; at the top of the
+            stack, the tap reaches useTabReselect instead of scrolling. */}
+        <NativeTabs.Trigger name="feed" disableScrollToTop>
           <Label>Feed</Label>
           <Icon sf={{ default: 'newspaper', selected: 'newspaper.fill' }} />
         </NativeTabs.Trigger>
