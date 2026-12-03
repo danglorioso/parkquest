@@ -154,12 +154,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Checked in the simulator with made-up posts, in light and dark mode. The comment line and badge names need the API, so they weren't visible in the test.
   - [x] Post menu restyle (Log a visit here / Add friend / Report post / Block user, red destructive items)
     - Someone else's post: Log a visit here · Add friend (not shown for friends) · Report post · Block user, the last two red. Your own: Edit visit · Log a visit here · Edit caption · Delete post. The ⋯ is a 32pt round target.
-- [ ] **15. Other people's profiles**
-  - [ ] Person screen from the profile endpoint
-  - [ ] Hide the mutual-friends line when there are none
-  - [ ] Profile menu (Share passport / Report user / Block user), private-profile state
-  - Someone else's stamp ("{name} stamped this", You've been here too / Add to bucket list) is a variant to add to `components/StampLightbox.tsx`.
-  - Someone else's badge ("{name} earned this", You have this one too / You're at 6 of 10) is a variant to add to `components/BadgeLightbox.tsx`. Then switch `app/user/[id].tsx` to it, and `BadgeDetailModal` can go.
+- [x] **15. Other people's profiles**
+  - [x] Person screen from the profile endpoint
+    - `app/user/[id].tsx` rebuilt: back, "Joined Mar 2025" and ···, their passport card (`components/PassportCard.tsx`, the shared card for anyone), the friend button (Add friend in green → Requested → Friends; Accept / Decline for a request to you), friends in common, "You and {name}" (your parks · in common · theirs, up to 4 shared stamps, and their parks you haven't been to with + for your bucket list), then Stamps · Journal · Badges.
+    - `/api/profile/[userId]` now also returns `areas_visited`, `is_locked`, `mutual_friends` with up to 3 faces in `mutual_preview`, each park's image and National Park flag, and badge descriptions. The screen also loads your own visits and badges for the comparisons.
+    - Stamps are their National Parks with "You've been" under shared ones. Journal is their posts. Badges show "You have it too" or "You don't have this yet". Your own profile shows the same page without the friend button, menu and "You and" card.
+  - [x] Hide the mutual-friends line when there are none
+  - [x] Profile menu (Share passport / Report user / Block user), private-profile state
+    - Share passport shares `parkquest.me/u/{handle}` (`profileUrl()` in `packages/types`). A private profile you're not friends with shows the passport card, the friend button and a lock card; accepting a friend request reloads it.
+  - Someone else's stamp and badge are variants of `StampLightbox` and `BadgeLightbox` now (`owner`). `BadgeDetailModal` and `JournalTimeline` are gone.
+  - Checked in the simulator with a made-up person, in light and dark mode, including the lightboxes and the private state. Not yet with real people, or any of the taps (friend button, menu, + on the park tiles). The iPad two-column layout is sessions 29–30.
 - [ ] **16. Friends**
   - The Feed's People button already opens today's Friends screen (`/profile/friends`).
   - [ ] Friends screen, pull to refresh
