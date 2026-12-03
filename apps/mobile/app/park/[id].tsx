@@ -34,7 +34,7 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';

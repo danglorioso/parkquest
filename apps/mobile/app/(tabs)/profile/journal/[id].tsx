@@ -8,7 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import * as ImagePicker from 'expo-image-picker';
 import { fitUnderUploadCap } from '@/lib/uploadImage';

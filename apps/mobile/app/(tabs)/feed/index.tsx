@@ -19,7 +19,7 @@ import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import { useFeedColumns } from '@/lib/responsive';
 import { loadOfflineFeed, saveOfflineFeed } from '@/lib/offlineFeed';

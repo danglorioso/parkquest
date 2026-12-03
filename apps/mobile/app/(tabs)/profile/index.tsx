@@ -29,7 +29,7 @@ import {
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 

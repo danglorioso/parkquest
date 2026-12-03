@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn } from '@/lib/palette';
+import { LOG_BUTTON_SIZE, useLogButtonBottom } from '@/lib/tabBar';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -666,6 +667,7 @@ function MapSearchBar({
 export default function MapScreen() {
   const { getToken } = useAuth();
   const insets = useSafeAreaInsets();
+  const logButtonBottom = useLogButtonBottom();
   const router = useRouter();
   const { parkCode: focusParkCode, filter: focusFilter, zoomClose: focusZoomClose } = useLocalSearchParams<{ parkCode?: string; filter?: FilterStatus; zoomClose?: string }>();
 
@@ -1301,7 +1303,8 @@ export default function MapScreen() {
           capsule split by a hairline divider — two separately-tappable
           halves, not two separate boxes. Single column, anchored by its
           bottom edge, so adding/removing buttons just grows it upward. */}
-      <View style={[styles.mapControls, { bottom: insets.bottom + 68 }]}>
+      {/* Stacked above the tab bar's floating Log a visit button. */}
+      <View style={[styles.mapControls, { bottom: logButtonBottom + LOG_BUTTON_SIZE + 12 }]}>
         <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75}>
           <Ionicons name="options-outline" size={20} color={dyn('#4A4535', '#F0EAD9')} />
         </TouchableOpacity>

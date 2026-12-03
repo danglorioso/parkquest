@@ -9,7 +9,7 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Wordmark } from '@/components/Wordmark';
 import { STATIC, dyn, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import { isPostNumber, isPostShareId } from '@parkquest/types';
 
 // Offshoot of the feed tab, so back navigation and the bottom tab bar behave

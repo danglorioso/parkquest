@@ -9,7 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { VisitDetails, type VisitStatsInput } from '@/components/VisitStats';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';

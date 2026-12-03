@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Tabs, useRouter } from 'expo-router';
-import { DeviceEventEmitter, Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { DynamicColorIOS, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { STATIC } from '../../lib/palette';
-import FloatingTabBar from '../../components/FloatingTabBar';
-import { LineIcon, type LineIconName } from '../../components/LineIcon';
+import * as Haptics from 'expo-haptics';
+import { STATIC, useColors } from '../../lib/palette';
+import { LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, useLogButtonBottom } from '../../lib/tabBar';
+import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
 import { OnboardingWalkthrough } from '../../components/OnboardingWalkthrough';
 
-// The tab bar passes the color (selected or muted); selected icons draw a
-// heavier stroke, as in the design.
-const tabIcon = (name: LineIconName) => ({ focused, color }: { focused: boolean; color: string }) => (
-  <LineIcon name={name} size={21} strokeWidth={focused ? 2.1 : 1.7} color={color} />
-);
+// Apple's own tab bar (UITabBarController), so the selection lens, its
+// magnification and the morphing are the real iOS 26 Liquid Glass. Search
+// uses the system search role, which iOS draws as a separate circle.
+// Re-tapping a tab returns to its first screen and scrolls to the top.
 
-// The + is the only colored control in the bar, and always this orange,
-// whatever park theme is chosen.
+// Log a visit floats just above the Search circle (see lib/tabBar.ts): the
+// system bar can't hold a custom orange button.
+const FAB = LOG_BUTTON_SIZE;
+
 function LogVisitButton() {
   const router = useRouter();
+  const bottom = useLogButtonBottom();
   const [hasDraft, setHasDraft] = useState(false);
 
   useEffect(() => {
@@ -26,95 +30,74 @@ function LogVisitButton() {
   }, []);
 
   return (
-    <Pressable
-      onPress={() => router.push('/(modals)/log-visit')}
-      accessibilityLabel={hasDraft ? 'Log a park visit — draft saved' : 'Log a park visit'}
-      accessibilityRole="button"
-      style={styles.fabSlot}
-    >
-      {({ pressed }) => (
-        <>
-          <LinearGradient colors={['#D97A47', '#C2602F']} style={[styles.fab, pressed && styles.fabPressed]}>
-            <LineIcon name="plus" size={26} strokeWidth={2.4} color="#FFFBF1" />
-          </LinearGradient>
-          {hasDraft && <View style={styles.draftDot} />}
-        </>
-      )}
-    </Pressable>
+    <View pointerEvents="box-none" style={[styles.fabWrap, { bottom }]}>
+      <Pressable
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          router.push('/(modals)/log-visit');
+        }}
+        accessibilityLabel={hasDraft ? 'Log a park visit — draft saved' : 'Log a park visit'}
+        accessibilityRole="button"
+      >
+        {({ pressed }) => (
+          <>
+            <LinearGradient colors={['#D97A47', '#C2602F']} style={[styles.fab, pressed && styles.fabPressed]}>
+              <LineIcon name="plus" size={26} strokeWidth={2.4} color="#FFFBF1" />
+            </LinearGradient>
+            {hasDraft && <View style={styles.draftDot} />}
+          </>
+        )}
+      </Pressable>
+    </View>
   );
 }
 
 export default function TabsLayout() {
+  const C = useColors();
+  // Selected tab: the theme color, or cream in dark mode, as in the design.
+  const selected = Platform.OS === 'ios'
+    ? DynamicColorIOS({ light: C.primary, dark: '#FFFBF1' })
+    : C.primary;
+
   return (
     <>
-      <Tabs
-        tabBar={(props) => <FloatingTabBar {...props} />}
-        screenOptions={{ headerShown: false }}
-      >
+      <NativeTabs minimizeBehavior="onScrollDown" tintColor={selected}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
-        <Tabs.Screen
-          name="parks"
-          options={{ title: 'Explore', tabBarIcon: tabIcon('compass') }}
-        />
-        <Tabs.Screen
-          name="map"
-          listeners={({ navigation }) => ({
-            tabPress: () => {
-              if (navigation.isFocused()) {
-                DeviceEventEmitter.emit('mapTabPress');
-              }
-            },
-          })}
-          options={{ title: 'Map', tabBarIcon: tabIcon('map') }}
-        />
-        <Tabs.Screen
-          name="log-visit-placeholder"
-          options={{
-            title: '',
-            tabBarButton: () => <LogVisitButton />,
-          }}
-        />
-        <Tabs.Screen
-          name="feed"
-          listeners={({ navigation }) => ({
-            tabPress: () => {
-              // Nested feed stack: only refresh when already sitting on the
-              // feed list itself. If we're pushed into a park detail screen,
-              // let the default tabPress action pop the stack back to the
-              // list without also refetching/scroll-animating the feed.
-              if (navigation.isFocused()) {
-                const state = navigation.getState();
-                const feedRoute = state.routes[state.index];
-                const nestedIndex = (feedRoute as { state?: { index?: number } }).state?.index ?? 0;
-                if (nestedIndex === 0) {
-                  DeviceEventEmitter.emit('feedTabPress');
-                }
-              }
-            },
-          })}
-          options={{ title: 'Feed', tabBarIcon: tabIcon('feed') }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{ title: 'You', tabBarIcon: tabIcon('user') }}
-        />
-      </Tabs>
+        <NativeTabs.Trigger name="parks">
+          <Label>Explore</Label>
+          <Icon sf={{ default: 'safari', selected: 'safari.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="map">
+          <Label>Map</Label>
+          <Icon sf={{ default: 'map', selected: 'map.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="feed">
+          <Label>Feed</Label>
+          <Icon sf={{ default: 'newspaper', selected: 'newspaper.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="profile">
+          <Label>You</Label>
+          <Icon sf={{ default: 'person', selected: 'person.fill' }} />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="search" role="search">
+          <Label>Search</Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+      <LogVisitButton />
       <OnboardingWalkthrough />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  fabSlot: {
-    width: 56,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+  fabWrap: {
+    position: 'absolute',
+    right: LOG_BUTTON_RIGHT,
   },
   fab: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: FAB,
+    height: FAB,
+    borderRadius: FAB / 2,
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 14px rgba(197,107,61,0.45)',
@@ -126,8 +109,8 @@ const styles = StyleSheet.create({
   // so it reads as cut out of the button.
   draftDot: {
     position: 'absolute',
-    top: -2,
-    right: 2,
+    top: -1,
+    right: -1,
     width: 14,
     height: 14,
     borderRadius: 7,
