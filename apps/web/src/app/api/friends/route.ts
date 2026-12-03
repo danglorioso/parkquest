@@ -132,7 +132,7 @@ export async function GET(request: Request) {
       // Your own list: everyone on it is your friend, so their public and
       // friends-only visits are yours to see. Totals count every visit.
       const ids = rows.map(r => r.clerk_user_id);
-      const [npCounts, recent] = await Promise.all([
+      const [npCounts, recent, [npTotal]] = await Promise.all([
         db
           .select({ clerk_user_id: visits.clerk_user_id, n: countDistinct(visits.park_code) })
           .from(visits)
@@ -161,6 +161,7 @@ export async function GET(request: Request) {
             inArray(visits.visibility, ['public', 'friends']),
           ))
           .orderBy(desc(visits.created_at)),
+        db.select({ n: countDistinct(parks.park_code) }).from(parks).where(eq(parks.is_national_park, true)),
       ]);
       const npMap = new Map(npCounts.map(r => [r.clerk_user_id, r.n]));
       const latestMap = new Map<string, (typeof recent)[number]>();
@@ -170,6 +171,7 @@ export async function GET(request: Request) {
         return {
           ...r,
           parks_visited: npMap.get(r.clerk_user_id) ?? 0,
+          parks_total: npTotal?.n ?? 0,
           latest: l ? { park_name: l.park_name, logged_at: l.logged_at, visited_date: l.visited_date, end_date: l.end_date } : null,
         };
       }));
