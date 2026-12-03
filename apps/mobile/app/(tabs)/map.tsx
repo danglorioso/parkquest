@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, DeviceEventEmitter, Dimensions, Keyboard, Linking, Platform,
+  Animated, DeviceEventEmitter, Dimensions, Easing, Keyboard, Linking, Platform,
   Pressable, StyleSheet,
   Text, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
@@ -14,7 +14,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C, dyn, useColors } from '@/lib/palette';
+import { LineIcon } from '@/components/LineIcon';
 import { LOG_BUTTON_SIZE, useLogButtonBottom } from '@/lib/tabBar';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
@@ -25,6 +26,8 @@ import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { LocationPermissionModal } from '@/components/LocationPermissionModal';
+import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassView, liquidGlassAvailable } from '@/lib/glass';
 import { markLocationPromptSeen } from '@/lib/location';
 import { ParkProfileScreen } from '../park/[id]';
 
@@ -33,6 +36,11 @@ const UNVISITED = '#A8A29A';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
+const CONTROL_INK = dyn('#4A4535', '#F0EAD9');
+const glassControls = liquidGlassAvailable && GlassView != null;
+// Where the park's half sheet tops out (SHEET_PEEK in park/[id].tsx): the
+// controls lift to 12pt above it while a park is open.
+const HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
 
 // ── Park label declutter ────────────────────────────────────────────────────────
 // Below LABEL_ZOOM_GATE, labels aren't gated by zoom at all — parks are unevenly
@@ -666,6 +674,7 @@ function MapSearchBar({
 
 export default function MapScreen() {
   const { getToken } = useAuth();
+  const T = useColors();
   const insets = useSafeAreaInsets();
   const logButtonBottom = useLogButtonBottom();
   const router = useRouter();
@@ -675,6 +684,16 @@ export default function MapScreen() {
   const [parks, setParks]               = useState<ParkForMap[]>([]);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [selectedPark, setSelectedPark] = useState<ParkForMap | null>(null);
+  // The map controls ride up above the park's half sheet while one is open
+  // (v3 redesign), and back down when it closes. The half sheet's top sits
+  // at mid-screen (SHEET_PEEK in park/[id].tsx); at full height the sheet
+  // covers them anyway.
+  const controlsUp = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(controlsUp, {
+      toValue: selectedPark ? 1 : 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start();
+  }, [selectedPark, controlsUp]);
   const [loading, setLoading]           = useState(true);
   // Kept mounted a beat past `loading` going false so the compass spinner can
   // fade out instead of popping off instantly.
@@ -1230,6 +1249,13 @@ export default function MapScreen() {
     return () => sub.remove();
   }, [zoomToPark]);
 
+  // The right stack sits above the floating Log a visit button; My location
+  // sits alone at the bottom-left.
+  const rightControlsBottom = logButtonBottom + LOG_BUTTON_SIZE + 12;
+  const leftControlsBottom = insets.bottom + 68;
+  const rightLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - rightControlsBottom);
+  const leftLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - leftControlsBottom);
+
   return (
     <View style={styles.screen}>
       <LocationPermissionModal
@@ -1305,33 +1331,49 @@ export default function MapScreen() {
           halves, not two separate boxes. Single column, anchored by its
           bottom edge, so adding/removing buttons just grows it upward. */}
       {/* Stacked above the tab bar's floating Log a visit button. */}
-      <View style={[styles.mapControls, { bottom: logButtonBottom + LOG_BUTTON_SIZE + 12 }]}>
-        <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75}>
-          <Ionicons name="options-outline" size={20} color={dyn('#4A4535', '#F0EAD9')} />
+      {/* Liquid Glass circles (v3 redesign); the zoom pair shares one capsule. */}
+      <Animated.View
+        style={[styles.mapControls, {
+          bottom: rightControlsBottom,
+          transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -rightLift] }) }],
+        }]}
+      >
+        <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75} accessibilityLabel="Map options">
+          <GlassIconBg />
+          <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
         </TouchableOpacity>
 
         <View style={styles.zoomGroup}>
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75}>
-            <Ionicons name="add" size={22} color={dyn('#4A4535', '#F0EAD9')} />
+          {glassControls && GlassView
+            ? <GlassView style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} glassEffectStyle="regular" />
+            : <View style={[StyleSheet.absoluteFill, styles.controlFallback]} />}
+          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
+            <Ionicons name="add" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
           <View style={styles.zoomDivider} />
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75}>
-            <Ionicons name="remove" size={22} color={dyn('#4A4535', '#F0EAD9')} />
+          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
+            <Ionicons name="remove" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.mapControlCircle} onPress={goHome} activeOpacity={0.75}>
-          <Ionicons name="home-outline" size={17} color={dyn('#4A4535', '#F0EAD9')} />
+        <TouchableOpacity style={styles.mapControlCircle} onPress={goHome} activeOpacity={0.75} accessibilityLabel="Show the whole country">
+          <GlassIconBg />
+          <Ionicons name="home-outline" size={17} color={CONTROL_INK} />
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
-      {/* Mirrors mapControls' own circle on the opposite corner — a single
-          button, so no capsule/column grouping needed. */}
-      <View style={[styles.mapControlsLeft, { bottom: insets.bottom + 68 }]}>
-        <TouchableOpacity style={styles.mapControlCircle} onPress={handleLocatePress} activeOpacity={0.75}>
-          <Ionicons name="navigate-outline" size={19} color={dyn('#4A4535', '#F0EAD9')} />
+      {/* My location, alone at the bottom-left. */}
+      <Animated.View
+        style={[styles.mapControlsLeft, {
+          bottom: leftControlsBottom,
+          transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -leftLift] }) }],
+        }]}
+      >
+        <TouchableOpacity style={styles.mapControlCircle} onPress={handleLocatePress} activeOpacity={0.75} accessibilityLabel="My location">
+          <GlassIconBg />
+          <LineIcon name="locate" size={19} strokeWidth={1.9} color={T.primary} />
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {/* Search — rendered before the sheet so results overlay the map
           chrome but not the other way around. */}
@@ -1556,7 +1598,7 @@ const styles = StyleSheet.create({
     right: 14,
     zIndex: 31,
     flexDirection: 'column',
-    gap: 4,
+    gap: 8,
   },
   mapControlsLeft: {
     position: 'absolute',
@@ -1567,19 +1609,19 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
-    borderWidth: 0.5,
-    borderColor: C.hairline,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   zoomGroup: {
     width: 44,
     borderRadius: 22,
-    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
-    borderWidth: 0.5,
-    borderColor: C.hairline,
     overflow: 'hidden',
+  },
+  // Without Liquid Glass (older iOS, Expo Go): the old translucent fill.
+  controlFallback: {
+    borderRadius: 22,
+    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
   },
   zoomBtn: {
     width: 44,
