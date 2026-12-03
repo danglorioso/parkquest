@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeviceEventEmitter, View, Text, FlatList, TouchableOpacity,
-  ActivityIndicator, RefreshControl, StyleSheet, useColorScheme,
+  ActivityIndicator, RefreshControl, StyleSheet,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { HeaderBlurFade } from '@/components/HeaderBlurFade';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
 import { useAuth, useUser } from '@clerk/clerk-expo';
@@ -13,9 +11,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { PostCard, type FeedPost } from '@/components/PostCard';
-import { Wordmark } from '@/components/Wordmark';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -28,9 +26,22 @@ import { onUserBlocked } from '@/lib/blocking';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-// ── Filter chip ───────────────────────────────────────────────────────────────
+// ── Filters ───────────────────────────────────────────────────────────────────
+// Everyone or Friends, then the kind of post (v3 redesign).
 
-type Filter = 'all' | 'friends' | 'visits' | 'badges';
+type Scope = 'everyone' | 'friends';
+type Kind = 'all' | 'visits' | 'firsts' | 'badges';
+const KINDS: { key: Kind; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'visits', label: 'Visits' },
+  { key: 'firsts', label: 'Firsts' },
+  { key: 'badges', label: 'Badges' },
+];
+
+/** A first visit to one of the National Parks: the posts with the "First visit" band. */
+function isFirstVisitPost(p: FeedPost) {
+  return !p.badge_id && !!p.visit_id && Number(p.visit_ordinal) === 1 && !!p.is_national_park;
+}
 
 function FilterChip({
   label, active, primary, onPress,
@@ -74,13 +85,6 @@ export default function FeedScreen() {
   const palette = useColors();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  // Wraps the row's own content exactly (marginTop -8 + paddingTop 6 + the 44pt
-  // buttons + paddingBottom 8, see topBarInner) — no leftover slack below the
-  // buttons, so the hairline sits right after the bottom padding instead of
-  // floating further down like the old fixed 56.5 did.
-  const TOP_BAR_H = insets.top + 50;
-  const barGlass = liquidGlassAvailable && GlassView != null && GlassContainer != null;
-  const isDark = useColorScheme() === 'dark';
 
   const [token, setToken]         = useState<string | null>(null);
   const [posts, setPosts]         = useState<FeedPost[]>([]);
@@ -92,7 +96,8 @@ export default function FeedScreen() {
   const offsetRef = useRef(0);
   const [hasMore, setHasMore] = useState(true);
   const PAGE_SIZE = 20;
-  const [filter, setFilter]       = useState<Filter>('all');
+  const [scope, setScope]         = useState<Scope>('everyone');
+  const [kind, setKind]           = useState<Kind>('all');
   const [error, setError]         = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const isOnline = useIsOnline();
@@ -318,63 +323,70 @@ export default function FeedScreen() {
   // FlatList a new `data` array reference on every render, forcing it to
   // re-render every mounted cell regardless of whether that cell's post
   // actually changed.
+  const myId = user?.id;
   const filtered = useMemo(() => posts.filter(p =>
-    filter === 'friends' ? p.is_friend_post :
-    filter === 'visits' ? !!p.visit_id :
-    filter === 'badges' ? !!p.badge_id :
-    true
-  ), [posts, filter]);
+    // Friends includes your own posts.
+    (scope === 'everyone' || p.is_friend_post || p.clerk_user_id === myId) && (
+      kind === 'visits' ? !!p.visit_id :
+      kind === 'firsts' ? isFirstVisitPost(p) :
+      kind === 'badges' ? !!p.badge_id :
+      true
+    )
+  ), [posts, scope, kind, myId]);
+
+  // Friends lives under the You tab: seed that stack with its root before
+  // pushing Friends, so back has somewhere to go. The second navigate waits
+  // a tick: expo-router computes navigate() targets against the state at call
+  // time, so two back-to-back calls would both see the old state.
+  const openPeople = useCallback(() => {
+    router.navigate('/(tabs)/profile' as never);
+    setTimeout(() => router.navigate('/(tabs)/profile/friends' as never), 0);
+  }, [router]);
 
   // ── Header component ──────────────────────────────────────────────────────
 
+  // "The feed / Out there" with People and the bell, in the page (it
+  // scrolls away), then the filters. TopFade keeps the top clear of the
+  // status bar.
   const ListHeader = (
-    <View style={styles.header}>
-      {offlineFetchedAt && (
-        // The feed's FlatList already insets its content 16px horizontally
-        // (contentContainerStyle), so cancel OfflineBanner's own side margin
-        // here to keep it flush with the header/post cards above and below it.
-        <OfflineBanner fetchedAt={offlineFetchedAt} noun="posts" style={{ marginHorizontal: 0 }} />
-      )}
-
-      {/* Page title — the sticky top bar above already carries the ParkQuest
-          brand, so this stays to a single line rather than repeating it. */}
+    <View style={[styles.header, { paddingTop: insets.top + 13 }]}>
       <View style={styles.headerTop}>
         <View style={{ flex: 1 }}>
+          <Text style={styles.eyebrow}>The feed</Text>
           <Text style={styles.title}>Out there</Text>
         </View>
+        <TouchableOpacity style={styles.peopleBtn} activeOpacity={0.7} onPress={openPeople} accessibilityLabel="People">
+          <GlassIconBg />
+          <Ionicons name="person-add-outline" size={16} color={C.ink} />
+          <Text style={styles.peopleText}>People</Text>
+        </TouchableOpacity>
+        <NotificationBell style={styles.iconBtn} />
       </View>
 
-      {/* Filter chips — only show when there are posts */}
+      {offlineFetchedAt && (
+        // The list already insets its content 16px, so cancel the banner's
+        // own side margin to keep it flush with the post cards.
+        <OfflineBanner fetchedAt={offlineFetchedAt} noun="posts" style={{ marginHorizontal: 0, marginTop: 12 }} />
+      )}
+
       {posts.length > 0 && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
-          <View style={[styles.chips, { marginTop: 0 }]}>
-            <FilterChip label="All"     active={filter === 'all'}     primary={palette.primary} onPress={() => setFilter('all')} />
-            <FilterChip label="Friends" active={filter === 'friends'} primary={palette.primary} onPress={() => setFilter(f => f === 'friends' ? 'all' : 'friends')} />
-            <FilterChip label="Visits"  active={filter === 'visits'}  primary={palette.primary} onPress={() => setFilter(f => f === 'visits' ? 'all' : 'visits')} />
-            <FilterChip label="Badges"  active={filter === 'badges'}  primary={palette.primary} onPress={() => setFilter(f => f === 'badges' ? 'all' : 'badges')} />
+        <View style={styles.filters}>
+          <GlassScrubTabs
+            segments={[{ key: 'everyone', label: 'Everyone' }, { key: 'friends', label: 'Friends' }]}
+            active={scope}
+            onChange={setScope}
+          />
+          <View style={styles.chips}>
+            {KINDS.map(k => (
+              <FilterChip
+                key={k.key}
+                label={k.label}
+                active={kind === k.key}
+                primary={palette.primary}
+                onPress={() => setKind(k.key)}
+              />
+            ))}
           </View>
-          {filter === 'friends' && (
-            <TouchableOpacity
-              onPress={() => {
-                // Seed the profile tab's stack with its root before navigating to
-                // the nested friends screen — pushing the nested route directly
-                // (from a different tab) left that stack as just [friends] with
-                // no index beneath it, so back had nowhere to go. The second
-                // navigate is deferred a tick: expo-router's imperative navigate()
-                // computes its target against the state at call time and only
-                // dispatches later, so firing both synchronously back-to-back had
-                // the second call compute against the same stale (pre-navigation)
-                // state as the first, silently dropping the seeded root.
-                router.navigate('/(tabs)/profile' as never);
-                setTimeout(() => router.navigate('/(tabs)/profile/friends' as never), 0);
-              }}
-              hitSlop={8}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingRight: 2 }}
-            >
-              <Ionicons name="people-outline" size={13} color={palette.primary} />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.primary }}>Manage</Text>
-            </TouchableOpacity>
-          )}
         </View>
       )}
     </View>
@@ -386,7 +398,7 @@ export default function FeedScreen() {
     loadingMore ? (
       <ActivityIndicator style={{ paddingVertical: 20 }} color={palette.primary} />
     ) : !hasMore ? (
-      <Text style={styles.endOfFeed}>◆ END OF FEED · ALL CAUGHT UP ◆</Text>
+      <Text style={styles.endOfFeed}>You're all caught up</Text>
     ) : null
   ) : null;
 
@@ -411,11 +423,11 @@ export default function FeedScreen() {
     </View>
   ) : (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyEmoji}>{filter === 'friends' ? '⛰️' : '🌲'}</Text>
+      <Text style={styles.emptyEmoji}>{scope === 'friends' ? '⛰️' : '🌲'}</Text>
       <Text style={styles.emptyTitle}>
         {posts.length === 0
           ? 'No posts yet'
-          : `No ${filter} posts yet`}
+          : kind === 'all' ? 'No posts from friends yet' : `No ${KINDS.find(k => k.key === kind)?.label.toLowerCase()} here yet`}
       </Text>
       <Text style={styles.emptyBody}>
         {posts.length === 0
@@ -448,7 +460,7 @@ export default function FeedScreen() {
         // carries the top bar's height as content padding instead, so posts
         // scroll up underneath the bar's blur the same way the profile page's
         // content does, rather than being clipped at its bottom edge.
-        contentContainerStyle={[styles.listContent, { paddingTop: TOP_BAR_H + 8, paddingBottom: tabBarSpace + 8 }]}
+        contentContainerStyle={[styles.listContent, { paddingBottom: tabBarSpace + 8 }]}
         showsVerticalScrollIndicator={false}
         onScroll={e => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
         scrollEventThrottle={16}
@@ -457,9 +469,8 @@ export default function FeedScreen() {
             refreshing={refreshing}
             onRefresh={() => loadFeed(true)}
             tintColor={palette.primary}
-            // Spinner would otherwise sit at the scroll view's very top,
-            // hidden behind the bar now that the list extends under it.
-            progressViewOffset={TOP_BAR_H}
+            // Below the status bar and the top fade.
+            progressViewOffset={insets.top}
           />
         }
         // NOT removeClippedSubviews — this crashed in production:
@@ -478,86 +489,7 @@ export default function FeedScreen() {
         maxToRenderPerBatch={3}
       />
 
-      {/* Floating glass top bar. The bar's own fill and the buttons floating
-          on top of it must share one GlassContainer — stacked GlassViews
-          outside a shared container can't sample each other and the lower
-          one (here, the bar) renders as opaque white, which is what made
-          this bar and its buttons read as flat/non-adaptive before: the
-          bar was a plain painted rgba tint, so the buttons' real glass had
-          nothing but a near-solid color to sample. Same recipe as the
-          floating tab bar's pill background. */}
-      {/* Safe-area offset lives on the inner row (not the bar's padding):
-          absolutely-positioned children (the GlassContainer) don't inherit
-          parent padding on the new architecture, which let the glass
-          branch's content ride up over the status bar. */}
-      <View style={[styles.topBar, { height: TOP_BAR_H }]}>
-        {barGlass && GlassView && GlassContainer ? (
-          <GlassContainer style={StyleSheet.absoluteFill}>
-            <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" tintColor={isDark ? '#171511' : '#F2EBDB'} />
-            {/* Fades the glass tint to fully transparent by the bar's own
-                bottom edge — same height, no hard cutoff */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={isDark
-                ? ['rgba(23,21,17,0.5)', 'rgba(23,21,17,0.22)', 'rgba(23,21,17,0)']
-                : ['rgba(242,235,219,0.5)', 'rgba(242,235,219,0.22)', 'rgba(242,235,219,0)']}
-              locations={[0, 0.55, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-              {/* Explicit 44px box (matching iconBtn) instead of trusting
-                  flex alignItems:center to match cross-axis centers — the
-                  Wordmark's own row measures shorter than 44 by an amount
-                  that isn't just its rendered height (font metrics on the
-                  text add asymmetric slack above/below the glyphs), so
-                  centering by auto-height alone still read visibly off. */}
-              <View style={{ height: 44, justifyContent: 'center' }}>
-                <Wordmark onPress={triggerRefresh} />
-              </View>
-              <View style={styles.topBarActions}>
-                <NotificationBell style={styles.iconBtn} />
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  activeOpacity={0.7}
-                  onPress={() => router.push('/profile/edit' as never)}
-                >
-                  <GlassIconBg />
-                  <Ionicons name="settings-outline" size={22} color={C.inkSoft} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </GlassContainer>
-        ) : (
-          <>
-            {/* Blur + tint that both dissolve toward the bar's bottom edge —
-                no hard line where the blur stops. Shared with the profile tab. */}
-            <HeaderBlurFade isDark={isDark} />
-            <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-              {/* Explicit 44px box (matching iconBtn) instead of trusting
-                  flex alignItems:center to match cross-axis centers — the
-                  Wordmark's own row measures shorter than 44 by an amount
-                  that isn't just its rendered height (font metrics on the
-                  text add asymmetric slack above/below the glyphs), so
-                  centering by auto-height alone still read visibly off. */}
-              <View style={{ height: 44, justifyContent: 'center' }}>
-                <Wordmark onPress={triggerRefresh} />
-              </View>
-              <View style={styles.topBarActions}>
-                <NotificationBell style={styles.iconBtn} />
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  activeOpacity={0.7}
-                  onPress={() => router.push('/profile/edit' as never)}
-                >
-                  <GlassIconBg />
-                  <Ionicons name="settings-outline" size={22} color={C.inkSoft} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </>
-        )}
-      </View>
-
+      <TopFade />
     </View>
   );
 }
@@ -579,66 +511,54 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
 
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-    overflow: 'hidden',
-  },
-  topBarInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    // Asymmetric on purpose: paddingTop pairs with the marginTop pull-up
-    // (insets.top - 8, set where this style is used) to land the buttons a
-    // fixed distance under the safe area — left untouched so that gap never
-    // moves. paddingBottom is the matching gap to the bar's bottom edge (see
-    // TOP_BAR_H, which now wraps this row with no extra slack).
-    paddingTop: 6,
-    paddingBottom: 8,
-  },
-  topBarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   iconBtn: {
-    // 44pt — the app-wide round icon button size (matches the park page
-    // header buttons).
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     overflow: 'hidden',
     borderWidth: 0.5,
     borderColor: C.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Header
+  // Header — same type as the You page's "Your passport / You".
   header: {
-    paddingTop: 16,
-    paddingBottom: 16,
+    paddingBottom: 12,
   },
   headerTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 0,
+    alignItems: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 4,
   },
+  eyebrow: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   title: {
-    fontSize: 26, fontWeight: '800', color: C.ink,
-    letterSpacing: -0.5, lineHeight: 30,
+    fontSize: 31, fontWeight: '800', color: C.ink,
+    letterSpacing: -0.9, lineHeight: 35,
+  },
+  peopleBtn: {
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 21,
+    overflow: 'hidden',
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  peopleText: { fontSize: 13, fontWeight: '700', color: C.ink },
+  filters: {
+    gap: 10,
+    marginTop: 14,
   },
   chips: {
-    flexDirection: 'row', gap: 6, marginTop: 14,
+    flexDirection: 'row', gap: 6,
   },
   chip: {
-    paddingHorizontal: 14, paddingVertical: 6,
+    paddingHorizontal: 13, paddingVertical: 6,
     borderRadius: 100, borderWidth: 0.5, borderColor: C.hairline,
-    backgroundColor: C.surfaceAlt,
+    backgroundColor: C.surface,
   },
   chipActive: {},
   chipText: {
@@ -651,7 +571,7 @@ const styles = StyleSheet.create({
   // Footer
   endOfFeed: {
     textAlign: 'center', paddingVertical: 20,
-    fontSize: 13, fontWeight: '700', letterSpacing: 1.5, color: C.inkMute,
+    fontSize: 13, color: C.inkMute,
   },
 
   // Empty state
