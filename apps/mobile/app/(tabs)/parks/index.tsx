@@ -24,6 +24,7 @@ import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
 import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { TopFade } from '@/components/TopFade';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -1199,7 +1200,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: topInset }]}>
+    <View style={styles.screen}>
       <LocationPermissionModal
         visible={showLocationPrompt}
         onAllow={handleAllowLocation}
@@ -1229,7 +1230,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         ListHeaderComponent={ListHeader}
         ListEmptyComponent={ListEmpty}
         ListFooterComponent={ListFooter}
-        contentContainerStyle={{ paddingBottom: tabBarSpace + 8 }}
+        // Content scrolls under the status bar and dissolves into the top fade.
+        contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarSpace + 8 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -1237,6 +1239,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         windowSize={7}
         maxToRenderPerBatch={8}
       />
+      <TopFade />
     </View>
   );
 }
