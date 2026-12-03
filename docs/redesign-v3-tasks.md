@@ -108,7 +108,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - The selected tab uses the theme's text color: green with Forest, in light and dark mode (Dan, Dec 2).
     - A second tap on Feed scrolls to the top and refreshes, and on Map it resets the view, as before. iOS turns those taps into a jump to the selected tab, which `useTabReselect` catches. Other tabs scroll to the top and return to their first screen.
   - [x] Top fade, native sheets
-    - `components/TopFade.tsx` is on Explore and You (session 11). Feed still has its floating top bar, so it gets the fade with its header rebuild (session 14).
+    - `components/TopFade.tsx` is on Explore, You (session 11) and Feed (session 14).
     - `lib/sheets.ts` has the medium, medium + large and large presets. Log a visit stays a page sheet for now: as a formSheet, its current header overlapped itself (session 22).
   - [x] Appearance moves to Settings only (it already was; "System" is now "Automatic")
 - [x] **11. You / Passport, part 1**
@@ -142,10 +142,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - `components/BadgeLightbox.tsx`: the floating patch with a glow in its color, "Earned Aug 17, 2025" and Share badge, or "16 of 25" with "9 more to go". `/api/badges` now returns `what_counts` (one sentence per condition) and `earned_pct` (holders out of all members) for the "What counts" and "Earned by N% of members" lines.
     - Opened from the Badges tab, the Badges screen and the opened passport. Other people's profiles keep the old modal until session 15.
     - Checked in the simulator with made-up progress on the 32 real badges (their real icons, levels and colors), in light and dark mode. Not yet with real data, the float animation on a device, or Share badge.
-- [ ] **14. Feed**
-  - [ ] Replace the floating top bar with the in-page header and `TopFade`
-  - [ ] PostCard fixes
-  - [ ] Post menu restyle (Log a visit here / Add friend / Report post / Block user, red destructive items)
+- [x] **14. Feed**
+  - [x] Replace the floating top bar with the in-page header and `TopFade`
+    - "The feed / Out there" with a People button (opens Friends) and the bell. Then Everyone / Friends (`GlassScrubTabs`) and All · Visits · Firsts · Badges. Friends includes your own posts. Firsts are the posts with the First visit band. The wordmark and the settings gear left the Feed; a second tap on the Feed tab still refreshes.
+  - [x] PostCard fixes
+    - A solid "★ First visit" band across the top (National Parks only, as before), above the stamp watermark.
+    - Every park post has the stamp watermark now, in one ink, cropped by the top-right corner (0.12 opacity light, 0.18 dark, −14°, 160pt), per the sync spec. It used to be on first visits only.
+    - The photo sits 16pt in from both sides with rounded corners, and the card's text uses the same 16pt, so the photo, the rating and the bucket-list pill share one right edge.
+    - The bucket list moved from the ⋯ menu to the end of the actions row: "+ Bucket list", "On your list" (gold) or "✓ You've been". Nothing on your own or badge posts.
+    - Under the actions: the newest comment, "View all N comments" when there's more than one, and an "Add a comment…" row (34pt avatar and field) that opens the comments with the keyboard up. The comments sheet's own row is 34pt too.
+    - Checked in the simulator with made-up posts, in light and dark mode. The comment line and badge names need the API, so they weren't visible in the test.
+  - [x] Post menu restyle (Log a visit here / Add friend / Report post / Block user, red destructive items)
+    - Someone else's post: Log a visit here · Add friend (not shown for friends) · Report post · Block user, the last two red. Your own: Edit visit · Log a visit here · Edit caption · Delete post. The ⋯ is a 32pt round target.
 - [ ] **15. Other people's profiles**
   - [ ] Person screen from the profile endpoint
   - [ ] Hide the mutual-friends line when there are none
@@ -153,6 +161,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - Someone else's stamp ("{name} stamped this", You've been here too / Add to bucket list) is a variant to add to `components/StampLightbox.tsx`.
   - Someone else's badge ("{name} earned this", You have this one too / You're at 6 of 10) is a variant to add to `components/BadgeLightbox.tsx`. Then switch `app/user/[id].tsx` to it, and `BadgeDetailModal` can go.
 - [ ] **16. Friends**
+  - The Feed's People button already opens today's Friends screen (`/profile/friends`).
   - [ ] Friends screen, pull to refresh
   - [ ] Swipe to unfriend + confirm alert
 - [ ] **17. Explore, part 1**
