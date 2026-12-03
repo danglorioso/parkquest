@@ -614,6 +614,7 @@ export default function ProfileScreen() {
         <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
         <Text style={styles.compactSub} numberOfLines={1}>
           {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
+          {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
         </Text>
       </View>
       <TouchableOpacity style={styles.compactGear} activeOpacity={0.8} onPress={openSettings} accessibilityLabel="Settings">
