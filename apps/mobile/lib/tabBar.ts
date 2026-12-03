@@ -10,17 +10,24 @@ export function useTabBarSpace() {
   return Math.max(insets.bottom - 8, 12) + 72;
 }
 
-// The orange Log a visit button floats above the tab bar's Search circle.
-// On iOS 26 the circle is 62pt, 21pt in from the right and bottom edges
-// (measured on an iPhone with a home indicator); the + is centered on it
-// with a 12pt gap.
+// Where iOS 26 draws the tab bar's Search circle on iPhone: 62pt, 21pt in
+// from the right and bottom edges (measured on an iPhone with a home
+// indicator).
+export const SEARCH_CIRCLE = 62;
+export const BAR_EDGE = 21;
+
+/** Distance from the bottom of the screen to the bottom of the Search circle. */
+export function useSearchCircleBottom() {
+  const insets = useSafeAreaInsets();
+  return Math.max(insets.bottom - 13, 8);
+}
+
+// The orange Log a visit button floats above the Search circle, centered on
+// it with a 12pt gap.
 export const LOG_BUTTON_SIZE = 52;
-const SEARCH_CIRCLE = 62;
-const BAR_EDGE = 21;
 export const LOG_BUTTON_RIGHT = BAR_EDGE + (SEARCH_CIRCLE - LOG_BUTTON_SIZE) / 2;
 
 /** Distance from the bottom of the screen to the bottom of the + button. */
 export function useLogButtonBottom() {
-  const insets = useSafeAreaInsets();
-  return Math.max(insets.bottom - 13, 8) + SEARCH_CIRCLE + 12;
+  return useSearchCircleBottom() + SEARCH_CIRCLE + 12;
 }

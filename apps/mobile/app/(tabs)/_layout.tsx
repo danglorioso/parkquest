@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
 import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
-import { DeviceEventEmitter, Pressable, StyleSheet, View } from 'react-native';
+import { DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { STATIC, usePalette } from '../../lib/palette';
 import { theme } from '../../lib/theme';
-import { LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, useLogButtonBottom } from '../../lib/tabBar';
+import {
+  BAR_EDGE, LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, SEARCH_CIRCLE, useLogButtonBottom, useSearchCircleBottom,
+} from '../../lib/tabBar';
+import { SearchOverlay } from '../../components/SearchOverlay';
 import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
 import { OnboardingWalkthrough } from '../../components/OnboardingWalkthrough';
 
 // Apple's own tab bar (UITabBarController), so the selection lens, its
 // magnification and the morphing are the real iOS 26 Liquid Glass. Search
-// uses the system search role, which iOS draws as a separate circle.
+// uses the system search role, which iOS draws as a separate circle, but it
+// opens an overlay on the current page rather than a page (SearchButton).
 // Re-tapping a tab returns to its first screen and scrolls to the top, except
-// Feed and Map, which handle a second tap themselves (useTabReselect).
+// Feed and Map, which handle a second tap themselves (useTabTaps).
 
 // Log a visit floats just above the Search circle (see lib/tabBar.ts): the
 // system bar can't hold a custom orange button.
@@ -54,12 +58,45 @@ function LogVisitButton() {
   );
 }
 
-// A second tap on the selected tab that iOS doesn't handle itself (popping a
-// pushed screen or scrolling to the top) reaches JavaScript as a jump to the
-// tab that's already selected. Feed then scrolls to the top and refreshes,
-// and Map goes back to its home view, as they did with the custom tab bar.
-// The action event fires before the state changes, so the selected tab read
-// here is the one the tap started from.
+// Search is a tab only so iOS draws its circle. A transparent button sits on
+// top of the circle and opens the search overlay over whatever page is
+// showing, so the tab is never selected by a tap. (On iPad the system bar is
+// at the top; that layout comes later.)
+function SearchButton() {
+  const bottom = useSearchCircleBottom();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('openSearch', () => setOpen(true));
+    return () => sub.remove();
+  }, []);
+
+  return (
+    <>
+      {!(Platform.OS === 'ios' && Platform.isPad) && (
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            setOpen(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          style={({ pressed }) => [styles.searchHit, { bottom }, pressed && styles.searchHitPressed]}
+        />
+      )}
+      <SearchOverlay visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+// Tab taps that reach JavaScript as jumps between tabs. The action event fires
+// before the state changes, so the selected tab read here is the one the tap
+// started from.
+// - A second tap on the selected tab that iOS doesn't handle itself (popping a
+//   pushed screen or scrolling to the top): Feed scrolls to the top and
+//   refreshes, and Map goes back to its home view, as with the custom tab bar.
+// - Selecting the Search tab some other way, such as with VoiceOver: open the
+//   overlay and go straight back to the tab that was showing.
 type NavState = { index?: number; routes: { name: string; state?: NavState }[] };
 
 // Expo Router nests the app under a root route, so look for the tabs at any depth.
@@ -72,7 +109,7 @@ function findTabs(state: NavState | undefined): NavState | undefined {
   return undefined;
 }
 
-function useTabReselect() {
+function useTabTaps() {
   const navigation = useNavigationContainerRef();
   useEffect(() => {
     return navigation.addListener('__unsafe_action__', ({ data }) => {
@@ -80,6 +117,11 @@ function useTabReselect() {
       const name = (data.action.payload as { name?: string } | undefined)?.name;
       const tabs = findTabs(navigation.getRootState() as NavState | undefined);
       const selected = tabs?.routes[tabs.index ?? 0]?.name;
+      if (name === 'search' && selected && selected !== 'search') {
+        DeviceEventEmitter.emit('openSearch');
+        setTimeout(() => navigation.dispatch({ type: 'JUMP_TO', payload: { name: selected } }), 0);
+        return;
+      }
       if (!name || name !== selected) return;
       if (name === 'feed') DeviceEventEmitter.emit('feedTabPress');
       if (name === 'map') DeviceEventEmitter.emit('mapTabPress');
@@ -89,7 +131,7 @@ function useTabReselect() {
 
 export default function TabsLayout() {
   const { paletteId } = usePalette();
-  useTabReselect();
+  useTabTaps();
 
   return (
     <>
@@ -106,7 +148,7 @@ export default function TabsLayout() {
           <Icon sf={{ default: 'map', selected: 'map.fill' }} />
         </NativeTabs.Trigger>
         {/* iOS still pops a pushed post on a second tap; at the top of the
-            stack, the tap reaches useTabReselect instead of scrolling. */}
+            stack, the tap reaches useTabTaps instead of scrolling. */}
         <NativeTabs.Trigger name="feed" disableScrollToTop>
           <Label>Feed</Label>
           <Icon sf={{ default: 'newspaper', selected: 'newspaper.fill' }} />
@@ -120,12 +162,24 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
       </NativeTabs>
       <LogVisitButton />
+      <SearchButton />
       <OnboardingWalkthrough />
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  searchHit: {
+    position: 'absolute',
+    right: BAR_EDGE,
+    width: SEARCH_CIRCLE,
+    height: SEARCH_CIRCLE,
+    borderRadius: SEARCH_CIRCLE / 2,
+  },
+  // The taps don't reach the system circle, so show the press here.
+  searchHitPressed: {
+    backgroundColor: 'rgba(127,127,127,0.18)',
+  },
   fabWrap: {
     position: 'absolute',
     right: LOG_BUTTON_RIGHT,

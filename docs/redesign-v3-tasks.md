@@ -103,7 +103,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Tab bar with real Liquid Glass, the orange + in the middle
     - Dan chose Apple's own tab bar on Dec 2 (Expo Router `NativeTabs`), for real Liquid Glass: the lens magnifies and morphs, which `GlassView` can't do. Explore · Map · Feed · You, plus a Search tab that iOS draws as its own circle. It shrinks while scrolling down.
     - The + left the bar (Dan's choice, so the tabs could be bigger). It's an orange circle floating just above the Search circle, sized from `lib/tabBar.ts`. The map's right-hand buttons sit above it.
-    - Search shows the current search as a screen for now. Explore is the Parks list until session 17.
+    - Search opens as an overlay on whatever page is showing, never as a page (Dan, Dec 2). It's a tab only so iOS draws the circle: a transparent button over the circle opens the overlay, and selecting the tab another way opens it and goes back. Explore is the Parks list until session 17.
     - The selected tab uses the theme's text color: green with Forest, in light and dark mode (Dan, Dec 2).
     - A second tap on Feed scrolls to the top and refreshes, and on Map it resets the view, as before. iOS turns those taps into a jump to the selected tab, which `useTabReselect` catches. Other tabs scroll to the top and return to their first screen.
   - [x] Top fade, native sheets
@@ -160,7 +160,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Stamped moment after logging
   - [ ] Badge-earned moment (the new one, replacing the old)
 - [ ] **24. Search and notifications**
-  - [ ] Search is the tab bar's Search tab (`app/(tabs)/search.tsx`). Rebuild it as that screen, with the system search field. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
+  - [ ] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
   - [ ] Search screen
   - [ ] Notifications list
 - [ ] **25. Sign-in and create account**

@@ -13,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn } from '@/lib/palette';
-import { useTabBarSpace } from '@/lib/tabBar';
 
 const UNVISITED = '#A8A29A';
 
@@ -74,20 +73,13 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
   );
 }
 
-// `inline` shows the same search as a full screen (the tab bar's Search
-// tab) instead of an overlay: no backdrop, close button or swipe to dismiss.
-export function SearchOverlay({ visible, onClose, inline = false }: {
-  visible: boolean;
-  onClose: () => void;
-  inline?: boolean;
-}) {
+export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { getToken } = useAuth();
   // clerk-expo returns a new getToken every render — keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const tabBarSpace = useTabBarSpace();
 
   const [query, setQuery]             = useState('');
   const [parks, setParks]             = useState<ParkLite[]>([]);
@@ -140,12 +132,12 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
   })).current;
 
   useEffect(() => {
-    if (visible && !inline) {
+    if (visible) {
       dragY.setValue(-800);
       backdropOpacity.setValue(0);
       animateIn();
     }
-  }, [visible, inline, dragY, backdropOpacity, animateIn]);
+  }, [visible, dragY, backdropOpacity, animateIn]);
 
   // ── Data loading ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -196,7 +188,6 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
   };
 
   const close = () => {
-    if (inline) return;
     if (timer.current) clearTimeout(timer.current);
     setQuery('');
     setUserResults([]);
@@ -252,7 +243,38 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
   const showUsers   = trimmedQuery.length > 0 && userResults.length > 0;
   const noResults   = trimmedQuery.length > 0 && !searching && filteredParks.length === 0 && userResults.length === 0;
 
-  const searchField = (
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={close}
+      statusBarTranslucent
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={0}
+      >
+        <View style={{ flex: 1, justifyContent: 'flex-start' }}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: backdropOpacity }]} pointerEvents="none" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+
+          <Animated.View
+            style={[styles.sheet, { paddingTop: insets.top + 6, transform: [{ translateY: dragY }] }]}
+          >
+            {/* Header */}
+            <View style={styles.header} {...panResponder.panHandlers}>
+              <View>
+                <Text style={styles.title}>Search</Text>
+              </View>
+              <TouchableOpacity onPress={close} style={styles.closeBtn} hitSlop={8}>
+                <GlassIconBg />
+                <Ionicons name="close" size={22} color={C.inkSoft} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Search input */}
             <View style={styles.searchWrap}>
               <View style={styles.searchBar}>
                 <Ionicons name="search" size={16} color={C.inkMute} />
@@ -274,10 +296,13 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
                 )}
               </View>
             </View>
-  );
 
-  const resultsList = (
-    <>
+            {/* Results */}
+            <ScrollView
+              style={styles.resultsScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
               {showUsers && (
                 <>
                   <Text style={styles.sectionTitle}>USERS</Text>
@@ -352,72 +377,6 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
                 </View>
               ) : null}
               <View style={{ height: 8 }} />
-    </>
-  );
-
-  if (inline) {
-    return (
-      <KeyboardAvoidingView
-        style={[styles.inlineScreen, { paddingTop: insets.top + 6 }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.header}>
-          <Text style={styles.title}>Search</Text>
-        </View>
-        {searchField}
-        <ScrollView
-          style={styles.inlineResults}
-          contentContainerStyle={{ paddingBottom: tabBarSpace }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-        >
-          {resultsList}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    );
-  }
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={close}
-      statusBarTranslucent
-    >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
-        <View style={{ flex: 1, justifyContent: 'flex-start' }}>
-          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: backdropOpacity }]} pointerEvents="none" />
-          <Pressable style={StyleSheet.absoluteFill} onPress={close} />
-
-          <Animated.View
-            style={[styles.sheet, { paddingTop: insets.top + 6, transform: [{ translateY: dragY }] }]}
-          >
-            {/* Header */}
-            <View style={styles.header} {...panResponder.panHandlers}>
-              <View>
-                <Text style={styles.title}>Search</Text>
-              </View>
-              <TouchableOpacity onPress={close} style={styles.closeBtn} hitSlop={8}>
-                <GlassIconBg />
-                <Ionicons name="close" size={22} color={C.inkSoft} />
-              </TouchableOpacity>
-            </View>
-
-            {searchField}
-
-            {/* Results */}
-            <ScrollView
-              style={styles.resultsScroll}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              {resultsList}
             </ScrollView>
 
             {/* Drag handle at bottom — swipe up to dismiss */}
@@ -432,15 +391,6 @@ export function SearchOverlay({ visible, onClose, inline = false }: {
 }
 
 const styles = StyleSheet.create({
-  inlineScreen: {
-    flex: 1,
-    backgroundColor: C.bg,
-  },
-  inlineResults: {
-    flex: 1,
-    borderTopWidth: 0.5,
-    borderTopColor: C.hairlineSoft,
-  },
   sheet: {
     backgroundColor: C.surface,
     borderBottomLeftRadius: 22,
