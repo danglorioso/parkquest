@@ -21,7 +21,8 @@ import { parkColor } from '@/lib/parkColors';
 // centered card over a blurred page instead of jumping to the park. The stamp
 // presses in, then the park, "Visited N times", a card per visit (photo, date,
 // stars, journal note, photo count), and Log another visit / View park page.
-// Someone else's stamp (session 15) will add its own variant here.
+// Someone else's stamp (owner set): "{name} stamped this · Oct 2025", then
+// "✓ You've been here too" or "+ Add to bucket list", and View park page.
 
 export interface StampLightboxStamp {
   park_code: string;
@@ -72,16 +73,28 @@ function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
   );
 }
 
+export interface StampOwner {
+  /** First name, e.g. "Priya". */
+  name: string;
+  /** Their first visit, ISO. */
+  stampedOn: string | null;
+  youveBeen: boolean;
+  bucketListed: boolean;
+  onToggleBucket: () => void;
+}
+
 export function StampLightbox({
-  stamp, visits, designation = 'National Park', onClose, onViewPark, onLogVisit, onOpenVisit,
+  stamp, visits = [], designation = 'National Park', owner, onClose, onViewPark, onLogVisit, onOpenVisit,
 }: {
   stamp: StampLightboxStamp;
-  /** Your visits to this park, any order. */
-  visits: Visit[];
+  /** Your visits to this park, any order. Not used for someone else's stamp. */
+  visits?: Visit[];
   designation?: string;
+  /** Someone else's stamp. */
+  owner?: StampOwner;
   onClose: () => void;
   onViewPark: () => void;
-  onLogVisit: () => void;
+  onLogVisit?: () => void;
   onOpenVisit?: (visitId: number) => void;
 }) {
   const T = useColors();
@@ -175,19 +188,44 @@ export function StampLightbox({
               </Animated.View>
               <Text style={styles.name}>{stamp.name}</Text>
               <Text style={styles.place}>{place}</Text>
-              <View style={styles.summary}>
-                <Ionicons name="checkmark" size={15} color={C.visited} />
-                <Text style={styles.summaryText}>{summary}</Text>
-              </View>
-              <View style={styles.visits}>
-                {sorted.map(v => (
-                  <VisitCard
-                    key={v.id}
-                    visit={v}
-                    onPress={onOpenVisit ? () => leave(() => onOpenVisit(v.id)) : undefined}
-                  />
-                ))}
-              </View>
+              {owner ? (
+                <>
+                  <Text style={styles.ownerLine}>
+                    {owner.name} stamped this{owner.stampedOn
+                      ? ` · ${new Date(owner.stampedOn).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+                      : ''}
+                  </Text>
+                  {owner.youveBeen ? (
+                    <View style={styles.summary}>
+                      <Ionicons name="checkmark" size={15} color={C.visited} />
+                      <Text style={[styles.summaryText, { color: C.visited }]}>You've been here too</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity style={styles.bucketBtn} onPress={owner.onToggleBucket} activeOpacity={0.7}>
+                      <Ionicons name={owner.bucketListed ? 'checkmark' : 'add'} size={17} color={owner.bucketListed ? C.visited : C.ink} />
+                      <Text style={[styles.bucketBtnText, owner.bucketListed && { color: C.visited }]}>
+                        {owner.bucketListed ? 'On your bucket list' : 'Add to bucket list'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              ) : (
+                <>
+                  <View style={styles.summary}>
+                    <Ionicons name="checkmark" size={15} color={C.visited} />
+                    <Text style={styles.summaryText}>{summary}</Text>
+                  </View>
+                  <View style={styles.visits}>
+                    {sorted.map(v => (
+                      <VisitCard
+                        key={v.id}
+                        visit={v}
+                        onPress={onOpenVisit ? () => leave(() => onOpenVisit(v.id)) : undefined}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
               <View style={styles.actions}>
                 <TouchableOpacity
                   style={[styles.primaryBtn, { backgroundColor: T.primary }]}
@@ -197,9 +235,11 @@ export function StampLightbox({
                   <Text style={styles.primaryText}>View park page</Text>
                   <Ionicons name="chevron-forward" size={17} color="#FFFBF1" />
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
-                  <Text style={styles.secondaryText}>Log another visit</Text>
-                </TouchableOpacity>
+                {!owner && onLogVisit && (
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
+                    <Text style={styles.secondaryText}>Log another visit</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </ScrollView>
             <TouchableOpacity
@@ -276,6 +316,29 @@ const styles = StyleSheet.create({
   },
   summaryText: {
     fontSize: 13.5,
+    fontWeight: '700',
+    color: C.ink,
+  },
+  ownerLine: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: C.ink,
+    marginTop: 4,
+  },
+  bucketBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    marginTop: 4,
+    backgroundColor: C.surfaceAlt,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+  },
+  bucketBtnText: {
+    fontSize: 14.5,
     fontWeight: '700',
     color: C.ink,
   },

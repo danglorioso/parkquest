@@ -15,7 +15,8 @@ import { STATIC as C } from '@/lib/palette';
 // The patch floats with a soft glow in its color, then the name and what it's
 // for. Earned: the date and Share badge. Locked: "16 of 25" with a bar and
 // "9 more to go". Every badge shows what counts and how rare it is. No tier
-// names. Someone else's badge (session 15) will add its own lines here.
+// names. Someone else's badge (owner set): "{name} earned this", then "You
+// have this one too" or "You're at 6 of 10".
 
 export interface LightboxBadge extends BadgeDesign {
   id: string;
@@ -40,10 +41,20 @@ function rarity(pct: number | null | undefined) {
   return `Earned by ${Math.round(pct)}% of members`;
 }
 
-export function BadgeLightbox({ badge, onClose, onShare }: {
+export interface BadgeOwner {
+  /** First name, e.g. "Priya". */
+  name: string;
+  youHaveIt: boolean;
+  /** Your progress toward it, when you don't have it. */
+  yours?: { have: number; goal: number } | null;
+}
+
+export function BadgeLightbox({ badge, owner, onClose, onShare }: {
   badge: LightboxBadge;
+  /** Someone else's badge: theirs is earned; the lines below are about you. */
+  owner?: BadgeOwner;
   onClose: () => void;
-  /** Shown for earned badges. */
+  /** Shown for your own earned badges. */
   onShare?: () => void;
 }) {
   const isDark = useColorScheme() === 'dark';
@@ -84,9 +95,10 @@ export function BadgeLightbox({ badge, onClose, onShare }: {
     ]).start(() => then());
   }, [backdrop, card]);
 
+  const earned = owner ? true : badge.earned;
   const goal = badge.progress_target ?? 0;
   const have = Math.min(badge.progress_current ?? 0, goal);
-  const showProgress = !badge.earned && goal > 0;
+  const showProgress = !owner && !badge.earned && goal > 0;
   const earnedOn = badge.earned_at
     ? new Date(badge.earned_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : null;
@@ -127,17 +139,31 @@ export function BadgeLightbox({ badge, onClose, onShare }: {
             </Svg>
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={styles.content}>
               <Animated.View style={[styles.patch, floatStyle]}>
-                <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={PATCH} earned={badge.earned} />
+                <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={PATCH} earned={earned} />
               </Animated.View>
               <Text style={styles.name}>{badge.name}</Text>
               {badge.description ? <Text style={styles.desc}>{badge.description}</Text> : null}
 
-              {badge.earned && (
+              {owner ? (
+                <>
+                  <View style={styles.earned}>
+                    <Ionicons name="checkmark" size={15} color={C.visited} />
+                    <Text style={styles.earnedText}>{owner.name} earned this</Text>
+                  </View>
+                  {owner.youHaveIt ? (
+                    <Text style={styles.you}>You have this one too</Text>
+                  ) : owner.yours && owner.yours.goal > 0 ? (
+                    <Text style={[styles.you, { color: C.inkSoft }]}>
+                      You're at {Math.min(owner.yours.have, owner.yours.goal)} of {owner.yours.goal}
+                    </Text>
+                  ) : null}
+                </>
+              ) : badge.earned ? (
                 <View style={styles.earned}>
                   <Ionicons name="checkmark" size={15} color={C.visited} />
                   <Text style={styles.earnedText}>{earnedOn ? `Earned ${earnedOn}` : 'Earned'}</Text>
                 </View>
-              )}
+              ) : null}
 
               {showProgress && (
                 <View style={styles.progress}>
@@ -163,7 +189,7 @@ export function BadgeLightbox({ badge, onClose, onShare }: {
                 </View>
               )}
 
-              {badge.earned && onShare && (
+              {!owner && badge.earned && onShare && (
                 <TouchableOpacity style={styles.share} onPress={() => leave(onShare)} activeOpacity={0.7}>
                   <Ionicons name="share-outline" size={18} color={C.ink} />
                   <Text style={styles.shareText}>Share badge</Text>
@@ -243,6 +269,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: C.ink,
+  },
+  you: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: C.visited,
   },
   progress: {
     alignSelf: 'stretch',
