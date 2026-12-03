@@ -1,4 +1,5 @@
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { STATIC } from '@/lib/palette';
 
 // Native iOS sheets (UISheetPresentationController): drag physics, detent
 // snapping and dimming come from the system, and partial-height sheets get
@@ -29,5 +30,12 @@ export const SHEET = {
     presentation: 'formSheet',
     sheetAllowedDetents: [1.0],
     sheetGrabberVisible: true,
+    // On iOS a form sheet's content is pinned top/left/right with no bottom,
+    // so it has no height of its own and content can't be pinned to the
+    // sheet's bottom. bottom: 0 makes it fill the sheet. Note: the sheet's
+    // first ScrollView is also resized to the whole sheet by
+    // react-native-screens, so put it first and float any header or footer
+    // over it (see app/(modals)/log-visit.tsx).
+    contentStyle: { backgroundColor: STATIC.bg, bottom: 0 },
   },
 } satisfies Record<string, NativeStackNavigationOptions>;

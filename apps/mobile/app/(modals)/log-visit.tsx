@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, PanResponder, Platform,
+  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
   Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput,
   TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
@@ -118,9 +118,6 @@ const RETURN_OPTS   = [
   { id: 'yes',   label: 'Definitely',   color: C.visited, icon: 'heart-outline' as const,  iconFilled: 'heart' as const },
   { id: 'maybe', label: 'Maybe',        color: C.bucket,  icon: 'repeat-outline' as const, iconFilled: 'repeat' as const },
   { id: 'no',    label: 'Probably not', color: C.inkMute, icon: 'cloud-outline' as const,  iconFilled: 'cloud' as const },
-];
-const STEPS = [
-  'Where & when', 'Rating', 'Crowd', 'Difficulty', 'Weather', 'Would you return?', 'Photos', 'Journal', 'Share',
 ];
 const STAR_SIZE = 56;
 
@@ -1343,11 +1340,12 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
 function RequirementTag({ kind }: { kind: 'required' | 'optional' }) {
   const C = useColors();
   return (
+    // Sentence case (v3 redesign: no all caps).
     <Text style={{
-      fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase',
+      fontSize: 12, fontWeight: '600',
       color: kind === 'required' ? `${C.primary}99` : C.inkMute,
     }}>
-      {'  '}{kind}
+      {'  '}{kind === 'required' ? 'Required' : 'Optional'}
     </Text>
   );
 }
@@ -1393,45 +1391,20 @@ function ReactiveEmoji({ emoji, size = 60 }: { emoji: string; size?: number }) {
   );
 }
 
-// Full-slide "one big question" layout used by the Rating/Crowd/Difficulty/
-// Weather/WouldReturn steps — a big reactive emoji, a big headline question,
-// a live value readout, then the control. Unlike `Section`, this owns the
-// value label itself so StarRating/ScaleRow/WeatherGrid/ReturnRow stay pure
-// controls with no embedded text.
-function HeroSlide({ emoji, title, subtitle, children }: {
-  emoji: string; title: string; subtitle: string; children: React.ReactNode;
+// One question in the one-scroll sheet (v3 redesign): the question and its
+// live value on one row, then the control. (These were full-screen slides with
+// a big emoji when Log a visit had 9 steps.) Every question is optional.
+function HeroSlide({ title, subtitle, children }: {
+  emoji?: string; title: string; subtitle: string; children: React.ReactNode;
 }) {
   const C = useColors();
-  const { height: winH } = useWindowDimensions();
   return (
-    <View style={{ flex: 1, minHeight: Math.min(440, winH * 0.55) }}>
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <Reanimated.View entering={FadeInDown.delay(40).duration(320)} style={{ marginBottom: 14 }}>
-          <ReactiveEmoji emoji={emoji} />
-        </Reanimated.View>
-
-        <Reanimated.View entering={FadeInDown.delay(120).duration(340)} style={{ alignItems: 'center', marginBottom: 28 }}>
-          <Text numberOfLines={2} style={{ fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.4, textAlign: 'center' }}>
-            {title}
-          </Text>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: C.primary, marginTop: 8, minHeight: 20 }}>
-            {subtitle}
-          </Text>
-        </Reanimated.View>
-
-        <Reanimated.View entering={FadeInDown.delay(200).duration(380)} style={{ width: '100%' }}>
-          {children}
-        </Reanimated.View>
+    <View style={styles.question}>
+      <View style={styles.questionHead}>
+        <Text style={styles.questionTitle}>{title}</Text>
+        <Text style={[styles.questionValue, { color: C.primary }]} numberOfLines={1}>{subtitle}</Text>
       </View>
-
-      {/* Every HeroSlide step (Rating/Crowd/Difficulty/Weather/WouldReturn) is
-          skippable — canContinue only gates step 0 — but nothing on-screen
-          said so, which read as required. Laid out in normal flow below the
-          centered content (not absolute) so a tall grid like Weather's can't
-          grow into it — see StepPhotos for the same label on its own step. */}
-      <Text style={{ alignSelf: 'flex-end', fontSize: 11, color: C.inkMute, paddingTop: 8 }}>
-        Optional
-      </Text>
+      {children}
     </View>
   );
 }
@@ -1635,7 +1608,7 @@ function StepRating({ draft, set, onSliderDragChange }: {
   return (
     <HeroSlide
       emoji={RATING_EMOJI[Math.min(5, Math.max(0, Math.ceil(r)))]}
-      title="How was it?"
+      title="Your rating"
       subtitle={r > 0 ? `${r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)} / 5 · ${HALF_LABELS[r]}` : 'Tap or swipe to rate'}
     >
       <StarRating value={r} onChange={v => set('rating', v)} onDragChange={onSliderDragChange} />
@@ -1843,58 +1816,8 @@ function StepJournal({ draft, set, token, npsActivityNames }: {
   );
 }
 
-// The share-step preview IS the real feed card: a synthetic FeedPost built
-// from the draft, rendered by the actual PostCard inside an inert wrapper.
-// No hand-mirrored layout to drift out of date — whatever PostCard renders in
-// the feed is exactly what this shows.
-function VisitPreview({ draft, park, userName, username, avatarUrl }: {
-  draft: Draft; park: ParkInfo | undefined; userName: string; username?: string | null; avatarUrl?: string | null;
-}) {
-  const previewPost: FeedPost = useMemo(() => ({
-    id: -1,
-    caption: draft.caption || null,
-    photos: draft.photos.length > 0 ? draft.photos : null,
-    park_code: draft.parkCode || null,
-    badge_id: null,
-    visit_id: -1,
-    created_at: new Date().toISOString(),
-    clerk_user_id: 'preview',
-    park_name: park?.name ?? null,
-    park_image_url: park?.image_url ?? null,
-    username: username ?? null,
-    display_name: userName,
-    avatar_url: avatarUrl ?? null,
-    like_count: 0,
-    comment_count: 0,
-    liked_by_me: false,
-    is_friend_post: false,
-    visibility: draft.visibility.toLowerCase(),
-    visit_date: draft.startDate ? draft.startDate.toISOString() : null,
-    visit_rating: draft.rating > 0 ? draft.rating : null,
-    visit_activities: draft.activities.length > 0 ? draft.activities : null,
-    visit_weather: draft.weather.length > 0 ? draft.weather : null,
-    visit_crowd: draft.crowd > 0 ? draft.crowd : null,
-    visit_difficulty: draft.difficulty > 0 ? draft.difficulty : null,
-    visit_companion_count: draft.companionObjs.length > 0 ? draft.companionObjs.length : null,
-    visit_companion_names: draft.companionObjs.length > 0
-      ? draft.companionObjs.map(c => ({ user_id: c.clerk_user_id, username: c.username, display_name: c.display_name, avatar_url: c.avatar_url }))
-      : null,
-    visit_highlight: draft.highlight || null,
-    visit_title: draft.title || null,
-    visit_ordinal: null,
-  }), [draft, park, userName, username, avatarUrl]);
-
-  return (
-    <View pointerEvents="none">
-      <PostCard post={previewPost} myUserId="preview" />
-    </View>
-  );
-}
-
-
-function StepShare({ draft, set, park, userName, username, avatarUrl }: {
+function StepShare({ draft, set }: {
   draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
-  park: ParkInfo | undefined; userName: string; username?: string | null; avatarUrl?: string | null;
 }) {
   const C = useColors();
   return (
@@ -1918,11 +1841,6 @@ function StepShare({ draft, set, park, userName, username, avatarUrl }: {
         </Section>
       </Reanimated.View>
 
-      <Reanimated.View entering={FadeInDown.delay(160).duration(360)}>
-        <Section title="Preview">
-          <VisitPreview draft={draft} park={park} userName={userName} username={username} avatarUrl={avatarUrl} />
-        </Section>
-      </Reanimated.View>
     </View>
   );
 }
@@ -1972,10 +1890,10 @@ export default function LogVisitModal() {
     if (!isEdit && parkCodeParam) blank.parkCode = parkCodeParam;
     return blank;
   });
-  const [step,       setStep]       = useState(0);
   // Measured height of the floating footer bar, so the scroll content can reserve
   // enough bottom padding not to end up hidden underneath it.
   const [footerH,    setFooterH]    = useState(0);
+  const [headerH,    setHeaderH]    = useState(0);
   // Seed with the park we were opened from (passed via route params) so the "Where"
   // step's park banner renders filled on the very first frame instead of flashing
   // an empty "Select a park" state while the full /api/parks list is still loading.
@@ -2040,9 +1958,6 @@ export default function LogVisitModal() {
   // (Other saved drafts are no obstacle — the resume banner lists every
   // draft, so a swipe-away save can't bury one.)
   const activeSliderDrags = useRef(0);
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  const isDragStep = (s: number) => s >= 1 && s <= 3;
   const blockSwipe = isEditing;
   const blockSwipeRef = useRef(blockSwipe);
   blockSwipeRef.current = blockSwipe;
@@ -2053,14 +1968,14 @@ export default function LogVisitModal() {
     activeSliderDrags.current = Math.max(0, activeSliderDrags.current + (dragging ? 1 : -1));
     setControlDragging(activeSliderDrags.current > 0);
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !isDragStep(stepRef.current) && !blockSwipeRef.current,
+      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipeRef.current,
     });
   }, [navigation]);
   useEffect(() => {
     navigation.setOptions({
-      gestureEnabled: !isDragStep(step) && activeSliderDrags.current === 0 && !blockSwipe,
+      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipe,
     });
-  }, [step, navigation, blockSwipe]);
+  }, [navigation, blockSwipe]);
 
   useEffect(() => {
     if (isEdit) return;
@@ -2358,27 +2273,8 @@ export default function LogVisitModal() {
       .catch(() => {});
   }, []);
 
-  const canContinue = step === 0 ? !!draft.parkCode && !!draft.startDate : true;
-  const isLast = step === STEPS.length - 1;
-
-  const goNext = () => {
-    if (!canContinue) return;
-    const next = Math.min(step + 1, STEPS.length - 1);
-    setStep(next);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
-  const goBack = () => {
-    if (step === 0) return;
-    setStep(s => s - 1);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
-  // Jump straight to Share (visibility + optional caption), skipping the
-  // Visit/Journal steps for people who just want to log park + date fast.
-  const goToShare = () => {
-    if (!canContinue) return;
-    setStep(STEPS.length - 1);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
+  // A park and a start date are all a visit needs; everything else is optional.
+  const canSave = !!draft.parkCode && !!draft.startDate;
 
   const handleCancel = () => {
     promptExit(() => {
@@ -2525,242 +2421,130 @@ export default function LogVisitModal() {
     }
   };
 
+  const visibleDrafts = isEditing ? [] : savedDrafts.filter(sd => sd.id !== draftId.current);
+
+  // Laid out for a native form sheet (SHEET.large): react-native-screens
+  // sizes the sheet's first ScrollView to the whole sheet, so the ScrollView
+  // comes first and fills it, and the header and the Stamp button float over
+  // it in one overlay. The content is padded to clear both.
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: C.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={0}
-    >
-      {/* Header: close on the LEFT — every other sheet in the app puts its
-          X there (Search, badges, etc.). The step progress bar sits inline
-          with it now, in the column the title used to occupy; the kicker
-          ("STEP n OF m") stays directly underneath the bar, same adjacency
-          as before. The title moved out to its own row below, no longer
-          inline with the close button. The grabber floats centered over the
-          FULL sheet width regardless — inside either column it'd sit off
-          the sheet's true midline. */}
-      <View style={styles.modalTopRow}>
-        <View pointerEvents="none" style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center' }}>
-          <View style={styles.grabber} />
-        </View>
-        {/* +4 centers the circle in the full sheet-top → step-divider span
-            (row padding is 10/10 but the divider sits 8 further down) */}
-        <TouchableOpacity onPress={handleCancel} style={[styles.modalClose, { transform: [{ translateY: 4 }] }]} hitSlop={8}>
-          <GlassIconBg />
-          <Ionicons name="close" size={22} color={C.inkSoft} />
-        </TouchableOpacity>
-        <View style={[styles.stepBar, { flex: 1, marginLeft: 12, paddingHorizontal: 0, paddingTop: 0 }]}>
-          {STEPS.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.stepDot, {
-                flex: i === step ? 2 : 1,
-                backgroundColor: i <= step ? C.primary : C.hairline,
-              }]}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* Step kicker — still directly underneath the status bar */}
-      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 4 }}>
-        <Text style={styles.kicker}>STEP {step + 1} OF {STEPS.length}</Text>
-      </View>
-
-      {/* Title — its own row now, below the close button instead of inline with it */}
-      <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-        <Text style={styles.modalTitle}>{isEditing ? 'Edit visit' : 'Log a visit'}</Text>
-      </View>
-
-      {/* Content */}
+    <>
       <ScrollView
         ref={scrollRef}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 20, paddingBottom: 24 + footerH, flexGrow: 1 }}
+        style={{ flex: 1, backgroundColor: C.bg }}
+        contentContainerStyle={{ paddingTop: headerH + 6, paddingHorizontal: 20, paddingBottom: footerH + 24 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         scrollEnabled={!controlDragging}
       >
-        {step === 0 && (() => {
-          const visibleDrafts = savedDrafts.filter(s => s.id !== draftId.current);
-          if (visibleDrafts.length === 0) return null;
-          return (
-            <View style={styles.draftBanner}>
-              <Text style={styles.draftBannerTitle}>
-                {visibleDrafts.length === 1 ? 'You have a saved draft' : `Saved drafts (${visibleDrafts.length})`}
-              </Text>
-              {visibleDrafts.map((sd, i) => (
-                <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.draftBannerSub} numberOfLines={1}>
-                      {sd.parkName ?? 'No park selected'}
-                      {sd.draft.title ? ` — ${sd.draft.title}` : ''}
-                    </Text>
-                    <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
-                  </View>
-                  <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7}>
-                    <Ionicons name="trash-outline" size={16} color={C.inkMute} />
-                  </TouchableOpacity>
+        {visibleDrafts.length > 0 && (
+          <View style={styles.draftBanner}>
+            <Text style={styles.draftBannerTitle}>Saved drafts ({visibleDrafts.length})</Text>
+            {visibleDrafts.map((sd, i) => (
+              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.draftBannerSub} numberOfLines={1}>
+                    {sd.parkName ?? 'No park selected'}
+                    {sd.draft.title ? ` — ${sd.draft.title}` : ''}
+                  </Text>
+                  <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
                 </View>
-              ))}
-            </View>
-          );
-        })()}
-        {editLoading && (
+                <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
+                  <Ionicons name="trash-outline" size={16} color={C.inkMute} />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+        {editLoading ? (
           <View style={{ paddingTop: 80, alignItems: 'center' }}>
             <ActivityIndicator size="small" color={C.inkMute} />
           </View>
-        )}
-        {!editLoading && step === 0 && (
-          <StepWhere
-            draft={draft} set={set} parks={parks}
-            onPickPark={() => setShowPicker(true)} onOpenPicker={setOpenPicker}
-          />
-        )}
-        {step === 1 && <StepRating draft={draft} set={set} onSliderDragChange={setSliderDragging} />}
-        {step === 2 && <StepCrowd draft={draft} set={set} onSliderDragChange={setSliderDragging} />}
-        {step === 3 && (
-          <StepDifficulty
-            draft={draft} set={set} onSliderDragChange={setSliderDragging}
-            onClearHike={clearHike} onPickGpx={pickGpxFile} gpxLoading={gpxLoading}
-          />
-        )}
-        {step === 4 && <StepWeather draft={draft} set={set} />}
-        {step === 5 && <StepWouldReturn draft={draft} set={set} />}
-        {step === 6 && <StepPhotos draft={draft} set={set} getToken={getFreshToken} originalPhotos={originalPhotos.current} onDragActiveChange={setSliderDragging} />}
-        {step === 7 && token && <StepJournal draft={draft} set={set} token={token} npsActivityNames={npsActivityNames} />}
-        {step === 8 && (
-          <StepShare
-            draft={draft}
-            set={set}
-            park={parks.find(p => p.park_code === draft.parkCode)}
-            userName={user?.fullName ?? user?.username ?? 'You'}
-            username={user?.username}
-            avatarUrl={user?.imageUrl}
-          />
+        ) : (
+          <>
+            <StepWhere
+              draft={draft} set={set} parks={parks}
+              onPickPark={() => setShowPicker(true)} onOpenPicker={setOpenPicker}
+            />
+            <StepRating draft={draft} set={set} onSliderDragChange={setSliderDragging} />
+            <StepDifficulty
+              draft={draft} set={set} onSliderDragChange={setSliderDragging}
+              onClearHike={clearHike} onPickGpx={pickGpxFile} gpxLoading={gpxLoading}
+            />
+            <StepCrowd draft={draft} set={set} onSliderDragChange={setSliderDragging} />
+            <StepWeather draft={draft} set={set} />
+            <StepWouldReturn draft={draft} set={set} />
+            <View style={styles.questionGap}>
+              <StepPhotos draft={draft} set={set} getToken={getFreshToken} originalPhotos={originalPhotos.current} onDragActiveChange={setSliderDragging} />
+            </View>
+            {token && (
+              <View style={styles.questionGap}>
+                <StepJournal draft={draft} set={set} token={token} npsActivityNames={npsActivityNames} />
+              </View>
+            )}
+            <StepShare draft={draft} set={set} />
+          </>
         )}
       </ScrollView>
 
-      {/* Footer nav — floats over the scroll content, so it needs its own fade so
-          text scrolling underneath doesn't cut off hard against the button bar. */}
-      <View
-        style={styles.footerFloat}
-        onLayout={e => setFooterH(e.nativeEvent.layout.height)}
-        pointerEvents="box-none"
-      >
-        <LinearGradient
-          // Same RGB (bg) at both stops, alpha-only ramp — black-transparent
-          // start would tint the fade gray over light content underneath.
-          // Literal stops per scheme: LinearGradient can't take DynamicColorIOS.
-          colors={isDark ? ['rgba(23,21,17,0)', '#171511'] : ['rgba(242,235,219,0)', '#F2EBDB']}
-          style={styles.footerFade}
-          pointerEvents="none"
-        />
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.footerTopRow}>
-            <View style={{ width: 80 }} />
-
-            <View style={{ flexDirection: 'row', gap: 5 }}>
-              {STEPS.map((_, i) => (
-                <View key={i} style={[styles.progDot, {
-                  width: i === step ? 18 : 6,
-                  backgroundColor: i <= step ? C.primary : C.hairline,
-                }]} />
-              ))}
-            </View>
-
-            <View style={{ width: 80 }} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+        <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.sheetKicker}>{isEditing ? 'Edit visit' : 'Log one visit'}</Text>
+            <Text style={styles.sheetTitle}>How was it?</Text>
           </View>
-
-          {step > 0 ? (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {/* On the last step the right button reads "Post"/"Save" —
-                  the actual submit, worth more visual weight — so the back
-                  arrow (icon-only already) narrows a bit further and Post
-                  takes the space. Earlier "Continue" steps keep the
-                  original 1:3 split. */}
-              <TouchableOpacity onPress={goBack} style={[styles.backBtn, { flex: isLast ? 0.7 : 1, width: undefined }]} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={18} color={C.ink} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={isLast ? handleSubmit : goNext}
-                disabled={!canContinue || submitting}
-                style={[
-                  styles.nextBtn,
-                  { flex: isLast ? 3.3 : 3, width: undefined },
-                  {
-                    backgroundColor: canContinue ? C.primary : C.surfaceAlt,
-                    borderWidth: canContinue ? 0 : 1,
-                    borderColor: C.hairline,
-                    shadowColor: C.primary,
-                    shadowOpacity: canContinue ? 0.3 : 0,
-                    elevation: canContinue ? 4 : 0,
-                    opacity: canContinue ? 1 : 0.45,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                {isLast && submitting ? (
-                  <ActivityIndicator color={C.onPrimary} size="small" />
-                ) : (
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: canContinue ? C.onPrimary : C.inkMute }}>
-                    {isLast ? (isEditing ? 'Save' : 'Post') : 'Continue'}
-                  </Text>
-                )}
-                {!isLast && <Ionicons name="arrow-forward" size={15} color={canContinue ? C.onPrimary : C.inkMute} />}
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity
-                onPress={goToShare}
-                disabled={!canContinue}
-                style={[styles.backBtn, { flex: 1, width: undefined, opacity: canContinue ? 1 : 0.45 }]}
-                activeOpacity={0.7}
-              >
-                <Text style={{ fontSize: 13.5, fontWeight: '700', color: C.ink }}>Skip & save</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={goNext}
-                disabled={!canContinue}
-                style={[
-                  styles.nextBtn,
-                  { flex: 3, width: undefined },
-                  {
-                    backgroundColor: canContinue ? C.primary : C.surfaceAlt,
-                    borderWidth: canContinue ? 0 : 1,
-                    borderColor: C.hairline,
-                    shadowColor: C.primary,
-                    shadowOpacity: canContinue ? 0.3 : 0,
-                    elevation: canContinue ? 4 : 0,
-                    opacity: canContinue ? 1 : 0.45,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: canContinue ? C.onPrimary : C.inkMute }}>
-                  Continue
-                </Text>
-                <Ionicons name="arrow-forward" size={15} color={canContinue ? C.onPrimary : C.inkMute} />
-              </TouchableOpacity>
-            </View>
-          )}
+          <TouchableOpacity onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
+            <GlassIconBg />
+            <Ionicons name="close" size={22} color={C.inkSoft} />
+          </TouchableOpacity>
         </View>
-      </View>
+
+        <View style={{ flex: 1 }} pointerEvents="none" />
+
+        {/* The bottom button floats over the content, with a fade so text
+            scrolling underneath doesn't cut off hard against it. */}
+        <View onLayout={e => setFooterH(e.nativeEvent.layout.height)} pointerEvents="box-none">
+          <LinearGradient
+            // Same RGB (bg) at both stops, alpha-only ramp. Literal stops per
+            // scheme: LinearGradient can't take DynamicColorIOS.
+            colors={isDark ? ['rgba(23,21,17,0)', '#171511'] : ['rgba(242,235,219,0)', '#F2EBDB']}
+            style={styles.footerFade}
+            pointerEvents="none"
+          />
+          <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+            <TouchableOpacity
+              onPress={handleSubmit}
+              disabled={!canSave || submitting}
+              style={[styles.nextBtn, { width: undefined, alignSelf: 'stretch', backgroundColor: canSave ? C.primary : C.surfaceAlt, opacity: canSave ? 1 : 0.6 }]}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color={C.onPrimary} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="checkmark" size={19} color={canSave ? C.onPrimary : C.inkMute} />
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
+                    {isEditing ? 'Save changes' : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
 
       <ParkPickerSheet
         visible={showPicker} parks={parks} selected={draft.parkCode}
         onClose={() => setShowPicker(false)} onPick={code => set('parkCode', code)}
       />
 
-      {/* Date sheet — rendered at the screen root (not inside StepWhere's
+        {/* Date sheet — rendered at the screen root (not inside StepWhere's
           ScrollView, and deliberately not an RN Modal — see DateSheet). */}
-      <DateSheet
+        <DateSheet
         visible={openPicker !== null}
         title={openPicker === 'end' ? 'End date' : 'Start date'}
         value={openPicker === 'end'
@@ -2782,7 +2566,8 @@ export default function LogVisitModal() {
         }}
         onClose={() => setOpenPicker(null)}
       />
-    </KeyboardAvoidingView>
+      </View>
+    </>
   );
 }
 
@@ -2827,18 +2612,15 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 
-  // Modal chrome
-  grabber: {
-    width: 36, height: 4.5, borderRadius: 3,
-    backgroundColor: dyn('rgba(27,26,22,0.18)', 'rgba(240,234,217,0.24)'),
+  // Sheet header (v3 redesign): the kicker over the title, ✕ on the right.
+  // It floats over the content, so it carries the background.
+  sheetHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 20, paddingTop: 22, paddingBottom: 10,
+    backgroundColor: C.bg,
   },
-  modalTopRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 20, paddingTop: 10, paddingBottom: 10,
-  },
-  modalTitle: {
-    fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.5, lineHeight: 30,
-  },
+  sheetKicker: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  sheetTitle: { fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: -0.5 },
   // Matches SearchOverlay's closeBtn (44pt Liquid Glass circle) — GlassIconBg
   // needs overflow hidden and no backgroundColor of its own.
   modalClose: {
@@ -2849,13 +2631,15 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  // Step bar
-  stepBar: {
-    flexDirection: 'row', gap: 4, paddingHorizontal: 20, paddingTop: 8,
+  // One question in the scroll: the question and its value on one row.
+  question: { marginBottom: 30 },
+  questionHead: {
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
+    marginBottom: 14,
   },
-  stepDot: {
-    height: 4, borderRadius: 2,
-  },
+  questionTitle: { flexShrink: 1, fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
+  questionValue: { flexShrink: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
+  questionGap: { marginBottom: 30 },
 
   // Typography
   kicker: {
@@ -3095,10 +2879,6 @@ const styles = StyleSheet.create({
     fontSize: 15, fontWeight: '600', marginTop: 1,
   },
 
-  // Footer — floats over the scroll content instead of docking in normal flow.
-  footerFloat: {
-    position: 'absolute', left: 0, right: 0, bottom: 0,
-  },
   footerFade: {
     position: 'absolute', left: 0, right: 0, top: -28, height: 28,
   },
@@ -3106,23 +2886,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 10, gap: 12,
     backgroundColor: C.bg,
   },
-  footerTopRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
-  backBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-    width: 80, justifyContent: 'center',
-  },
-  progDot: {
-    height: 6, borderRadius: 3,
-  },
   nextBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 15, borderRadius: 14, minHeight: 50,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    height: 52, borderRadius: 26,
     width: '100%',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8, elevation: 4,
   },
 });
