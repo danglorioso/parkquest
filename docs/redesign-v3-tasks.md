@@ -164,10 +164,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Share passport shares `parkquest.me/u/{handle}` (`profileUrl()` in `packages/types`). A private profile you're not friends with shows the passport card, the friend button and a lock card; accepting a friend request reloads it.
   - Someone else's stamp and badge are variants of `StampLightbox` and `BadgeLightbox` now (`owner`). `BadgeDetailModal` and `JournalTimeline` are gone.
   - Checked in the simulator with a made-up person, in light and dark mode, including the lightboxes and the private state. Not yet with real people, or any of the taps (friend button, menu, + on the park tiles). The iPad two-column layout is sessions 29–30.
-- [ ] **16. Friends**
-  - The Feed's People button already opens today's Friends screen (`/profile/friends`).
-  - [ ] Friends screen, pull to refresh
-  - [ ] Swipe to unfriend + confirm alert
+- [x] **16. Friends**
+  - [x] Friends screen, pull to refresh
+    - `app/(tabs)/profile/friends.tsx` rebuilt: back and Invite, "Your people / Friends" with "N friends · N requests", a search field that filters your friends and finds anyone by name or @handle, then Requests (with a reason: parks and friends in common, then Decline / Accept), People you may know (✕ hides one for this visit; "Sent · N waiting"), and Your friends sorted by latest activity ("23 of 64", "Logged Olympic · 2d", or "In Grand Teton now" in green while a trip is happening).
+    - `/api/friends` adds `parks_visited`, `parks_total` and `latest` (the newest public or friends-only visit) to your own friends list, and `shared_parks`, `mutual_friends` and `mutual_friend` to your incoming requests.
+    - Pull to refresh uses the native spinner with "Checking for new friends…" and ends with an "Up to date" toast. The design's little peak-and-sun indicator isn't possible on the native control, so it's left out.
+    - The sent-requests list is gone (the design only shows the count). Cancel a request from that person's profile.
+    - The Feed's People button still switches to the You tab and opens Friends there; the design pushes it over the Feed.
+  - [x] Swipe to unfriend + confirm alert
+    - Swipe a row left for a red Unfriend, or long-press it. Both, and a profile's Friends button, confirm with "Unfriend {name}? You'll stop seeing each other's friends-only posts. They won't be notified."
+  - Checked in the simulator with made-up people, light and dark. Not yet with real friends or any taps.
 - [ ] **17. Explore, part 1**
   - [ ] Land on Explore after sign-in. `app/index.tsx` and `AuthSync` send people to Feed, and the splash waits for the feed's first page (`SplashController`), so change all three.
   - [ ] Sixty-Four card and context cards
