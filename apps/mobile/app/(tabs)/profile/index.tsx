@@ -11,23 +11,21 @@ import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
-import { BadgeDetailModal, BadgePatch } from '@/components/BadgeDetailModal';
+import { BadgeDetailModal } from '@/components/BadgeDetailModal';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
-import { StampDetailModal } from '@/components/StampDetailModal';
+import { StampLightbox } from '@/components/StampLightbox';
+import { YouTabs, type YouStamp } from '@/components/YouTabs';
+import type { BadgeCellData } from '@/components/BadgeCell';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { ParkStamp } from '@/components/ParkStamp';
-import type { CustomStampGlyph } from '@parkquest/types';
-import { EmptyState } from '@/components/EmptyState';
 import {
   PassportBackdrop, PASSPORT_CARD_INSET, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
-import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
+import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
-import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import Svg, { Path } from 'react-native-svg';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -79,21 +77,6 @@ interface BadgeSummary {
   earned_at: string | null;
 }
 
-interface Park {
-  park_code: string;
-  name: string;
-  states: string;
-}
-
-interface StampPreview {
-  park_code: string;
-  name: string;
-  states: string;
-  colorIdx: number;
-  stamp_glyph: CustomStampGlyph | null;
-  visited_date: string | null;
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -118,21 +101,6 @@ function usePulse() {
     return () => loop.stop();
   }, [pulse]);
   return pulse;
-}
-
-// Horizontal strip placeholder — matches the stamp/badge preview rows
-function PreviewSkeleton() {
-  const pulse = usePulse();
-  return (
-    <Animated.View style={{ flexDirection: 'row', gap: 6, paddingBottom: 4, opacity: pulse }}>
-      {[0, 1, 2, 3].map(i => (
-        <View key={i} style={styles.badgePreviewItem}>
-          <View style={styles.skeletonCircle} />
-          <View style={styles.skeletonLine} />
-        </View>
-      ))}
-    </Animated.View>
-  );
 }
 
 // Passport card placeholder, painted over the hole before the real cover
@@ -235,13 +203,14 @@ export default function ProfileScreen() {
   const [badgesEarned, setBadgesEarned] = useState(0);
   const [totalBadges,  setTotalBadges]  = useState(0);
   const [friendCount,  setFriendCount]  = useState(0);
-  const [earnedBadges, setEarnedBadges] = useState<BadgeSummary[]>([]);
+  // Every badge, earned or not, with progress — the Badges tab's grid.
+  const [allBadges, setAllBadges] = useState<BadgeCellData[]>([]);
   // Full earned list (not the 5-item preview slice) — handed to the passport
   // expand overlay's badges section so it needs no fetch of its own.
   const [allEarnedBadges, setAllEarnedBadges] = useState<BadgeSummary[]>([]);
-  const [selectedBadge, setSelectedBadge] = useState<BadgeSummary | null>(null);
-  const [sharingBadge, setSharingBadge] = useState<BadgeSummary | null>(null);
-  const [selectedStamp, setSelectedStamp] = useState<StampPreview | null>(null);
+  const [selectedBadge, setSelectedBadge] = useState<BadgeCellData | null>(null);
+  const [sharingBadge, setSharingBadge] = useState<BadgeCellData | null>(null);
+  const [lightboxStamp, setLightboxStamp] = useState<YouStamp | null>(null);
   // Avatar's own rect within the card (see PassportFace's onAvatarLayout) —
   // used to float a dedicated avatar-shaped tap target over the hole while
   // the passport is closed, same idea as PASSPORT_STAT_LINKS's stat rects.
@@ -357,7 +326,7 @@ export default function ProfileScreen() {
       const [profRes, visitsRes, badgesRes, friendsRes] = await Promise.allSettled([
         apiFetch<ProfileInfo>('/api/profile', tok),
         apiFetch<any[]>('/api/visits', tok),
-        apiFetch<{ badges: BadgeSummary[]; stats?: { parkScopes?: {
+        apiFetch<{ badges: (BadgeSummary & BadgeCellData)[]; stats?: { parkScopes?: {
           national_park?: { visited: number; total: number };
           all?: { visited: number; total: number };
         } } }>('/api/badges', tok),
@@ -386,7 +355,7 @@ export default function ProfileScreen() {
         if (npScope) { setParksVisited(npScope.visited); setParksTotal(npScope.total); }
         const allScope = badgesRes.value.stats?.parkScopes?.all;
         if (allScope) setAreasVisited(allScope.visited);
-        setEarnedBadges(earned.slice(0, 5));
+        setAllBadges(all);
         setAllEarnedBadges(earned);
         setBadgesLoaded(true);
       }
@@ -425,64 +394,6 @@ export default function ProfileScreen() {
   const joinDate    = user?.createdAt
     ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : null;
-  const mapParks = useMemo(() => {
-    const seen = new Set<string>();
-    return rawVisits
-      .filter((v: any) => {
-        if (!v.latitude || !v.longitude || v.is_bucket_list || !v.visited_date) return false;
-        if (seen.has(v.park_code)) return false;
-        seen.add(v.park_code);
-        return true;
-      })
-      .map((v: any) => ({
-        park_code: v.park_code,
-        name: v.park_name,
-        lat: parseFloat(v.latitude),
-        lng: parseFloat(v.longitude),
-      }))
-      .filter((p: any) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-  }, [rawVisits]);
-
-  const mapRegion = useMemo(() => {
-    if (mapParks.length === 0) return undefined;
-    const lats = mapParks.map(p => p.lat);
-    const lngs = mapParks.map(p => p.lng);
-    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
-    return {
-      latitude: (minLat + maxLat) / 2,
-      longitude: (minLng + maxLng) / 2,
-      latitudeDelta: Math.max((maxLat - minLat) * 1.5, 4),
-      longitudeDelta: Math.max((maxLng - minLng) * 1.5, 6),
-    };
-  }, [mapParks]);
-
-  // Most recently earned stamps first. A stamp is earned by the FIRST visit
-  // to a park, so dedupe keeps the earliest visit per park — the old
-  // last-write-wins dedupe kept whichever visit the API happened to return
-  // last, which scrambled the order for re-visited parks. colorIdx =
-  // chronological index so colors match the passport screen.
-  const recentStamps = useMemo((): StampPreview[] => {
-    const byPark = new Map<string, any>();
-    rawVisits.forEach((v: any) => {
-      if (v.is_bucket_list || !v.visited_date) return;
-      const cur = byPark.get(v.park_code);
-      if (!cur || v.visited_date.localeCompare(cur.visited_date) < 0) byPark.set(v.park_code, v);
-    });
-    return [...byPark.values()]
-      .sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''))
-      .map((v, idx) => ({
-        park_code: v.park_code,
-        name: v.park_name ?? v.park_code,
-        states: v.states ?? '',
-        colorIdx: idx,
-        stamp_glyph: v.stamp_glyph ?? null,
-        visited_date: v.visited_date ?? null,
-      }))
-      .slice(-5)
-      .reverse();
-  }, [rawVisits]);
-
   // Passport card's share button → the pre-share/export screen (image
   // preview + destinations), same flow the full passport screen opens.
   const handleShare = () => router.push('/passport-share' as never);
@@ -852,248 +763,17 @@ export default function ProfileScreen() {
           <View style={styles.expandHintRule} />
         </TouchableOpacity>
 
-        {/* ── Recent stamps preview — skeleton until visits load, hidden only when truly empty ── */}
-        {(!visitsLoaded || recentStamps.length > 0) && (
-          <View style={styles.badgesPreview}>
-            <TouchableOpacity
-              onPress={openPassport}
-              hitSlop={10}
-              style={styles.sectionHeader}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="book-outline" size={13} color={C.primary} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={[styles.sectionKicker, { color: C.primary }]}>RECENT STAMPS</Text>
-                <Ionicons name="chevron-forward" size={16} color={C.primary} />
-              </View>
-            </TouchableOpacity>
-            {!visitsLoaded ? <PreviewSkeleton /> : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
-              {recentStamps.map(s => (
-                <TouchableOpacity
-                  key={s.park_code}
-                  onPress={() => setSelectedStamp(s)}
-                  activeOpacity={0.7}
-                  style={styles.badgePreviewItem}
-                >
-                  <View style={{ marginBottom: 6 }}>
-                    <ParkStamp
-                      parkCode={s.park_code}
-                      name={s.name}
-                      states={s.states}
-                      colorIdx={s.colorIdx}
-                      size={52}
-                      idSuffix="-profile"
-                      customGlyph={s.stamp_glyph}
-                      dark={isDark}
-                    />
-                  </View>
-                  <Text style={styles.badgePreviewName} numberOfLines={2}>{s.name}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                onPress={openPassport}
-                style={styles.badgePreviewItem}
-                activeOpacity={0.7}
-              >
-                <Svg width={52} height={52} viewBox="0 0 52 52" style={{ marginBottom: 6 }}>
-                  <Circle
-                    cx={26} cy={26} r={25.5}
-                    fill="none"
-                    stroke={C.primary}
-                    strokeWidth={1}
-                    strokeDasharray="3 2.5"
-                  />
-                  <SvgText
-                    x={26} y={19.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >SEE</SvgText>
-                  <SvgText
-                    x={26} y={32.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >ALL</SvgText>
-                </Svg>
-                <Text style={[styles.badgePreviewName, { color: C.primary }]} numberOfLines={2}>All Stamps</Text>
-              </TouchableOpacity>
-            </ScrollView>
-            )}
-          </View>
-        )}
-
-        {/* ── Earned badges preview — skeleton until badges load, hidden only when truly empty ── */}
-        {(!badgesLoaded || earnedBadges.length > 0) && (
-          <View style={styles.badgesPreview}>
-            <TouchableOpacity
-              onPress={() => router.push('/profile/badges' as never)}
-              hitSlop={10}
-              style={styles.sectionHeader}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="ribbon-outline" size={13} color={C.primary} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={[styles.sectionKicker, { color: C.primary }]}>RECENT BADGES</Text>
-                <Ionicons name="chevron-forward" size={16} color={C.primary} />
-              </View>
-            </TouchableOpacity>
-            {!badgesLoaded ? <PreviewSkeleton /> : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
-              {earnedBadges.map(b => (
-                <TouchableOpacity
-                  key={b.id}
-                  onPress={() => setSelectedBadge(b)}
-                  activeOpacity={0.7}
-                  style={styles.badgePreviewItem}
-                >
-                  <View style={{ marginBottom: 6 }}>
-                    <BadgePatch emoji={b.emoji} tier={b.tier} colors={b.colors} size={52} earned />
-                  </View>
-                  <Text style={styles.badgePreviewName} numberOfLines={2}>{b.name}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                onPress={() => router.push('/profile/badges' as never)}
-                style={styles.badgePreviewItem}
-                activeOpacity={0.7}
-              >
-                <Svg width={52} height={52} viewBox="0 0 52 52" style={{ marginBottom: 6 }}>
-                  <Circle
-                    cx={26} cy={26} r={25.5}
-                    fill="none"
-                    stroke={C.primary}
-                    strokeWidth={1}
-                    strokeDasharray="3 2.5"
-                  />
-                  <SvgText
-                    x={26} y={19.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >SEE</SvgText>
-                  <SvgText
-                    x={26} y={32.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >ALL</SvgText>
-                </Svg>
-                <Text style={[styles.badgePreviewName, { color: C.primary }]} numberOfLines={2}>All Badges</Text>
-              </TouchableOpacity>
-            </ScrollView>
-            )}
-          </View>
-        )}
-
-        {/* ── Visited parks map ────────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="map-outline" size={13} color={C.inkMute} />
-            <Text style={styles.sectionKicker}>VISITED PARKS</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.mapCard}
-            activeOpacity={0.85}
-            onPress={() => router.push('/(tabs)/map' as never)}
-          >
-            {mapParks.length > 0 ? (
-              <MapView
-                style={{ width: '100%', height: 200, borderRadius: 14 }}
-                provider={PROVIDER_DEFAULT}
-                initialRegion={mapRegion}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                scrollEnabled={false}
-                zoomEnabled={false}
-                toolbarEnabled={false}
-                pointerEvents="none"
-              >
-                {mapParks.map(p => (
-                  <Marker
-                    key={p.park_code}
-                    coordinate={{ latitude: p.lat, longitude: p.lng }}
-                    tracksViewChanges={false}
-                  >
-                    <View style={styles.markerDot} />
-                  </Marker>
-                ))}
-              </MapView>
-            ) : visitsLoaded ? (
-              <View style={styles.mapEmpty}>
-                <EmptyState
-                  icon="map-outline"
-                  title="No park visits yet"
-                  action={{
-                    label: 'Add a visit',
-                    // Nested TouchableOpacity — claims the touch itself, so this
-                    // doesn't also trigger the card's own onPress (which pushes
-                    // to the full map view).
-                    onPress: () => router.push('/(modals)/log-visit' as never),
-                  }}
-                />
-              </View>
-            ) : (
-              <View style={styles.mapEmpty}>
-                <ActivityIndicator size="small" color={C.inkMute} />
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* ── My collection nav rows ───────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="grid-outline" size={13} color={C.inkMute} />
-            <Text style={styles.sectionKicker}>MY COLLECTION</Text>
-          </View>
-          <View style={styles.card}>
-            <NavRow
-              icon="ribbon-outline"
-              label="Badges"
-              subtitle="Achievements and milestones"
-              count={badgesEarned > 0 ? badgesEarned : undefined}
-              onPress={() => router.push('/profile/badges' as never)}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="journal-outline"
-              label="Visits"
-              subtitle="Every park you've logged"
-              count={parksVisited > 0 ? parksVisited : undefined}
-              onPress={() => router.push('/profile/journal' as never)}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="book-outline"
-              label="Passport"
-              subtitle="Stamps from every visit"
-              count={parksVisited > 0 ? parksVisited : undefined}
-              onPress={openPassport}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="people-outline"
-              label="Friends"
-              subtitle="People exploring with you"
-              count={friendCount > 0 ? friendCount : undefined}
-              onPress={() => router.push('/profile/friends' as never)}
-            />
-          </View>
-        </View>
+        {/* Stamps · Journal · Badges */}
+        <YouTabs
+          visits={rawVisits}
+          visitsLoaded={visitsLoaded}
+          badges={allBadges}
+          badgesLoaded={badgesLoaded}
+          getToken={() => getTokenRef.current()}
+          onChanged={() => loadData(true)}
+          onOpenStamp={setLightboxStamp}
+          onOpenBadge={setSelectedBadge}
+        />
 
         {/* ── Support ───────────────────────────────────────────────────────── */}
         <View style={styles.section}>
@@ -1189,21 +869,29 @@ export default function ProfileScreen() {
         <BadgeShareSheet badge={sharingBadge} onClose={() => setSharingBadge(null)} />
       ) : null}
 
-      {selectedStamp ? (
-        <StampDetailModal
-          stamp={selectedStamp}
-          onClose={() => setSelectedStamp(null)}
-          onViewVisits={s => {
-            setSelectedStamp(null);
-            router.push({ pathname: '/profile/journal', params: { parkCode: s.park_code, parkName: s.name } } as never);
+      {lightboxStamp ? (
+        <StampLightbox
+          stamp={lightboxStamp}
+          visits={rawVisits.filter((v: any) =>
+            v.park_code === lightboxStamp.park_code && !v.is_bucket_list && v.visited_date)}
+          onClose={() => setLightboxStamp(null)}
+          onViewPark={() => {
+            setLightboxStamp(null);
+            router.push(`/park/${lightboxStamp.park_code}` as never);
           }}
-          onParkInfo={s => {
-            setSelectedStamp(null);
-            router.push(`/park/${s.park_code}` as never);
+          onLogVisit={() => {
+            setLightboxStamp(null);
+            router.push({
+              pathname: '/(modals)/log-visit',
+              params: { parkCode: lightboxStamp.park_code, parkName: lightboxStamp.name, parkStates: lightboxStamp.states },
+            } as never);
+          }}
+          onOpenVisit={id => {
+            setLightboxStamp(null);
+            router.push(`/profile/journal/${id}` as never);
           }}
         />
       ) : null}
-
 
       {feedbackOpen ? (
         <FeedbackSheet onClose={() => setFeedbackOpen(false)} />
@@ -1232,17 +920,6 @@ const styles = StyleSheet.create({
   },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
   expandHintText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: C.inkMute },
-  // Badges preview
-  badgesPreview: {
-    marginBottom: 20, paddingLeft: 16,
-  },
-
-  badgePreviewItem: {
-    alignItems: 'center', width: 70,
-  },
-  badgePreviewName: {
-    fontSize: 13, fontWeight: '600', color: C.ink, textAlign: 'center', lineHeight: 13,
-  },
 
   // Sections
   section: {
@@ -1253,9 +930,6 @@ const styles = StyleSheet.create({
   },
   sectionKicker: {
     fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 1.4, textTransform: 'uppercase',
-  },
-  sectionTitle: {
-    fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, marginTop: 2,
   },
   card: {
     backgroundColor: C.surface, borderRadius: 14,
@@ -1286,45 +960,6 @@ const styles = StyleSheet.create({
   },
   rowDivider: {
     height: 0.5, backgroundColor: C.hairline, marginLeft: 66,
-  },
-
-  // Map
-  mapCard: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    backgroundColor: '#CECDBC',
-  },
-  mapEmpty: {
-    height: 200,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: C.surface,
-    borderRadius: 14,
-  },
-  mapEmptyText: {
-    fontSize: 13,
-    color: C.inkMute,
-  },
-  markerDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: C.visited,
-    borderWidth: 2,
-    borderColor: C.onPrimary,
-  },
-
-  // Loading skeletons
-  skeletonCircle: {
-    width: 52, height: 52, borderRadius: 26,
-    backgroundColor: dyn('rgba(27,26,22,0.08)', 'rgba(240,234,217,0.10)'), marginBottom: 6,
-  },
-  skeletonLine: {
-    width: 48, height: 9, borderRadius: 5,
-    backgroundColor: dyn('rgba(27,26,22,0.06)', 'rgba(240,234,217,0.07)'),
   },
 
   // Passport card skeleton — see PassportSkeleton above.
