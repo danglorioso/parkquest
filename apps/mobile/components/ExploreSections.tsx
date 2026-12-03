@@ -1,0 +1,418 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutAnimation, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useAuth } from '@clerk/clerk-expo';
+import type { Collection } from '@parkquest/types';
+import { GlassIconBg } from '@/components/GlassIconBg';
+import { LineIcon, isLineIconName } from '@/components/LineIcon';
+import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
+import { STATIC as C, dyn } from '@/lib/palette';
+import { npsImage } from '@/lib/npsImage';
+import { parkColor } from '@/lib/parkColors';
+import { fullStateName } from '@/lib/stateNames';
+import { showToast } from '@/lib/toast';
+import { setBucketListed } from '@/lib/bucketList';
+import { cachedCollections, loadCollections, nearYouCodes } from '@/lib/collections';
+import {
+  activeInterests, cachedInterests, interestLabels, interestList, loadInterests, onInterestsChange, saveInterests,
+  type InterestsState,
+} from '@/lib/interests';
+import { parkHook, pickParks } from '@/lib/picks';
+
+// Explore's middle (v3 redesign), between the top card and the park list:
+// the one-time interests check-in, Picked for you, and the Collections row.
+
+const H_PAD = 20;
+const PICK_W = 272;
+const PICK_GAP = 12;
+const TILE_W = 150;
+const TILE_GAP = 10;
+const ACCENT = '#C56B3D';
+const CREAM = '#FFFBF1';
+
+export interface ExploreSectionPark extends ExplorePark {
+  description: string | null;
+}
+
+// ── Interests check-in ────────────────────────────────────────────────────────
+
+function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
+  suggested: InterestsState['suggested'];
+  onLooksGood: () => void;
+  onEdit: () => void;
+  onClose: () => void;
+  primary: string;
+}) {
+  return (
+    <View style={styles.checkIn}>
+      <View style={styles.checkInTop}>
+        <View style={styles.checkInIcon}>
+          <LineIcon name="sparkles" size={18} strokeWidth={1.9} color={C.visited} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.checkInTitle}>
+            We picked <Text style={{ color: C.visited }}>{interestList(suggested)}</Text> from your journal.
+          </Text>
+          <Text style={styles.checkInSub}>These shape your suggestions. Look right?</Text>
+        </View>
+        <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel="Dismiss">
+          <LineIcon name="x" size={20} color={C.inkMute} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.checkInBtns}>
+        <TouchableOpacity style={[styles.checkInBtn, { backgroundColor: primary }]} onPress={onLooksGood} activeOpacity={0.85}>
+          <Text style={[styles.checkInBtnText, { color: CREAM }]}>Looks good</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.checkInBtn, styles.checkInEdit]} onPress={onEdit} activeOpacity={0.85}>
+          <Text style={styles.checkInBtnText}>Edit</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// ── Picked for you ────────────────────────────────────────────────────────────
+
+function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
+  park: ExploreSectionPark;
+  why: string[];
+  season: { label: string; now: boolean } | null;
+  bucketed: boolean;
+  onOpen: () => void;
+  onBucket: () => void;
+}) {
+  const img = npsImage(park.image_url);
+  return (
+    <TouchableOpacity style={styles.pick} onPress={onOpen} activeOpacity={0.9}>
+      <View style={[styles.pickPhoto, { backgroundColor: parkColor(park.park_code) }]}>
+        {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.55)']}
+          locations={[0.35, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <TouchableOpacity
+          style={styles.pickBucket}
+          onPress={onBucket}
+          hitSlop={6}
+          accessibilityLabel={bucketed ? 'Remove from bucket list' : 'Add to bucket list'}
+        >
+          <GlassIconBg onMedia />
+          <LineIcon
+            name="bookmark"
+            size={18}
+            strokeWidth={1.9}
+            color={bucketed ? '#F0C27A' : CREAM}
+            fill={bucketed ? '#F0C27A' : 'none'}
+          />
+        </TouchableOpacity>
+        <View style={styles.pickNameWrap}>
+          <Text style={styles.pickState} numberOfLines={1}>
+            {park.states.split(',').map(s => fullStateName(s.trim())).join(', ')}
+          </Text>
+          <Text style={styles.pickName} numberOfLines={2}>{shortPark(park.name)}</Text>
+        </View>
+      </View>
+      <View style={styles.pickBody}>
+        <Text style={styles.pickHook} numberOfLines={3}>{parkHook(park.description)}</Text>
+        {(why.length > 0 || season) && (
+          <View style={styles.pickChips}>
+            {why.length > 0 && (
+              <View style={[styles.chip, styles.chipWhy]}>
+                <Text style={[styles.chipText, { color: C.visited }]}>{why.join(' · ')}</Text>
+              </View>
+            )}
+            {season && (
+              <View style={[styles.chip, season.now ? styles.chipSeasonNow : styles.chipSeason]}>
+                <Text style={[styles.chipText, { color: season.now ? ACCENT : C.inkSoft }]}>{season.label}</Text>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// ── Collections ───────────────────────────────────────────────────────────────
+
+function CollectionTile({ collection, codes, visited, onOpen }: {
+  collection: Collection;
+  /** null = Near you without your location. */
+  codes: string[] | null;
+  visited: Set<string>;
+  onOpen: () => void;
+}) {
+  const total = codes?.length ?? 0;
+  const stamped = codes ? codes.filter(c => visited.has(c)).length : 0;
+  return (
+    <TouchableOpacity onPress={onOpen} activeOpacity={0.88} accessibilityLabel={`${collection.name}, ${stamped} of ${total} stamped`}>
+      <LinearGradient
+        colors={[collection.color_start, collection.color_end]}
+        start={{ x: 0.3, y: 0 }}
+        end={{ x: 0.7, y: 1 }}
+        style={styles.tile}
+      >
+        <View style={styles.tileTop}>
+          <View style={{ opacity: 0.92 }}>
+            {isLineIconName(collection.icon) && <LineIcon name={collection.icon} size={22} color={CREAM} />}
+          </View>
+          {codes && total > 0 && (
+            <View style={styles.tileCount}><Text style={styles.tileCountText}>{stamped} of {total}</Text></View>
+          )}
+        </View>
+        <View>
+          <Text style={styles.tileName} numberOfLines={1}>{collection.name}</Text>
+          <Text style={styles.tileSub} numberOfLines={1}>{collection.subtitle}</Text>
+          <View style={styles.tileBar}>
+            <View style={[styles.tileBarFill, { width: `${total ? (stamped / total) * 100 : 0}%` }]} />
+          </View>
+        </View>
+      </LinearGradient>
+    </TouchableOpacity>
+  );
+}
+
+// ── Sections ──────────────────────────────────────────────────────────────────
+
+export function ExploreSections({ parks, visits, userLocation, primary, onVisitsChanged }: {
+  parks: ExploreSectionPark[];
+  visits: ExploreVisit[];
+  userLocation: { lat: number; lng: number } | null;
+  primary: string;
+  /** Called after a bucket-list change, to reload your visits. */
+  onVisitsChanged: () => void;
+}) {
+  const router = useRouter();
+  const { getToken, isSignedIn } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  const [interests, setInterests] = useState<InterestsState | null>(cachedInterests);
+  const [interestsLoaded, setInterestsLoaded] = useState(() => cachedInterests() !== null);
+  const [collections, setCollections] = useState<Collection[] | null>(cachedCollections);
+  const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
+  const [now] = useState(() => new Date());
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const tok = await getTokenRef.current();
+      const s = tok ? await loadInterests(tok) : null;
+      if (active) { setInterests(s); setInterestsLoaded(true); }
+    })();
+    loadCollections().then(c => { if (active && c) setCollections(c); });
+    const off = onInterestsChange(() => setInterests(cachedInterests()));
+    return () => { active = false; off(); };
+  }, []);
+
+  // A fresh visits list already has the change in it.
+  useEffect(() => { setBucketOverrides({}); }, [visits]);
+
+  const visited = useMemo(
+    () => new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)),
+    [visits],
+  );
+  const isBucketed = useCallback(
+    (code: string) => bucketOverrides[code] ?? visits.some(v => v.park_code === code && v.is_bucket_list),
+    [bucketOverrides, visits],
+  );
+  const bucket = useMemo(
+    () => new Set(parks.map(p => p.park_code).filter(isBucketed)),
+    [parks, isBucketed],
+  );
+
+  const active = activeInterests(interests);
+  const picks = useMemo(
+    () => (collections && parks.length
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now })
+      : []),
+    // `active` is rebuilt every render; its contents are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collections, parks, active.join(), visited, bucket, now],
+  );
+
+  const showCheckIn = !!interests && interests.saved === null
+    && !interests.checkInDismissed && interests.suggested.length > 0;
+
+  const answerCheckIn = async (looksGood: boolean) => {
+    if (!interests) return;
+    const tok = await getTokenRef.current();
+    if (!tok) return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    const ok = await saveInterests(tok, {
+      ...(looksGood && { interests: interests.suggested }),
+      check_in_dismissed: true,
+    });
+    if (!ok) showToast('Could not save your interests', 'error');
+    else if (looksGood) showToast('Interests saved');
+  };
+
+  const openInterests = (fromCheckIn = false) =>
+    router.push({ pathname: '/interests', params: fromCheckIn ? { from: 'checkin' } : {} } as never);
+
+  const openPark = (p: ExplorePark) => router.push({
+    pathname: '/park/[id]',
+    params: { id: p.park_code, name: p.name, states: p.states, imageUrl: p.image_url ?? '' },
+  } as never);
+
+  const toggleBucket = async (p: ExplorePark) => {
+    const tok = await getTokenRef.current();
+    if (!tok) return;
+    const next = !isBucketed(p.park_code);
+    setBucketOverrides(o => ({ ...o, [p.park_code]: next }));
+    if (await setBucketListed(tok, p.park_code, next)) {
+      showToast(next ? `${shortPark(p.name)} added to your bucket list` : 'Removed from your bucket list');
+      onVisitsChanged();
+    } else {
+      setBucketOverrides(o => ({ ...o, [p.park_code]: !next }));
+      showToast('Could not update your bucket list', 'error');
+    }
+  };
+
+  const nearYou = useMemo(
+    () => (userLocation ? nearYouCodes(parks, userLocation) : null),
+    [parks, userLocation],
+  );
+
+  const ready = !!collections && parks.length > 0 && interestsLoaded;
+  if (!ready) return null;
+
+  return (
+    <View style={styles.wrap}>
+      {showCheckIn && interests && (
+        <CheckIn
+          suggested={interests.suggested}
+          onLooksGood={() => answerCheckIn(true)}
+          onClose={() => answerCheckIn(false)}
+          onEdit={() => openInterests(true)}
+          primary={primary}
+        />
+      )}
+
+      {picks.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Picked for you</Text>
+            {isSignedIn && (
+              <Text style={styles.basedOn} numberOfLines={1}>
+                {active.length ? `Based on ${interestLabels(active).join(' · ')} · ` : 'Tailor these to you · '}
+                <Text style={styles.link} onPress={() => openInterests()} suppressHighlighting>
+                  {active.length ? 'Edit' : 'Pick interests'}
+                </Text>
+              </Text>
+            )}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={PICK_W + PICK_GAP}
+            decelerationRate="fast"
+            contentContainerStyle={styles.rail}
+          >
+            {picks.map(p => (
+              <PickCard
+                key={p.park.park_code}
+                park={p.park}
+                why={p.why}
+                season={p.season}
+                bucketed={isBucketed(p.park.park_code)}
+                onOpen={() => openPark(p.park)}
+                onBucket={() => toggleBucket(p.park)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {collections && collections.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Collections</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={TILE_W + TILE_GAP}
+            decelerationRate="fast"
+            contentContainerStyle={[styles.rail, { gap: TILE_GAP }]}
+          >
+            {collections.map(c => (
+              <CollectionTile
+                key={c.slug}
+                collection={c}
+                codes={c.kind === 'near_you' ? nearYou : c.park_codes}
+                visited={visited}
+                onOpen={() => router.push({ pathname: '/collection/[slug]', params: { slug: c.slug } } as never)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingTop: 22, gap: 26 },
+  section: { gap: 10 },
+  sectionHead: { paddingHorizontal: H_PAD, gap: 1 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
+  basedOn: { fontSize: 13, color: C.inkMute },
+  link: { fontWeight: '700', color: C.ink },
+  rail: { paddingHorizontal: H_PAD, gap: PICK_GAP, paddingBottom: 2 },
+
+  checkIn: {
+    marginHorizontal: H_PAD, marginBottom: -4,
+    borderRadius: 20, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+    paddingVertical: 14, paddingHorizontal: 16, gap: 12,
+  },
+  checkInTop: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  checkInIcon: {
+    width: 36, height: 36, borderRadius: 11,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)'),
+  },
+  checkInTitle: { fontSize: 15, fontWeight: '700', lineHeight: 20, color: C.ink },
+  checkInSub: { fontSize: 13, lineHeight: 18, color: C.inkMute, marginTop: 2 },
+  checkInBtns: { flexDirection: 'row', gap: 8 },
+  checkInBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  checkInEdit: { backgroundColor: C.surfaceAlt },
+  checkInBtnText: { fontSize: 14, fontWeight: '700', color: C.ink },
+
+  pick: {
+    width: PICK_W, borderRadius: 24, overflow: 'hidden',
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  pickPhoto: { height: 168 },
+  pickBucket: {
+    position: 'absolute', top: 10, right: 10,
+    width: 36, height: 36, borderRadius: 18, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  pickNameWrap: { position: 'absolute', left: 14, right: 14, bottom: 12 },
+  pickState: { fontSize: 12.5, fontWeight: '700', color: CREAM, opacity: 0.85 },
+  pickName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5, lineHeight: 25, color: CREAM },
+  pickBody: { paddingTop: 12, paddingHorizontal: 14, paddingBottom: 14, gap: 8 },
+  pickHook: { fontSize: 14, lineHeight: 19, color: C.inkSoft, minHeight: 57 },
+  pickChips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  chip: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: 7 },
+  chipWhy: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
+  chipSeasonNow: { backgroundColor: 'rgba(217,115,63,0.16)' },
+  chipSeason: { backgroundColor: C.surfaceAlt },
+  chipText: { fontSize: 11, fontWeight: '700' },
+
+  tile: {
+    width: TILE_W, height: 136, borderRadius: 20, padding: 13,
+    justifyContent: 'space-between',
+  },
+  tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  tileCount: { paddingVertical: 3, paddingHorizontal: 7, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.25)' },
+  tileCountText: { fontSize: 11, fontWeight: '800', color: CREAM },
+  tileName: { fontSize: 16, fontWeight: '800', letterSpacing: -0.3, lineHeight: 19, color: CREAM },
+  tileSub: { fontSize: 12, color: CREAM, opacity: 0.78, marginTop: 2 },
+  tileBar: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden', marginTop: 8 },
+  tileBarFill: { height: '100%', backgroundColor: '#F6DDA8' },
+});

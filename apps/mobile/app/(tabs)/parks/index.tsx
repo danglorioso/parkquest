@@ -26,6 +26,7 @@ import { parkGradient } from '@/lib/parkColors';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
+import { ExploreSections } from '@/components/ExploreSections';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -1046,10 +1047,20 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const ListHeader = (
     <View>
-      {/* Explore (v3 redesign): the greeting and the top card, above the
-          park list. The designation pages reuse this screen without it. */}
+      {/* Explore (v3 redesign): the greeting and the top card, then the
+          interests check-in, Picked for you and Collections, above the park
+          list. The designation pages reuse this screen without them. */}
       {!onlyType && (
         <ExploreTop parks={parks} visits={visits} loaded={!loading} userLocation={userLocation} />
+      )}
+      {!onlyType && (
+        <ExploreSections
+          parks={parks}
+          visits={visits}
+          userLocation={userLocation}
+          primary={primary}
+          onVisitsChanged={() => loadDataRef.current()}
+        />
       )}
 
       {/* Page header */}
