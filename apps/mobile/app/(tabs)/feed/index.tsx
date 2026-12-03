@@ -16,7 +16,6 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { Wordmark } from '@/components/Wordmark';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
-import { SearchOverlay } from '@/components/SearchOverlay';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -95,7 +94,6 @@ export default function FeedScreen() {
   const PAGE_SIZE = 20;
   const [filter, setFilter]       = useState<Filter>('all');
   const [error, setError]         = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
@@ -521,14 +519,6 @@ export default function FeedScreen() {
                 <TouchableOpacity
                   style={styles.iconBtn}
                   activeOpacity={0.7}
-                  onPress={() => setSearchOpen(true)}
-                >
-                  <GlassIconBg />
-                  <Ionicons name="search" size={22} color={C.inkSoft} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  activeOpacity={0.7}
                   onPress={() => router.push('/profile/edit' as never)}
                 >
                   <GlassIconBg />
@@ -557,14 +547,6 @@ export default function FeedScreen() {
                 <TouchableOpacity
                   style={styles.iconBtn}
                   activeOpacity={0.7}
-                  onPress={() => setSearchOpen(true)}
-                >
-                  <GlassIconBg />
-                  <Ionicons name="search" size={22} color={C.inkSoft} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  activeOpacity={0.7}
                   onPress={() => router.push('/profile/edit' as never)}
                 >
                   <GlassIconBg />
@@ -576,7 +558,6 @@ export default function FeedScreen() {
         )}
       </View>
 
-      <SearchOverlay visible={searchOpen} onClose={() => setSearchOpen(false)} />
     </View>
   );
 }

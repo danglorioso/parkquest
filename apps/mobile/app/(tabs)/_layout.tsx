@@ -1,43 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Tabs, useRouter } from 'expo-router';
-import { DeviceEventEmitter, TouchableOpacity, View, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { STATIC, useColors } from '../../lib/palette';
+import { DeviceEventEmitter, Pressable, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { STATIC } from '../../lib/palette';
 import FloatingTabBar from '../../components/FloatingTabBar';
+import { LineIcon, type LineIconName } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
 import { OnboardingWalkthrough } from '../../components/OnboardingWalkthrough';
-import { GlassView, liquidGlassAvailable } from '../../lib/glass';
 
-const glass = liquidGlassAvailable && GlassView != null;
+// The tab bar passes the color (selected or muted); selected icons draw a
+// heavier stroke, as in the design.
+const tabIcon = (name: LineIconName) => ({ focused, color }: { focused: boolean; color: string }) => (
+  <LineIcon name={name} size={21} strokeWidth={focused ? 2.1 : 1.7} color={color} />
+);
 
-// LogVisitButton always uses this orange, independent of the user's chosen
-// park theme (fabAccent varies per theme and can go blue/red/green).
-const FAB_ACCENT = '#C56B3D';
-
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-function TabIcon({
-  focused,
-  name,
-  activeName,
-  size = 25,
-  primary,
-}: {
-  focused: boolean;
-  name: IconName;
-  activeName: IconName;
-  size?: number;
-  primary: string;
-}) {
-  return (
-    <Ionicons
-      name={focused ? activeName : name}
-      size={size}
-      color={focused ? primary : STATIC.inkMute}
-    />
-  );
-}
-
+// The + is the only colored control in the bar, and always this orange,
+// whatever park theme is chosen.
 function LogVisitButton() {
   const router = useRouter();
   const [hasDraft, setHasDraft] = useState(false);
@@ -48,42 +26,54 @@ function LogVisitButton() {
   }, []);
 
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={() => router.push('/(modals)/log-visit')}
       accessibilityLabel={hasDraft ? 'Log a park visit — draft saved' : 'Log a park visit'}
       accessibilityRole="button"
-      style={styles.fabWrapper}
+      style={styles.fabSlot}
     >
-      <View style={[styles.fabGlow, !glass && { backgroundColor: FAB_ACCENT }]}>
-        {glass && GlassView ? (
-          <GlassView
-            style={styles.fab}
-            glassEffectStyle="regular"
-            tintColor={FAB_ACCENT}
-            isInteractive
-          >
-            <Ionicons name="add" size={26} color="#FFFBF1" />
-          </GlassView>
-        ) : (
-          <View style={[styles.fab, styles.fabFallback, { backgroundColor: FAB_ACCENT }]}>
-            <Ionicons name="add" size={26} color="#FFFBF1" />
-          </View>
-        )}
-        {hasDraft && <View style={styles.draftDot} />}
-      </View>
-    </TouchableOpacity>
+      {({ pressed }) => (
+        <>
+          <LinearGradient colors={['#D97A47', '#C2602F']} style={[styles.fab, pressed && styles.fabPressed]}>
+            <LineIcon name="plus" size={26} strokeWidth={2.4} color="#FFFBF1" />
+          </LinearGradient>
+          {hasDraft && <View style={styles.draftDot} />}
+        </>
+      )}
+    </Pressable>
   );
 }
 
 export default function TabsLayout() {
-  const C = useColors();
-
   return (
     <>
       <Tabs
         tabBar={(props) => <FloatingTabBar {...props} />}
         screenOptions={{ headerShown: false }}
       >
+        {/* Explore is the Parks list until the v3 Explore screen is built. */}
+        <Tabs.Screen
+          name="parks"
+          options={{ title: 'Explore', tabBarIcon: tabIcon('compass') }}
+        />
+        <Tabs.Screen
+          name="map"
+          listeners={({ navigation }) => ({
+            tabPress: () => {
+              if (navigation.isFocused()) {
+                DeviceEventEmitter.emit('mapTabPress');
+              }
+            },
+          })}
+          options={{ title: 'Map', tabBarIcon: tabIcon('map') }}
+        />
+        <Tabs.Screen
+          name="log-visit-placeholder"
+          options={{
+            title: '',
+            tabBarButton: () => <LogVisitButton />,
+          }}
+        />
         <Tabs.Screen
           name="feed"
           listeners={({ navigation }) => ({
@@ -102,53 +92,11 @@ export default function TabsLayout() {
               }
             },
           })}
-          options={{
-            title: 'Feed',
-            tabBarIcon: ({ focused }) => (
-              <TabIcon focused={focused} name="newspaper-outline" activeName="newspaper" primary={C.primary} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="map"
-          listeners={({ navigation }) => ({
-            tabPress: () => {
-              if (navigation.isFocused()) {
-                DeviceEventEmitter.emit('mapTabPress');
-              }
-            },
-          })}
-          options={{
-            title: 'Map',
-            tabBarIcon: ({ focused }) => (
-              <TabIcon focused={focused} name="map-outline" activeName="map" primary={C.primary} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="log-visit-placeholder"
-          options={{
-            title: '',
-            tabBarButton: () => <LogVisitButton />,
-          }}
-        />
-        <Tabs.Screen
-          name="parks"
-          options={{
-            title: 'Parks',
-            tabBarIcon: ({ focused }) => (
-              <TabIcon focused={focused} name="compass-outline" activeName="compass" size={27} primary={C.primary} />
-            ),
-          }}
+          options={{ title: 'Feed', tabBarIcon: tabIcon('feed') }}
         />
         <Tabs.Screen
           name="profile"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ focused }) => (
-              <TabIcon focused={focused} name="person-outline" activeName="person" primary={C.primary} />
-            ),
-          }}
+          options={{ title: 'You', tabBarIcon: tabIcon('user') }}
         />
       </Tabs>
       <OnboardingWalkthrough />
@@ -157,46 +105,34 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  fabWrapper: {
-    flex: 1,
+  fabSlot: {
+    width: 56,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  fabGlow: {
-    borderRadius: 36,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.38,
-    shadowRadius: 7,
-    elevation: 12,
-  },
-  draftDot: {
-    position: 'absolute', top: -1, right: -1,
-    width: 12, height: 12, borderRadius: 6,
-    backgroundColor: '#DC2626',
-    borderWidth: 1.5, borderColor: '#FFFBF1',
   },
   fab: {
-    width: 50,
-    height: 50,
-    borderRadius: 36,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 14px rgba(197,107,61,0.45)',
   },
-  // Only used where real liquid glass isn't available (Expo Go, pre-glass
-  // dev clients, Android). Hand-painted convex glass: crisp rim light
-  // hugging the top edge, a broad soft sheen below it, then a crisp dark
-  // inner edge and deep falloff at the bottom — tight blurs read as a
-  // curved surface, big blurs as a wash.
-  fabFallback: {
-    borderWidth: 0.75,
-    borderColor: 'rgba(255,255,255,0.28)',
-    boxShadow: [
-      'inset 0 1.5 1 rgba(255,255,255,0.6)',
-      'inset 0 8 12 rgba(255,255,255,0.16)',
-      'inset 0 -1.5 1 rgba(0,0,0,0.35)',
-      'inset 0 -8 12 rgba(0,0,0,0.2)',
-    ].join(', '),
+  fabPressed: {
+    transform: [{ scale: 0.94 }],
+  },
+  // A draft is waiting: a 10pt dot with a 2pt ring that matches the page,
+  // so it reads as cut out of the button.
+  draftDot: {
+    position: 'absolute',
+    top: -2,
+    right: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#E5484D',
+    borderWidth: 2,
+    borderColor: STATIC.bg,
   },
 });

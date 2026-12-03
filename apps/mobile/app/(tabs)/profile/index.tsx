@@ -22,7 +22,6 @@ import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
 import { ParkStamp } from '@/components/ParkStamp';
 import type { CustomStampGlyph } from '@parkquest/types';
 import { NotificationBell } from '@/components/NotificationCenter';
-import { SearchOverlay } from '@/components/SearchOverlay';
 import { EmptyState } from '@/components/EmptyState';
 import {
   PassportBackdrop, PASSPORT_CARD_INSET, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS,
@@ -245,7 +244,6 @@ export default function ProfileScreen() {
         ? prev : r,
     );
   }, []);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [rawVisits, setRawVisits] = useState<any[]>([]);
   const [loading,      setLoading]      = useState(true);
@@ -546,19 +544,11 @@ export default function ProfileScreen() {
   }, [passportForeground]);
 
   // Floating glass top bar — duplicated from the feed screen's header
-  // (same wordmark + notification/search/settings actions, same
+  // (same wordmark + notification/settings actions, same
   // blur/glass fill and safe-area math) so both tabs match exactly.
   const topBarActions = (
     <View style={styles.topBarActions}>
       <NotificationBell style={styles.iconBtn} />
-      <TouchableOpacity
-        style={styles.iconBtn}
-        activeOpacity={0.8}
-        onPress={() => setSearchOpen(true)}
-      >
-        <GlassIconBg />
-        <Ionicons name="search" size={22} color={C.inkSoft} />
-      </TouchableOpacity>
       <TouchableOpacity
         style={styles.iconBtn}
         activeOpacity={0.8}
@@ -1178,7 +1168,6 @@ export default function ProfileScreen() {
         />
       ) : null}
 
-      <SearchOverlay visible={searchOpen} onClose={() => setSearchOpen(false)} />
 
       {feedbackOpen ? (
         <FeedbackSheet onClose={() => setFeedbackOpen(false)} />
