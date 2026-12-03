@@ -15,13 +15,13 @@ import { GrowTouchable } from '@/components/GrowTouchable';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
-import {
-  BadgeDetailModal, BadgePatch, type BadgeColorPair, type BadgeDetailData,
-} from '@/components/BadgeDetailModal';
+import { BadgePatch, type BadgeColorPair } from '@/components/BadgeDetailModal';
+import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { useColors } from '@/lib/palette';
 import type { CustomStampGlyph } from '@parkquest/types';
+import type { BadgeDesign } from '@parkquest/types';
 
 // The full passport — cover + national-park stamp grid + earned-badges grid
 // — and the ONLY place the passport cover (pattern + PassportFace) is
@@ -132,7 +132,7 @@ interface StampItem {
   stamp_glyph: CustomStampGlyph | null;
 }
 
-interface BadgeSummary {
+interface BadgeSummary extends BadgeDesign {
   id: string;
   name: string;
   emoji: string;
@@ -233,7 +233,7 @@ function BadgeCell({ badge, index, onPress }: { badge: BadgeSummary; index: numb
       style={{ width: BADGE_CELL_W }}
     >
       <TouchableOpacity onPress={onPress} activeOpacity={0.75} style={st.badgeCell}>
-        <BadgePatch emoji={badge.emoji} tier={badge.tier} colors={badge.colors} size={64} earned />
+        <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={64} earned />
         <Text numberOfLines={2} style={st.badgeCellName}>{badge.name}</Text>
       </TouchableOpacity>
     </Reanimated.View>
@@ -768,8 +768,8 @@ export function PassportBackdrop({
       )}
 
       {selectedBadge && (
-        <BadgeDetailModal
-          badge={selectedBadge as BadgeDetailData}
+        <BadgeLightbox
+          badge={selectedBadge}
           onClose={() => setSelectedBadge(null)}
           onShare={() => { setSharingBadge(selectedBadge); setSelectedBadge(null); }}
         />

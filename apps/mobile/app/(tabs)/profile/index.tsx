@@ -11,7 +11,7 @@ import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
-import { BadgeDetailModal } from '@/components/BadgeDetailModal';
+import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { StampLightbox } from '@/components/StampLightbox';
 import { YouTabs, type YouStamp } from '@/components/YouTabs';
@@ -26,6 +26,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import Svg, { Path } from 'react-native-svg';
+import type { BadgeDesign } from '@parkquest/types';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -67,7 +68,7 @@ interface ProfileInfo {
   avatar_url: string | null;
 }
 
-interface BadgeSummary {
+interface BadgeSummary extends BadgeDesign {
   id: string;
   name: string;
   emoji: string;
@@ -858,7 +859,7 @@ export default function ProfileScreen() {
       {compactHeader}
 
       {selectedBadge ? (
-        <BadgeDetailModal
+        <BadgeLightbox
           badge={selectedBadge}
           onClose={() => setSelectedBadge(null)}
           onShare={() => { setSharingBadge(selectedBadge); setSelectedBadge(null); }}

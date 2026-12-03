@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/EmptyState';
 import {
   JournalEntryCard, JournalSkeletonCard, confirmDeleteJournalEntry, type JournalEntry,
 } from '@/components/JournalEntryCard';
-import { BadgeCell, type BadgeCellData } from '@/components/BadgeCell';
+import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { STATIC as C, useColors } from '@/lib/palette';
 
 // The You page's Stamps · Journal · Badges switcher (v3 redesign). Plans
@@ -155,14 +155,8 @@ export function YouTabs({
       .sort((a, b) => (b.visited_date ?? '').localeCompare(a.visited_date ?? '')),
     [visits],
   );
-  // Earned first, newest first; then the rest, closest to done first.
-  const sortedBadges = useMemo(() => {
-    const pct = (b: BadgeCellData) => (b.progress_target ? (b.progress_current ?? 0) / b.progress_target : 0);
-    const earned = badges.filter(b => b.earned).sort((a, b) => (b.earned_at ?? '').localeCompare(a.earned_at ?? ''));
-    const locked = badges.filter(b => !b.earned).sort((a, b) => pct(b) - pct(a));
-    return [...earned, ...locked];
-  }, [badges]);
-  const badgeW = (width - H_PAD * 2 - 10 * 2) / 3;
+  const panelW = width - H_PAD * 2;
+  const skelW = (panelW - 16) / 3;
 
   return (
     <View style={styles.wrap}>
@@ -234,17 +228,16 @@ export function YouTabs({
           !badgesLoaded ? (
             <View style={styles.badgeGrid}>
               {[0, 1, 2].map(i => (
-                <View key={i} style={[styles.skel, { width: badgeW, height: badgeW * 1.25, borderRadius: 14 }]} />
+                <View key={i} style={{ width: skelW, alignItems: 'center', gap: 8 }}>
+                  <View style={[styles.skel, { width: 84, height: 84, borderRadius: 42 }]} />
+                  <View style={[styles.skel, { width: 60, height: 10 }]} />
+                </View>
               ))}
             </View>
-          ) : sortedBadges.length === 0 ? (
+          ) : badges.length === 0 ? (
             <EmptyState icon="ribbon-outline" title="No badges yet" subtitle="Explore parks to earn your first badge." />
           ) : (
-            <View style={styles.badgeGrid}>
-              {sortedBadges.map(b => (
-                <BadgeCell key={b.id} badge={b} width={badgeW} onPress={() => onOpenBadge(b)} />
-              ))}
-            </View>
+            <BadgesPanel badges={badges} width={panelW} onOpen={onOpenBadge} />
           )
         )}
       </View>
@@ -304,8 +297,7 @@ const styles = StyleSheet.create({
   },
   badgeGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   seeAll: {
     flexDirection: 'row',
