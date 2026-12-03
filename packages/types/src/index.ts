@@ -191,6 +191,10 @@ export interface Badge extends BadgeDesign {
   earned_at: Date | null;
   progress_current: number | null;
   progress_target: number | null;
+  /** v3 redesign lightbox: what the badge counts, one sentence per condition. */
+  what_counts?: string[];
+  /** Share of members holding the badge, 0–100 with one decimal. Null with no members. */
+  earned_pct?: number | null;
 }
 
 export interface UserStats {

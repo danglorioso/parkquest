@@ -1,9 +1,9 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { visits, parks, userBadges, notifications } from '@/lib/db/schema';
-import { computeStats, conditionsMet, conditionsProgress } from '@/lib/badges';
+import { visits, parks, userBadges, userProfiles, notifications } from '@/lib/db/schema';
+import { computeStats, conditionsMet, conditionsProgress, whatCounts } from '@/lib/badges';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
 import { getEnabledBadges } from '@/lib/badgeDefs';
 import { sendPushToUser } from '@/lib/push';
@@ -13,13 +13,13 @@ export async function GET() {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const [userVisits, allParks, earnedBadges, badgeDefs] = await Promise.all([
+    const [userVisits, allParks, earnedBadges, badgeDefs, earnedCounts, [members]] = await Promise.all([
       db
         .select({ park_code: visits.park_code, is_bucket_list: visits.is_bucket_list, visited_date: visits.visited_date })
         .from(visits)
         .where(eq(visits.clerk_user_id, userId)),
       db.select({
-        park_code: parks.park_code, states: parks.states,
+        park_code: parks.park_code, name: parks.name, states: parks.states,
         is_national_park: parks.is_national_park, designation: parks.designation,
       }).from(parks),
       db
@@ -27,7 +27,12 @@ export async function GET() {
         .from(userBadges)
         .where(eq(userBadges.clerk_user_id, userId)),
       getEnabledBadges(),
+      // Rarity: how many members hold each badge, out of all members.
+      db.select({ badge_id: userBadges.badge_id, n: count() }).from(userBadges).groupBy(userBadges.badge_id),
+      db.select({ n: count() }).from(userProfiles),
     ]);
+    const holders = new Map(earnedCounts.map((r) => [r.badge_id, r.n]));
+    const parkNames = new Map(allParks.map((p) => [p.park_code, p.name]));
 
     const stats = computeStats(userVisits, allParks);
     const earnedIds = new Set(earnedBadges.map((b) => b.badge_id));
@@ -73,8 +78,10 @@ export async function GET() {
       earnedMap.delete(id);
     });
 
+    const nationalParkTotal = stats.parkScopes.national_park.total;
     const badgesWithStatus = badgeDefs.map((b) => {
       const p = conditionsProgress(b.conditions, stats);
+      const sentences = [...new Set(b.conditions.map((c) => whatCounts(c, { nationalParkTotal, parkNames })))];
       return {
         id: b.badge_id,
         name: b.name,
@@ -89,6 +96,10 @@ export async function GET() {
         earned_at: earnedMap.get(b.badge_id) ?? null,
         progress_current: p?.current ?? null,
         progress_target: p?.target ?? null,
+        // v3 redesign lightbox: one sentence per condition, and the share of
+        // members holding the badge (0–100, one decimal).
+        what_counts: sentences,
+        earned_pct: members.n > 0 ? Math.round(((holders.get(b.badge_id) ?? 0) / members.n) * 1000) / 10 : null,
       };
     });
 

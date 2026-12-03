@@ -179,6 +179,51 @@ export function describeCondition(c: BadgeCondition, parkNames?: Map<string, str
   }
 }
 
+/**
+ * "What counts" for one condition, for the v3 redesign's badge lightbox: what
+ * the badge counts, not the goal (the description already says that).
+ */
+export function whatCounts(
+  c: BadgeCondition,
+  ctx: { nationalParkTotal: number; parkNames?: Map<string, string> },
+): string {
+  switch (c.type) {
+    case 'parks_visited':
+    case 'all_parks_visited': {
+      const scope = c.scope ?? DEFAULT_SCOPE;
+      if (scope === 'national_park') {
+        return ctx.nationalParkTotal > 0
+          ? `Any of the ${ctx.nationalParkTotal} National Parks counts.`
+          : 'Any National Park counts.';
+      }
+      if (scope === 'all') return 'Every NPS site counts: National Parks plus monuments, historic sites, seashores and more.';
+      return `Any ${scopeNoun(scope, false)} counts.`;
+    }
+    case 'states_visited':        return 'Each state you’ve logged a park in counts once.';
+    case 'bucket_list_count':     return 'Parks you save to your bucket list.';
+    case 'total_visits':          return 'Every trip you log counts, including return trips to the same park.';
+    case 'visits_to_single_park': return 'Trips you log to one park. Each trip counts separately.';
+    case 'parks_in_year':         return 'Different parks whose trip dates fall in the same calendar year.';
+    case 'visits_in_year':        return 'Trips whose dates fall in the same calendar year. Return trips count too.';
+    case 'specific_parks': {
+      const names = (c.parkCodes ?? []).map(code => {
+        const name = ctx.parkNames?.get(code) ?? code.toUpperCase();
+        // "Denali National Park & Preserve" → "Denali", "National Park of
+        // American Samoa" → "American Samoa".
+        return name
+          .replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '')
+          .replace(/^National Park of (the )?/, '');
+      });
+      const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+      if (c.mode === 'any') {
+        const n = Math.min(c.count ?? names.length, names.length);
+        return `Any ${n} of these count: ${list}.`;
+      }
+      return `Only these parks count: ${list}.`;
+    }
+  }
+}
+
 // ─── Stats computation ─────────────────────────────────────────────────────────
 
 // Designation-matched scopes compare the designation exactly (single clean
