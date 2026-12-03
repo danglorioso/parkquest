@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Keyboard, KeyboardAvoidingView, Modal, PanResponder,
-  Platform, Pressable, ScrollView, StyleSheet,
+  Animated, Keyboard, LayoutAnimation, Modal, PanResponder,
+  Pressable, ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
+  useWindowDimensions,
   type ColorValue,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -51,6 +52,18 @@ const STATUS_DOT: Record<ParkStatus, ColorValue> = {
 
 const MAX_LIST = 50;
 
+// The sheet ends just above the keyboard at a fixed height, so it doesn't
+// resize when the keyboard comes up or as results load. It opens at the last
+// keyboard height iOS reported; the first open uses an estimate, corrected
+// while the sheet is still sliding in.
+let lastKeyboardHeight = 0;
+const KEYBOARD_GAP = 10;
+
+// A quick second tap on the search button lands on the backdrop. Ignore
+// backdrop taps this soon after opening, so a double tap doesn't open the
+// overlay and close it again at once.
+const BACKDROP_GUARD_MS = 600;
+
 function resolveParkStatus(code: string, visits: Visit[]): ParkStatus {
   const pv = visits.filter(v => v.park_code === code);
   if (pv.some(v => !v.is_bucket_list && v.visited_date)) return 'visited';
@@ -80,6 +93,15 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   getTokenRef.current = getToken;
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height: windowH } = useWindowDimensions();
+  const hiddenY = -windowH;
+  const hiddenYRef = useRef(hiddenY);
+  hiddenYRef.current = hiddenY;
+
+  const [keyboardH, setKeyboardH] = useState(() => lastKeyboardHeight || Math.round(windowH * 0.4));
+  const keyboardHRef = useRef(keyboardH);
+  const openedAt = useRef(0);
+  const closing = useRef(false);
 
   const [query, setQuery]             = useState('');
   const [parks, setParks]             = useState<ParkLite[]>([]);
@@ -93,25 +115,32 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const inputRef    = useRef<TextInput>(null);
 
   // ── Animation — slides DOWN from top ──────────────────────────────────────
-  const dragY = useRef(new Animated.Value(-800)).current;
+  // The keyboard is focused as soon as the modal shows (onShow), so it comes
+  // up while the sheet slides in rather than after.
+  const dragY = useRef(new Animated.Value(hiddenY)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   const animateIn = useCallback(() => {
     Animated.parallel([
       Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 3, speed: 14 }),
       Animated.timing(backdropOpacity, { toValue: 1, duration: 240, useNativeDriver: true }),
-    ]).start(() => setTimeout(() => inputRef.current?.focus(), 80));
+    ]).start();
   }, [dragY, backdropOpacity]);
 
+  // Runs once per open, however many ways it's closed at the same time.
   const dismiss = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
     Keyboard.dismiss();
     Animated.parallel([
-      Animated.timing(dragY, { toValue: -800, duration: 220, useNativeDriver: true }),
+      Animated.timing(dragY, { toValue: hiddenYRef.current, duration: 220, useNativeDriver: true }),
       Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
     ]).start(() => {
       onClose();
     });
   }, [dragY, backdropOpacity, onClose]);
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
 
   // Swipe UP to dismiss (dy negative = moving toward top)
   const panResponder = useRef(PanResponder.create({
@@ -120,11 +149,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     onPanResponderMove: (_, { dy }) => { if (dy < 0) dragY.setValue(dy); },
     onPanResponderRelease: (_, { dy, vy }) => {
       if (dy < -80 || vy < -0.8) {
-        Keyboard.dismiss();
-        Animated.parallel([
-          Animated.timing(dragY, { toValue: -800, duration: 220, useNativeDriver: true }),
-          Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-        ]).start(() => onClose());
+        dismissRef.current();
       } else {
         Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
       }
@@ -133,11 +158,30 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
 
   useEffect(() => {
     if (visible) {
-      dragY.setValue(-800);
+      closing.current = false;
+      openedAt.current = Date.now();
+      dragY.setValue(hiddenYRef.current);
       backdropOpacity.setValue(0);
       animateIn();
     }
   }, [visible, dragY, backdropOpacity, animateIn]);
+
+  // Follow the keyboard's height while open: the first open's estimate, or a
+  // different keyboard (emoji, another language). Hiding the keyboard leaves
+  // the sheet as it is.
+  useEffect(() => {
+    if (!visible) return;
+    const sub = Keyboard.addListener('keyboardWillShow', e => {
+      const h = e.endCoordinates.height;
+      lastKeyboardHeight = h;
+      if (Math.abs(h - keyboardHRef.current) < 1) return;
+      keyboardHRef.current = h;
+      const duration = Math.max(e.duration || 0, 10);
+      LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types.keyboard } });
+      setKeyboardH(h);
+    });
+    return () => sub.remove();
+  }, [visible]);
 
   // ── Data loading ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -249,143 +293,148 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       transparent
       animationType="none"
       onRequestClose={close}
+      onShow={() => { if (!closing.current) inputRef.current?.focus(); }}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
-        <View style={{ flex: 1, justifyContent: 'flex-start' }}>
-          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: backdropOpacity }]} pointerEvents="none" />
-          <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+      <View style={{ flex: 1, justifyContent: 'flex-start' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: backdropOpacity }]} pointerEvents="none" />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => { if (Date.now() - openedAt.current >= BACKDROP_GUARD_MS) close(); }}
+        />
 
-          <Animated.View
-            style={[styles.sheet, { paddingTop: insets.top + 6, transform: [{ translateY: dragY }] }]}
-          >
-            {/* Header */}
-            <View style={styles.header} {...panResponder.panHandlers}>
-              <View>
-                <Text style={styles.title}>Search</Text>
-              </View>
-              <TouchableOpacity onPress={close} style={styles.closeBtn} hitSlop={8}>
-                <GlassIconBg />
-                <Ionicons name="close" size={22} color={C.inkSoft} />
-              </TouchableOpacity>
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              height: windowH - keyboardH - KEYBOARD_GAP,
+              paddingTop: insets.top + 6,
+              transform: [{ translateY: dragY }],
+            },
+          ]}
+        >
+          {/* Header */}
+          <View style={styles.header} {...panResponder.panHandlers}>
+            <View>
+              <Text style={styles.title}>Search</Text>
             </View>
+            <TouchableOpacity onPress={close} style={styles.closeBtn} hitSlop={8}>
+              <GlassIconBg />
+              <Ionicons name="close" size={22} color={C.inkSoft} />
+            </TouchableOpacity>
+          </View>
 
-            {/* Search input */}
-            <View style={styles.searchWrap}>
-              <View style={styles.searchBar}>
-                <Ionicons name="search" size={16} color={C.inkMute} />
-                <TextInput
-                  ref={inputRef}
-                  style={styles.searchInput}
-                  value={query}
-                  onChangeText={handleChange}
-                  placeholder="Parks, states, or users…"
-                  placeholderTextColor={C.inkMute}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  returnKeyType="search"
-                />
-                {query.length > 0 && (
-                  <TouchableOpacity onPress={() => handleChange('')} hitSlop={8}>
-                    <Ionicons name="close-circle" size={16} color={C.inkMute} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-
-            {/* Results */}
-            <ScrollView
-              style={styles.resultsScroll}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              {showUsers && (
-                <>
-                  <Text style={styles.sectionTitle}>USERS</Text>
-                  {userResults.map(u => (
-                    <TouchableOpacity
-                      key={u.clerk_user_id}
-                      style={styles.row}
-                      onPress={() => openUser(u.clerk_user_id)}
-                      activeOpacity={0.7}
-                    >
-                      {u.avatar_url ? (
-                        <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
-                      ) : (
-                        <View style={styles.rowIcon}>
-                          <Ionicons name="person" size={14} color={C.inkMute} />
-                        </View>
-                      )}
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {u.display_name ?? (u.username ? `@${u.username}` : 'User')}
-                        </Text>
-                        {u.display_name && u.username ? (
-                          <Text style={styles.rowSub} numberOfLines={1}>@{u.username}</Text>
-                        ) : null}
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </>
+          {/* Search input */}
+          <View style={styles.searchWrap}>
+            <View style={styles.searchBar}>
+              <Ionicons name="search" size={16} color={C.inkMute} />
+              <TextInput
+                ref={inputRef}
+                style={styles.searchInput}
+                value={query}
+                onChangeText={handleChange}
+                placeholder="Parks, states, or users…"
+                placeholderTextColor={C.inkMute}
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+              />
+              {query.length > 0 && (
+                <TouchableOpacity onPress={() => handleChange('')} hitSlop={8}>
+                  <Ionicons name="close-circle" size={16} color={C.inkMute} />
+                </TouchableOpacity>
               )}
-
-              {suggestions ? (
-                <>
-                  {suggestions.recent.length > 0 && (
-                    <>
-                      <Text style={styles.sectionTitle}>RECENTLY VISITED</Text>
-                      {suggestions.recent.map(p => (
-                        <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
-                      ))}
-                    </>
-                  )}
-                  {suggestions.bucket.length > 0 && (
-                    <>
-                      <Text style={styles.sectionTitle}>ON YOUR BUCKET LIST</Text>
-                      {suggestions.bucket.map(p => (
-                        <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
-                      ))}
-                    </>
-                  )}
-                  {suggestions.discover.length > 0 && (
-                    <>
-                      <Text style={styles.sectionTitle}>DISCOVER</Text>
-                      {suggestions.discover.map(p => (
-                        <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
-                      ))}
-                    </>
-                  )}
-                </>
-              ) : filteredParks.length > 0 ? (
-                <>
-                  <Text style={styles.sectionTitle}>
-                    {filteredParks.length} PARK{filteredParks.length !== 1 ? 'S' : ''}
-                  </Text>
-                  {filteredParks.slice(0, MAX_LIST).map(p => (
-                    <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
-                  ))}
-                </>
-              ) : noResults ? (
-                <View style={styles.emptyBox}>
-                  <Text style={styles.emptyEmoji}>🔍</Text>
-                  <Text style={styles.emptyTitle}>No results</Text>
-                  <Text style={styles.emptyMuted}>Nothing matched &ldquo;{query.trim()}&rdquo;.</Text>
-                </View>
-              ) : null}
-              <View style={{ height: 8 }} />
-            </ScrollView>
-
-            {/* Drag handle at bottom — swipe up to dismiss */}
-            <View style={styles.dragHandle} {...panResponder.panHandlers}>
-              <View style={styles.dragIndicator} />
             </View>
-          </Animated.View>
-        </View>
-      </KeyboardAvoidingView>
+          </View>
+
+          {/* Results */}
+          <ScrollView
+            style={styles.resultsScroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {showUsers && (
+              <>
+                <Text style={styles.sectionTitle}>USERS</Text>
+                {userResults.map(u => (
+                  <TouchableOpacity
+                    key={u.clerk_user_id}
+                    style={styles.row}
+                    onPress={() => openUser(u.clerk_user_id)}
+                    activeOpacity={0.7}
+                  >
+                    {u.avatar_url ? (
+                      <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
+                    ) : (
+                      <View style={styles.rowIcon}>
+                        <Ionicons name="person" size={14} color={C.inkMute} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {u.display_name ?? (u.username ? `@${u.username}` : 'User')}
+                      </Text>
+                      {u.display_name && u.username ? (
+                        <Text style={styles.rowSub} numberOfLines={1}>@{u.username}</Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+
+            {suggestions ? (
+              <>
+                {suggestions.recent.length > 0 && (
+                  <>
+                    <Text style={styles.sectionTitle}>RECENTLY VISITED</Text>
+                    {suggestions.recent.map(p => (
+                      <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                    ))}
+                  </>
+                )}
+                {suggestions.bucket.length > 0 && (
+                  <>
+                    <Text style={styles.sectionTitle}>ON YOUR BUCKET LIST</Text>
+                    {suggestions.bucket.map(p => (
+                      <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                    ))}
+                  </>
+                )}
+                {suggestions.discover.length > 0 && (
+                  <>
+                    <Text style={styles.sectionTitle}>DISCOVER</Text>
+                    {suggestions.discover.map(p => (
+                      <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                    ))}
+                  </>
+                )}
+              </>
+            ) : filteredParks.length > 0 ? (
+              <>
+                <Text style={styles.sectionTitle}>
+                  {filteredParks.length} PARK{filteredParks.length !== 1 ? 'S' : ''}
+                </Text>
+                {filteredParks.slice(0, MAX_LIST).map(p => (
+                  <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                ))}
+              </>
+            ) : noResults ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyEmoji}>🔍</Text>
+                <Text style={styles.emptyTitle}>No results</Text>
+                <Text style={styles.emptyMuted}>Nothing matched &ldquo;{query.trim()}&rdquo;.</Text>
+              </View>
+            ) : null}
+            <View style={{ height: 8 }} />
+          </ScrollView>
+
+          {/* Drag handle at bottom — swipe up to dismiss */}
+          <View style={styles.dragHandle} {...panResponder.panHandlers}>
+            <View style={styles.dragIndicator} />
+          </View>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -399,7 +448,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 0,
     borderColor: C.hairline,
     overflow: 'hidden',
-    maxHeight: '88%',
   },
 
   dragHandle: {
@@ -469,7 +517,7 @@ const styles = StyleSheet.create({
   },
 
   resultsScroll: {
-    maxHeight: 420,
+    flex: 1,
     borderTopWidth: 0.5,
     borderTopColor: C.hairlineSoft,
   },
