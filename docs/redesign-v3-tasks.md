@@ -130,12 +130,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Stamp lightbox (date visited, journal entries, open park page)
     - `components/StampLightbox.tsx`, opened from the Stamps tab and the opened passport. The stamp presses in, then "Visited N times", a card per visit (opens that journal entry), Log another visit (park filled in) and View park page. It replaces `StampDetailModal`.
     - Checked in the simulator with made-up visits and badges, in light and dark mode. Dan: check with your real data on a device, including the tab scrubbing and the lightbox's blur.
-- [ ] **13. Badges**
-  - [ ] Badges as patches (level, color family, line icon)
-  - [ ] Draw the 14 line icons that aren't in the design: `mesa`, `bridge`, `island`, `palm`, `flower`, `gator`, `volcano`, `lizard`, `bat`, `tree`, `car`, `house`, `ridge`, `medal`
+- [x] **13. Badges**
+  - [x] Badges as patches (level, color family, line icon)
+    - `components/BadgePatch.tsx`, ported from the design: the merrow edge, the chain stitch, running-stitch dots from level 2, and a foil rim on earned level 3 badges. Locked badges are plain with a muted icon. Badges without the design fields fall back to a level from their tier and their emoji.
+    - Every place a badge shows uses it: the You page's Badges tab, the Badges screen, the opened passport, badge posts, profiles, the journal timeline and the share sheet. Tier names are gone everywhere ("Gold ·" on badge posts, "BADGE EARNED · GOLD" in the share sheet).
+    - The You page's Badges tab and the Badges screen share `BadgesPanel` in `components/BadgeCell.tsx`: "N of M earned", Next up (the locked badge closest to done) and the grid, earned first.
+  - [x] Draw the 14 line icons that aren't in the design: `mesa`, `bridge`, `island`, `palm`, `flower`, `gator`, `volcano`, `lizard`, `bat`, `tree`, `car`, `house`, `ridge`, `medal`
+    - All 36 icons are in `components/badgeIcons.ts`: the design's 22 (its "orbit" is `heart_rays`), then these 14 in the same line style.
   - [ ] Dan: check the grid, since 19 of the 32 badges are green
-  - [ ] Badge lightbox
-  - The Badges screen and the You page's Badges tab both draw `components/BadgeCell.tsx`, so restyle it there. The design's tab also has an "N of M earned" header and a Next up card.
+  - [x] Badge lightbox
+    - `components/BadgeLightbox.tsx`: the floating patch with a glow in its color, "Earned Aug 17, 2025" and Share badge, or "16 of 25" with "9 more to go". `/api/badges` now returns `what_counts` (one sentence per condition) and `earned_pct` (holders out of all members) for the "What counts" and "Earned by N% of members" lines.
+    - Opened from the Badges tab, the Badges screen and the opened passport. Other people's profiles keep the old modal until session 15.
+    - Checked in the simulator with made-up progress on the 32 real badges (their real icons, levels and colors), in light and dark mode. Not yet with real data, the float animation on a device, or Share badge.
 - [ ] **14. Feed**
   - [ ] Replace the floating top bar with the in-page header and `TopFade`
   - [ ] PostCard fixes
@@ -145,6 +151,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Hide the mutual-friends line when there are none
   - [ ] Profile menu (Share passport / Report user / Block user), private-profile state
   - Someone else's stamp ("{name} stamped this", You've been here too / Add to bucket list) is a variant to add to `components/StampLightbox.tsx`.
+  - Someone else's badge ("{name} earned this", You have this one too / You're at 6 of 10) is a variant to add to `components/BadgeLightbox.tsx`. Then switch `app/user/[id].tsx` to it, and `BadgeDetailModal` can go.
 - [ ] **16. Friends**
   - [ ] Friends screen, pull to refresh
   - [ ] Swipe to unfriend + confirm alert
@@ -221,6 +228,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Notifications (`Popover`), Map options (`Popover`)
 - [ ] **35. Passport and badges**
   - [ ] Passport, badge lightbox, stamp lightbox
+  - The web needs the patch too: port the geometry in `apps/mobile/components/BadgePatch.tsx` and the icons in `badgeIcons.ts` (or move both into `packages/types` so the apps share them).
 - [ ] **36. Feed and profiles**
   - [ ] Feed, post menu
   - [ ] `/u/{handle}` person page, private state
@@ -240,6 +248,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Activity (god-view log), Users, Posts, Reports
 - [ ] **43. Admin, part 3**
   - [ ] Parks, Badges, Visits, Broadcast, Email, collections editor
+  - The badge editor needs an icon picker from the badge icon set in place of the emoji field, plus level and color family (the design).
 
 ## Phase 4: Launch
 
