@@ -277,9 +277,9 @@ export default function UserProfileScreen() {
         ]);
         break;
       case 'accepted':
-        Alert.alert('Remove friend', `Remove ${name} from your friends?`, [
+        Alert.alert(`Unfriend ${name}?`, "You'll stop seeing each other's friends-only posts. They won't be notified.", [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Remove', style: 'destructive', onPress: () => runFriend('DELETE', 'none') },
+          { text: 'Unfriend', style: 'destructive', onPress: () => runFriend('DELETE', 'none') },
         ]);
         break;
     }
