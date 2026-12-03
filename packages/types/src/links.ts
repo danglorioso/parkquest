@@ -9,3 +9,7 @@ export const isPostShareId = (id: string) => /^[A-Za-z0-9]{12}$/.test(id);
 /** The link to share. The server chooses `link_id`. Posts without one use their number. */
 export const postUrl = (post: { id: number; link_id?: string | null }) =>
   `https://parkquest.me/p/${post.link_id ?? post.id}`;
+
+/** A person's public passport page. Who can see what is decided by the page. */
+export const profileUrl = (username: string) =>
+  `https://parkquest.me/u/${encodeURIComponent(username)}`;
