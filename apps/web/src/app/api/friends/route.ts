@@ -1,13 +1,48 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and, or, inArray, sql } from 'drizzle-orm';
+import { eq, and, or, inArray, sql, desc, isNotNull, countDistinct } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { friendships, userProfiles, notifications } from '@/lib/db/schema';
+import { friendships, userProfiles, notifications, visits, parks } from '@/lib/db/schema';
 import { sendPushToUser } from '@/lib/push';
 import { getBlockedIds } from '@/lib/blocks';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { isProfileLocked } from '@/lib/profileAccess';
 import { isUserId } from '@/lib/userId';
+
+// v3 redesign extras, all additive:
+// - your own friends list: each friend's National Parks count and latest
+//   visit you can see (public or friends-only), for "23 of 64" and
+//   "Logged Olympic · 2d"
+// - your incoming requests: National Parks you've both visited and friends in
+//   common, for "4 parks in common · Friends with Jon K."
+
+const friendIdsOf = (who: string) => db
+  .select({
+    friend_id: sql<string>`CASE WHEN ${friendships.requester_id} = ${who} THEN ${friendships.recipient_id} ELSE ${friendships.requester_id} END`,
+  })
+  .from(friendships)
+  .where(and(
+    or(eq(friendships.requester_id, who), eq(friendships.recipient_id, who)),
+    eq(friendships.status, 'accepted'),
+  ));
+
+/** Each person's distinct National Parks visited. */
+async function npParksByUser(ids: string[]) {
+  if (ids.length === 0) return new Map<string, string[]>();
+  const rows = await db
+    .selectDistinct({ clerk_user_id: visits.clerk_user_id, park_code: visits.park_code })
+    .from(visits)
+    .innerJoin(parks, eq(parks.park_code, visits.park_code))
+    .where(and(
+      inArray(visits.clerk_user_id, ids),
+      eq(visits.is_bucket_list, false),
+      isNotNull(visits.visited_date),
+      eq(parks.is_national_park, true),
+    ));
+  const map = new Map<string, string[]>();
+  for (const r of rows) map.set(r.clerk_user_id, [...(map.get(r.clerk_user_id) ?? []), r.park_code]);
+  return map;
+}
 
 // GET /api/friends?userId=...&type=friends|pending_incoming|pending_outgoing
 // userId defaults to the authenticated caller — only needed to view someone
@@ -92,7 +127,52 @@ export async function GET(request: Request) {
 
       const sinceMap = new Map(visibleFriendIds.map(r => [r.friend_id, r.friends_since]));
       const rows = profiles.map(p => ({ ...p, friends_since: sinceMap.get(p.clerk_user_id) ?? null }));
-      return NextResponse.json(rows);
+      if (userId !== viewerId) return NextResponse.json(rows);
+
+      // Your own list: everyone on it is your friend, so their public and
+      // friends-only visits are yours to see. Totals count every visit.
+      const ids = rows.map(r => r.clerk_user_id);
+      const [npCounts, recent] = await Promise.all([
+        db
+          .select({ clerk_user_id: visits.clerk_user_id, n: countDistinct(visits.park_code) })
+          .from(visits)
+          .innerJoin(parks, eq(parks.park_code, visits.park_code))
+          .where(and(
+            inArray(visits.clerk_user_id, ids),
+            eq(visits.is_bucket_list, false),
+            isNotNull(visits.visited_date),
+            eq(parks.is_national_park, true),
+          ))
+          .groupBy(visits.clerk_user_id),
+        db
+          .select({
+            clerk_user_id: visits.clerk_user_id,
+            park_name: parks.name,
+            logged_at: visits.created_at,
+            visited_date: visits.visited_date,
+            end_date: visits.end_date,
+          })
+          .from(visits)
+          .innerJoin(parks, eq(parks.park_code, visits.park_code))
+          .where(and(
+            inArray(visits.clerk_user_id, ids),
+            eq(visits.is_bucket_list, false),
+            isNotNull(visits.visited_date),
+            inArray(visits.visibility, ['public', 'friends']),
+          ))
+          .orderBy(desc(visits.created_at)),
+      ]);
+      const npMap = new Map(npCounts.map(r => [r.clerk_user_id, r.n]));
+      const latestMap = new Map<string, (typeof recent)[number]>();
+      for (const v of recent) if (!latestMap.has(v.clerk_user_id)) latestMap.set(v.clerk_user_id, v);
+      return NextResponse.json(rows.map(r => {
+        const l = latestMap.get(r.clerk_user_id);
+        return {
+          ...r,
+          parks_visited: npMap.get(r.clerk_user_id) ?? 0,
+          latest: l ? { park_name: l.park_name, logged_at: l.logged_at, visited_date: l.visited_date, end_date: l.end_date } : null,
+        };
+      }));
     }
 
     if (type === 'pending_incoming') {
@@ -110,7 +190,48 @@ export async function GET(request: Request) {
         .where(and(eq(friendships.recipient_id, userId), eq(friendships.status, 'pending')))
         .limit(limit)
         .offset(offset);
-      return NextResponse.json(rows);
+      if (rows.length === 0) return NextResponse.json(rows);
+
+      // Why you might know them: parks in common and friends in common.
+      const requesterIds = rows.map(r => r.clerk_user_id);
+      const [npMap, myFriends, theirFriendRows] = await Promise.all([
+        npParksByUser([viewerId, ...requesterIds]),
+        friendIdsOf(viewerId),
+        db
+          .select({
+            requester: sql<string>`CASE WHEN ${inArray(friendships.requester_id, requesterIds)} THEN ${friendships.requester_id} ELSE ${friendships.recipient_id} END`,
+            friend_id: sql<string>`CASE WHEN ${inArray(friendships.requester_id, requesterIds)} THEN ${friendships.recipient_id} ELSE ${friendships.requester_id} END`,
+          })
+          .from(friendships)
+          .where(and(
+            or(inArray(friendships.requester_id, requesterIds), inArray(friendships.recipient_id, requesterIds)),
+            eq(friendships.status, 'accepted'),
+          )),
+      ]);
+      const mine = new Set(npMap.get(viewerId) ?? []);
+      const myFriendSet = new Set(myFriends.map(f => f.friend_id));
+      const mutualBy = new Map<string, string[]>();
+      for (const t of theirFriendRows) {
+        if (!myFriendSet.has(t.friend_id)) continue;
+        mutualBy.set(t.requester, [...(mutualBy.get(t.requester) ?? []), t.friend_id]);
+      }
+      const firstMutualIds = [...new Set([...mutualBy.values()].map(l => l[0]))];
+      const names = firstMutualIds.length
+        ? await db
+            .select({ clerk_user_id: userProfiles.clerk_user_id, username: userProfiles.username, display_name: userProfiles.display_name })
+            .from(userProfiles)
+            .where(inArray(userProfiles.clerk_user_id, firstMutualIds))
+        : [];
+      const nameMap = new Map(names.map(n => [n.clerk_user_id, n]));
+      return NextResponse.json(rows.map(r => {
+        const mutual = mutualBy.get(r.clerk_user_id) ?? [];
+        return {
+          ...r,
+          shared_parks: (npMap.get(r.clerk_user_id) ?? []).filter(c => mine.has(c)).length,
+          mutual_friends: mutual.length,
+          mutual_friend: mutual.length ? nameMap.get(mutual[0]) ?? null : null,
+        };
+      }));
     }
 
     if (type === 'pending_outgoing') {
