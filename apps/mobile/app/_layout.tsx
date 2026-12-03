@@ -28,6 +28,7 @@ import { AvatarViewerHost } from '../lib/avatarViewer';
 import { useAuthBootstrapReady } from '../lib/network';
 import { useLandingReady } from '../lib/landingReady';
 import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+import { SHEET } from '../lib/sheets';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
 // frame underneath it, then fades out quickly. Called here, at module scope,
@@ -217,6 +218,7 @@ function RootStack() {
           at all: it's PassportBackdrop, mounted permanently behind the
           profile tab's own screen (app/(tabs)/profile/index.tsx), not a
           navigable destination. */}
+      <Stack.Screen name="interests" options={SHEET.large} />
       <Stack.Screen
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
