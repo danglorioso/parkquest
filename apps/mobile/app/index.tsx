@@ -11,7 +11,8 @@ export default function Index() {
     // Clerk never resolved (e.g. offline) — after the timeout, let the user
     // into the app with whatever's cached locally instead of hanging here
     // forever. AuthSync re-evaluates the route once/if Clerk does load.
-    return <Redirect href="/(tabs)/feed" />;
+    return <Redirect href="/(tabs)/parks" />;
   }
-  return <Redirect href={isSignedIn ? '/(tabs)/feed' : '/(auth)/sign-in'} />;
+  // Signed-in people land on Explore (the Parks tab) in the v3 redesign.
+  return <Redirect href={isSignedIn ? '/(tabs)/parks' : '/(auth)/sign-in'} />;
 }

@@ -26,7 +26,7 @@ import { PinchZoomHost } from '../lib/pinchZoom';
 import { ImageLightboxHost } from '../lib/imageLightbox';
 import { AvatarViewerHost } from '../lib/avatarViewer';
 import { useAuthBootstrapReady } from '../lib/network';
-import { useFeedBootstrapReady } from '../lib/feedReady';
+import { useLandingReady } from '../lib/landingReady';
 import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
@@ -84,7 +84,7 @@ function AuthSync() {
     if (!isLoaded || (segments as string[]).length === 0) return;
     if (isSignedIn) wasSignedIn.current = true;
     const inAuth = segments[0] === '(auth)';
-    if (isSignedIn && inAuth) router.replace('/(tabs)/feed');
+    if (isSignedIn && inAuth) router.replace('/(tabs)/parks');
     if (!isSignedIn && !inAuth && !wasSignedIn.current) router.replace('/(auth)/sign-in');
   }, [isLoaded, isSignedIn, segments]);
 
@@ -164,21 +164,19 @@ function SplashController({ onReady }: { onReady: () => void }) {
   // (online-aware) timeout elapses; the app falls back to cached offline
   // data and AuthSync re-evaluates once/if Clerk does finish loading.
   const authReady = useAuthBootstrapReady(clerkLoaded);
-  // Feed screen mounts immediately behind the splash and starts fetching its
-  // first page right away — this just makes the splash wait for that page
-  // (or its own bootstrap timeout) instead of handing off into an empty
-  // skeleton the instant fonts/auth resolve, which is usually sooner. Skip
-  // the wait entirely once we know for sure the user is signed out (or
-  // Clerk never resolved) — that lands on sign-in, not the feed, and the
-  // feed's fetch never fires to satisfy it.
-  const landsOnFeed = !clerkLoaded || isSignedIn;
-  const feedReady = useFeedBootstrapReady();
+  // Explore mounts immediately behind the splash and starts loading right
+  // away; the splash waits for that (or its own bootstrap timeout) instead of
+  // handing off into an empty skeleton the instant fonts/auth resolve. Skip
+  // the wait once we know the user is signed out (or Clerk never resolved):
+  // that lands on sign-in, and Explore's load never fires to satisfy it.
+  const landsInApp = !clerkLoaded || isSignedIn;
+  const landingReady = useLandingReady();
 
   useEffect(() => {
-    if (authReady && fontsLoaded && (feedReady || !landsOnFeed)) {
+    if (authReady && fontsLoaded && (landingReady || !landsInApp)) {
       onReady();
     }
-  }, [authReady, fontsLoaded, feedReady, landsOnFeed]);
+  }, [authReady, fontsLoaded, landingReady, landsInApp]);
 
   return null;
 }

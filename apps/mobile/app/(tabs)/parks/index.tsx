@@ -25,6 +25,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
+import { ExploreTop } from '@/components/ExploreTop';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -1045,8 +1046,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const ListHeader = (
     <View>
+      {/* Explore (v3 redesign): the greeting and the top card, above the
+          park list. The designation pages reuse this screen without it. */}
+      {!onlyType && (
+        <ExploreTop parks={parks} visits={visits} loaded={!loading} userLocation={userLocation} />
+      )}
+
       {/* Page header */}
-      <View style={styles.header}>
+      <View style={[styles.header, !onlyType && styles.listHeader]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             {onlyType && (
@@ -1054,8 +1061,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
               </TouchableOpacity>
             )}
-            <Text style={[styles.title, onlyType && { fontSize: 22 }]} numberOfLines={1}>
-              {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'Explore the Parks'}
+            <Text style={[styles.title, onlyType ? { fontSize: 22 } : styles.sectionTitle]} numberOfLines={1}>
+              {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'All parks'}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -1258,6 +1265,9 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 14,
   },
+  // Under Explore's top card: a section header, not the page title.
+  listHeader: { paddingTop: 22, paddingBottom: 10 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
   title: {
     fontSize: 30,
     fontWeight: '900',

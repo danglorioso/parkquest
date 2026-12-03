@@ -345,7 +345,7 @@ export default function LandingScreen() {
         markLastAuthStrategy(provider);
         // Use flow's setActive, fall back to the hook's setActive (Apple can omit it).
         await (sa ?? setActive)!({ session: createdSessionId });
-        router.replace('/(tabs)/feed' as never);
+        router.replace('/(tabs)/parks' as never);
       } else if ((oauthSU as any)?.status === 'missing_requirements') {
         // Store the OAuth sign-up object — useSignUp()'s signUp may not reflect it.
         pendingOAuthSignUpRef.current = oauthSU;
@@ -399,7 +399,7 @@ export default function LandingScreen() {
         setError('Account not ready yet. Please try again.');
         return;
       }
-      router.replace('/(tabs)/feed' as never);
+      router.replace('/(tabs)/parks' as never);
     } catch (e) {
       setError(clerkMsg(e));
     } finally {

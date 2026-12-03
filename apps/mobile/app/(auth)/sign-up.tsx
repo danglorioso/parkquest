@@ -133,7 +133,7 @@ export default function SignUpScreen() {
         setError('Account not ready yet. Please try again.');
         return;
       }
-      router.replace('/(tabs)/feed' as never);
+      router.replace('/(tabs)/parks' as never);
     } catch (e) { setError(clerkMsg(e)); }
     finally { setBusy(false); }
   };

@@ -73,7 +73,7 @@ export default function LoginScreen() {
       if (result.status === 'complete') {
         markLastAuthStrategy('password', email);
         await setActive!({ session: result.createdSessionId });
-        router.replace('/(tabs)/feed' as never);
+        router.replace('/(tabs)/parks' as never);
       } else if (result.status === 'needs_second_factor') {
         const supported = result.supportedSecondFactors ?? [];
         const emailF = supported.find((f: any) => f.strategy === 'email_code') as any;
@@ -100,7 +100,7 @@ export default function LoginScreen() {
       if (result.status === 'complete') {
         markLastAuthStrategy('password', email);
         await setActive!({ session: result.createdSessionId });
-        router.replace('/(tabs)/feed' as never);
+        router.replace('/(tabs)/parks' as never);
       }
     } catch (e) { if (mounted.current) setError(clerkMsg(e)); }
     finally { if (mounted.current) setBusy(false); }
@@ -129,7 +129,7 @@ export default function LoginScreen() {
       if (result.status === 'complete') {
         markLastAuthStrategy('password', fgEmail);
         await setActive!({ session: result.createdSessionId });
-        router.replace('/(tabs)/feed' as never);
+        router.replace('/(tabs)/parks' as never);
       }
     } catch (e) { setError(clerkMsg(e)); }
     finally { setBusy(false); }

@@ -1,0 +1,399 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert, Animated, Easing, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+} from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useAuth, useUser } from '@clerk/clerk-expo';
+import { Ionicons } from '@expo/vector-icons';
+import { Avatar } from '@/components/Avatar';
+import { NotificationBell } from '@/components/NotificationCenter';
+import * as Location from 'expo-location';
+import { STATIC as C } from '@/lib/palette';
+import { chooseGreeting } from '@/lib/greeting';
+import { markLandingReady } from '@/lib/landingReady';
+import { fullStateName } from '@/lib/stateNames';
+import { npsImage } from '@/lib/npsImage';
+import { parkColor } from '@/lib/parkColors';
+
+// The top of Explore (v3 redesign): the date over a greeting that changes
+// with context, season and time of day (lib/greeting.ts), the bell and your
+// avatar, then one card: "You're in {park}" while you're in a National Park,
+// otherwise the Sixty-Four. ("Just back" and "Trip soon" come once there's trip
+// data to build them from.)
+
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const H_PAD = 20;
+// Close enough to a National Park's center to count as being in it. Parks
+// have no boundaries in our data; this catches the big parks' main areas.
+const IN_PARK_MILES = 15;
+const GOLD = '#E0A44A';
+const ACCENT = '#C56B3D';
+
+export interface ExplorePark {
+  park_code: string;
+  name: string;
+  states: string;
+  image_url: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  is_national_park?: boolean;
+}
+
+export interface ExploreVisit {
+  park_code: string;
+  is_bucket_list: boolean;
+  visited_date: string | null;
+}
+
+const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+
+function miles(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 3958.8;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// ── The Sixty-Four ────────────────────────────────────────────────────────────
+
+function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress }: {
+  nationalParks: ExplorePark[];
+  visited: Set<string>;
+  bucket: Set<string>;
+  areasLogged: number;
+  onPress: () => void;
+}) {
+  const { width } = useWindowDimensions();
+  const total = nationalParks.length || 64;
+  const count = nationalParks.filter(p => visited.has(p.park_code)).length;
+  const inner = width - H_PAD * 2 - 36;
+  const dot = Math.floor((inner - 15 * 5) / 16);
+
+  return (
+    <TouchableOpacity style={styles.sixty} onPress={onPress} activeOpacity={0.85} accessibilityLabel={`${count} of ${total} National Parks`}>
+      <View style={styles.sixtyTop}>
+        <Text style={styles.sixtyLabel}>The Sixty-Four</Text>
+        {total - count > 0 && <Text style={styles.toGo}>{total - count} to go</Text>}
+      </View>
+      <View style={styles.sixtyCount}>
+        <Text style={styles.bigNum}>{count}</Text>
+        <Text style={styles.bigOf}>of {total} National Parks</Text>
+      </View>
+      <View style={styles.dots}>
+        {nationalParks.slice(0, 64).map(p => {
+          const v = visited.has(p.park_code);
+          const bk = !v && bucket.has(p.park_code);
+          return (
+            <View
+              key={p.park_code}
+              style={[
+                { width: dot, height: dot, borderRadius: dot / 2 },
+                v ? { backgroundColor: C.visited } : { borderWidth: 1.2, borderColor: bk ? GOLD : C.hairline },
+              ]}
+            />
+          );
+        })}
+      </View>
+      <View style={styles.sixtyFoot}>
+        <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
+        <TouchableOpacity
+          hitSlop={8}
+          onPress={() => Alert.alert(
+            'What counts toward the 64?',
+            'Only the 64 designated National Parks count. Monuments, historic sites, seashores and other NPS units are Park Areas. They still go in your passport and earn badges.',
+          )}
+        >
+          <Text style={styles.whatCounts}>What counts?</Text>
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// ── You're in a park ──────────────────────────────────────────────────────────
+
+function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boolean }) {
+  const router = useRouter();
+  const [weather, setWeather] = useState<string | null>(null);
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(pulse, {
+      toValue: 1, duration: 1800, easing: Easing.out(Easing.quad), useNativeDriver: true,
+    }));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${BASE}/api/parks/${park.park_code}/weather`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(w => {
+        const p = w?.periods?.[0];
+        if (active && p) setWeather(`${p.temperature}° · ${p.shortForecast}`);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [park.park_code]);
+
+  const img = npsImage(park.image_url);
+  const openPark = () => router.push({
+    pathname: '/park/[id]',
+    params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
+  } as never);
+  const logVisit = () => router.push({
+    pathname: '/(modals)/log-visit',
+    params: { parkCode: park.park_code, parkName: park.name, parkStates: park.states, parkImageUrl: park.image_url ?? '' },
+  } as never);
+
+  return (
+    <View style={[styles.inPark, { backgroundColor: parkColor(park.park_code) }]}>
+      {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      <LinearGradient
+        colors={['rgba(0,0,0,0.1)', 'rgba(10,20,14,0.82)']}
+        locations={[0, 0.7]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.inParkBody}>
+        <View style={styles.inParkTop}>
+          <View style={styles.youreIn}>
+            <View style={styles.pulseDot}>
+              <View style={[StyleSheet.absoluteFill, styles.dotCore]} />
+              <Animated.View
+                style={[StyleSheet.absoluteFill, styles.dotCore, {
+                  opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
+                  transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }],
+                }]}
+              />
+            </View>
+            <Text style={styles.youreInText}>You're in</Text>
+          </View>
+          {weather ? <Text style={styles.weather} numberOfLines={1}>{weather}</Text> : null}
+        </View>
+        <View style={{ marginTop: 56 }}>
+          <Text style={styles.inParkState}>{fullStateName(park.states.split(',')[0].trim())}</Text>
+          <Text style={styles.inParkName}>{park.name}</Text>
+        </View>
+        <View style={styles.inParkBtns}>
+          <TouchableOpacity
+            style={[styles.stampBtn, { backgroundColor: stampedToday ? '#2F7A4A' : ACCENT }]}
+            onPress={stampedToday ? openPark : logVisit}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="checkmark" size={19} color="#FFFBF1" />
+            <Text style={styles.stampText}>{stampedToday ? 'Stamped today' : `Stamp ${shortPark(park.name)}`}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.parkBtn} onPress={openPark} activeOpacity={0.8} accessibilityLabel={`${park.name} guide`}>
+            <Ionicons name="compass-outline" size={22} color="#FFFBF1" />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ── Explore top ───────────────────────────────────────────────────────────────
+
+export function ExploreTop({ parks, visits, loaded, userLocation }: {
+  parks: ExplorePark[];
+  visits: ExploreVisit[];
+  /** Parks and your visits have loaded (or failed). */
+  loaded: boolean;
+  userLocation: { lat: number; lng: number } | null;
+}) {
+  const router = useRouter();
+  const { user } = useUser();
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  const [greeting, setGreeting] = useState<string | null>(null);
+  const [milestone, setMilestone] = useState<string | null | undefined>(undefined);
+  const [now] = useState(() => new Date());
+  // Location only counts if it's already allowed. Then give it a moment to
+  // arrive, so "Welcome to Zion" can win the greeting.
+  const [locationSettled, setLocationSettled] = useState(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    Location.getForegroundPermissionsAsync()
+      .then(({ status }) => {
+        if (status !== 'granted') setLocationSettled(true);
+        else t = setTimeout(() => setLocationSettled(true), 2500);
+      })
+      .catch(() => setLocationSettled(true));
+    return () => { if (t) clearTimeout(t); };
+  }, []);
+  useEffect(() => { if (userLocation) setLocationSettled(true); }, [userLocation]);
+
+  const nationalParks = useMemo(
+    () => parks.filter(p => p.is_national_park).sort((a, b) => a.name.localeCompare(b.name)),
+    [parks],
+  );
+  const visited = useMemo(() => new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)), [visits]);
+  const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
+  const npCodes = useMemo(() => new Set(nationalParks.map(p => p.park_code)), [nationalParks]);
+  const areasLogged = [...visited].filter(c => !npCodes.has(c)).length;
+
+  // In a National Park right now (only when location is already allowed; the
+  // primer that asks comes in its own session).
+  const inPark = useMemo(() => {
+    if (!userLocation) return null;
+    let best: { park: ExplorePark; d: number } | null = null;
+    for (const p of nationalParks) {
+      if (!p.latitude || !p.longitude) continue;
+      const d = miles(userLocation.lat, userLocation.lng, parseFloat(p.latitude), parseFloat(p.longitude));
+      if (d <= IN_PARK_MILES && (!best || d < best.d)) best = { park: p, d };
+    }
+    return best?.park ?? null;
+  }, [userLocation, nationalParks]);
+
+  const today = new Date().toDateString();
+  const stampedToday = !!inPark && visits.some(v =>
+    v.park_code === inPark.park_code && !v.is_bucket_list && v.visited_date && new Date(v.visited_date).toDateString() === today);
+
+  // The badge you're one park away from, for "One more for {badge}".
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const tok = await getTokenRef.current();
+      if (!tok) { if (active) setMilestone(null); return; }
+      try {
+        const res = await fetch(`${BASE}/api/badges`, { headers: { Authorization: `Bearer ${tok}` } });
+        const badges: { name: string; earned: boolean; progress_current: number | null; progress_target: number | null }[] =
+          res.ok ? (await res.json()).badges ?? [] : [];
+        const near = badges.find(b => !b.earned && b.progress_target && b.progress_target > 1
+          && (b.progress_target - (b.progress_current ?? 0)) === 1);
+        if (active) setMilestone(near?.name ?? null);
+      } catch {
+        if (active) setMilestone(null);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  // One greeting per app open, picked once everything it depends on is in.
+  useEffect(() => {
+    if (greeting || !loaded || milestone === undefined || !locationSettled) return;
+    const dated = visits.filter(v => !v.is_bucket_list && v.visited_date)
+      .sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''));
+    const first = dated[0];
+    const firstPark = first ? parks.find(p => p.park_code === first.park_code) : undefined;
+    chooseGreeting({
+      now,
+      inPark: inPark ? shortPark(inPark.name) : null,
+      nearMilestone: milestone,
+      bucketParks: nationalParks.filter(p => bucket.has(p.park_code)).map(p => shortPark(p.name)),
+      toGo: nationalParks.length ? nationalParks.length - nationalParks.filter(p => visited.has(p.park_code)).length : null,
+      joinedAt: user?.createdAt ? new Date(user.createdAt).toISOString() : null,
+      firstStamp: first && firstPark ? { date: first.visited_date!, park: shortPark(firstPark.name) } : null,
+    }).then(text => {
+      setGreeting(text);
+      markLandingReady();
+    });
+  }, [greeting, loaded, milestone, locationSettled, visits, parks, nationalParks, bucket, visited, inPark, user?.createdAt, now]);
+
+  const dateLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  const goYou = () => router.navigate('/(tabs)/profile' as never);
+
+  return (
+    <View style={styles.wrap}>
+      {/* The bell and avatar sit beside the date, so the greeting gets the
+          full width: a 28-character line doesn't fit next to them at 31pt. */}
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <Text style={styles.date}>{dateLine}</Text>
+          <View style={styles.headerBtns}>
+            <NotificationBell style={styles.bell} />
+            <TouchableOpacity onPress={goYou} activeOpacity={0.8} style={styles.avatarRing} accessibilityLabel="You">
+              <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
+            </TouchableOpacity>
+          </View>
+        </View>
+        <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {greeting ?? ' '}
+        </Text>
+      </View>
+
+      {inPark ? (
+        <View style={styles.cardWrap}><InPark park={inPark} stampedToday={stampedToday} /></View>
+      ) : (
+        <View style={styles.cardWrap}>
+          <SixtyFour
+            nationalParks={nationalParks}
+            visited={visited}
+            bucket={bucket}
+            areasLogged={areasLogged}
+            onPress={goYou}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingBottom: 6 },
+  header: { paddingHorizontal: H_PAD, paddingTop: 8, paddingBottom: 6 },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 2 },
+  bell: {
+    width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
+    borderWidth: 0.5, borderColor: C.hairline,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarRing: {
+    width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderColor: GOLD,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  cardWrap: { paddingHorizontal: H_PAD, paddingTop: 12 },
+
+  sixty: {
+    borderRadius: 22, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+    paddingTop: 18, paddingHorizontal: 18, gap: 14,
+  },
+  sixtyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sixtyLabel: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: C.ink },
+  toGo: { fontSize: 14, fontWeight: '700', color: ACCENT },
+  sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
+  bigOf: { fontSize: 17, color: C.inkSoft },
+  dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  sixtyFoot: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 13, paddingBottom: 15,
+  },
+  areas: { fontSize: 14, color: C.inkSoft },
+  whatCounts: { fontSize: 14, fontWeight: '700', color: C.ink },
+
+  inPark: { borderRadius: 24, overflow: 'hidden' },
+  inParkBody: { padding: 16, gap: 12 },
+  inParkTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  youreIn: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingVertical: 6, paddingHorizontal: 10, borderRadius: 100,
+    backgroundColor: 'rgba(255,251,241,0.18)',
+  },
+  pulseDot: { width: 8, height: 8 },
+  dotCore: { borderRadius: 4, backgroundColor: '#F0A04B' },
+  youreInText: { fontSize: 12, fontWeight: '800', color: '#FFFBF1' },
+  weather: { flexShrink: 1, fontSize: 13, color: 'rgba(255,251,241,0.9)' },
+  inParkState: { fontSize: 13, fontWeight: '700', color: 'rgba(255,251,241,0.85)' },
+  inParkName: { fontSize: 27, fontWeight: '800', letterSpacing: -0.6, lineHeight: 29, color: '#FFFBF1' },
+  inParkBtns: { flexDirection: 'row', gap: 8 },
+  stampBtn: {
+    flex: 1, height: 50, borderRadius: 25,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  stampText: { fontSize: 16, fontWeight: '700', color: '#FFFBF1' },
+  parkBtn: {
+    width: 50, height: 50, borderRadius: 25,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,251,241,0.18)',
+  },
+});
