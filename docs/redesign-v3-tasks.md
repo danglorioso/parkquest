@@ -185,10 +185,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Greeting rotating from the data endpoint
     - `lib/greetingPick.ts` (pure, tested in Node against the seeded lines) and `lib/greeting.ts` (fetch, one pick per app open, not yesterday's line). Context: in a park, one park from a badge; then special dates and anniversaries, season, time of day, now and then a fun line, then the default.
   - Checked in the simulator with made-up visits and a made-up spot near Zion, light and dark. The old "Find parks near you" location prompt now pops over Explore at launch for anyone who hasn't decided; session 21 replaces it.
-- [ ] **18. Explore, part 2**
-  - [ ] Interests check-in
-  - [ ] Picked for you
-  - [ ] Collections row + collection page
+- [x] **18. Explore, part 2**
+  - [x] Interests check-in
+    - `components/ExploreSections.tsx`, between the top card and "All parks". It shows when you've never picked interests, haven't answered it, and your journal suggests some: "We picked Big hikes and Dark skies from your journal." Looks good saves them; ✕ dismisses it and keeps using the suggestions; Edit opens the Interests sheet with them ticked.
+    - The Interests sheet is `app/interests.tsx`, the app's first native sheet (`SHEET.large`). Changes save when it closes, however it closes. On iOS a formSheet's content has no fixed height, so its root is a ScrollView and Done follows the tiles.
+  - [x] Picked for you
+    - Worked out on the device (`lib/picks.ts`). Parks have no interest tags or season data, so both come from the collections: `INTEREST_COLLECTIONS` in `packages/types` maps each interest to its collection (Big hikes → big-hikes, Dark skies → dark-sky-parks, and so on), and Winter-ready means in season from November to February. National Parks you haven't been to, ranked by how many of your interests they suit, then in season, then on your bucket list. Without interests: in season, then the parks in the most collections. Ties change daily.
+    - Cards as designed (photo, state, name, bookmark for the bucket list, the description's first sentence, a chip for your matching interests and one for the season), without the "N% match" pill: there's no match score yet (see session 44). "Based on Big hikes · Dark skies · Edit" sits under the title, or "Tailor these to you · Pick interests". The design's "See all" links are left out: the park list is right below.
+  - [x] Collections row + collection page
+    - Tiles from `/api/collections` with "N of M" stamped and the progress bar. Near you is worked out on the device: National Parks within about 400 miles in a straight line (always at least the nearest three), and no count until location is allowed.
+    - `app/collection/[slug].tsx`: the banner (the collection's image, or ridgelines in its colors until there's art), glass back and share, the name and description, "N of M stamped", All · To go · Stamped, and rows with the status line and a bucket-list button. On Near you without location, a card asks for it (the system prompt for now; see session 21).
+    - Share sends `parkquest.me/collections/{slug}` (`collectionUrl()` in `packages/types`), a page session 33 builds.
+  - Checked in the simulator with made-up visits, interests and a Denver location, light and dark: Explore, the sheet, Dark Sky Parks and Near you. Not yet signed in with real data, or any of the taps (Looks good, Edit, the bookmarks, filters, share).
 - [ ] **19. Park page**
   - [ ] Forecast, friends +N, disclaimer
   - [ ] Bottom action bar
@@ -198,6 +206,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] **Don't rebuild the half sheet → full park animation or its parallax.**
 - [ ] **21. Location primer**
   - [ ] Primer before the system prompt: Parks "Nearest" sort and the map locate button
+    - Also the Near you collection page's "Use my location" button (`app/collection/[slug].tsx`), which asks with the system prompt directly for now.
   - [ ] Denied state handled
 - [ ] **22. Log a visit**
   - [ ] Present it with `SHEET.large` from `lib/sheets.ts`
@@ -219,6 +228,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Shows once per new account
 - [ ] **27. Settings, part 1**
   - [ ] Settings root restyle
+    - Add the Preferences → Interests row (subtitle: your interests). It opens the existing `/interests` sheet.
   - [ ] Sign-in & security
   - [ ] Privacy & moderation
     - Dan: first decide whether to keep private accounts or only a default with per-post changes (see "Decide: private accounts" in `parkquest-later-backlog.md`). If they stay, the switch must say that only friends will see Public posts.
@@ -250,6 +260,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] ⌘K search (`CommandDialog`)
   - [ ] Landing meteors (varied, fade without stopping)
 - [ ] **33. Explore and collections**
+  - The collection page must live at `/collections/{slug}`: the app's share button already sends that link (`collectionUrl()`). Picked for you should rank the same way as the app's `apps/mobile/lib/picks.ts` (move it into `packages/types` so both use it).
 - [ ] **34. Park page and map park panel**
   - [ ] Notifications (`Popover`), Map options (`Popover`)
 - [ ] **35. Passport and badges**
@@ -282,6 +293,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
   - [ ] Dan: decide on Explore's "Just back" and "Trip soon" cards. They need trip detection and trips, which nothing in the plan builds yet.
+  - [ ] Dan: decide on Picked for you's "N% match" pill (open question 3 in the sync spec). Today the cards show which of your interests a park suits instead, because parks have no tags or season data of their own: interests come from collection membership and "in season" only from Winter-ready. A real score and "Peak in Dec" / "Best Jun–Sep" need per-park data (the month score in `parkquest-later-backlog.md`).
   - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
