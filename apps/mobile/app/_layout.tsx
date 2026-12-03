@@ -219,6 +219,7 @@ function RootStack() {
           profile tab's own screen (app/(tabs)/profile/index.tsx), not a
           navigable destination. */}
       <Stack.Screen name="interests" options={SHEET.large} />
+      <Stack.Screen name="location" options={SHEET.fit} />
       <Stack.Screen
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
