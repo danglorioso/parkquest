@@ -104,16 +104,22 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Dan chose Apple's own tab bar on Dec 2 (Expo Router `NativeTabs`), for real Liquid Glass: the lens magnifies and morphs, which `GlassView` can't do. Explore · Map · Feed · You, plus a Search tab that iOS draws as its own circle. It shrinks while scrolling down.
     - The + left the bar (Dan's choice, so the tabs could be bigger). It's an orange circle floating just above the Search circle, sized from `lib/tabBar.ts`. The map's right-hand buttons sit above it.
     - Search opens as an overlay on whatever page is showing, never as a page (Dan, Dec 2). It's a tab only so iOS draws the circle: a transparent button over the circle opens the overlay, and selecting the tab another way opens it and goes back. Explore is the Parks list until session 17.
+    - Dec 3 fix: the keyboard comes up with the overlay, which opens at its final height (just above the keyboard) instead of shrinking a second later. A quick double tap no longer closes it and flashes the keyboard.
     - The selected tab uses the theme's text color: green with Forest, in light and dark mode (Dan, Dec 2).
     - A second tap on Feed scrolls to the top and refreshes, and on Map it resets the view, as before. iOS turns those taps into a jump to the selected tab, which `useTabReselect` catches. Other tabs scroll to the top and return to their first screen.
   - [x] Top fade, native sheets
-    - `components/TopFade.tsx` is on Explore. Feed and You still have their floating top bars, so they get it with their header rebuilds (sessions 11 and 14).
+    - `components/TopFade.tsx` is on Explore and You (session 11). Feed still has its floating top bar, so it gets the fade with its header rebuild (session 14).
     - `lib/sheets.ts` has the medium, medium + large and large presets. Log a visit stays a page sheet for now: as a formSheet, its current header overlapped itself (session 22).
   - [x] Appearance moves to Settings only (it already was; "System" is now "Automatic")
-- [ ] **11. You / Passport, part 1**
-  - [ ] Replace the floating top bar with the in-page header and `TopFade`. When the compact header shows, it replaces the fade.
-  - [ ] Passport card graphics, seal, microprint, foil stats
-  - [ ] Remove the tilt only. **Don't touch the gyroscope effect.**
+- [x] **11. You / Passport, part 1**
+  - [x] Replace the floating top bar with the in-page header and `TopFade`. When the compact header shows, it replaces the fade.
+    - "Your passport / You" with the settings gear. Once the name on the card scrolls under the top, a compact header springs in: avatar, name, "@handle · N of 64 · N friends" (friends left out at zero) and the gear.
+  - [x] Passport card graphics, seal, microprint, foil stats
+    - `PassportFace`: a static microprint band (name, holder since, first stamp, N of 64) that bleeds off both edges, the foil avatar ring, name, @handle, a share button, foil stats for National Parks / Park Areas / Badges, the 64 ticks and the MRZ lines.
+    - The seal's center is redrawn in `HolographicShine` (woven band, engraved mountain with snowcaps, spirograph sun with sky rings, water lines) and sits large and faint, partly off the card's right edge. The vertical ParkQuest logo on the right edge is off on the You card, since the seal is there now; the share image keeps it.
+    - Checked in the simulator signed out (no stats or stamps) in light and dark mode. Dan: check with real data on a device, and tilt the phone to see the seal shimmer.
+  - [x] Remove the tilt only. **Don't touch the gyroscope effect.**
+    - The current build has no card rotation or 3D tilt, so there was nothing to remove. The gyroscope color shift (`HolographicShine`'s DeviceMotion code) is unchanged.
 - [ ] **12. You / Passport, part 2**
   - [ ] Stamps grid
   - [ ] Stamp lightbox (date visited, journal entries, open park page)
