@@ -1881,8 +1881,8 @@ export function ParkProfileScreen({
             <>
               <View style={styles.statsCardDivider} />
               <FriendsVisitedRow
-                friends={visitors.friends} total={visitors.total}
-                others={visitors.others ?? []} othersTotal={visitors.others_total ?? 0}
+                friends={visitors.friends}
+                others={visitors.others ?? []}
                 onPress={() => setShowFriendsSheet(true)}
               />
             </>
@@ -2724,37 +2724,56 @@ function StatCell({ label, value, valueColor, onPress }: {
 
 // ── Friends who've visited (mutuals) ─────────────────────────────────────────
 
-function FriendsVisitedRow({ friends, total, others, othersTotal, onPress }: {
-  friends: ParkVisitorsSummary['friends']; total: number;
-  others: ParkVisitorsSummary['friends']; othersTotal: number;
+const firstName = (p: { display_name: string | null; username: string | null }) =>
+  (p.display_name ?? p.username ?? '').trim().split(/\s+/)[0];
+
+/**
+ * "Maya & Jon and 3 others have visited". Only friends are named; anyone
+ * else counts as one of the others. With no friends: "4 ParkQuest members
+ * have visited".
+ */
+function visitedLine(
+  friends: { display_name: string | null; username: string | null }[],
+  total: number,
+): string {
+  const named = friends.slice(0, 2).map(firstName).filter(Boolean);
+  if (!named.length) return `${total} ParkQuest ${total === 1 ? 'member has' : 'members have'} visited`;
+  const rest = total - named.length;
+  const names = named.join(' & ');
+  if (rest <= 0) return `${names} ${named.length === 1 ? 'has' : 'have'} visited`;
+  return `${names} and ${rest} ${rest === 1 ? 'other' : 'others'} have visited`;
+}
+
+// v3 redesign: up to 3 overlapping faces (friends first), then a "+N" circle
+// on top for everyone else. The server already leaves out private profiles,
+// visits the viewer can't see and blocked users, so +N never counts them.
+function FriendsVisitedRow({ friends, others, onPress }: {
+  friends: ParkVisitorsSummary['friends'];
+  others: ParkVisitorsSummary['friends'];
   onPress: () => void;
 }) {
-  // Friends always lead the avatar stack; community members fill leftover slots.
-  const shown = [...friends, ...others].slice(0, 3);
-  const label =
-    total > 0 && othersTotal > 0
-      ? `${total} ${total === 1 ? 'friend' : 'friends'} and ${othersTotal} ${othersTotal === 1 ? 'other user' : 'other users'} have visited`
-      : total > 0
-        ? `${total} ${total === 1 ? 'friend has' : 'friends have'} visited`
-        : `${othersTotal} ${othersTotal === 1 ? 'user has' : 'users have'} visited`;
+  const people = [...friends, ...others];
+  const faces = people.slice(0, 3);
+  const more = people.length - faces.length;
   return (
     <TouchableOpacity style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
       <View style={styles.mutualsAvatars}>
-        {shown.map((f, i) => (
+        {faces.map((f, i) => (
           <Avatar
             key={f.clerk_user_id}
             url={f.avatar_url}
             name={f.display_name ?? f.username}
-            size={28}
-            style={{
-              ...styles.mutualsAvatar,
-              marginLeft: i === 0 ? 0 : -10,
-              zIndex: shown.length - i,
-            }}
+            size={26}
+            style={{ ...styles.mutualsAvatar, marginLeft: i === 0 ? 0 : -7, zIndex: i + 1 }}
           />
         ))}
+        {more > 0 && (
+          <View style={[styles.mutualsAvatar, styles.mutualsMore, { marginLeft: faces.length ? -7 : 0, zIndex: faces.length + 1 }]}>
+            <Text style={styles.mutualsMoreText} numberOfLines={1} adjustsFontSizeToFit>+{more}</Text>
+          </View>
+        )}
       </View>
-      <Text style={styles.mutualsText}>{label}</Text>
+      <Text style={styles.mutualsText} numberOfLines={2}>{visitedLine(friends, people.length)}</Text>
     </TouchableOpacity>
   );
 }
@@ -2911,9 +2930,23 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: C.surface,
   },
+  mutualsMore: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.surfaceAlt,
+    paddingHorizontal: 2,
+  },
+  mutualsMoreText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: C.inkSoft,
+  },
   mutualsText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    flex: 1,
+    fontSize: 13,
     color: C.inkSoft,
   },
 
