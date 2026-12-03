@@ -507,10 +507,10 @@ function ParkLabelMarker({
 }
 
 const FILTERS: Array<{ key: FilterStatus; dot: ColorValue; label: string }> = [
-  { key: 'all',        dot: C.ink,       label: 'ALL'    },
-  { key: 'visited',    dot: C.visited,   label: 'VISITED'},
-  { key: 'bucketList', dot: C.bucket,    label: 'BUCKET' },
-  { key: 'notVisited', dot: UNVISITED, label: 'TO GO'  },
+  { key: 'all',        dot: C.ink,       label: 'All'         },
+  { key: 'visited',    dot: C.visited,   label: 'Visited'     },
+  { key: 'bucketList', dot: C.bucket,    label: 'Bucket list' },
+  { key: 'notVisited', dot: UNVISITED,   label: 'To go'       },
 ];
 
 // ── Search bar ────────────────────────────────────────────────────────────────
@@ -728,11 +728,12 @@ export default function MapScreen() {
   // always just flips that one, regardless of whether "All" happens to be
   // active — no special-cased narrowing, which was the same gesture doing
   // two different things depending on invisible prior state.
+  // At least one type always stays on: unticking the last one does nothing.
   const toggleParkType = useCallback((key: string) => {
     setEnabledParkTypes(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
+      return next.size ? next : prev;
     });
     setSelectedPark(null);
   }, []);
@@ -748,12 +749,12 @@ export default function MapScreen() {
     setSelectedPark(null);
   }, []);
 
-  // Tapping "All" while it's already active turns everything off, same as
-  // tapping an active individual chip removes just that one — "All" behaves
-  // like any other selectable option, not a one-way "reset" shortcut.
+  // "All Park Areas" turns every type on. Unticking it while everything's on
+  // goes back to the default (National Parks), since at least one type
+  // always stays on.
   const toggleAllParkTypes = useCallback(() => {
     setEnabledParkTypes(prev =>
-      prev.size === PARK_TYPES.length ? new Set() : new Set(PARK_TYPES.map(t => t.key))
+      prev.size === PARK_TYPES.length ? new Set(DEFAULT_PARK_TYPES) : new Set(PARK_TYPES.map(t => t.key))
     );
     setSelectedPark(null);
   }, []);
