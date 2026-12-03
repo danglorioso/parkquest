@@ -103,7 +103,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Tab bar with real Liquid Glass, the orange + in the middle
     - Dan chose Apple's own tab bar on Dec 2 (Expo Router `NativeTabs`), for real Liquid Glass: the lens magnifies and morphs, which `GlassView` can't do. Explore · Map · Feed · You, plus a Search tab that iOS draws as its own circle. It shrinks while scrolling down.
     - The + left the bar (Dan's choice, so the tabs could be bigger). It's an orange circle floating just above the Search circle, sized from `lib/tabBar.ts`. The map's right-hand buttons sit above it.
-    - Search opens as an overlay on whatever page is showing, never as a page (Dan, Dec 2). It's a tab only so iOS draws the circle: a transparent button over the circle opens the overlay, and selecting the tab another way opens it and goes back. Explore is the Parks list until session 17.
+    - Search opens as an overlay on whatever page is showing, never as a page (Dan, Dec 2). It's a tab only so iOS draws the circle: a transparent button over the circle opens the overlay, and selecting the tab another way opens it and goes back. Explore is the Parks tab: session 17 put its new top above the park list.
     - Dec 3 fix: the keyboard comes up with the overlay, which opens at its final height (just above the keyboard) instead of shrinking a second later. A quick double tap no longer closes it and flashes the keyboard.
     - The selected tab uses the theme's text color: green with Forest, in light and dark mode (Dan, Dec 2).
     - A second tap on Feed scrolls to the top and refreshes, and on Map it resets the view, as before. iOS turns those taps into a jump to the selected tab, which `useTabReselect` catches. Other tabs scroll to the top and return to their first screen.
@@ -174,10 +174,17 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Swipe to unfriend + confirm alert
     - Swipe a row left for a red Unfriend, or long-press it. Both, and a profile's Friends button, confirm with "Unfriend {name}? You'll stop seeing each other's friends-only posts. They won't be notified."
   - Checked in the simulator with made-up people, light and dark. Not yet with real friends or any taps.
-- [ ] **17. Explore, part 1**
-  - [ ] Land on Explore after sign-in. `app/index.tsx` and `AuthSync` send people to Feed, and the splash waits for the feed's first page (`SplashController`), so change all three.
-  - [ ] Sixty-Four card and context cards
-  - [ ] Greeting rotating from the data endpoint
+- [x] **17. Explore, part 1**
+  - [x] Land on Explore after sign-in. `app/index.tsx` and `AuthSync` send people to Feed, and the splash waits for the feed's first page (`SplashController`), so change all three.
+    - Also the sign-in, sign-up and login screens. `lib/feedReady.ts` is now `lib/landingReady.ts`: the splash waits for Explore's greeting and top card instead of the Feed's first page.
+  - [x] Sixty-Four card and context cards
+    - `components/ExploreTop.tsx` sits above the park list on the Explore tab ("All parks" now; session 18 adds its sections in between). The date over the greeting, with the bell and your avatar beside the date: a 28-character greeting doesn't fit next to them at 31pt.
+    - The Sixty-Four: "N to go", the big count, the 16×4 dots (stamped green, bucket list gold ring), "+ N Park Areas logged" and What counts?.
+    - "You're in {park}": shows when location is already allowed and you're within 15 miles of a National Park's center (parks have no boundaries in our data). Weather from the park's forecast, "Stamp Zion" (Log a visit with the park filled in) or "Stamped today", and the park page.
+    - Not built: "Just back" (it needs to notice an unlogged trip, from photos or location history) and "Trip soon" (it needs trips, which are part of Plans). See session 44.
+  - [x] Greeting rotating from the data endpoint
+    - `lib/greetingPick.ts` (pure, tested in Node against the seeded lines) and `lib/greeting.ts` (fetch, one pick per app open, not yesterday's line). Context: in a park, one park from a badge; then special dates and anniversaries, season, time of day, now and then a fun line, then the default.
+  - Checked in the simulator with made-up visits and a made-up spot near Zion, light and dark. The old "Find parks near you" location prompt now pops over Explore at launch for anyone who hasn't decided; session 21 replaces it.
 - [ ] **18. Explore, part 2**
   - [ ] Interests check-in
   - [ ] Picked for you
@@ -274,6 +281,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **44. Final pass**
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
+  - [ ] Dan: decide on Explore's "Just back" and "Trip soon" cards. They need trip detection and trips, which nothing in the plan builds yet.
   - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
