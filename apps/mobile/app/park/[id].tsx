@@ -191,6 +191,9 @@ function logVisitParams(park: { park_code: string; name: string; states: string;
   return { parkCode: park.park_code, parkName: park.name, parkStates: park.states, parkImageUrl: park.image_url ?? '' };
 }
 
+const WEATHER_CARD_W = 104;
+const WEATHER_GAP = 9;
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
@@ -278,7 +281,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <Animated.View
         pointerEvents={open ? 'auto' : 'none'}
         style={{
-          overflow: 'hidden',
+          // Clips only while animating or closed: settled open, the
+          // forecast strip runs past the section's padding to the screen
+          // edge (its -16 margins).
+          overflow: transitioning || !open ? 'hidden' : 'visible',
           opacity: anim,
           // Measured/interpolated height ONLY while actively transitioning
           // (the open/close animation itself needs a concrete number to
@@ -1285,10 +1291,14 @@ export function ParkProfileScreen({
     if (sortedVisits[0]) pushFromSheet(`/(modals)/log-visit?visitId=${sortedVisits[0].id}` as never);
   };
 
-  // Daytime forecast periods only
-  const forecastDays = weather?.periods.filter(p => p.isDaytime).slice(0, 7) ?? [];
-  // Pair each daytime with the night low
-  const forecastNights = weather?.periods.filter(p => !p.isDaytime) ?? [];
+  // Up to 7 days, each with the low from the night right after it. Pairing
+  // by position instead (nth day with nth night) put tonight's low under
+  // tomorrow whenever the forecast starts at night.
+  const forecastDays = (weather?.periods ?? []).flatMap((p, i, all) => {
+    if (!p.isDaytime) return [];
+    const next = all[i + 1];
+    return [{ day: p, night: next && !next.isDaytime ? next : null }];
+  }).slice(0, 7);
 
   const stripImages: Array<{ img: NpsImage; actualIdx: number }> = [];
   if (nps && totalImgs >= 2) {
@@ -2119,23 +2129,24 @@ export function ParkProfileScreen({
           <Section title="Weather">
             {!weatherLoaded && forecastDays.length === 0 && sectionSpinner}
             {forecastDays.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }}>
-                <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 4 }}>
-                  {forecastDays.map((p, i) => {
-                    const night = forecastNights[i];
-                    return (
-                      <View key={i} style={styles.weatherCard}>
-                        <Text style={styles.weatherDay}>{dayLabel(p)}</Text>
-                        <Text style={styles.weatherEmoji}>{weatherEmoji(p.shortForecast)}</Text>
-                        <Text style={styles.weatherTemp}>{p.temperature}°{p.temperatureUnit}</Text>
-                        {night && (
-                          <Text style={styles.weatherLow}>{night.temperature}° low</Text>
-                        )}
-                        <Text style={styles.weatherDesc}>{p.shortForecast}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
+              // A 7-day strip that snaps card by card (v3 redesign).
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -16 }}
+                contentContainerStyle={{ gap: WEATHER_GAP, paddingHorizontal: 16, paddingBottom: 4 }}
+                snapToInterval={WEATHER_CARD_W + WEATHER_GAP}
+                decelerationRate="fast"
+              >
+                {forecastDays.map(({ day, night }) => (
+                  <View key={day.startTime} style={styles.weatherCard}>
+                    <Text style={styles.weatherDay} numberOfLines={1}>{dayLabel(day)}</Text>
+                    <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
+                    <Text style={styles.weatherTemp}>{day.temperature}°{day.temperatureUnit}</Text>
+                    {night && <Text style={styles.weatherLow}>{night.temperature}° low</Text>}
+                    <Text style={styles.weatherDesc} numberOfLines={2}>{day.shortForecast}</Text>
+                  </View>
+                ))}
               </ScrollView>
             )}
             {nps?.weatherInfo && (
@@ -3146,47 +3157,44 @@ const styles = StyleSheet.create({
   },
 
   // Weather
+  // v3 redesign forecast cards: day, emoji, the high in bold, the low, the
+  // condition. Fixed width so the strip can snap card by card; the longest
+  // day label ("Wednesday") still fits on one line.
   weatherCard: {
-    backgroundColor: C.surface,
-    borderRadius: 12,
+    width: WEATHER_CARD_W,
+    backgroundColor: C.surfaceAlt,
+    borderRadius: 16,
     borderWidth: 0.5,
     borderColor: C.hairline,
-    padding: 12,
-    // Fixed and generous enough for the longest day label ("Wednesday") on
-    // one line — the description text below wraps within this instead of
-    // ever being allowed to stretch the card wider.
-    width: 128,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    gap: 4,
   },
   weatherDay: {
     fontSize: 13,
     fontWeight: '700',
-    color: C.inkMute,
-    letterSpacing: 0.3,
-    marginBottom: 6,
+    color: C.inkSoft,
     textAlign: 'center',
   },
   weatherEmoji: {
-    fontSize: 26,
-    marginBottom: 4,
+    fontSize: 30,
+    lineHeight: 38,
   },
   weatherTemp: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '800',
     color: C.ink,
   },
   weatherLow: {
-    fontSize: 13,
+    fontSize: 12,
     color: C.inkMute,
-    marginTop: 1,
-    marginBottom: 6,
   },
   weatherDesc: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 15,
     color: C.inkMute,
     textAlign: 'center',
-    lineHeight: 13,
-    marginTop: 4,
   },
 
   // Journal
@@ -3278,17 +3286,20 @@ const styles = StyleSheet.create({
   },
 
   // Attribution
+  // The NPS/NWS disclaimer: exact copy, set off by a divider above it.
   attribution: {
     marginHorizontal: 16,
-    paddingVertical: 20,
+    marginTop: 6,
+    paddingTop: 18,
+    paddingBottom: 20,
+    paddingHorizontal: 6,
     borderTopWidth: 0.5,
     borderTopColor: C.hairline,
-    marginTop: 8,
   },
   attributionText: {
     fontSize: 13,
     color: C.inkMute,
-    lineHeight: 16,
+    lineHeight: 18,
     textAlign: 'center',
   },
   attributionLink: {
