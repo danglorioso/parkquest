@@ -1,3 +1,4 @@
+import type { DatePrecision } from '@parkquest/types';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -55,6 +56,8 @@ export interface JournalEntry {
   states: string | null;
   visited_date: string | null;
   end_date: string | null;
+  /** How much of the date is known (v3 redesign); older responses leave it out. */
+  visited_date_precision?: DatePrecision;
   is_bucket_list: boolean;
   rating: number | null;
   crowd: number | null;
@@ -175,7 +178,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
 
           {/* Date range + duration badge */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.entryDate}>{fmtRange(entry.visited_date, entry.end_date)}</Text>
+            <Text style={styles.entryDate}>{fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}</Text>
             {days > 1 && (
               <View style={styles.daysBadge}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: T.accent }}>{days}D</Text>
@@ -268,10 +271,10 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
             </Text>
           </TouchableOpacity>
           <Text style={styles.entryTitle} numberOfLines={1}>
-            {entry.title || fmtRange(entry.visited_date, entry.end_date)}
+            {entry.title || fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 1 }}>
-            <Text style={styles.entryDate} numberOfLines={1}>{fmtRange(entry.visited_date, entry.end_date)}</Text>
+            <Text style={styles.entryDate} numberOfLines={1}>{fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}</Text>
             <Ionicons name={visIcon as any} size={12} color={visColor} />
           </View>
         </View>

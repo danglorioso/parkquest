@@ -48,6 +48,9 @@ interface Draft {
   // false = only a month/year was entered (day is a placeholder, always 1)
   startDateExact: boolean;
   endDateExact:   boolean;
+  // Only the year is known (a past trip logged with a year). Older saved
+  // drafts don't have it.
+  startYearOnly?: boolean;
   title:     string;
   rating:    number;
   crowd:     number;
@@ -79,6 +82,7 @@ interface VisitDetail {
   end_date: string | null;
   visited_date_exact: boolean | null;
   end_date_exact: boolean | null;
+  visited_date_precision?: 'day' | 'month' | 'year';
   rating: number | null;
   crowd: number | null;
   difficulty: number | null;
@@ -1553,7 +1557,9 @@ function StepWhere({
               <View style={{ flex: 1 }}>
                 <Text style={styles.dateLabel}>Start *</Text>
                 <Text style={[styles.dateValue, { color: draft.startDate ? C.ink : C.inkMute }]}>
-                  {draft.startDate ? fmtDate(draft.startDate, draft.startDateExact) : 'Select'}
+                  {draft.startDate
+                    ? (draft.startYearOnly ? String(draft.startDate.getFullYear()) : fmtDate(draft.startDate, draft.startDateExact))
+                    : 'Select'}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
@@ -2230,6 +2236,7 @@ export default function LogVisitModal() {
           startDate:  v.visited_date ? new Date(v.visited_date) : null,
           endDate:    v.end_date ? new Date(v.end_date) : null,
           startDateExact: v.visited_date_exact ?? true,
+          startYearOnly: v.visited_date_precision === 'year',
           endDateExact:   v.end_date_exact ?? true,
           title:      v.title ?? '',
           rating:     v.rating ?? 0,
@@ -2300,6 +2307,7 @@ export default function LogVisitModal() {
             visited_date:       draft.startDate.toISOString(),
             end_date:           draft.endDate?.toISOString() ?? null,
             visited_date_exact: draft.startDateExact,
+            visited_date_precision: draft.startYearOnly ? 'year' : null,
             end_date_exact:     draft.endDate ? draft.endDateExact : true,
             rating:             draft.rating  > 0 ? draft.rating  : null,
             crowd:              draft.crowd   > 0 ? draft.crowd   : null,
@@ -2357,6 +2365,7 @@ export default function LogVisitModal() {
           visited_date:       draft.startDate.toISOString(),
           end_date:           draft.endDate?.toISOString() ?? null,
           visited_date_exact: draft.startDateExact,
+            visited_date_precision: draft.startYearOnly ? 'year' : null,
           end_date_exact:     draft.endDate ? draft.endDateExact : true,
           rating:             draft.rating  > 0 ? draft.rating  : null,
           crowd:              draft.crowd   > 0 ? draft.crowd   : null,
@@ -2560,6 +2569,7 @@ export default function LogVisitModal() {
           } else {
             set('startDate', d);
             set('startDateExact', exact);
+            set('startYearOnly', false);
             // Keep the range valid — an end date before the new start is stale
             if (draft.endDate && stripTime(draft.endDate) < stripTime(d)) set('endDate', null);
           }

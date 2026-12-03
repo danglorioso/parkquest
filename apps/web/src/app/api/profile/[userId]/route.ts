@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, count, countDistinct, and, or, isNotNull, sql, inArray } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
@@ -83,6 +84,7 @@ export async function GET(
           is_national_park: parks.is_national_park,
           image_url:    parks.image_url,
           visited_date: visits.visited_date,
+          visited_date_precision: visitDatePrecision,
           title:        visits.title,
           notes:        visits.notes,
           rating:       visits.rating,
@@ -150,6 +152,7 @@ export async function GET(
     const journal = visibleVisits.map((v) => ({
       visit_id:     v.visit_id,
       visited_date: v.visited_date,
+      visited_date_precision: v.visited_date_precision,
       park_code:    v.park_code,
       park_name:    v.park_name,
       title:        v.title,
@@ -196,6 +199,7 @@ export async function GET(
         is_national_park: v.is_national_park,
         image_url:    v.image_url,
         visited_date: v.visited_date,
+        visited_date_precision: v.visited_date_precision,
       })),
       journal,
     });

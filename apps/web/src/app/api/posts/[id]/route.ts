@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, and, sql } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
@@ -97,6 +98,7 @@ export async function GET(
           : sql<boolean>`false`,
         visibility: sql<string>`${effectiveVisibility}`,
         visit_date:             visits.visited_date,
+        visit_date_precision:   visitDatePrecision,
         visit_rating:           visits.rating,
         visit_activities:       visits.activities,
         visit_weather:          visits.weather_conditions,

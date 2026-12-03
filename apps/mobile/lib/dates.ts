@@ -1,6 +1,8 @@
 // Shared date formatting for visit/journal surfaces — one source of truth
 // so every screen renders dates the same way.
 
+import type { DatePrecision } from '@parkquest/types';
+
 export const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -10,16 +12,27 @@ export const MONTHS_ABB = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-/** "June 14, 2026" */
-export function fmtDate(iso: string | null): string {
+/** A rough visit date: "2023" (year only) or "June 2023" (month and year). */
+function fmtRough(iso: string, precision: 'month' | 'year'): string {
+  const d = new Date(iso);
+  return precision === 'year' ? String(d.getFullYear()) : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** "June 14, 2026", or "June 2026" / "2026" for a rough date. */
+export function fmtDate(iso: string | null, precision: DatePrecision = 'day'): string {
   if (!iso) return '';
+  if (precision !== 'day') return fmtRough(iso, precision);
   const d = new Date(iso);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-/** "June 14–16, 2026" / "Jun 30 – Jul 2, 2026" / "Dec 30, 2025 – Jan 2, 2026" */
-export function fmtRange(start: string | null, end: string | null): string {
+/**
+ * "June 14–16, 2026" / "Jun 30 – Jul 2, 2026" / "Dec 30, 2025 – Jan 2, 2026".
+ * A rough start date ("June 2026", "2026") is shown on its own.
+ */
+export function fmtRange(start: string | null, end: string | null, precision: DatePrecision = 'day'): string {
   if (!start) return '';
+  if (precision !== 'day') return fmtRough(start, precision);
   const s = new Date(start);
   if (!end) return `${MONTHS[s.getMonth()]} ${s.getDate()}, ${s.getFullYear()}`;
   const e = new Date(end);

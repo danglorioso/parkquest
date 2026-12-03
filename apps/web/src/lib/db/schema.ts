@@ -93,6 +93,10 @@ export const visits = pgTable('visits', {
   // false = user only entered a month/year (day is a placeholder, always 1) —
   // display code should format these as "March 2026", not "March 1, 2026"
   visited_date_exact: boolean('visited_date_exact').notNull().default(true),
+  // 'year' = only the year is known (v3 redesign's Add past trips; the date is
+  // January 1 and visited_date_exact is false). Null = visited_date_exact
+  // decides. Read it through visitDatePrecision in lib/visitDates.ts.
+  visited_date_precision: varchar('visited_date_precision', { length: 5 }),
   end_date_exact: boolean('end_date_exact').notNull().default(true),
   rating: real('rating'),
   crowd: integer('crowd'),                 // 1-5 scale

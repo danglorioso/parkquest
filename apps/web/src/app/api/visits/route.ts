@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
 import { auth } from '@clerk/nextjs/server';
@@ -55,6 +56,7 @@ export async function GET() {
         end_date: visits.end_date,
         visited_date_exact: visits.visited_date_exact,
         end_date_exact: visits.end_date_exact,
+        visited_date_precision: visitDatePrecision,
         is_bucket_list: visits.is_bucket_list,
         rating: visits.rating,
         crowd: visits.crowd,
@@ -100,7 +102,7 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const {
-      park_code, is_bucket_list, visited_date, end_date, visited_date_exact, end_date_exact,
+      park_code, is_bucket_list, visited_date, end_date, visited_date_exact, end_date_exact, visited_date_precision,
       rating, crowd, difficulty, weather_conditions, activities,
       companions, would_return, highlight, title, notes, photos, cover_photo, visibility,
       distance_meters, duration_seconds, elevation_gain_meters,
@@ -114,7 +116,9 @@ export async function POST(request: Request) {
     const isBucketList = is_bucket_list === true;
     const visitDate = visited_date ? new Date(visited_date) : (isBucketList ? null : new Date());
     const endDate = end_date ? new Date(end_date) : null;
-    const visitDateExact = visited_date_exact !== false;
+    // 'year' = only the year is known (Add past trips): never an exact day.
+    const visitDatePrecisionValue = parseDatePrecision(visited_date_precision);
+    const visitDateExact = visitDatePrecisionValue ? false : visited_date_exact !== false;
     const endDateExact = end_date_exact !== false;
     const visitVisibility = visibility || 'private';
 
@@ -132,7 +136,7 @@ export async function POST(request: Request) {
           .set({
             is_bucket_list: true,
             visited_date: null as unknown as Date, end_date: null as unknown as Date,
-            visited_date_exact: true, end_date_exact: true,
+            visited_date_exact: true, end_date_exact: true, visited_date_precision: null,
           })
           .where(eq(visits.id, existing.id))
           .returning();
@@ -147,6 +151,7 @@ export async function POST(request: Request) {
             end_date: endDate as Date,
             visited_date_exact: visitDateExact,
             end_date_exact: endDateExact,
+            visited_date_precision: visitDatePrecisionValue,
             rating: rating !== undefined ? rating : existing.rating,
             crowd: crowd !== undefined ? crowd : existing.crowd,
             difficulty: difficulty !== undefined ? difficulty : existing.difficulty,
@@ -191,6 +196,7 @@ export async function POST(request: Request) {
         end_date: endDate as Date | null,
         visited_date_exact: visitDateExact,
         end_date_exact: endDateExact,
+        visited_date_precision: visitDatePrecisionValue,
         is_bucket_list: isBucketList,
         rating: rating || null,
         crowd: crowd || null,

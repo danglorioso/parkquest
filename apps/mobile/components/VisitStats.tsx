@@ -1,3 +1,5 @@
+import type { DatePrecision } from '@parkquest/types';
+import { fmtDate } from '@/lib/dates';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +14,7 @@ import { HikeStatsCard } from '@/components/HikeStatsCard';
 // entries) map into this shape at the call site.
 export interface VisitStatsInput {
   visit_date?: string | null;
+  visit_date_precision?: DatePrecision;
   visit_rating?: number | null;
   visit_crowd?: number | null;
   visit_difficulty?: number | null;
@@ -43,7 +46,9 @@ export const STAR = '#C49A28';
 
 // "Jun 12" this year, "Jun 12, 2024" otherwise — the year only when it
 // carries information.
-export function fmtVisitDate(iso: string) {
+export function fmtVisitDate(iso: string, precision: DatePrecision = 'day') {
+  // A rough date: "June 2023" or "2023".
+  if (precision !== 'day') return fmtDate(iso, precision);
   const d = new Date(iso);
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString('en-US', {
@@ -66,7 +71,7 @@ function Stat({ value, label, star, align }: {
 }
 
 export function VisitStatsStrip({ visit }: { visit: VisitStatsInput }) {
-  const date = visit.visit_date ? fmtVisitDate(visit.visit_date) : null;
+  const date = visit.visit_date ? fmtVisitDate(visit.visit_date, visit.visit_date_precision) : null;
   const r = visit.visit_rating;
   const rating = r ? (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)) : null;
   const crowd = visit.visit_crowd

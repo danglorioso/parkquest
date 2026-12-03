@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, desc, and, or, sql, notInArray } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
@@ -90,6 +91,7 @@ export async function GET(
           ? sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`
           : sql<boolean>`false`,
         visit_date: visits.visited_date,
+        visit_date_precision: visitDatePrecision,
         visit_rating: visits.rating,
         visit_activities: visits.activities,
         visit_weather: visits.weather_conditions,

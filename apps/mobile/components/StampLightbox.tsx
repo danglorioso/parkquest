@@ -33,7 +33,7 @@ export interface StampLightboxStamp {
 
 type Visit = Pick<
   JournalEntry,
-  'id' | 'visited_date' | 'end_date' | 'rating' | 'notes' | 'highlight' | 'title' | 'photos' | 'cover_photo' | 'park_image_url' | 'park_code'
+  'id' | 'visited_date' | 'end_date' | 'visited_date_precision' | 'rating' | 'notes' | 'highlight' | 'title' | 'photos' | 'cover_photo' | 'park_image_url' | 'park_code'
 >;
 
 const STAMP = 170;
@@ -58,7 +58,7 @@ function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
       </View>
       <View style={styles.visitBody}>
         <View style={styles.visitTop}>
-          <Text style={styles.visitDate} numberOfLines={1}>{fmtRange(visit.visited_date, visit.end_date)}</Text>
+          <Text style={styles.visitDate} numberOfLines={1}>{fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision)}</Text>
           {visit.rating ? <Text style={styles.visitStars}>{stars(visit.rating)}</Text> : null}
         </View>
         <Text style={[styles.visitNote, !note && { color: C.inkMute }]} numberOfLines={3}>

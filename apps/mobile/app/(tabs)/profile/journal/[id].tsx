@@ -1,3 +1,4 @@
+import type { DatePrecision } from '@parkquest/types';
 import {
   Alert, Dimensions, KeyboardAvoidingView, Platform, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -61,6 +62,7 @@ interface JournalEntry {
   states: string | null;
   visited_date: string | null;
   end_date: string | null;
+  visited_date_precision?: DatePrecision;
   is_bucket_list: boolean;
   rating: number | null;
   crowd: number | null;
@@ -544,7 +546,7 @@ export default function JournalEntryScreen() {
     );
   }
 
-  const title = entry ? (entry.title || fmtDate(entry.visited_date)) : 'Entry';
+  const title = entry ? (entry.title || fmtDate(entry.visited_date, entry.visited_date_precision)) : 'Entry';
   const days  = entry ? dayCount(entry.visited_date, entry.end_date) : 0;
   const photos = entry?.photos ?? [];
 
@@ -592,7 +594,7 @@ export default function JournalEntryScreen() {
     // list either, since "when/who/what it was like" are different questions.
     type Row = { key: string; value: string };
     const tripRows: Row[] = [
-      { key: 'Visit date', value: fmtRange(entry.visited_date, entry.end_date) + (days > 1 ? ` · ${days} days` : '') },
+      { key: 'Visit date', value: fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision) + (days > 1 ? ` · ${days} days` : '') },
       { key: 'Visibility', value: capitalize(visKey) },
       ...(entry.created_at ? [{ key: 'Post date', value: fmtDate(entry.created_at) }] : []),
     ];

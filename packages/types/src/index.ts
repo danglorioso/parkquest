@@ -10,6 +10,12 @@ export * from './people';
 export * from './links';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
+
+/**
+ * How much of a visit's date is known: the exact day, a month and year, or just
+ * a year (v3 redesign; Add past trips). APIs return it next to each visit date.
+ */
+export type DatePrecision = 'day' | 'month' | 'year';
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'legendary';
 
 export interface Park {
