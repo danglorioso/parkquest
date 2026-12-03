@@ -99,11 +99,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Sunrise launch screen: static splash + animated overlay (sun rise and glow), center-out mask reveal exit kept
     - `apps/mobile/scripts/splash/build.sh` renders the layers from the design and writes both the overlay's images and the native launch image, so they always match. Rerun it after changing the art.
     - Tested on the iPhone 15 Pro and iPad Pro 11" simulators. On the iPad simulator (iPadOS 26, apps open in windows), the system shows only the background color before the app starts, then the image. Dan: check both on a real iPhone and iPad with the next TestFlight build.
-- [ ] **10. Shell**
-  - [ ] Tab bar with real Liquid Glass, the orange + in the middle
-  - [ ] Top fade, native sheets
-  - [ ] Appearance moves to Settings only
+- [x] **10. Shell**
+  - [x] Tab bar with real Liquid Glass, the orange + in the middle
+    - Explore · Map · + · Feed · You, with Search as its own glass circle (it opens the current search overlay). The capsule, lens and circle share one `GlassContainer`; the + is the solid orange button. Explore is the Parks list until session 17.
+    - Not done: the bar shrinking while scrolling (an optional system behavior in `parkquest-native-ios-patterns.md`).
+  - [x] Top fade, native sheets
+    - `components/TopFade.tsx` is on Explore. Feed and You still have their floating top bars, so they get it with their header rebuilds (sessions 11 and 14).
+    - `lib/sheets.ts` has the medium, medium + large and large presets. Log a visit stays a page sheet for now: as a formSheet, its current header overlapped itself (session 22).
+  - [x] Appearance moves to Settings only (it already was; "System" is now "Automatic")
 - [ ] **11. You / Passport, part 1**
+  - [ ] Replace the floating top bar with the in-page header and `TopFade`. When the compact header shows, it replaces the fade.
   - [ ] Passport card graphics, seal, microprint, foil stats
   - [ ] Remove the tilt only. **Don't touch the gyroscope effect.**
 - [ ] **12. You / Passport, part 2**
@@ -115,6 +120,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Dan: check the grid, since 19 of the 32 badges are green
   - [ ] Badge lightbox
 - [ ] **14. Feed**
+  - [ ] Replace the floating top bar with the in-page header and `TopFade`
   - [ ] PostCard fixes
   - [ ] Post menu restyle (Log a visit here / Add friend / Report post / Block user, red destructive items)
 - [ ] **15. Other people's profiles**
@@ -125,6 +131,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Friends screen, pull to refresh
   - [ ] Swipe to unfriend + confirm alert
 - [ ] **17. Explore, part 1**
+  - [ ] Land on Explore after sign-in. `app/index.tsx` and `AuthSync` send people to Feed, and the splash waits for the feed's first page (`SplashController`), so change all three.
   - [ ] Sixty-Four card and context cards
   - [ ] Greeting rotating from the data endpoint
 - [ ] **18. Explore, part 2**
@@ -142,6 +149,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Primer before the system prompt: Parks "Nearest" sort and the map locate button
   - [ ] Denied state handled
 - [ ] **22. Log a visit**
+  - [ ] Present it with `SHEET.large` from `lib/sheets.ts`
   - [ ] Sheet, both modes
   - [ ] Searchable park picker
   - [ ] Draft prompt
@@ -149,6 +157,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Stamped moment after logging
   - [ ] Badge-earned moment (the new one, replacing the old)
 - [ ] **24. Search and notifications**
+  - [ ] Search opens from the tab bar's circle. Make it a native sheet with `SHEET.mediumLarge`, and Notifications too. The design also puts an unread dot on the You tab.
   - [ ] Search screen
   - [ ] Notifications list
 - [ ] **25. Sign-in and create account**
