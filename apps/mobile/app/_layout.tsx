@@ -198,10 +198,9 @@ function RootStack() {
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen
         name="(modals)/log-visit"
-        options={{
-          presentation: 'modal',
-          headerShown: false,
-        }}
+        // Stays a page sheet until the Log a visit rebuild (session 22): its
+        // current header overlaps itself in a formSheet. Use SHEET.large then.
+        options={{ presentation: 'modal', headerShown: false }}
       />
       {/* No park-sheet/[id] route — the map-dot park sheet is rendered
           inline inside (tabs)/map.tsx (see ParkProfileScreen there) rather
