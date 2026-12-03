@@ -49,6 +49,8 @@ export async function GET() {
         latitude: parks.latitude,
         longitude: parks.longitude,
         stamp_glyph: parks.stamp_glyph,
+        // The v3 redesign's Stamps tab shows National Parks only.
+        is_national_park: parks.is_national_park,
         visited_date: visits.visited_date,
         end_date: visits.end_date,
         visited_date_exact: visits.visited_date_exact,
