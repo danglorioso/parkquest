@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
-import { getDefaultParkTypes } from '@/lib/settings';
+import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
 import { fullStateName } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
@@ -777,11 +777,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const [query,   setQuery]   = useState('');
   const [statusFilter,  setStatusFilter]  = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('closest');
-  // Starts as every type shown, then swaps to whatever the user's set in
-  // Profile → Appearance once that async read resolves (same setting the
-  // map tab reads — see lib/settings' getDefaultParkTypes).
+  // Starts as the default (National Parks), then swaps to whatever the
+  // user's set in Profile → Appearance once that async read resolves (same
+  // setting the map tab reads — see lib/settings' getDefaultParkTypes).
   const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(
-    () => new Set(onlyType ? [onlyType] : PARK_TYPES.map(t => t.key))
+    () => new Set(onlyType ? [onlyType] : DEFAULT_PARK_TYPES)
   );
   useEffect(() => {
     if (onlyType) return; // locked to one designation — ignore the saved default

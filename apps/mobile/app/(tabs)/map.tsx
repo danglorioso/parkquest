@@ -22,7 +22,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
-import { getDefaultParkTypes } from '@/lib/settings';
+import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { LocationPermissionModal } from '@/components/LocationPermissionModal';
 import { markLocationPromptSeen } from '@/lib/location';
@@ -706,10 +706,10 @@ export default function MapScreen() {
   // instead of three separate floating pills — see MapDetailsSheet.
   const [mapDetailsOpen, setMapDetailsOpen] = useState(false);
   const isDarkScheme = useColorScheme() === 'dark';
-  // Starts as every type shown (matches the all-parks list's own default)
-  // then swaps to whatever the user's set in Profile → Appearance, once
-  // that async read resolves — see lib/settings' getDefaultParkTypes.
-  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(PARK_TYPES.map(t => t.key)));
+  // Starts as the default (National Parks), then swaps to whatever the user's
+  // set in Profile → Appearance, once that async read resolves — see
+  // lib/settings' getDefaultParkTypes.
+  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(DEFAULT_PARK_TYPES));
   useEffect(() => { getDefaultParkTypes().then(keys => setEnabledParkTypes(new Set(keys))); }, []);
   // Last declutter result — fed back in as the sticky set so still-fitting
   // labels survive font-size changes and region nudges.

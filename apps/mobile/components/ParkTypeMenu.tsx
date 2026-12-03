@@ -1,8 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
+import { GlassIconBg } from '@/components/GlassIconBg';
 import { PARK_TYPES } from '@/lib/parkTypes';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C } from '@/lib/palette';
 
 // "Showing: National Parks ⌄" — the park-designation picker for the parks
 // list and the map. Replaced a horizontally scrolling chip row on both: with
@@ -15,7 +16,10 @@ import { STATIC as C, dyn } from '@/lib/palette';
 // Picking is one-of: "All" or a single designation. The screens still hold a
 // SET of enabled types, because the saved default (Profile → Appearance) and
 // the map's Map Details checklist can switch on any combination — that's
-// what the "3 types" label and the multiple checkmarks are for.
+// what the "3 park types" label and the multiple checkmarks are for.
+//
+// v3 redesign: "All Park Areas" and National Parks come first, then a divider,
+// then the other designations. Over the map it's a Liquid Glass pill.
 
 const ALL = '__all__';
 
@@ -37,8 +41,15 @@ export function ParkTypeMenu({ enabled, counts, onSelectOnly, onSelectAll, float
     allOn ? 'All'
     : on.length === 1 ? on[0].label
     : on.length === 0 ? 'None'
-    : `${on.length} types`;
+    : `${on.length} park types`;
   const total = PARK_TYPES.reduce((n, t) => n + (counts[t.key] ?? 0), 0);
+  const option = (t: typeof PARK_TYPES[number]) => ({
+    id: t.key,
+    title: `${t.label} (${counts[t.key] ?? 0})`,
+    // With everything on, only "All Park Areas" is checked: eight checkmarks say less than one
+    state: !allOn && enabled.has(t.key) ? 'on' as const : 'off' as const,
+  });
+  const [first, ...rest] = PARK_TYPES;
 
   return (
     <View style={st.row}>
@@ -48,17 +59,17 @@ export function ParkTypeMenu({ enabled, counts, onSelectOnly, onSelectAll, float
           if (nativeEvent.event === ALL) onSelectAll();
           else onSelectOnly(nativeEvent.event);
         }}
+        // Two inline sections draw the divider after National Parks.
         actions={[
-          { id: ALL, title: `All (${total})`, state: allOn ? 'on' : 'off' },
-          ...PARK_TYPES.map(t => ({
-            id: t.key,
-            title: `${t.label} (${counts[t.key] ?? 0})`,
-            // With everything on, only "All" is checked — eight checkmarks say less than one
-            state: !allOn && enabled.has(t.key) ? 'on' as const : 'off' as const,
-          })),
+          {
+            id: 'top', title: '', displayInline: true,
+            subactions: [{ id: ALL, title: `All Park Areas (${total})`, state: allOn ? 'on' : 'off' }, option(first)],
+          },
+          { id: 'rest', title: '', displayInline: true, subactions: rest.map(option) },
         ]}
       >
         <View style={[st.pill, floating && st.pillFloating]}>
+          {floating && <GlassIconBg interactive={false} borderRadius={18} />}
           {floating && <Text style={st.label}>Showing:</Text>}
           <Text style={st.value} numberOfLines={1}>{value}</Text>
           <Ionicons name="chevron-down" size={13} color={C.inkMute} />
@@ -85,12 +96,12 @@ const st = StyleSheet.create({
     borderColor: C.hairline,
   },
   pillFloating: {
-    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 3,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
   },
-  value: { fontSize: 13, fontWeight: '600', color: C.ink },
+  value: { fontSize: 13, fontWeight: '700', color: C.ink },
 });

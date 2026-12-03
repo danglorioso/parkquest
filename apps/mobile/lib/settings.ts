@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PARK_TYPES } from './parkTypes';
 
 export type DefaultVisibility = 'public' | 'friends' | 'private';
 
@@ -20,11 +19,13 @@ export async function setDefaultVisibility(v: DefaultVisibility): Promise<void> 
 }
 
 // Which park designations the map + all-parks list start with enabled —
-// user-configurable (Profile → Appearance), all types shown until changed.
+// user-configurable (Profile → Appearance). Until it's changed: National
+// Parks only (v3 redesign; it was every type).
 const PARK_TYPES_KEY = 'pq-default-park-types';
+export const DEFAULT_PARK_TYPES = ['national_park'];
 
 export async function getDefaultParkTypes(): Promise<string[]> {
-  const fallback = PARK_TYPES.map(t => t.key);
+  const fallback = DEFAULT_PARK_TYPES;
   try {
     const raw = await AsyncStorage.getItem(PARK_TYPES_KEY);
     if (!raw) return fallback;
