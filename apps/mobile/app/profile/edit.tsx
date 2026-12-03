@@ -620,7 +620,7 @@ export default function EditProfileScreen() {
               {([
                 { mode: 'light',  label: 'Light',  icon: 'sunny-outline' },
                 { mode: 'dark',   label: 'Dark',   icon: 'moon-outline' },
-                { mode: 'system', label: 'System', icon: 'contrast-outline' },
+                { mode: 'system', label: 'Automatic', icon: 'contrast-outline' },
               ] as { mode: ThemeMode; label: string; icon: keyof typeof Ionicons.glyphMap }[]).map(({ mode, label, icon }) => {
                 const selected = mode === themeMode;
                 return (
