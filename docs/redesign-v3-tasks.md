@@ -197,11 +197,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - `app/collection/[slug].tsx`: the banner (the collection's image, or ridgelines in its colors until there's art), glass back and share, the name and description, "N of M stamped", All · To go · Stamped, and rows with the status line and a bucket-list button. On Near you without location, a card asks for it (the system prompt for now; see session 21).
     - Share sends `parkquest.me/collections/{slug}` (`collectionUrl()` in `packages/types`), a page session 33 builds.
   - Checked in the simulator with made-up visits, interests and a Denver location, light and dark: Explore, the sheet, Dark Sky Parks and Near you. Not yet signed in with real data, or any of the taps (Looks good, Edit, the bookmarks, filters, share).
-- [ ] **19. Park page**
-  - [ ] Forecast, friends +N, disclaimer
-  - [ ] Bottom action bar
+- [x] **19. Park page**
+  - [x] Forecast, friends +N, disclaimer
+    - Forecast: a 7-day strip of 104pt cards that snaps card by card and runs to the screen edge (day, emoji, high in bold, low, condition), with the NPS climate text below. Each day's low now comes from the night right after it: pairing them by position put tonight's low under tomorrow whenever the forecast started at night. Long conditions wrap to two lines instead of being cut off.
+    - Friends: up to 3 faces (friends first), then a "+N" circle on top, and "Maya & Jon and 3 others have visited" (only friends are named; "4 ParkQuest members have visited" without friends). `/api/parks/{code}/visitors` already follows the privacy rule (friends' non-private visits, others only with open profiles and public posts, blocks excluded both ways, and blocking ends a friendship), so +N never counts anyone hidden. Small faces' initials now fit (`Avatar` under 30pt).
+    - Disclaimer: the copy was already exact; spacing matches the design.
+  - [x] Bottom action bar
+    - On the pushed park page: 34pt above the bottom edge (20pt without a home indicator), 20pt side margins, over a 130pt fade. One pill and one 52pt circle: Log a visit + bookmark, or for a visited park Log another visit + a pencil circle for Edit last visit (it was two half-width pills, which Liquid Glass wouldn't split evenly, and a visited park can't use the bookmark).
+    - The map's full park sheet still shows Apple's tab bar: `NativeTabs` (expo-router 6.0) has no way to hide it, so the bar sits above it there. See session 20.
+  - Checked in the simulator on Zion with made-up friends, light and dark, both states. Not yet signed in with real friends, or any taps.
 - [ ] **20. Map**
   - [ ] Designation menu, Map options, controls, decluttered labels
+  - The design hides the tab bar on the full park page. The pushed page has none, but the map's sheet at full height still shows Apple's tab bar (`NativeTabs` can't hide it). If a newer expo-router adds a way, hide it when the sheet is full; otherwise leave it and tell Dan.
   - [ ] Offline pill (data from N hours/days ago)
   - [ ] **Don't rebuild the half sheet → full park animation or its parallax.**
 - [ ] **21. Location primer**
