@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Animated, Dimensions, Easing, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  ActivityIndicator, Animated, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
   Text, TouchableOpacity, View, Alert, useColorScheme,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,19 +9,14 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { HeaderBlurFade } from '@/components/HeaderBlurFade';
 import { passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
 import { BadgeDetailModal, BadgePatch } from '@/components/BadgeDetailModal';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { StampDetailModal } from '@/components/StampDetailModal';
-import { Wordmark } from '@/components/Wordmark';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
 import { ParkStamp } from '@/components/ParkStamp';
 import type { CustomStampGlyph } from '@parkquest/types';
-import { NotificationBell } from '@/components/NotificationCenter';
 import { EmptyState } from '@/components/EmptyState';
 import {
   PassportBackdrop, PASSPORT_CARD_INSET, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS,
@@ -30,6 +25,7 @@ import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { useTabBarSpace } from '@/lib/tabBar';
+import { TopFade } from '@/components/TopFade';
 import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 
@@ -39,8 +35,13 @@ const GOLD = '#F0C550';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 const SCREEN_W = Dimensions.get('window').width;
-// Cream frame above the hole (between the top bar and the card's top edge).
+// Cream frame below the hole, between the card and the section under it.
 const HOLE_TOP_PAD = 20;
+// The page header ("Your passport / You" and the gear) is part of the page:
+// it starts 72pt down on Dynamic Island iPhones, and the card sits 14pt
+// under it.
+const HEADER_H = 56;
+const HEADER_GAP = 14;
 
 // SVG path for the page's cream "frame": a full-width rect with the card's
 // rounded rect cut out of it (evenodd), so the passport backdrop shows
@@ -207,11 +208,8 @@ export default function ProfileScreen() {
   const tabBarSpace = useTabBarSpace();
   const { user }     = useUser();
   const { signOut }  = useClerk();
-  // Floating glass top bar — duplicated from the feed screen's header so both
-  // tabs share the same look (blur/glass fill, safe-area math, hairline).
   const insets = useSafeAreaInsets();
-  const TOP_BAR_H = insets.top + 50;
-  const barGlass = liquidGlassAvailable && GlassView != null && GlassContainer != null;
+  const HEADER_TOP = insets.top + 13;
   const isDark = useColorScheme() === 'dark';
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
@@ -267,7 +265,7 @@ export default function ProfileScreen() {
   // render below and PassportBackdrop's own comment. Its rect: HOLE_TOP
   // from the screen top (at scroll 0), PASSPORT_CARD_INSET from the sides,
   // and as tall as the backdrop reports its card block to be.
-  const HOLE_TOP = TOP_BAR_H + HOLE_TOP_PAD;
+  const HOLE_TOP = HEADER_TOP + HEADER_H + HEADER_GAP;
   const [holeH, setHoleH] = useState(0);
   // True once the REAL cover (PassportBackdrop) has reported its own card
   // height — until then the hole sizes itself off the skeleton's height
@@ -312,10 +310,27 @@ export default function ProfileScreen() {
   // the passport is closed so its card block stays glued to the hole as
   // this page scrolls (the hole scrolls; the backdrop otherwise wouldn't).
   const scrollY = useRef(new Animated.Value(0)).current;
+  // The compact header shows once the passport's name row has scrolled up
+  // behind the status bar (its threshold is set below, once the hole and the
+  // card's avatar row are known), and hides again when it comes back.
+  const [compactShown, setCompactShown] = useState(false);
+  const compactAtRef = useRef(Number.MAX_VALUE);
   const onProfileScroll = useMemo(
-    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }),
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+      useNativeDriver: true,
+      listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+        const show = e.nativeEvent.contentOffset.y > compactAtRef.current;
+        setCompactShown(prev => (prev === show ? prev : show));
+      },
+    }),
     [scrollY],
   );
+  const compactAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(compactAnim, {
+      toValue: compactShown ? 1 : 0, useNativeDriver: true, damping: 22, stiffness: 260, mass: 1,
+    }).start();
+  }, [compactShown, compactAnim]);
 
   // Pull-to-refresh spins its OWN native indicator — must not also swap the
   // whole page to the full-screen loading state (the `loading && !profile`
@@ -543,68 +558,68 @@ export default function ProfileScreen() {
     }).start(() => setPassportOpen(false));
   }, [passportForeground]);
 
-  // Floating glass top bar — duplicated from the feed screen's header
-  // (same wordmark + notification/settings actions, same
-  // blur/glass fill and safe-area math) so both tabs match exactly.
-  const topBarActions = (
-    <View style={styles.topBarActions}>
-      <NotificationBell style={styles.iconBtn} />
-      <TouchableOpacity
-        style={styles.iconBtn}
-        activeOpacity={0.8}
-        onPress={() => router.push('/profile/edit' as never)}
-      >
+  const openSettings = () => router.push('/profile/edit' as never);
+
+  // "Your passport / You" and the gear. Part of the page: it scrolls (and
+  // zooms away with the frame when the passport opens).
+  const pageHeader = (
+    <View style={[styles.pageHeader, { top: HEADER_TOP }]} pointerEvents="box-none">
+      <View>
+        <Text style={styles.pageEyebrow}>Your passport</Text>
+        <Text style={styles.pageTitle}>You</Text>
+      </View>
+      <TouchableOpacity style={styles.gearBtn} activeOpacity={0.8} onPress={openSettings} accessibilityLabel="Settings">
         <GlassIconBg />
-        <Ionicons name="settings-outline" size={22} color={C.inkSoft} />
+        <Ionicons name="settings-outline" size={21} color={C.inkSoft} />
       </TouchableOpacity>
     </View>
   );
 
-  const topBar = (
-    <View style={[styles.topBar, { height: TOP_BAR_H }]}>
-      {barGlass && GlassView && GlassContainer ? (
-        <GlassContainer style={StyleSheet.absoluteFill}>
-          <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" tintColor={isDark ? '#171511' : '#F2EBDB'} />
-          {/* Fades the glass tint to fully transparent by the bar's own
-              bottom edge — same height, no hard cutoff */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={isDark
-              ? ['rgba(23,21,17,0.5)', 'rgba(23,21,17,0.22)', 'rgba(23,21,17,0)']
-              : ['rgba(242,235,219,0.5)', 'rgba(242,235,219,0.22)', 'rgba(242,235,219,0)']}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-            <View style={{ height: 44, justifyContent: 'center' }}>
-              <Wordmark onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
-            </View>
-            {topBarActions}
+  // The name row sits beside the avatar, so the avatar's rect marks it.
+  // Until the card reports it, a plain distance stands in.
+  const nameBottom = avatarRect ? avatarRect.y + avatarRect.height : 120;
+  compactAtRef.current = HOLE_TOP + nameBottom - insets.top - 7;
+  const COMPACT_H = insets.top + 56;
+  const compactHeader = (
+    <Animated.View
+      pointerEvents={compactShown && !passportOpen ? 'auto' : 'none'}
+      style={[styles.compactHeader, {
+        height: COMPACT_H,
+        paddingTop: insets.top,
+        opacity: compactAnim,
+        transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0] }) }],
+      }]}
+    >
+      <View style={styles.compactAvatarRing}>
+        {avatarUrl ? (
+          <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
+        ) : (
+          <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
+            <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
           </View>
-        </GlassContainer>
-      ) : (
-        <>
-          {/* Blur + tint that both dissolve toward the bar's bottom edge —
-              no hard line where the blur stops. Shared with the feed tab. */}
-          <HeaderBlurFade isDark={isDark} />
-          <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-            <View style={{ height: 44, justifyContent: 'center' }}>
-              <Wordmark onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
-            </View>
-            {topBarActions}
-          </View>
-        </>
-      )}
-    </View>
+        )}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
+        <Text style={styles.compactSub} numberOfLines={1}>
+          {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
+        </Text>
+      </View>
+      <TouchableOpacity style={styles.compactGear} activeOpacity={0.8} onPress={openSettings} accessibilityLabel="Settings">
+        <GlassIconBg />
+        <Ionicons name="settings-outline" size={19} color={C.inkSoft} />
+      </TouchableOpacity>
+    </Animated.View>
   );
 
   if (loading && !profile) {
     return (
       <View style={styles.screen}>
-        <View style={{ flex: 1, marginTop: TOP_BAR_H, alignItems: 'center', justifyContent: 'center' }}>
+        {pageHeader}
+        <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator size="large" color={C.primary} />
         </View>
-        {topBar}
+        <TopFade />
       </View>
     );
   }
@@ -612,7 +627,8 @@ export default function ProfileScreen() {
   if (error && !profile) {
     return (
       <View style={styles.screen}>
-        <View style={{ flex: 1, marginTop: TOP_BAR_H, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+        {pageHeader}
+        <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load</Text>
           <TouchableOpacity
@@ -622,7 +638,7 @@ export default function ProfileScreen() {
             <Text style={{ color: '#FFFBF1', fontWeight: '700', fontSize: 14 }}>Retry</Text>
           </TouchableOpacity>
         </View>
-        {topBar}
+        <TopFade />
       </View>
     );
   }
@@ -701,10 +717,8 @@ export default function ProfileScreen() {
             refreshing={refreshing}
             onRefresh={handleRefresh}
             tintColor={C.primary}
-            // The floating top bar overlaps content now (it blurs what
-            // scrolls under it) — without this the spinner sits hidden
-            // behind it, same fix as the feed tab's own pull-to-refresh.
-            progressViewOffset={TOP_BAR_H}
+            // Below the status bar and the top fade.
+            progressViewOffset={insets.top}
           />
         }
       >
@@ -726,6 +740,8 @@ export default function ProfileScreen() {
               <Path d={framePaths.hole} fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth={0.5} />
             )}
           </Svg>
+          {/* After the frame, which would otherwise paint over it. */}
+          {pageHeader}
           {/* Painted over the (possibly still blank) hole until the real
               cover reports its own height — see PassportSkeleton above. */}
           {!cardMeasured && (
@@ -1137,9 +1153,10 @@ export default function ProfileScreen() {
         </Animated.View>
       </Animated.ScrollView>
 
-      <Animated.View style={[StyleSheet.absoluteFillObject, pageZoomStyle]} pointerEvents="box-none">
-        {topBar}
-      </Animated.View>
+      {/* The compact header replaces the fade while it's showing. Neither
+          zooms with the page; both go when the passport opens. */}
+      {!passportOpen && !compactShown && <TopFade />}
+      {compactHeader}
 
       {selectedBadge ? (
         <BadgeDetailModal
@@ -1329,34 +1346,62 @@ const styles = StyleSheet.create({
     marginTop: 24, marginHorizontal: 16,
   },
 
-  // Floating glass top bar — duplicated verbatim from the feed screen.
-  topBar: {
+  // Page header: "Your passport / You" and the gear.
+  pageHeader: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    height: HEADER_H,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  pageEyebrow: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  pageTitle: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink },
+  gearBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: 'hidden',
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Compact header that slides down once the passport's name scrolls away.
+  compactHeader: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 10,
-    overflow: 'hidden',
-  },
-  topBarInner: {
+    zIndex: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 8,
+    gap: 10,
+    paddingHorizontal: 20,
+    backgroundColor: C.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.hairline,
   },
-  topBarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  // A gold ring with a thin gap of page color between it and the photo.
+  compactAvatarRing: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: GOLD,
+    padding: 1.5,
+    backgroundColor: C.bg,
   },
-  iconBtn: {
-    // 44pt — the app-wide round icon button size (matches the park page
-    // header buttons).
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  compactAvatar: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden' },
+  compactInitial: { fontSize: 15, fontWeight: '800', color: GOLD },
+  compactName: { fontSize: 16, fontWeight: '800', color: C.ink },
+  compactSub: { fontSize: 12, color: C.inkMute, marginTop: 1 },
+  compactGear: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 0.5,
     borderColor: C.hairline,
