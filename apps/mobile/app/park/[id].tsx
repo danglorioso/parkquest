@@ -639,7 +639,7 @@ export function ParkProfileScreen({
     setPark(prev => { if (!prev) setLoading(true); return prev; });
 
     // Fully offline — skip the network entirely and read whatever the "download
-    // for offline" flow (profile/edit.tsx) has cached for this park, instead of
+    // for offline" flow (settings/offline.tsx) has cached for this park, instead of
     // leaving the screen on its "failed to load" state.
     if (!isOnline) {
       const [parksCache, npsCache] = await Promise.all([loadOfflineParks(), loadOfflineParksNps()]);

@@ -227,22 +227,8 @@ function RootStack() {
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
       />
-      <Stack.Screen
-        name="profile/edit"
-        // Native back item with the label hidden ('minimal') — suppresses the
-        // ugly "(tabs)" fallback label without a custom headerLeft. A custom
-        // view here fought iOS 26's automatic bar-button capsule (oval shape,
-        // off-center chevron); the system item renders it correctly.
-        options={{ ...HEADER, title: 'Settings', headerBackButtonDisplayMode: 'minimal' }}
-      />
-      <Stack.Screen
-        name="profile/security"
-        options={{ ...HEADER, title: 'Sign-in & Security', headerBackTitle: 'Settings' }}
-      />
-      <Stack.Screen
-        name="profile/moderation"
-        options={{ ...HEADER, title: 'Privacy & Moderation', headerBackTitle: 'Settings' }}
-      />
+      {/* Settings (v3 redesign): one sheet with its own stack (app/settings). */}
+      <Stack.Screen name="settings" options={SHEET.large} />
       <Stack.Screen
         name="user/[id]"
         options={{ ...HEADER, headerBackTitle: 'Back' }}

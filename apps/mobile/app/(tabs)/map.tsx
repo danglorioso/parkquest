@@ -1049,7 +1049,7 @@ export default function MapScreen() {
   loadVisitsRef.current = loadVisits;
   // Refreshes parks/dot status on every focus-regain — which fires far more
   // often than just "switched tabs and back": pushing ANY screen on top of
-  // the tabs navigator (log-visit, a journal entry, profile/edit, ...) also
+  // the tabs navigator (log-visit, a journal entry, settings, ...) also
   // blurs then re-focuses this screen when it's dismissed, since the sheet
   // is inline here now rather than a screen of its own insulating it from
   // that. This used to also clear `selectedPark` on every focus-regain —

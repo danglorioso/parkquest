@@ -481,7 +481,7 @@ export default function ProfileScreen() {
     }).start(() => setPassportOpen(false));
   }, [passportForeground]);
 
-  const openSettings = () => router.push('/profile/edit' as never);
+  const openSettings = () => router.push('/settings' as never);
 
   // "Your passport / You" and the gear. Part of the page: it scrolls (and
   // zooms away with the frame when the passport opens).
@@ -808,7 +808,7 @@ export default function ProfileScreen() {
             <NavRow
               icon="settings-outline"
               label="Settings"
-              onPress={() => router.push('/profile/edit' as never)}
+              onPress={openSettings}
             />
             <View style={styles.rowDivider} />
             <NavRow

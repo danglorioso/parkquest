@@ -52,6 +52,12 @@ export function dayCount(start: string | null, end: string | null): number {
 }
 
 /** Compact relative time for feed-style timestamps: "just now", "5m", "3h", "2d", then a date. */
+/** relTime as a phrase: "5m ago", "2d ago", "just now", or "Nov 21". */
+export function agoText(iso: string): string {
+  const r = relTime(iso);
+  return /^\d+[mhd]$/.test(r) ? `${r} ago` : r;
+}
+
 export function relTime(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
   if (diff < 60)        return 'just now';
