@@ -31,6 +31,7 @@ import { useLandingReady } from '../lib/landingReady';
 import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
+import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
 // frame underneath it, then fades out quickly. Called here, at module scope,
@@ -82,6 +83,8 @@ function AuthSync() {
   const router = useRouter();
   const wasSignedIn = useRef(false);
   const pushRequested = useRef(false);
+  // Settings › Offline data › Update automatically: weekly, on Wi-Fi.
+  useOfflineAutoUpdate(!!isSignedIn, getToken);
 
   useEffect(() => {
     if (!isLoaded || (segments as string[]).length === 0) return;
