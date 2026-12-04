@@ -21,7 +21,7 @@ import { VisitStatsStrip, VisitFacts, hasVisitDetails } from '@/components/Visit
 import { blockUser, sendFriendRequest } from '@/lib/api';
 import { emitUserBlocked } from '@/lib/blocking';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { relTime } from '@/lib/dates';
+import { fmtDate, relTime } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
 import { fullStateName } from '@/lib/stateNames';
@@ -29,7 +29,7 @@ import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph } from '@parkquest/types';
+import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph, type DatePrecision } from '@parkquest/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -63,6 +63,7 @@ export interface FeedPost {
   visibility?: string | null;
   // visit metadata
   visit_date: string | null;
+  visit_date_precision?: DatePrecision;
   visit_rating: number | null;
   visit_activities: string[] | null;
   visit_weather: string[] | null;
@@ -109,6 +110,8 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // items already render in, so the leading SF Symbol matches instead of
 // staying the same ink tone as the non-destructive rows.
 const MENU_DESTRUCTIVE = '#FF3B30';
+// Older than this when posted, a visit post shows its trip date (tripLine).
+const THROWBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -1203,6 +1206,12 @@ function PostCardImpl({
   // "On your list", or "✓ You've been" for a park you've visited (it can't be
   // bucket-listed: POST /api/visits would wipe the dated visit's
   // visited_date). Nothing on your own posts or badge posts.
+  // A past trip posted later (written up from a stamp, or logged late) says
+  // when it was, since the feed sorts by when it was posted.
+  const tripLine = post.visit_date
+    && new Date(post.created_at).getTime() - new Date(post.visit_date).getTime() > THROWBACK_MS
+    ? `Visited ${fmtDate(post.visit_date, post.visit_date_precision ?? 'day')}`
+    : null;
   const bucketState: 'been' | 'bucket' | null =
     isBadge || !post.park_code || isOwnPost ? null : post.viewer_visited ? 'been' : 'bucket';
 
@@ -1345,6 +1354,7 @@ function PostCardImpl({
             <Text style={styles.handleText} numberOfLines={1}>
               {post.username ? `@${post.username} · ` : ''}
               {relTime(post.created_at)}
+              {tripLine ? ` · ${tripLine}` : ''}
             </Text>
             {visibility != null && (
               <Ionicons
