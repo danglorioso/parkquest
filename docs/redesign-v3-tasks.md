@@ -279,6 +279,11 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Finishing a sign-up (email code, or "One last thing." for a new Apple or Google account) marks onboarding pending before the session goes live, so the auth screen and AuthSync both go to `/onboarding`. Existing accounts never see it. The flag is in memory (`lib/onboarding.ts`): if the app is closed mid-way, onboarding is skipped, and interests and stamps can still be added from Explore and +.
     - The old 4-card walkthrough (`OnboardingWalkthrough`, shown once per phone over the tabs) is deleted.
   - Checked in the simulator with a made-up account, every step, light and dark. Not yet: a real sign-up reaching it, the taps, saving stamps, or the Badge moments afterwards.
+  - Added after (Dan, Dec 3): writing up past trips as full posts.
+    - Any stamp without a post (from onboarding or Add past trips) can be shared as one. Its editor (Log one visit, editing) shows "Share as a post" above the caption; on, saving posts it with its photos and caption ("Save and share"). A Private visit stays off the feed. `GET /api/visits/[id]` now returns `post_id` (additive), which also lets the journal's pencil edit the post's caption.
+    - Two ways in: "Share as a post" on the journal entry, and "Write up Yosemite" chips on the onboarding reveal, which open the editor over Explore with the switch on. On that path the onboarding Badge moments are skipped (they'd sit under the sheet); the badges still arrive as notifications.
+    - Dan chose to put them at the top of friends' feeds like any post. A post made more than 30 days after its trip shows "Visited 2019" (or the full date) after the time in its header.
+    - Checked in the simulator: the editor with the switch, and the reveal chips, light and dark. `post_id` checked on the dev server with pqtest's visits (both have none). Not yet: actually sharing one, the journal entry button, or the header date on a real post.
 - [ ] **27. Settings, part 1**
   - [ ] Settings root restyle
     - Add the Preferences → Interests row (subtitle: your interests). It opens the existing `/interests` sheet.
@@ -319,6 +324,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **35. Passport and badges**
   - [ ] Passport, badge lightbox, stamp lightbox
   - Show year-only visit dates as "2023": the APIs return `visited_date_precision` / `visit_date_precision` ('day' | 'month' | 'year'). Same for the feed and profiles in session 36.
+  - Posts of past trips: after the time, "Visited 2019" when a post came more than 30 days after its trip, as in the app's PostCard (session 26). The web can't share a stamp as a post yet; add it to the web log-visit editor too.
   - The web needs the patch too: port the geometry in `apps/mobile/components/BadgePatch.tsx` and the icons in `badgeIcons.ts` (or move both into `packages/types` so the apps share them).
 - [ ] **36. Feed and profiles**
   - [ ] Feed, post menu
