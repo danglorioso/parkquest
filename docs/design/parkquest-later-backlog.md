@@ -135,3 +135,9 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Today:** the pushed park page (from Explore, Feed and You) has no tab bar. The map's park sheet is drawn inside the Map tab, so at full height Apple's tab bar stays, and the action bar sits above it.
 - **Why:** `NativeTabs` (expo-router 6.0, react-native-screens 4.16) has no way to hide the tab bar, only single tabs.
 - **To consider later:** check newer expo-router releases for a tab-bar-hidden option, then hide it while the sheet is full. Don't rebuild the half sheet → full park animation to get there.
+
+## Notification switches waiting for their features  (owner decision, Dec 4, 2026)
+
+- **Today:** Settings › Notifications lists only Push, Friend requests, Likes, Comments and Badges, the kinds that send a push.
+- **Waiting:** Friends' visits (they make in-app notifications but no push; `notifyFriendsOfVisit` in `api/visits/route.ts`), Seasonal picks, Fee-free days, Monthly recap email and ParkQuest news. Their saved settings already exist (`NotificationPreferences` in `packages/types`, with defaults), so each one only needs its sender plus a row in `app/settings/notifications.tsx`.
+

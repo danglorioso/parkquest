@@ -302,14 +302,26 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Dan, Dec 4: build both switches. `privacy.suggest_me` and `privacy.show_activity` (on unless turned off; stored in the existing `user_preferences.privacy` JSON, no database change). People you may know skips anyone who turned Suggest me off (`/api/users/suggestions`), and a friends list shows no latest-visit line for a friend who turned Show my activity off (`/api/friends`). Checked on the dev server with pqtest, whose test settings row was removed after.
     - The page: Who sees new visits (Public · Friends · Private, the default for new visits), Profile (the three switches), Location (its state, opens iOS Settings), Blocked (Unblock) and Your reports (status, date, Withdraw).
   - Checked in the simulator with a made-up account, light and dark: the hub, all six pages and the footer. The nested stack sizes correctly inside the sheet. Not yet: any taps, a real signed-in account (connected accounts, sessions, saving a switch), or the Interests sheet opening over Settings.
-- [ ] **28. Settings, part 2**
-  - [ ] Notifications (new)
+- [x] **28. Settings, part 2**
+  - [x] Notifications (new)
     - Add its row to the hub's Privacy group (`app/settings/index.tsx`), with "Push on · friends, posts, badges". Email, Default map view and Offline data already have pages in the Settings sheet from session 27: finish those in place.
-  - [ ] Change email (multi-step)
+    - `app/settings/notifications.tsx`: Push notifications (the master switch, with what iOS allows: "Allowed in iOS Settings", or "Off in iOS Settings" in red, which opens them), then Friend requests, Likes, Comments and Badges, which dim while push is off. Saved with `PUT /api/preferences`, which the server already follows for every push.
+    - Dan, Dec 4: only the kinds that send something are listed. Friends' visits (in-app only today, no push), seasonal picks, fee-free days, the monthly recap and ParkQuest news wait for their features (`parkquest-later-backlog.md`).
+  - [x] Change email (multi-step)
     - Clerk's "Primary email address changed" email is on in the test instance. Change a test account's email there and check that the old address gets it. If it doesn't, add a server step that sends the heads-up through Resend with `emailChangedEmail()`. Hide part of the new address, as in the design.
     - Clerk can ask people to confirm it's them before changing an email. Handle that step.
-  - [ ] Offline data
-  - [ ] Default map view
+    - Three steps: the current address and a new one (Send code waits for a valid address), the six code boxes with "Use a different email" and "Resend in 0:42", then "Email updated" with Done. An unconfirmed address is removed if you leave half-way.
+    - Confirm it's you: Clerk's `useReverification` around adding the address and making it primary, with our own step (`components/ConfirmIdentity.tsx`): your password, or a code to your current email if there's no password, and Cancel. It can wrap Sign-in & security's changes too if Clerk asks there.
+    - The test instance's notice is on and sent by Clerk ("Your ParkQuest email address was updated"), but who gets it needs a real inbox. Until that's known, the done step doesn't promise a heads-up.
+    - [ ] Dan: in a dev build, change a test account's email to another address you can read. Check whether the OLD address gets Clerk's notice. If it does, nothing else is needed (and the done step can say a heads-up went there). If not, Claude adds the Resend heads-up with part of the new address hidden (Dan, Dec 4).
+  - [x] Offline data
+    - The card shows "323 parks · 0.7 MB · updated 20h ago" (the saved data's size, photos not counted) and Update now, which becomes a progress bar ("Saving photos · 214 of 323"). The caption says what's saved and what needs a connection.
+    - Update automatically (on unless turned off): when the app opens or comes back on Wi-Fi and the saved details are a week old or missing, they're refreshed quietly (`lib/offlineUpdate.ts`, from AuthSync). `/api/parks/nps-all` keeps the NPS answer for a day, so this doesn't add NPS calls.
+    - Include park photos (Dan, Dec 4: off unless turned on): one photo per park, about 190 MB; turning it on saves them right away. Behavior change: Update now used to save every park's whole gallery without asking. Photos still save as you look at them.
+  - [x] Default map view
+    - Show (All, Visited, Bucket list, To go) and Park types with each type's count, "All Park Areas" (tapping it when everything's on goes back to National Parks), and at least one type stays on. Saved on the phone and to your account (`map_view` in `/api/preferences`), so another phone picks it up.
+    - The map opens on the saved Show and goes back to it when you tap Home or the Map tab again (it always went back to All). A deep link with a filter (the passport's stats) still wins.
+  - Checked in the simulator with a made-up account, light and dark: the hub row, Notifications, all of Email's steps and Confirm it's you, Offline data idle and saving, Default map view, and the map opening on Visited. Not yet: any taps, saving a switch, a real email change, Clerk asking to confirm it's you, or a weekly update on Wi-Fi.
 - [ ] **29. iPad, part 1**
   - [ ] Check Apple's tab bar on iPad first (it moves to the top on iPadOS 18 and later) and decide how it fits with the sidebar. The floating + is placed for the iPhone bar.
   - [ ] Sidebar layout at ≥700pt, all orientations in `app.json`
@@ -345,6 +357,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
 - [ ] **38. Friends and Settings full pages**
   - Settings → Privacy & moderation needs the same two new switches as the app (session 27): Suggest me to others and Show friends my activity (`privacy.suggest_me`, `privacy.show_activity`), plus Private profile's wording.
+  - Settings → Notifications and Default map view use the same saved settings as the app (session 28): `notifications` and `map_view` in `/api/preferences`. The web map should open on `map_view.show` too.
 - [ ] **39. Public signed-out pages**
   - [ ] Park, parks list, map, contact, terms, privacy
   - [ ] Redaction checked against the API, not just the UI
