@@ -103,7 +103,13 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ badges: badgesWithStatus, stats });
+    // v3 redesign: the badges this request just awarded, so the app can show
+    // the Badge earned moment right after logging a visit.
+    return NextResponse.json({
+      badges: badgesWithStatus,
+      stats,
+      newly_earned: newBadges.filter((b) => earnedIds.has(b.badge_id)).map((b) => b.badge_id),
+    });
   } catch (error) {
     console.error('Error fetching badges:', error);
     return NextResponse.json({ error: 'Failed to fetch badges' }, { status: 500 });

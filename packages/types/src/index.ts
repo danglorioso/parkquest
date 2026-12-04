@@ -215,6 +215,8 @@ export interface UserStats {
 export interface BadgesResponse {
   badges: Badge[];
   stats: UserStats;
+  /** v3 redesign: ids of the badges awarded by this request (just earned). */
+  newly_earned?: string[];
 }
 
 // ── Custom badges (admin-defined) ───────────────────────────────────────────
