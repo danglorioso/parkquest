@@ -26,3 +26,10 @@ export function useFeedColumns(): 1 | 2 {
 // rotating doesn't break it (both iPad orientations are wider, so it's the
 // same width either way). Phones are narrower, so nothing changes there.
 export const YOU_COLUMN = 600;
+
+// Map (v3 redesign, iPad): the park sheet is a column this wide on the left,
+// inset from the edge, instead of spanning the screen. Its half and full
+// stops work as on iPhone.
+export const MAP_PANEL_W = 440;
+export const MAP_PANEL_INSET = 16;
+

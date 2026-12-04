@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, DeviceEventEmitter, Dimensions, Easing, Keyboard, Platform,
   Pressable, StyleSheet,
-  Text, TextInput, TouchableOpacity, View, useColorScheme,
+  Text, TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
@@ -16,7 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, useLogButtonBottom, useTopInset } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
+import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -681,6 +682,13 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets();
   // On iPad the controls sit under Apple's top tab bar.
   const topInset = useTopInset();
+  // iPad at full width: the park sheet is a column on the left (v3 redesign).
+  const sidePanel = useTabBarOnTop();
+  const { width: mapW } = useWindowDimensions();
+  // Where a selected park should land across the screen: the middle of what
+  // the side panel leaves visible.
+  const panelRight = MAP_PANEL_INSET + MAP_PANEL_W;
+  const sideTargetX = (panelRight + (mapW - panelRight) / 2) / mapW;
   const logButtonBottom = useLogButtonBottom();
   const router = useRouter();
   const { parkCode: focusParkCode, filter: focusFilter, zoomClose: focusZoomClose } = useLocalSearchParams<{ parkCode?: string; filter?: FilterStatus; zoomClose?: string }>();
@@ -1101,13 +1109,23 @@ export default function MapScreen() {
   // general recenter-on-select.
   const revealAboveSheet = useCallback((park: ParkForMap) => {
     const r = currentRegionRef.current;
+    // iPad: the panel is on the left, so move a dot it would cover sideways.
+    if (sidePanel) {
+      const xFrac = 0.5 + (park.longitude - r.longitude) / r.longitudeDelta;
+      if (xFrac > panelRight / mapW + 0.04) return;
+      mapRef.current?.animateToRegion(
+        { ...r, longitude: park.longitude - (sideTargetX - 0.5) * r.longitudeDelta },
+        350
+      );
+      return;
+    }
     const yFracFromTop = 0.5 + (r.latitude - park.latitude) / r.latitudeDelta;
     if (yFracFromTop <= 0.5) return;
     mapRef.current?.animateToRegion(
       { ...r, latitude: park.latitude - 0.25 * r.latitudeDelta },
       350
     );
-  }, []);
+  }, [sidePanel, panelRight, mapW, sideTargetX]);
 
   // Marks the dot selected (bigger halo, visible beneath the sheet's half
   // detent) and presents the shared park profile page — ParkProfileScreen,
@@ -1167,10 +1185,13 @@ export default function MapScreen() {
   const zoomToPark = useCallback((latitude: number, longitude: number) => {
     const delta = 0.08;
     mapRef.current?.animateToRegion(
-      { latitude: latitude - 0.25 * delta, longitude, latitudeDelta: delta, longitudeDelta: delta },
+      sidePanel
+        // iPad: right of the side panel.
+        ? { latitude, longitude: longitude - (sideTargetX - 0.5) * delta, latitudeDelta: delta, longitudeDelta: delta }
+        : { latitude: latitude - 0.25 * delta, longitude, latitudeDelta: delta, longitudeDelta: delta },
       500
     );
-  }, []);
+  }, [sidePanel, sideTargetX]);
 
   // Deep links (park profile's "View on full map", passport stats) land here
   // with ?parkCode=X. Present that park's sheet exactly once per arrival:
@@ -1433,7 +1454,7 @@ export default function MapScreen() {
           to a different park while one's open remounts fresh (see
           handleSelectPark) rather than reusing stale internal state. */}
       {selectedPark && (
-        <View style={styles.sheetWrap} pointerEvents="box-none">
+        <View style={[styles.sheetWrap, sidePanel && styles.sheetWrapSide]} pointerEvents="box-none">
           <ParkProfileScreen
             key={selectedPark.park_code}
             {...parkSheetProps(selectedPark)}
@@ -1479,6 +1500,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,
     zIndex: 50,
+  },
+  // iPad: a column on the left instead of the full width.
+  sheetWrapSide: {
+    right: undefined,
+    left: MAP_PANEL_INSET,
+    width: MAP_PANEL_W,
   },
 
   // Search bar

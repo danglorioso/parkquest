@@ -34,7 +34,7 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
@@ -507,7 +507,10 @@ export function ParkProfileScreen({
   const [sheetFull, setSheetFull] = useState(false);
   // 20, not the old 32 — moved closer to the grab pill (top:10, 5px tall)
   // to free up more of the hero image below the header row while peeked.
-  const headerTop = inSheet ? (sheetFull ? insets.top + 8 : 20) : insets.top + 8;
+  // On iPad the map's sheet sits under Apple's top tab bar when full, so its
+  // buttons go below the bar (the pushed page has no tab bar).
+  const barInset = useTopInset() - insets.top;
+  const headerTop = inSheet ? (sheetFull ? insets.top + barInset + 8 : 20) : insets.top + 8;
 
   const [park,         setPark]         = useState<Park | null>(() => hasSeed ? {
     park_code: id, name: seedName!, states: seedStates ?? '',
