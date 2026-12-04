@@ -267,11 +267,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Sign in with email (`login.tsx`): glass back, "Sign in / Use your email or username.", sentence-case fields with Show, Forgot password? (code boxes and a new password with a strength meter), "Don't have an account? Create one". The auth screens have no native headers now.
   - [x] Create account, verification code step
     - One form (`sign-up.tsx`): Apple / Google side by side (they run the sign-in screen's flow), "or with email", first and last name, a username with a live "Available" check (`GET /api/username-available`, which asks Clerk), email, a password with a strength meter (8+ characters), and the Terms checkbox with "I'm at least 13". Create account stays disabled until it's all in. The username and name go into Clerk's sign-up, so the code finishes the account.
-    - Verify: six code boxes (iOS can fill them from Mail), "Didn't get it? Resend code · check your spam folder", then Explore (onboarding comes in session 26).
+    - Verify: six code boxes (iOS can fill them from Mail), "Didn't get it? Resend code · check your spam folder", then onboarding (session 26).
   - Checked in the simulator signed out, light and dark: Welcome, Welcome back, Sign in, Create account and Verify. The username check ran against the dev Clerk instance. Not yet: an actual sign-in or sign-up, Apple or Google, or the taps.
-- [ ] **26. Onboarding**
-  - [ ] Steps 1–4 (simple and fun), park picks, skip
-  - [ ] Shows once per new account
+- [x] **26. Onboarding**
+  - [x] Steps 1–4 (simple and fun), park picks, skip
+    - `app/onboarding.tsx`, a full-screen step with no swipe back, a 4-part progress bar and Back / Skip on the middle steps. Welcome: your empty passport (`PassportCard`) tilts up into place, "Here's your passport." and Let's go. Step 1: "What are you into?" with the Interests sheet's tiles (now `components/InterestTiles.tsx`); Continue needs one, and saves them. Step 2: "Been anywhere already?", twelve popular National Parks to tick (photo tiles, green ring and check), or Skip for now.
+    - Dan chose to ask a rough year (a visit needs a date), so ticking parks adds a "Roughly when?" step: one row of year chips per park, this year back to 1970. "Stamp N parks" saves each as a year-only visit with your default visibility, then runs the badge check.
+    - Step 3: the passport again with the count, and up to three new stamps slamming onto its bottom edge (light haptic each). "Your passport has N stamps" or "Your passport is ready", then Start exploring. Badges the stamps earned play as Badge moments once Explore is up.
+    - The passport card's share button only shows where it can share (all existing screens pass one).
+  - [x] Shows once per new account
+    - Finishing a sign-up (email code, or "One last thing." for a new Apple or Google account) marks onboarding pending before the session goes live, so the auth screen and AuthSync both go to `/onboarding`. Existing accounts never see it. The flag is in memory (`lib/onboarding.ts`): if the app is closed mid-way, onboarding is skipped, and interests and stamps can still be added from Explore and +.
+    - The old 4-card walkthrough (`OnboardingWalkthrough`, shown once per phone over the tabs) is deleted.
+  - Checked in the simulator with a made-up account, every step, light and dark. Not yet: a real sign-up reaching it, the taps, saving stamps, or the Badge moments afterwards.
 - [ ] **27. Settings, part 1**
   - [ ] Settings root restyle
     - Add the Preferences → Interests row (subtitle: your interests). It opens the existing `/interests` sheet.
