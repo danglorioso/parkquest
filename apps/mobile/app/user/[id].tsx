@@ -36,6 +36,8 @@ import { parkColor } from '@/lib/parkColors';
 // you're not friends with shows the passport card and a lock card instead.
 // Blocked people can't open it (the API answers 404).
 
+// iPad: profiles are a centered column this wide (v3 redesign).
+const PROFILE_COLUMN = 720;
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const MENU_DESTRUCTIVE = '#FF3B30';
 const H_PAD = 16;
@@ -112,7 +114,8 @@ export default function UserProfileScreen() {
   const T = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  // On iPad the page is a centered column (as Friends is).
+  const width = Math.min(useWindowDimensions().width, PROFILE_COLUMN);
 
   // Opened from a push or a parkquest.me/u link, this can be the first screen
   // on the stack, so back falls back to the Feed.
@@ -715,7 +718,7 @@ export default function UserProfileScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  content: { paddingHorizontal: H_PAD, gap: 14 },
+  content: { paddingHorizontal: H_PAD, gap: 14, width: '100%', maxWidth: PROFILE_COLUMN, alignSelf: 'center' },
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glassBtn: {
