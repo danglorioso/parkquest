@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import type { CustomStampGlyph } from '@parkquest/types';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { fmtRange } from '@/lib/dates';
@@ -242,15 +242,13 @@ export function StampLightbox({
                 )}
               </View>
             </ScrollView>
-            <TouchableOpacity
+            <GlassButton
               style={styles.close}
               onPress={() => leave(onClose)}
               hitSlop={8}
-              accessibilityLabel="Close"
-            >
-              <GlassIconBg />
+              accessibilityLabel="Close">
               <Ionicons name="close" size={20} color={C.inkSoft} />
-            </TouchableOpacity>
+            </GlassButton>
           </Pressable>
         </Animated.View>
       </Pressable>

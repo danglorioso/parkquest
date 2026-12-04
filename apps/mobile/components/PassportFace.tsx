@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, Line, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
 import { useColors } from '@/lib/palette';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 
 // The passport card's face (v3 redesign): a static microprint band, the
 // holder row (foil-ringed avatar, the passport label, name, @handle, share),
@@ -213,16 +213,13 @@ export function PassportFace({
           </View>
 
           {onShare ? (
-            <TouchableOpacity
+            <GlassButton
               style={st.share}
               onPress={onShare}
-              activeOpacity={0.7}
               accessibilityLabel="Share passport"
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia />
+              hitSlop={8} onMedia>
               <Ionicons name="share-outline" size={16} color={CREAM} />
-            </TouchableOpacity>
+            </GlassButton>
           ) : null}
         </View>
 

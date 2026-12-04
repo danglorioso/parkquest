@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import type { Collection } from '@parkquest/types';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
 import { STATIC as C, dyn } from '@/lib/palette';
@@ -93,13 +93,11 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
           locations={[0.35, 1]}
           style={StyleSheet.absoluteFill}
         />
-        <TouchableOpacity
+        <GlassButton
           style={styles.pickBucket}
           onPress={onBucket}
           hitSlop={6}
-          accessibilityLabel={bucketed ? 'Remove from bucket list' : 'Add to bucket list'}
-        >
-          <GlassIconBg onMedia />
+          accessibilityLabel={bucketed ? 'Remove from bucket list' : 'Add to bucket list'} onMedia>
           <LineIcon
             name="bookmark"
             size={18}
@@ -107,7 +105,7 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
             color={bucketed ? '#F0C27A' : CREAM}
             fill={bucketed ? '#F0C27A' : 'none'}
           />
-        </TouchableOpacity>
+        </GlassButton>
         <View style={styles.pickNameWrap}>
           <Text style={styles.pickState} numberOfLines={1}>
             {park.states.split(',').map(s => fullStateName(s.trim())).join(', ')}

@@ -24,7 +24,7 @@ import { fullStateName } from '@/lib/stateNames';
 import { CompanionSearch, type CompanionUser } from '@/components/CompanionSearch';
 import { ActivityChips } from '@/components/ActivityChips';
 import { STATIC as C, dyn, useColors, useReassertThemeOnUnmount } from '@/lib/palette';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { MonthYearWheel } from '@/components/MonthYearWheel';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { showToast } from '@/lib/toast';
@@ -2643,10 +2643,9 @@ export default function LogVisitModal() {
             <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>
             <Text style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
           </View>
-          <TouchableOpacity onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
-            <GlassIconBg />
+          <GlassButton onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
             <Ionicons name="close" size={22} color={C.inkSoft} />
-          </TouchableOpacity>
+          </GlassButton>
           {!isEditing && (
             <View style={styles.modeSwitch}>
               <GlassScrubTabs

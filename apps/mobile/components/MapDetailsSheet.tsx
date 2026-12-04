@@ -1,7 +1,7 @@
 import { Modal, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { PARK_TYPES } from '@/lib/parkTypes';
@@ -63,10 +63,9 @@ export function MapDetailsSheet({
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={styles.title}>Map options</Text>
-          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close">
-            <GlassIconBg />
+          <GlassButton style={styles.close} onPress={onClose} accessibilityLabel="Close">
             <LineIcon name="x" size={20} color={C.ink} />
-          </TouchableOpacity>
+          </GlassButton>
         </View>
 
         <View style={styles.group}>

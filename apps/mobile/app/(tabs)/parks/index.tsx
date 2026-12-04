@@ -32,7 +32,7 @@ import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
 import { distanceMiles } from '@/lib/location';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const CARD_GAP = 14;
@@ -1074,18 +1074,15 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
                 { id: 'list', title: 'List', image: 'list.bullet', imageColor: menuInk, state: viewMode === 'list' ? 'on' : 'off' },
               ]}
             >
-              <TouchableOpacity
+              <GlassButton
                 hitSlop={8}
-                activeOpacity={0.7}
-                style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}
-              >
-                <GlassIconBg />
+                style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}>
                 <Ionicons
                   name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}
                   size={22}
                   color={showViewMenu ? primary : C.inkSoft}
                 />
-              </TouchableOpacity>
+              </GlassButton>
             </MenuView>
           </View>
         </View>

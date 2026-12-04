@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { npsImage } from '@/lib/npsImage';
 import Reanimated, {
   useSharedValue, useAnimatedStyle, withTiming,
@@ -363,14 +363,12 @@ export function ImageLightboxView({
         {/* Close — mounted/unmounted rather than opacity-faded: a GlassView
             living inside an alpha < 1 ancestor renders no glass material. */}
         {chromeVisible && (
-          <TouchableOpacity
+          <GlassButton
             style={[styles.close, { top: insets.top + 12 }]}
             onPress={handleClose}
-            hitSlop={16}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+            hitSlop={16} onMedia fallbackColor="rgba(0,0,0,0.35)">
             <Ionicons name="close" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
+          </GlassButton>
         )}
 
         {/* Prev / next arrows — fade after a few seconds of inactivity */}

@@ -9,7 +9,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { useTabBarSpace } from '@/lib/tabBar';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import {
   JournalEntryCard, JournalGridCard, JournalSkeletonCard, confirmDeleteJournalEntry, type JournalEntry,
@@ -109,18 +109,15 @@ export default function JournalScreen() {
               { id: 'list', title: 'List', image: 'list.bullet', imageColor: menuInk, state: viewMode === 'list' ? 'on' : 'off' },
             ]}
           >
-            <TouchableOpacity
+            <GlassButton
               hitSlop={8}
-              activeOpacity={0.7}
-              style={[styles.viewToggle, showViewMenu && { backgroundColor: T.primary + '14', borderColor: T.primary }]}
-            >
-              <GlassIconBg />
+              style={[styles.viewToggle, showViewMenu && { backgroundColor: T.primary + '14', borderColor: T.primary }]}>
               <Ionicons
                 name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}
                 size={20}
                 color={showViewMenu ? T.primary : C.inkSoft}
               />
-            </TouchableOpacity>
+            </GlassButton>
           </MenuView>
         </View>
         {!loading && (
@@ -166,11 +163,10 @@ export default function JournalScreen() {
               id: s, title: SORT_LABELS[s], state: sortBy === s ? 'on' : 'off',
             }))}
           >
-            <TouchableOpacity style={styles.sortBtn} activeOpacity={0.8}>
-              <GlassIconBg borderRadius={11} fallbackColor={colorStr(C.surface)} />
+            <GlassButton style={styles.sortBtn} radius={11} fallbackColor={colorStr(C.surface)}>
               <Ionicons name="swap-vertical-outline" size={14} color={C.inkSoft} />
               <Text style={styles.sortBtnText} numberOfLines={1}>{SORT_LABELS_SHORT[sortBy]}</Text>
-            </TouchableOpacity>
+            </GlassButton>
           </MenuView>
         </View>
       )}

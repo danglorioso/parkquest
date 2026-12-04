@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { VisitDetails, type VisitStatsInput } from '@/components/VisitStats';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { dayCount, fmtRange } from '@/lib/dates';
@@ -212,10 +212,9 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete entry', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <TouchableOpacity style={styles.entryMenuBtn} hitSlop={8} activeOpacity={0.8}>
-            <GlassIconBg borderRadius={12} fallbackColor={colorStr(C.surface)} />
+          <GlassButton style={styles.entryMenuBtn} hitSlop={8} radius={12} fallbackColor={colorStr(C.surface)}>
             <Ionicons name="ellipsis-horizontal" size={13} color={C.inkMute} />
-          </TouchableOpacity>
+          </GlassButton>
         </MenuView>
       </View>
     </View>
@@ -291,10 +290,9 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete entry', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <TouchableOpacity style={styles.entryMenuBtn} hitSlop={8} activeOpacity={0.8}>
-            <GlassIconBg onMedia fallbackColor="rgba(20,17,12,0.45)" />
+          <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)">
             <Ionicons name="ellipsis-horizontal" size={13} color="#FFFBF1" />
-          </TouchableOpacity>
+          </GlassButton>
         </MenuView>
       </View>
     </View>

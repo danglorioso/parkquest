@@ -6,7 +6,7 @@ import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Application from 'expo-application';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
@@ -71,10 +71,9 @@ export function useCloseSettings() {
 
 function CloseButton({ onPress }: { onPress: () => void }) {
   return (
-    <TouchableOpacity onPress={onPress} style={st.close} hitSlop={6} accessibilityLabel="Close">
-      <GlassIconBg />
+    <GlassButton onPress={onPress} style={st.close} hitSlop={6} accessibilityLabel="Close">
       <LineIcon name="x" size={20} color={C.ink} />
-    </TouchableOpacity>
+    </GlassButton>
   );
 }
 
@@ -98,11 +97,10 @@ export function SettingsTop({ title, back, right, onBack }: {
   return (
     <View>
       <View style={st.pageTop}>
-        <TouchableOpacity onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`}>
-          <GlassIconBg borderRadius={19} />
+        <GlassButton onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`} radius={19}>
           <LineIcon name="chevLeft" size={18} color={C.ink} />
           <Text style={st.backText}>{back}</Text>
-        </TouchableOpacity>
+        </GlassButton>
         <View style={{ flex: 1 }} />
         {right ?? <CloseButton onPress={close} />}
       </View>

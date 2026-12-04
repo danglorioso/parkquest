@@ -20,7 +20,7 @@ import { StampLightbox } from '@/components/StampLightbox';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { EmptyState } from '@/components/EmptyState';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -340,10 +340,9 @@ export default function UserProfileScreen() {
 
   const topBar = (
     <View style={styles.topBar}>
-      <TouchableOpacity style={styles.glassBtn} onPress={goBack} activeOpacity={0.7} accessibilityLabel="Back">
-        <GlassIconBg />
+      <GlassButton style={styles.glassBtn} onPress={goBack} accessibilityLabel="Back">
         <Ionicons name="chevron-back" size={22} color={C.ink} />
-      </TouchableOpacity>
+      </GlassButton>
       <Text style={styles.joined}>{joined}</Text>
       {person && !isOwnProfile ? (
         <MenuView
@@ -358,10 +357,9 @@ export default function UserProfileScreen() {
             { id: 'block', title: 'Block user', image: 'person.crop.circle.badge.xmark', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true, disabled: blockBusy } },
           ]}
         >
-          <TouchableOpacity style={styles.glassBtn} activeOpacity={0.7} accessibilityLabel="More">
-            <GlassIconBg />
+          <GlassButton style={styles.glassBtn} accessibilityLabel="More">
             <Ionicons name="ellipsis-horizontal" size={20} color={C.ink} />
-          </TouchableOpacity>
+          </GlassButton>
         </MenuView>
       ) : (
         <View style={styles.glassBtnSpacer} />

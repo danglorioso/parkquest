@@ -30,6 +30,7 @@ import { DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, syncDefault
 import type { MapShow } from '@parkquest/types';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { GlassView, liquidGlassAvailable } from '@/lib/glass';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { ParkProfileScreen } from '../park/[id]';
@@ -1430,16 +1431,14 @@ export default function MapScreen() {
         }]}
       >
         {offNorth && (
-          <TouchableOpacity style={styles.mapControlCircle} onPress={faceNorth} activeOpacity={0.75} accessibilityLabel="Point the map north">
-            <GlassIconBg />
+          <GlassButton style={styles.mapControlCircle} onPress={faceNorth} accessibilityLabel="Point the map north">
             <CompassNeedle heading={heading} />
-          </TouchableOpacity>
+          </GlassButton>
         )}
 
-        <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75} accessibilityLabel="Map options">
-          <GlassIconBg />
+        <GlassButton style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} accessibilityLabel="Map options">
           <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
-        </TouchableOpacity>
+        </GlassButton>
 
         <View style={styles.zoomGroup}>
           {glassControls && GlassView
@@ -1454,10 +1453,9 @@ export default function MapScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.mapControlCircle} onPress={goHome} activeOpacity={0.75} accessibilityLabel="Show the whole country">
-          <GlassIconBg />
+        <GlassButton style={styles.mapControlCircle} onPress={goHome} accessibilityLabel="Show the whole country">
           <Ionicons name="home-outline" size={17} color={CONTROL_INK} />
-        </TouchableOpacity>
+        </GlassButton>
       </Animated.View>
 
       {/* My location, alone at the bottom-left. */}
@@ -1467,10 +1465,9 @@ export default function MapScreen() {
           transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -leftLift] }) }],
         }]}
       >
-        <TouchableOpacity style={styles.mapControlCircle} onPress={handleLocatePress} activeOpacity={0.75} accessibilityLabel="My location">
-          <GlassIconBg />
+        <GlassButton style={styles.mapControlCircle} onPress={handleLocatePress} accessibilityLabel="My location">
           <LineIcon name="locate" size={19} strokeWidth={1.9} color={T.primary} />
-        </TouchableOpacity>
+        </GlassButton>
       </Animated.View>
 
       {/* Search — rendered before the sheet so results overlay the map

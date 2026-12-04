@@ -8,7 +8,7 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import type { BadgeDesign } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C } from '@/lib/palette';
 
 // The v3 redesign's badge lightbox: a centered card over the blurred page.
@@ -196,10 +196,9 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
                 </TouchableOpacity>
               )}
             </ScrollView>
-            <TouchableOpacity style={styles.close} onPress={() => leave(onClose)} hitSlop={8} accessibilityLabel="Close">
-              <GlassIconBg />
+            <GlassButton style={styles.close} onPress={() => leave(onClose)} hitSlop={8} accessibilityLabel="Close">
               <Ionicons name="close" size={20} color={C.inkSoft} />
-            </TouchableOpacity>
+            </GlassButton>
           </Pressable>
         </Animated.View>
       </Pressable>

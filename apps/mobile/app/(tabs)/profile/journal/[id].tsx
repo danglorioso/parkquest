@@ -11,6 +11,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import * as ImagePicker from 'expo-image-picker';
 import { fitUnderUploadCap } from '@/lib/uploadImage';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -308,18 +309,15 @@ function PhotoStrip({
             <View key={uri} style={s.stripThumb}>
               <Image source={{ uri }} style={{ width: 80, height: 80 }} contentFit="cover" />
               {/* Cover star */}
-              <TouchableOpacity
+              <GlassButton
                 style={s.stripCoverBtn}
-                onPress={() => onCoverChange(uri === cover ? null : uri)}
-              >
-                <GlassIconBg onMedia borderRadius={11} fallbackColor="rgba(0,0,0,0.4)" />
+                onPress={() => onCoverChange(uri === cover ? null : uri)} onMedia radius={11} fallbackColor="rgba(0,0,0,0.4)">
                 <Ionicons name={cover === uri ? 'star' : 'star-outline'} size={12} color="#FFFBF1" />
-              </TouchableOpacity>
+              </GlassButton>
               {/* Remove */}
-              <TouchableOpacity style={s.stripRemoveBtn} onPress={() => remove(uri)}>
-                <GlassIconBg onMedia borderRadius={11} fallbackColor="rgba(0,0,0,0.4)" />
+              <GlassButton style={s.stripRemoveBtn} onPress={() => remove(uri)} onMedia radius={11} fallbackColor="rgba(0,0,0,0.4)">
                 <Ionicons name="close" size={14} color="#FFFBF1" />
-              </TouchableOpacity>
+              </GlassButton>
             </View>
           ))}
 
@@ -627,33 +625,27 @@ export default function JournalEntryScreen() {
             as the park detail page's header buttons for an already-visited
             park. */}
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
-          <TouchableOpacity
+          <GlassButton
             style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
             onPress={() => router.back()}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
             <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </GlassButton>
+          <GlassButton
             style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
             onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id) } } as never)}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
             <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </GlassButton>
+          <GlassButton
             style={[s.floatBtn, { top: topInset + 8, right: 16 }]}
             onPress={() => router.push({
               pathname: '/(modals)/log-visit',
               params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
             } as never)}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
             <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
+          </GlassButton>
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>

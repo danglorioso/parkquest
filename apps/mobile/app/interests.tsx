@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { INTERESTS, type InterestId } from '@parkquest/types';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { LineIcon } from '@/components/LineIcon';
 import { InterestTiles } from '@/components/InterestTiles';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -75,10 +75,9 @@ export default function InterestsSheet() {
           <Text style={styles.kicker}>Settings</Text>
           <Text style={styles.title}>Interests</Text>
         </View>
-        <TouchableOpacity style={styles.close} onPress={() => router.back()} accessibilityLabel="Close">
-          <GlassIconBg />
+        <GlassButton style={styles.close} onPress={() => router.back()} accessibilityLabel="Close">
           <LineIcon name="x" size={20} color={C.ink} />
-        </TouchableOpacity>
+        </GlassButton>
       </View>
       <Text style={styles.intro}>These shape Picked for you on Explore. Pick as many as you like.</Text>
 

@@ -13,7 +13,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import {
   WINTER_COLLECTION, collectionUrl, type Collection, type CollectionPark,
 } from '@parkquest/types';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { TopFade } from '@/components/TopFade';
 import { shortPark } from '@/components/ExploreTop';
@@ -346,15 +346,13 @@ export default function CollectionScreen() {
       </Animated.View>
 
       <View style={[styles.topBar, { top: topInset + 4 }]} pointerEvents="box-none">
-        <TouchableOpacity style={styles.glassBtn} onPress={() => router.back()} accessibilityLabel="Back">
-          <GlassIconBg onMedia />
+        <GlassButton style={styles.glassBtn} onPress={() => router.back()} accessibilityLabel="Back" onMedia>
           <TwoTone fade={fadeIn} render={color => <LineIcon name="chevLeft" size={22} strokeWidth={2} color={color} />} />
-        </TouchableOpacity>
+        </GlassButton>
         {collection && (
-          <TouchableOpacity style={styles.glassBtn} onPress={share} accessibilityLabel="Share collection">
-            <GlassIconBg onMedia />
+          <GlassButton style={styles.glassBtn} onPress={share} accessibilityLabel="Share collection" onMedia>
             <TwoTone fade={fadeIn} render={color => <LineIcon name="share" size={20} color={color} />} />
-          </TouchableOpacity>
+          </GlassButton>
         )}
       </View>
     </View>

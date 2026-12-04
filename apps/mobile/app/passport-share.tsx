@@ -19,7 +19,7 @@ import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
 import { useColors } from '@/lib/palette';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { GrowTouchable } from '@/components/GrowTouchable';
+import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
 
 // Pre-share screen (Flighty-style): a live preview of the exportable
@@ -256,10 +256,9 @@ function PassportShareInner() {
           the "regular" material this had before renders as a frosted
           whitish disc no matter what's behind it). */}
       <View style={st.topBar} onLayout={e => setTopBarH(e.nativeEvent.layout.height)}>
-        <GrowTouchable onPress={() => router.back()} hitSlop={8} style={st.roundBtn}>
-          <GlassIconBg onMedia fallbackColor="rgba(8,16,12,0.45)" />
+        <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
           <Ionicons name="close" size={22} color={GOLD} />
-        </GrowTouchable>
+        </GlassButton>
         <View style={{ alignItems: 'center' }}>
           <Text style={st.title}>Your Passport</Text>
           <Text style={st.subtitle}>View and Share</Text>

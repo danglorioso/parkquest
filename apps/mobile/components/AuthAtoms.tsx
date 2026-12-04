@@ -3,7 +3,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -175,10 +175,9 @@ export function OrDivider({ label = 'or' }: { label?: string }) {
 /** The glass back button on the form steps. */
 export function GlassBack({ onPress }: { onPress: () => void }) {
   return (
-    <TouchableOpacity onPress={onPress} style={st.glassBack} hitSlop={6} accessibilityLabel="Back">
-      <GlassIconBg />
+    <GlassButton onPress={onPress} style={st.glassBack} hitSlop={6} accessibilityLabel="Back">
       <Ionicons name="chevron-back" size={22} color={C.ink} />
-    </TouchableOpacity>
+    </GlassButton>
   );
 }
 

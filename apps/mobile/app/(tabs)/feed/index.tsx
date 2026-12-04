@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { PostCard, type FeedPost } from '@/components/PostCard';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
@@ -354,11 +354,10 @@ export default function FeedScreen() {
           <Text style={styles.eyebrow}>The feed</Text>
           <Text style={styles.title}>Out there</Text>
         </View>
-        <TouchableOpacity style={styles.peopleBtn} activeOpacity={0.7} onPress={openPeople} accessibilityLabel="People">
-          <GlassIconBg />
+        <GlassButton style={styles.peopleBtn} onPress={openPeople} accessibilityLabel="People">
           <Ionicons name="person-add-outline" size={16} color={C.ink} />
           <Text style={styles.peopleText}>People</Text>
-        </TouchableOpacity>
+        </GlassButton>
         <NotificationBell style={styles.iconBtn} />
       </View>
 

@@ -22,7 +22,7 @@ import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { GrowTouchable } from '@/components/GrowTouchable';
+import { GlassButton } from '@/components/GlassButton';
 import { liquidGlassAvailable } from '@/lib/glass';
 import { useFeedColumns } from '@/lib/responsive';
 import { fullStateName } from '@/lib/stateNames';
@@ -1318,17 +1318,15 @@ export function ParkProfileScreen({
   // outright. Previously neither state rendered any way to leave at all.
   const loadingBackBtn = (
     <View style={{ position: 'absolute', left: 16, top: insets.top + 8 }}>
-      <GrowTouchable
+      {/* Plain-surface glass (no onMedia/tint): this sits on C.bg, not a
+          hero photo. */}
+      <GlassButton
         style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
         onPress={() => inSheet ? dismissSheet() : onDismiss?.()}
         hitSlop={8}
       >
-        {/* Plain-surface glass (no onMedia/tint) — this sits directly on
-            C.bg, not a hero photo, so it needs the theme-aware default
-            fallback, not the hero header's cream-on-dark-overlay recipe. */}
-        <GlassIconBg />
         <Ionicons name="chevron-back" size={20} color={C.ink} />
-      </GrowTouchable>
+      </GlassButton>
     </View>
   );
 
@@ -2428,14 +2426,12 @@ export function ParkProfileScreen({
           transform: [{ translateY: headerExtraTranslateY }],
         }}
       >
-        <GrowTouchable
+        <GlassButton
           style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
           onPress={() => inSheet
             ? (sheetFull ? dismissSheet() : snapSheetTo(0))
             : onDismiss?.()}
-          hitSlop={8}
-        >
-          <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+          hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
           {/* chevron-back (rotated up) for pushed-page-back and half-expand;
               a genuinely different glyph (close/X) once full — a rotated
               chevron reads as "collapse," not "dismiss," and full has no
@@ -2453,7 +2449,7 @@ export function ParkProfileScreen({
               style={!inSheet ? undefined : { transform: [{ rotate: '90deg' }] }}
             />
           )}
-        </GrowTouchable>
+        </GlassButton>
       </Animated.View>
 
       {/* Expanded actions — full-size buttons shown over the cover photo.
@@ -2482,53 +2478,45 @@ export function ParkProfileScreen({
           // logVisitBtn lands in slot1 when visited, slot2 otherwise, so it
           // takes its slot's ink as a param.
           const logVisitBtn = (ink: string) => (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               <Ionicons name="checkmark-outline" size={25} color={ink} />
-            </GrowTouchable>
+            </GlassButton>
           );
           const secondBtn = parkStatus === 'visited' ? (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={handleEditVisitPress}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               <Ionicons name="pencil-outline" size={19} color={slot2Ink} />
-            </GrowTouchable>
+            </GlassButton>
           ) : logVisitBtn(slot2Ink);
           const firstBtn = parkStatus === 'visited' ? logVisitBtn(slot1Ink) : (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={toggleBucketList}
               disabled={bucketBusy}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot1Ink} />
               ) : (
                 <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? C.bucket : slot1Ink} />
               )}
-            </GrowTouchable>
+            </GlassButton>
           );
           return (
             <>
               <Animated.View style={travel(104)}>{firstBtn}</Animated.View>
               <Animated.View style={travel(52)}>{secondBtn}</Animated.View>
               <Animated.View style={{ opacity: actionsAnim.interpolate({ inputRange: [0.55, 0.9], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-                <GrowTouchable
+                <GlassButton
                   style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
                   onPress={handleShare}
-                  hitSlop={8}
-                >
-                  <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+                  hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
                   <Ionicons name="share-outline" size={22} color={slot3Ink} />
-                </GrowTouchable>
+                </GlassButton>
               </Animated.View>
             </>
           );
@@ -2647,49 +2635,37 @@ export function ParkProfileScreen({
         <View style={styles.actionRow}>
           {parkStatus === 'visited' ? (
             <>
-              <TouchableOpacity
+              <GlassButton
                 style={styles.actionBtn}
                 onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)}
-                activeOpacity={0.8}
-              >
-                <GlassIconBg borderRadius={999} tintColor={C.primary} fallbackColor={C.primary} />
+                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)} radius={999} tintColor={C.primary} fallbackColor={C.primary}>
                 <Ionicons name="checkmark" size={21} color="#FFFBF1" />
                 <Text style={styles.actionBtnText}>Log another visit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </GlassButton>
+              <GlassButton
                 style={styles.bucketCircle}
                 onPress={() => { if (lastVisit) pushFromSheet(`/profile/journal/${lastVisit.id}` as never); }}
-                activeOpacity={0.8}
                 hitSlop={4}
-                accessibilityLabel="Edit last visit"
-              >
-                <GlassIconBg borderRadius={999} />
+                accessibilityLabel="Edit last visit" radius={999}>
                 <Ionicons name="pencil" size={20} color={C.primary} />
-              </TouchableOpacity>
+              </GlassButton>
             </>
           ) : (
             <>
-              <TouchableOpacity
+              <GlassButton
                 style={styles.actionBtn}
                 onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)}
-                activeOpacity={0.8}
-              >
-                <GlassIconBg borderRadius={999} tintColor={C.primary} fallbackColor={C.primary} />
+                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)} radius={999} tintColor={C.primary} fallbackColor={C.primary}>
                 <Ionicons name="checkmark" size={21} color="#FFFBF1" />
                 <Text style={styles.actionBtnText}>Log a visit</Text>
-              </TouchableOpacity>
+              </GlassButton>
               {/* Bucket toggle — icon-only glass circle, the AllTrails
                   "heart" slot. */}
-              <TouchableOpacity
+              <GlassButton
                 style={styles.bucketCircle}
                 onPress={toggleBucketList}
-                activeOpacity={0.8}
                 disabled={bucketBusy}
-                hitSlop={4}
-              >
-                <GlassIconBg borderRadius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined} />
+                hitSlop={4} radius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined}>
                 {bucketBusy ? (
                   <ActivityIndicator size="small" color={onBucket ? C.onPrimary : C.bucket} />
                 ) : (
@@ -2699,7 +2675,7 @@ export function ParkProfileScreen({
                     color={onBucket ? C.onPrimary : C.bucket}
                   />
                 )}
-              </TouchableOpacity>
+              </GlassButton>
             </>
           )}
         </View>

@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/Avatar';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import {
   getNotifications, getUnreadNotificationCount, markNotificationsRead,
   respondFriendRequest, dismissNotification, setNotificationRead,
@@ -390,15 +390,12 @@ export function NotificationBell({ style }: { style?: ViewStyle }) {
     // The unread badge is a sibling of the clipped glass circle, not a child:
     // `style` carries the button's overflow:hidden, which would slice it.
     <View style={{ position: 'relative' }}>
-      <TouchableOpacity
+      <GlassButton
         style={style}
-        activeOpacity={0.7}
         onPress={() => router.push('/notifications' as never)}
-        accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-      >
-        <GlassIconBg />
+        accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
         <Ionicons name="notifications-outline" size={22} color={C.inkSoft} />
-      </TouchableOpacity>
+      </GlassButton>
       {unreadCount > 0 && (
         <View style={styles.badge} pointerEvents="none">
           <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
@@ -562,10 +559,9 @@ export function NotificationsSheet() {
         <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={styles.sheetTitleRow}>
             <Text style={styles.sheetTitle}>Notifications</Text>
-            <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn} hitSlop={8} accessibilityLabel="Close">
-              <GlassIconBg />
+            <GlassButton onPress={() => router.back()} style={styles.closeBtn} hitSlop={8} accessibilityLabel="Close">
               <Ionicons name="close" size={22} color={C.inkSoft} />
-            </TouchableOpacity>
+            </GlassButton>
           </View>
           <TouchableOpacity onPress={markAllRead} disabled={!unread} style={styles.markAll} hitSlop={6}>
             <Ionicons name="checkmark" size={15} color={unread ? T.primary : C.inkMute} />
