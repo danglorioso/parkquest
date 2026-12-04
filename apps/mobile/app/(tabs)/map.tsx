@@ -23,7 +23,8 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
-import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
+import { DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, syncDefaultMapView } from '@/lib/settings';
+import type { MapShow } from '@parkquest/types';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassView, liquidGlassAvailable } from '@/lib/glass';
@@ -245,6 +246,9 @@ function ParkClusterMarker({
 
 type ParkStatus = 'visited' | 'bucketList' | 'notVisited';
 type FilterStatus = 'all' | 'visited' | 'bucketList' | 'notVisited';
+const SHOW_TO_FILTER: Record<MapShow, FilterStatus> = {
+  all: 'all', visited: 'visited', bucket_list: 'bucketList', to_go: 'notVisited',
+};
 
 interface VisitEntry {
   id: number;
@@ -729,6 +733,30 @@ export default function MapScreen() {
   // lib/settings' getDefaultParkTypes.
   const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(DEFAULT_PARK_TYPES));
   useEffect(() => { getDefaultParkTypes().then(keys => setEnabledParkTypes(new Set(keys))); }, []);
+
+  // What the map opens on and goes back to (Settings › Default map view, v3
+  // redesign): the phone's copy first, then the account's, in case another
+  // phone saved a newer one. The account's only applies if nothing changed yet.
+  const defaultFilterRef = useRef<FilterStatus>('all');
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const local = SHOW_TO_FILTER[await getDefaultMapShow()];
+      if (cancelled) return;
+      defaultFilterRef.current = local;
+      if (!focusFilter) setFilterStatus(f => (f === 'all' ? local : f));
+      const tok = await getTokenRef.current().catch(() => null);
+      const view = tok ? await syncDefaultMapView(tok) : null;
+      if (cancelled || !view) return;
+      const remote = SHOW_TO_FILTER[view.show];
+      defaultFilterRef.current = remote;
+      if (!focusFilter) setFilterStatus(f => (f === local ? remote : f));
+      setEnabledParkTypes(prev => (prev.size === 1 && prev.has(DEFAULT_PARK_TYPES[0]) ? new Set(view.park_types) : prev));
+    })();
+    return () => { cancelled = true; };
+  // Once, when the map first opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Last declutter result — fed back in as the sticky set so still-fitting
   // labels survive font-size changes and region nudges.
   const prevVisibleLabelsRef = useRef<Set<string>>(new Set());
@@ -1193,7 +1221,7 @@ export default function MapScreen() {
     // status filter is part of "the default first view" too, not just
     // camera position. Doesn't touch enabledParkTypes/labels, same as
     // mapTabPress — those aren't part of "home", just the status filter.
-    setFilterStatus('all');
+    setFilterStatus(defaultFilterRef.current);
   }, []);
 
   useEffect(() => {
@@ -1208,7 +1236,7 @@ export default function MapScreen() {
       if (selectedPark != null) {
         DeviceEventEmitter.emit('dismissParkSheet');
       }
-      setFilterStatus('all');
+      setFilterStatus(defaultFilterRef.current);
       goHome();
     });
     return () => sub.remove();

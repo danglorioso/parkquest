@@ -11,6 +11,7 @@ import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
 import { PARK_TYPES } from '@/lib/parkTypes';
+import type { MapShow } from '@parkquest/types';
 
 // Shared pieces for the Settings sheet (v3 redesign): the top of each page,
 // grouped lists with a title above and a note below, rows with a tinted icon
@@ -38,6 +39,20 @@ export function signInLine(user: ReturnType<typeof useUser>['user']) {
   if (ways.length === 0) return 'Email codes';
   const list = ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(', ')} and ${ways[ways.length - 1]}`;
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} connected`;
+}
+
+export const SHOW_OPTIONS: { key: MapShow; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'visited', label: 'Visited' },
+  { key: 'bucket_list', label: 'Bucket list' },
+  { key: 'to_go', label: 'To go' },
+];
+
+/** "Visited · National Parks"; the show part only when it isn't All. */
+export function mapDefaultLine(show: MapShow | null, keys: string[] | null) {
+  const types = mapViewLine(keys);
+  if (!show || show === 'all') return types;
+  return `${SHOW_OPTIONS.find(o => o.key === show)?.label} · ${types}`;
 }
 
 export function mapViewLine(keys: string[] | null) {

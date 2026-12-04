@@ -4,12 +4,13 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import {
-  APP_VERSION, DANGER, DeleteAccountModal, mapViewLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
+  APP_VERSION, DANGER, DeleteAccountModal, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
+import type { MapShow } from '@parkquest/types';
 import { PALETTES, STATIC as C, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
-import { getDefaultParkTypes } from '@/lib/settings';
+import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import { agoText } from '@/lib/dates';
 
@@ -36,6 +37,7 @@ export default function SettingsHub() {
 
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
+  const [mapShow, setMapShow] = useState<MapShow | null>(null);
   const [offline, setOffline] = useState<string>('');
   const [feedback, setFeedback] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -43,6 +45,7 @@ export default function SettingsHub() {
   // Coming back from a page (or the Interests sheet) refreshes its line here.
   useFocusEffect(useCallback(() => {
     getDefaultParkTypes().then(setMapTypes);
+    getDefaultMapShow().then(setMapShow);
     loadOfflineParks().then(cache => setOffline(cache
       ? `${cache.parks.length} parks · updated ${agoText(cache.fetchedAt)}`
       : 'Not saved yet'));
@@ -133,6 +136,7 @@ export default function SettingsHub() {
               sub="Visibility, location, blocked people, reports"
               onPress={go('/settings/privacy')}
             />
+
           </SettingsGroup>
 
           <SettingsGroup title="Preferences">
@@ -141,7 +145,7 @@ export default function SettingsHub() {
               sub={interests || 'Pick a few for Picked for you'}
               onPress={() => router.push({ pathname: '/interests', params: { from: 'settings' } } as never)}
             />
-            <SettingsRow icon="map" tint="#6FA3C7" label="Default map view" sub={mapViewLine(mapTypes)} onPress={go('/settings/map')} />
+            <SettingsRow icon="map" tint="#6FA3C7" label="Default map view" sub={mapDefaultLine(mapShow, mapTypes)} onPress={go('/settings/map')} />
             <SettingsRow icon="download" tint="#A8A29A" label="Offline data" sub={offline} onPress={go('/settings/offline')} />
           </SettingsGroup>
 
