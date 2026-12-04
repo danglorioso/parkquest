@@ -7,7 +7,7 @@ import {
   APP_VERSION, DANGER, DeleteAccountModal, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
-import type { MapShow } from '@parkquest/types';
+import type { MapShow, UserPreferences } from '@parkquest/types';
 import { PALETTES, STATIC as C, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
@@ -16,9 +16,9 @@ import { agoText } from '@/lib/dates';
 
 // Settings hub (v3 redesign): Appearance on top, then Profile, Privacy,
 // Preferences and Help, and the version with Sign out and Delete account.
-// Notifications joins Privacy in session 28.
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
+const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 const MODES: { mode: ThemeMode; label: string }[] = [
   { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'Automatic' },
@@ -38,6 +38,7 @@ export default function SettingsHub() {
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
   const [feedback, setFeedback] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -52,6 +53,10 @@ export default function SettingsHub() {
     getTokenRef.current().then(tok => {
       if (!tok) return;
       loadInterests(tok).then(s => setInterests(interestList(activeInterests(s), ', ')));
+      fetch(`${API}/api/preferences`, { headers: { Authorization: `Bearer ${tok}` } })
+        .then(r => (r.ok ? r.json() as Promise<UserPreferences> : null))
+        .then(p => { if (p) setPushOn(p.notifications.push); })
+        .catch(() => {});
     });
   }, []));
 
@@ -136,7 +141,11 @@ export default function SettingsHub() {
               sub="Visibility, location, blocked people, reports"
               onPress={go('/settings/privacy')}
             />
-
+            <SettingsRow
+              icon="notifications" tint="#E5484D" label="Notifications"
+              sub={pushOn === false ? 'Push off' : 'Push on · friends, posts, badges'}
+              onPress={go('/settings/notifications')}
+            />
           </SettingsGroup>
 
           <SettingsGroup title="Preferences">
