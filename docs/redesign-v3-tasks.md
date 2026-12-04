@@ -284,15 +284,27 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Two ways in: "Share as a post" on the journal entry, and "Write up Yosemite" chips on the onboarding reveal, which open the editor over Explore with the switch on. On that path the onboarding Badge moments are skipped (they'd sit under the sheet); the badges still arrive as notifications.
     - Dan chose to put them at the top of friends' feeds like any post. A post made more than 30 days after its trip shows "Visited 2019" (or the full date) after the time in its header.
     - Checked in the simulator: the editor with the switch, and the reveal chips, light and dark. `post_id` checked on the dev server with pqtest's visits (both have none). Not yet: actually sharing one, the journal entry button, or the header date on a real post.
-- [ ] **27. Settings, part 1**
-  - [ ] Settings root restyle
+- [x] **27. Settings, part 1**
+  - [x] Settings root restyle
     - Add the Preferences → Interests row (subtitle: your interests). It opens the existing `/interests` sheet.
-  - [ ] Sign-in & security
-  - [ ] Privacy & moderation
+    - Settings is one large sheet with its own stack now (`app/settings/`, shared pieces in `components/SettingsKit.tsx`), opened by the You page's gear and its Settings row. Pages push inside the sheet with a glass "‹ Settings" pill and ✕. The old `profile/edit`, `profile/security` and `profile/moderation` screens are gone.
+    - The hub: Appearance (Light · Dark · Automatic and the four themes), then Profile (Profile, Email, Sign-in & security), Privacy (Privacy & moderation), Preferences (Interests, Default map view, Offline data) and Help (Send feedback, Invite a friend, Terms & Privacy), and "ParkQuest 3.0.0 (171) · Sign out · Delete account". Each row's subtitle shows its current state. Notifications joins Privacy in session 28.
+    - Moved from the old one-page Settings, working as before: Profile (photo, name, username, bio; Save takes the place of ✕ once something changes, and the sheet can't be swiped away until it's saved or dropped), Email (now a page with the 6-digit code boxes), Default map view (park types as a checklist) and Offline data (Update now). Session 28 finishes Email, Default map view and Offline data.
+    - Delete account still asks you to type DELETE (in a shared dialog).
+  - [x] Sign-in & security
+    - Ways to sign in: Apple and Google (connected address and a check, Connect or Disconnect) and Password (Change or Set password). Disconnecting your only way in first asks for a password, as before. "Keep at least one way to sign in."
+    - Where you're signed in (new): each active session from Clerk with its device, place and last use, "This device" on yours, and "Sign out of other devices".
+    - Account: Sign out and Delete account… with what deleting removes.
+  - [x] Privacy & moderation
     - Dan: first decide whether to keep private accounts or only a default with per-post changes (see "Decide: private accounts" in `parkquest-later-backlog.md`). If they stay, the switch must say that only friends will see Public posts.
     - The Private profile switch saves `privacy.private_profile` with `PUT /api/preferences`. "Suggest me to others" and "Show friends my activity" still need a saved setting and code that follows it.
+    - Dan, Dec 4: keep Private profile. Its subtitle says friends see everything, "Public ones included", turning it on asks first, and while it's on the Public option reads "Only your friends while your profile is private".
+    - Dan, Dec 4: build both switches. `privacy.suggest_me` and `privacy.show_activity` (on unless turned off; stored in the existing `user_preferences.privacy` JSON, no database change). People you may know skips anyone who turned Suggest me off (`/api/users/suggestions`), and a friends list shows no latest-visit line for a friend who turned Show my activity off (`/api/friends`). Checked on the dev server with pqtest, whose test settings row was removed after.
+    - The page: Who sees new visits (Public · Friends · Private, the default for new visits), Profile (the three switches), Location (its state, opens iOS Settings), Blocked (Unblock) and Your reports (status, date, Withdraw).
+  - Checked in the simulator with a made-up account, light and dark: the hub, all six pages and the footer. The nested stack sizes correctly inside the sheet. Not yet: any taps, a real signed-in account (connected accounts, sessions, saving a switch), or the Interests sheet opening over Settings.
 - [ ] **28. Settings, part 2**
   - [ ] Notifications (new)
+    - Add its row to the hub's Privacy group (`app/settings/index.tsx`), with "Push on · friends, posts, badges". Email, Default map view and Offline data already have pages in the Settings sheet from session 27: finish those in place.
   - [ ] Change email (multi-step)
     - Clerk's "Primary email address changed" email is on in the test instance. Change a test account's email there and check that the old address gets it. If it doesn't, add a server step that sends the heads-up through Resend with `emailChangedEmail()`. Hide part of the new address, as in the design.
     - Clerk can ask people to confirm it's them before changing an email. Handle that step.
@@ -332,6 +344,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **37. Log a visit**
   - [ ] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
 - [ ] **38. Friends and Settings full pages**
+  - Settings → Privacy & moderation needs the same two new switches as the app (session 27): Suggest me to others and Show friends my activity (`privacy.suggest_me`, `privacy.show_activity`), plus Private profile's wording.
 - [ ] **39. Public signed-out pages**
   - [ ] Park, parks list, map, contact, terms, privacy
   - [ ] Redaction checked against the API, not just the UI
