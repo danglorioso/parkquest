@@ -341,7 +341,8 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
-  greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 2 },
+  // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
+  greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   bell: {
     width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
