@@ -43,6 +43,8 @@ type Step = 'welcome' | 'interests' | 'parks' | 'when' | 'reveal';
 interface ObPark {
   park_code: string; name: string; states: string; image_url: string | null;
   stamp_glyph?: CustomStampGlyph | null;
+  /** Set once stamped: the new visit, for writing it up as a post. */
+  visitId?: number;
 }
 
 const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
@@ -128,6 +130,19 @@ export default function OnboardingScreen() {
     if (earned.current.length) showMoment({ kind: 'badge', badges: earned.current });
   };
 
+  // Write a new stamp up as a full post: the log-visit editor opens over
+  // Explore with "Share as a post" on (Dan, Dec 3). The Badge moments are
+  // skipped on this path (they'd sit under the sheet); the badges still land
+  // in notifications.
+  const writeUp = (p: ObPark) => {
+    finishOnboarding();
+    router.replace('/(tabs)/parks' as never);
+    setTimeout(() => router.push({
+      pathname: '/(modals)/log-visit',
+      params: { visitId: String(p.visitId), share: '1' },
+    } as never), 400);
+  };
+
   const toggleInterest = (id: InterestId) => setInterests(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -165,7 +180,10 @@ export default function OnboardingScreen() {
           }),
         });
         const p = parks.find(x => x.park_code === code);
-        if (res.ok && p) ok.push(p);
+        if (res.ok && p) {
+          const body = await res.json().catch(() => null) as { visit?: { id?: number } } | null;
+          ok.push({ ...p, visitId: body?.visit?.id });
+        }
       } catch { /* left out of the reveal */ }
     }
     // Badges are awarded on this call; they play after the reveal.
@@ -388,9 +406,29 @@ export default function OnboardingScreen() {
           {n ? `Your passport has ${n} ${n === 1 ? 'stamp' : 'stamps'}` : 'Your passport is ready'}
         </Text>
         <Text style={[styles.body, { marginTop: 8 }]}>
-          {n ? 'Add dates, photos and notes to any of them later from You › Stamps.' : 'Log your first park when you get there. Tap + anytime.'}
+          {n ? 'Want the whole story? Write one up as a post with photos, now or later from You › Stamps.' : 'Log your first park when you get there. Tap + anytime.'}
         </Text>
       </View>
+      {n > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, marginTop: 14 }}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
+        >
+          {stamped.filter(p => p.visitId != null).map(p => (
+            <TouchableOpacity
+              key={p.park_code}
+              onPress={() => writeUp(p)}
+              style={styles.chip}
+              activeOpacity={0.8}
+              accessibilityLabel={`Write up ${p.name}`}
+            >
+              <Text style={styles.chipText}>Write up {shortPark(p.name)}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
       </View>
       <View style={styles.pad}>{button('Start exploring', done)}</View>
     </View>
