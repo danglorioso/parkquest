@@ -88,7 +88,7 @@ function AuthSync() {
     if (isSignedIn) wasSignedIn.current = true;
     const inAuth = segments[0] === '(auth)';
     // A new account goes to onboarding first (lib/onboarding.ts).
-    if (isSignedIn && inAuth) router.replace(isOnboardingPending() ? '/onboarding' : '/(tabs)/parks');
+    if (isSignedIn && inAuth) router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
     if (!isSignedIn && !inAuth && !wasSignedIn.current) router.replace('/(auth)/sign-in');
   }, [isLoaded, isSignedIn, segments]);
 
