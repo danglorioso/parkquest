@@ -541,8 +541,12 @@ export default function ProfileScreen() {
     </Animated.View>
   );
 
+  // The loading and error states sit in the same full-width layer as the
+  // page, so on iPad the sides around the column match it (they showed the
+  // tab's default light background in dark mode).
   if (loading && !profile) {
     return (
+      <View style={styles.outer}>
       <View style={styles.screen}>
         {pageHeader}
         <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center' }}>
@@ -550,11 +554,13 @@ export default function ProfileScreen() {
         </View>
         <TopFade />
       </View>
+      </View>
     );
   }
 
   if (error && !profile) {
     return (
+      <View style={styles.outer}>
       <View style={styles.screen}>
         {pageHeader}
         <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
@@ -568,6 +574,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
         <TopFade />
+      </View>
       </View>
     );
   }
