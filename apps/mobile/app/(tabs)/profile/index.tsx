@@ -637,7 +637,9 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onProfileScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}
+        // Grows to the screen's height so a short page (common on iPad) is
+        // cream to the bottom rather than showing the passport backdrop.
+        contentContainerStyle={{ flexGrow: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -648,7 +650,7 @@ export default function ProfileScreen() {
           />
         }
       >
-        <Animated.View style={pageZoomStyle}>
+        <Animated.View style={[{ flexGrow: 1 }, pageZoomStyle]}>
 
         {/* ── The passport "card": a rounded hole in the page's cream frame,
             through which the backdrop's cover shows. The frame runs from
@@ -754,7 +756,7 @@ export default function ProfileScreen() {
 
         {/* Everything below the card — plain opaque cream, continuing the
             frame (which already carries the gap under the hole); zooms with it. */}
-        <View style={{ backgroundColor: C.bg }}>
+        <View style={{ backgroundColor: C.bg, flexGrow: 1, paddingBottom: tabBarSpace + 16 }}>
 
         {/* "Tap to expand" — a labeled rule the width of the card, sitting
             in the frame's gap just under it (negative marginTop pulls it up
