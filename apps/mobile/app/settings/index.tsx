@@ -20,7 +20,7 @@ import { agoText } from '@/lib/dates';
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
 const MODES: { mode: ThemeMode; label: string }[] = [
-  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'System' },
+  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'Automatic' },
 ];
 
 export default function SettingsHub() {
