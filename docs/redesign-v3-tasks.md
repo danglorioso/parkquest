@@ -227,11 +227,20 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Denied state handled
     - If location was turned off, the same sheet reads "Location is off … Choose "While using the app"." with Open Settings.
   - Checked in the simulator, light and dark, both states, and that Explore no longer asks at launch. Not yet: the taps (Allow, the iOS prompt, Open Settings, Not now).
-- [ ] **22. Log a visit**
-  - [ ] Present it with `SHEET.large` from `lib/sheets.ts`
-  - [ ] Sheet, both modes
-  - [ ] Searchable park picker
-  - [ ] Draft prompt
+- [x] **22. Log a visit**
+  - [x] Present it with `SHEET.large` from `lib/sheets.ts`
+    - `SHEET.large` now sets `contentStyle: { bottom: 0 }`: on iOS a form sheet's content has no height of its own, so nothing could be pinned to its bottom. react-native-screens also resizes the sheet's first ScrollView to the whole sheet, so Log a visit puts its ScrollView first and floats the header and the bottom button over it in one overlay.
+  - [x] Sheet, both modes
+    - "Add past trips" / "Log one visit" switch under the header. The + button opens Add past trips; a park page, an edit or a draft opens Log one visit.
+    - Log one visit (Dan, Dec 3: everything, one scroll): the 9 steps are one scrolling form with every question (park and dates, rating, difficulty and GPX, crowd, weather, would-return, photos, journal, caption, visibility), each a compact row with its live value. The post preview step is gone. "Stamp my passport" (or "Save changes") is pinned at the bottom.
+    - Add past trips (`components/PastTrips.tsx`): step 1 ticks National Parks you haven't logged (parks already logged aren't offered: logging one again would overwrite its visit), with "Search all Park Areas" for the rest. Step 2 gives each a year (this year back to three years ago, or Earlier) or an exact date from the calendar. "Stamp N into my passport" saves them all with your default visibility and makes no posts. Its drafts are kept on the phone separately from Log one visit's.
+    - Year-only dates (Dan, Dec 3): new nullable column `visits.visited_date_precision` (`scripts/add-visit-date-precision.mjs`, run Dec 3; it only adds the column). The visits, feed, post and profile APIs return `visited_date_precision` / `visit_date_precision` ('day' | 'month' | 'year'), and the app shows "2023" in the journal, stamps and posts. The live app (2.0.5) shows these as "January 2023".
+    - Not built: the design's "Not sure" year chip (a visit has to have a date; without one it's a bucket-list entry), and "Find parks in your photos" (Dan, Dec 3: its own session later; see session 44).
+  - [x] Searchable park picker
+    - Every word has to match the name, a state (code or full name) or the designation ("utah monument"), and results are grouped National Parks, then Park Areas, while typing.
+  - [x] Draft prompt
+    - Log one visit keeps today's behavior: ✕ asks Save as draft? / Discard / Keep editing (Discard changes? when editing), and a swipe-down on a fresh visit saves the draft. Add past trips asks the same, and turns off swipe-to-close while parks are ticked so it never saves silently.
+  - Checked in the simulator, light and dark: both modes, step 2, the scroll, and the picker search. Not yet signed in, so nothing was saved to the server, and no taps.
 - [ ] **23. Logging moments**
   - [ ] Stamped moment after logging
   - [ ] Badge-earned moment (the new one, replacing the old)
@@ -284,6 +293,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Notifications (`Popover`), Map options (`Popover`)
 - [ ] **35. Passport and badges**
   - [ ] Passport, badge lightbox, stamp lightbox
+  - Show year-only visit dates as "2023": the APIs return `visited_date_precision` / `visit_date_precision` ('day' | 'month' | 'year'). Same for the feed and profiles in session 36.
   - The web needs the patch too: port the geometry in `apps/mobile/components/BadgePatch.tsx` and the icons in `badgeIcons.ts` (or move both into `packages/types` so the apps share them).
 - [ ] **36. Feed and profiles**
   - [ ] Feed, post menu
@@ -313,6 +323,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
   - [ ] Dan: decide on Explore's "Just back" and "Trip soon" cards. They need trip detection and trips, which nothing in the plan builds yet.
   - [ ] Dan: decide on Picked for you's "N% match" pill (open question 3 in the sync spec). Today the cards show which of your interests a park suits instead, because parks have no tags or season data of their own: interests come from collection membership and "in season" only from Winter-ready. A real score and "Peak in Dec" / "Best Jun–Sep" need per-park data (the month score in `parkquest-later-backlog.md`).
+  - [ ] Build "Find parks in your photos" for Add past trips (Dan, Dec 3: a session of its own). It reads photo locations on the phone only, needs photo library access and a new TestFlight build, and must stay fast on big libraries.
   - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
