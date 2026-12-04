@@ -250,10 +250,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - It opens from the Stamped moment's "New badge" row, or on its own when an edit earns a badge. `GET /api/badges` now returns `newly_earned` (the badges that request awarded); the app calls it right after saving. There was no old in-app badge modal any more (the push and notification stay).
     - Under Reduce Motion, both use fades only.
   - Checked in the simulator with made-up moments (one stamp with a badge, five past trips, the badge alone). Not yet after a real log, or the taps (Share, Done, the badge row).
-- [ ] **24. Search and notifications**
-  - [ ] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
-  - [ ] Search screen
-  - [ ] Notifications list
+- [x] **24. Search and notifications**
+  - [x] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
+    - Search keeps its overlay (and session 11's keyboard fixes). Notifications is `app/notifications.tsx` with `SHEET.mediumLarge`, which now also fills the sheet (`contentStyle: { bottom: 0 }`); the bell just opens it.
+    - The You tab shows a dot while anything is unread (`useUnreadCount()` in `NotificationCenter.tsx`, shared with the bells). An empty badge text means no badge in react-native-screens, so it's a space.
+  - [x] Search screen
+    - The field with Cancel (no title row). Empty: Recently visited, On your bucket list and People (your friends); signed out, Popular parks. While typing, every word has to match the name, a state or the type, grouped National Parks (N), Park Areas (N) and People, with All · National Parks · Park Areas · People pills (All shows 5 of each). Rows carry Visited or Bucket list tags. Section titles are sentence case now.
+  - [x] Notifications list
+    - Title and ✕, "Mark all read" on its own line with a check, then one line of chips: All · Friends · Likes & comments · Badges. Unread rows have a dot. "Push notifications: On · Manage" at the bottom.
+    - Behavior change: opening the sheet no longer marks everything read. A row is marked read when it's opened (or Mark all read is tapped), so the bell count and the You dot stay until then. Swipe actions, friend-request Accept/Decline and the links are unchanged.
+  - Checked in the simulator with made-up notifications and visits, light and dark. Not yet signed in, or any taps.
 - [ ] **25. Sign-in and create account**
   - [ ] Modeled on the web sign-in: landing hero with meteors, "Start your quest."
   - [ ] Create account, verification code step
