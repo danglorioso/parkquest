@@ -25,6 +25,8 @@ export const SHEET = {
     presentation: 'formSheet',
     sheetAllowedDetents: [0.5, 1.0],
     sheetGrabberVisible: true,
+    // Fills the sheet at either height (see large below).
+    contentStyle: { backgroundColor: STATIC.bg, bottom: 0 },
   },
   large: {
     presentation: 'formSheet',

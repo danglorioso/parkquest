@@ -219,6 +219,7 @@ function RootStack() {
           navigable destination. */}
       <Stack.Screen name="interests" options={SHEET.large} />
       <Stack.Screen name="location" options={SHEET.fit} />
+      <Stack.Screen name="notifications" options={SHEET.mediumLarge} />
       <Stack.Screen
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
