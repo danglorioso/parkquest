@@ -75,7 +75,10 @@ interface Draft {
   routePolyline:        string | null;
 }
 
-interface ParkInfo { park_code: string; name: string; states: string; image_url: string | null; is_national_park?: boolean; }
+interface ParkInfo {
+  park_code: string; name: string; states: string; image_url: string | null;
+  is_national_park?: boolean; designation?: string | null;
+}
 
 interface VisitDetail {
   id: number;
@@ -1055,12 +1058,28 @@ function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
   const [railH, setRailH] = useState(0);
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
 
-  const filtered = (q.trim()
-    ? parks.filter(p => p.name.toLowerCase().includes(q.toLowerCase()) || p.states.toLowerCase().includes(q.toLowerCase()))
+  // Every word has to match the name, a state (code or full name) or the
+  // designation: "utah monument", "grand", "wy" (v3 redesign).
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = (words.length
+    ? parks.filter(p => {
+        const states = p.states.split(',').map(st => st.trim());
+        const hay = [p.name, ...states, ...states.map(st => fullStateName(st)), p.designation ?? ''].join(' ').toLowerCase();
+        return words.every(w => hay.includes(w));
+      })
     : parks
   ).sort((a, b) => a.name.localeCompare(b.name));
 
-  const sections = useMemo(() => groupParksByLetter(filtered), [filtered]);
+  // While searching, results are grouped National Parks, then Park Areas;
+  // otherwise A to Z with the letter rail.
+  const sections = useMemo(() => (words.length
+    ? [
+        { title: 'National Parks', data: filtered.filter(p => p.is_national_park) },
+        { title: 'Park Areas', data: filtered.filter(p => !p.is_national_park) },
+      ].filter(sec => sec.data.length).map(sec => ({ ...sec, title: `${sec.title} (${sec.data.length})` }))
+    : groupParksByLetter(filtered)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [filtered, words.length]);
   // Grouping/jumping only makes sense against the unfiltered alphabet — once
   // the user is typing a query, the search box is already doing the work.
   const showIndexRail = !q.trim() && sections.length > 1;
@@ -1107,7 +1126,7 @@ function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
         <View style={styles.pickerSearch}>
           <Ionicons name="search" size={15} color={C.inkMute} />
           <TextInput
-            value={q} onChangeText={setQ} placeholder={`Search ${parks.length} parks…`}
+            value={q} onChangeText={setQ} placeholder="Search by name, state or type"
             placeholderTextColor={C.inkMute} style={{ flex: 1, fontSize: 15, color: C.ink }}
             autoFocus autoCorrect={false}
           />
@@ -1145,7 +1164,10 @@ function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700', fontSize: 13.5, color: C.ink }}>{p.name}</Text>
-                    <Text style={{ fontSize: 13, color: C.inkMute }}>{fullStateName(p.states.split(',')[0].trim())}</Text>
+                    <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1}>
+                      {fullStateName(p.states.split(',')[0].trim())}
+                      {!p.is_national_park && p.designation ? ` · ${p.designation}` : ''}
+                    </Text>
                   </View>
                   {on && <Ionicons name="checkmark" size={17} color={C.primary} />}
                 </TouchableOpacity>
