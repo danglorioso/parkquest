@@ -15,6 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
+      "requireFullScreen": false,
       "bundleIdentifier": "com.danglorioso.parkquest",
       "buildNumber": "58",
       "developmentTeam": "U8AK9PG243",
