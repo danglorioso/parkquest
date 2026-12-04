@@ -11,6 +11,8 @@ import { parkColor } from '@/lib/parkColors';
 import { fmtDate } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
+import { badgeOutcome, showMoment } from '@/lib/moments';
+import type { CustomStampGlyph } from '@parkquest/types';
 
 // Add past trips (v3 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": tick every National Park you've been to (or
@@ -36,6 +38,7 @@ export interface PastPark {
   states: string;
   image_url: string | null;
   is_national_park?: boolean;
+  stamp_glyph?: CustomStampGlyph | null;
 }
 
 /** A year ("2023"), or a date from the calendar (an exact day, or month and year). */
@@ -185,9 +188,8 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
       }
     }
     // Badge awards are worked out on this fetch.
-    fetch(`${BASE}/api/badges`, { headers: { Authorization: `Bearer ${tok}` } }).catch(() => {});
+    const outcome = await badgeOutcome(tok);
     setSaving(false);
-    const stamped = picked.length - failed.length;
     if (failed.length) {
       setPicked(failed);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -195,9 +197,27 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
       return;
     }
     await discardDraft();
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showToast(`${stamped} ${stamped === 1 ? 'park' : 'parks'} stamped`);
     onDone();
+    // The Stamped moment: every park lands on the page in turn. They were all
+    // unlogged, so each National Park is a new tick.
+    const done = picked.map(c => byCode.get(c)).filter((p): p is PastPark => !!p);
+    const only = done.length === 1 ? dates[done[0].park_code] : undefined;
+    showMoment({
+      kind: 'stamped',
+      parks: done.map(p => ({
+        park_code: p.park_code, name: p.name, states: p.states,
+        is_national_park: p.is_national_park, stamp_glyph: p.stamp_glyph ?? null,
+      })),
+      date: only
+        ? only.kind === 'year'
+          ? { iso: new Date(only.year, 0, 1, 12).toISOString(), precision: 'year' }
+          : { iso: only.date, precision: only.exact ? 'day' : 'month' }
+        : undefined,
+      npVisited: outcome.npVisited,
+      npTotal: outcome.npTotal,
+      newNp: done.filter(p => p.is_national_park).length,
+      badges: outcome.badges,
+    });
   };
 
   const thisYear = new Date().getFullYear();

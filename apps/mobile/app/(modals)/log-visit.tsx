@@ -38,6 +38,8 @@ import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { usePastTrips, type PastDate } from '@/components/PastTrips';
+import { badgeOutcome, showMoment } from '@/lib/moments';
+import type { CustomStampGlyph } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -78,6 +80,7 @@ interface Draft {
 interface ParkInfo {
   park_code: string; name: string; states: string; image_url: string | null;
   is_national_park?: boolean; designation?: string | null;
+  stamp_glyph?: CustomStampGlyph | null;
 }
 
 interface VisitDetail {
@@ -2408,10 +2411,9 @@ export default function LogVisitModal() {
           if (saveTimer.current) clearTimeout(saveTimer.current);
           deleteDraft(draftId.current);
         }
-        // Badge awards are evaluated server-side on this fetch; fire it now so a
-        // newly earned badge pushes a banner immediately instead of waiting for
-        // the user to open a badges screen.
-        apiFetch('/api/badges', tok).catch(() => {});
+        // Badge awards are evaluated server-side on this fetch. An edit that
+        // earns one gets the Badge earned moment (v3 redesign).
+        badgeOutcome(tok).then(o => { if (o.badges.length) showMoment({ kind: 'badge', badges: o.badges }); });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         showToast('Visit updated');
         leavingViaAction.current = true;
@@ -2419,7 +2421,7 @@ export default function LogVisitModal() {
         return;
       }
 
-      const visitRes = await apiFetch<{ visit: { id: number } }>('/api/visits', tok, {
+      const visitRes = await apiFetch<{ visit: { id: number }; message?: string }>('/api/visits', tok, {
         method: 'POST',
         body: JSON.stringify({
           park_code:          draft.parkCode,
@@ -2464,14 +2466,32 @@ export default function LogVisitModal() {
 
       if (saveTimer.current) clearTimeout(saveTimer.current);
       deleteDraft(draftId.current);
-      // Badge awards are evaluated server-side on this fetch; fire it now so a
-      // newly earned badge pushes a banner immediately instead of waiting for
-      // the user to open a badges screen.
-      apiFetch('/api/badges', tok).catch(() => {});
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast('Visit logged!');
+      // Badge awards are evaluated server-side on this fetch. Then the Stamped
+      // moment (v3 redesign; it replaced the "Visit logged!" toast). Its new
+      // tick only shows for a first visit to a National Park.
+      const outcome = await badgeOutcome(tok);
+      const park = parks.find(p => p.park_code === draft.parkCode);
+      const firstVisit = visitRes.message !== 'Visit updated';
       leavingViaAction.current = true;
       router.back();
+      showMoment({
+        kind: 'stamped',
+        parks: [{
+          park_code: draft.parkCode,
+          name: park?.name ?? parkNameParam ?? '',
+          states: park?.states ?? parkStatesParam ?? '',
+          is_national_park: park?.is_national_park,
+          stamp_glyph: park?.stamp_glyph ?? null,
+        }],
+        date: {
+          iso: draft.startDate.toISOString(),
+          precision: draft.startYearOnly ? 'year' : draft.startDateExact ? 'day' : 'month',
+        },
+        npVisited: outcome.npVisited,
+        npTotal: outcome.npTotal,
+        newNp: firstVisit && park?.is_national_park ? 1 : 0,
+        badges: outcome.badges,
+      });
     } catch (e) {
       if (e instanceof Error && e.message.includes('409')) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);

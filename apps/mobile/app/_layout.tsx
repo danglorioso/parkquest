@@ -22,6 +22,7 @@ import * as Sentry from '@sentry/react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import LoadingScreen, { LAUNCH_FADE_MS } from '../components/LoadingScreen';
 import { ToastHost } from '../lib/toast';
+import { MomentsHost } from '../components/MomentsHost';
 import { PinchZoomHost } from '../lib/pinchZoom';
 import { ImageLightboxHost } from '../lib/imageLightbox';
 import { AvatarViewerHost } from '../lib/avatarViewer';
@@ -299,6 +300,7 @@ function RootLayout() {
             <AuthSync />
             <RootStack />
             <LoadingScreen visible={!appReady} />
+            <MomentsHost />
             <ToastHost />
             <PinchZoomHost />
             <ImageLightboxHost />
