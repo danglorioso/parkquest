@@ -394,6 +394,8 @@ export default function JournalEntryScreen() {
   const T = useColors();
 
   const [entry,   setEntry]   = useState<JournalEntry | null>(null);
+  // null until known, or when the API is too old to say.
+  const [hasPost, setHasPost] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   // Deep-linked from the journal list's "Edit entry" quick action.
   const [editing, setEditing] = useState(edit === '1');
@@ -439,6 +441,11 @@ export default function JournalEntryScreen() {
       if (found) {
         setEntry(found);
         setDraft(entryToDraft(found));
+        // Whether it's been posted: a stamp with no post can be shared as one.
+        fetch(`${BASE}/api/visits/${found.id}`, { headers: { Authorization: `Bearer ${tok}` } })
+          .then(r => (r.ok ? r.json() : null))
+          .then((v: { post_id?: number | null } | null) => setHasPost(v && v.post_id !== undefined ? v.post_id != null : null))
+          .catch(() => {});
         // Companions come back as bare clerk_user_ids — resolve to
         // display-ready profiles for the chip row + picker.
         if (found.companions?.length) {
@@ -752,6 +759,18 @@ export default function JournalEntryScreen() {
                 routePolyline={entry.route_polyline}
               />
             ) : null}
+
+            {/* A stamp with no post (onboarding, Add past trips): write it
+                up as a full post in the log-visit editor (v3 redesign). */}
+            {hasPost === false && (
+              <TouchableOpacity
+                onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id), share: '1' } } as never)}
+                style={s.editEntryBtn}
+              >
+                <Ionicons name="paper-plane-outline" size={15} color={T.primary} />
+                <Text style={[s.editEntryBtnText, { color: T.primary }]}>Share as a post</Text>
+              </TouchableOpacity>
+            )}
 
             {/* Edit + delete */}
             <TouchableOpacity onPress={() => setEditing(true)} style={s.editEntryBtn}>

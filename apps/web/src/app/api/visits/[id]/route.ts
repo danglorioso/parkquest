@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks } from '@/lib/db/schema';
@@ -46,6 +46,13 @@ export async function GET(
         route_polyline: visits.route_polyline,
         external_source: visits.external_source,
         external_activity_id: visits.external_activity_id,
+        // The visit's own post, if it has one. A stamp from onboarding or Add
+        // past trips has none until it's shared as a post (v3 redesign).
+        post_id: sql<number | null>`(
+          SELECT p.id FROM posts p
+          WHERE p.visit_id = ${visits.id} AND p.clerk_user_id = ${userId}
+          ORDER BY p.created_at DESC LIMIT 1
+        )`,
       })
       .from(visits)
       .leftJoin(parks, eq(visits.park_code, parks.park_code))

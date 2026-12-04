@@ -1,7 +1,7 @@
 import {
   ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
   Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput,
-  TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,6 +55,9 @@ interface Draft {
   // Only the year is known (a past trip logged with a year). Older saved
   // drafts don't have it.
   startYearOnly?: boolean;
+  // Editing a visit that has no post yet (a stamp from onboarding or Add past
+  // trips): whether saving also shares it as a post. Left out otherwise.
+  shareAsPost?: boolean;
   title:     string;
   rating:    number;
   crowd:     number;
@@ -108,6 +111,7 @@ interface VisitDetail {
   duration_seconds: number | null;
   elevation_gain_meters: number | null;
   route_polyline: string | null;
+  post_id?: number | null;
   external_source: string | null;
   external_activity_id: string | null;
 }
@@ -1853,8 +1857,33 @@ function StepShare({ draft, set }: {
   draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 }) {
   const C = useColors();
+  // A stamp with no post yet: sharing it is a choice (v3 redesign), and the
+  // caption only matters once it's on.
+  const canShare = draft.shareAsPost !== undefined;
+  const showCaption = !canShare || draft.shareAsPost;
   return (
     <View>
+      {canShare && (
+        <Reanimated.View entering={FadeInDown.duration(360)}>
+          <View style={styles.shareRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shareTitle}>Share as a post</Text>
+              <Text style={styles.shareSub}>
+                {draft.visibility === 'Private'
+                  ? 'Private trips stay off the feed. Pick Friends or Public below to share it.'
+                  : 'With your photos and a caption. It goes to the top of friends\' feeds, marked with the trip\'s date.'}
+              </Text>
+            </View>
+            <Switch
+              value={!!draft.shareAsPost}
+              onValueChange={v => set('shareAsPost', v)}
+              trackColor={{ true: C.primary }}
+              accessibilityLabel="Share as a post"
+            />
+          </View>
+        </Reanimated.View>
+      )}
+      {showCaption && (
       <Reanimated.View entering={FadeInDown.duration(360)}>
         <Section title="Add a caption">
           <TextInput
@@ -1867,6 +1896,7 @@ function StepShare({ draft, set }: {
           <Text style={styles.charCountOutside}>{draft.caption.length}/500</Text>
         </Section>
       </Reanimated.View>
+      )}
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
         <Section title="Who can see this?">
@@ -1898,9 +1928,12 @@ export default function LogVisitModal() {
   const {
     visitId: visitIdParam, postId: postIdParam, parkCode: parkCodeParam,
     parkName: parkNameParam, parkStates: parkStatesParam, parkImageUrl: parkImageUrlParam,
+    share: shareParam,
   } = useLocalSearchParams<{
     visitId?: string; postId?: string; parkCode?: string;
     parkName?: string; parkStates?: string; parkImageUrl?: string;
+    // '1': opened to write up a stamp as a post (journal entry, onboarding).
+    share?: string;
   }>();
   const editVisitId = visitIdParam ? Number(visitIdParam) : null;
   const editPostId  = postIdParam && !isNaN(Number(postIdParam)) ? Number(postIdParam) : null;
@@ -1972,7 +2005,10 @@ export default function LogVisitModal() {
   const [resumedEdit, setResumedEdit] = useState<{ visitId: number; postId: number | null } | null>(null);
   const isEditing = isEdit || resumedEdit != null;
   const activeEditVisitId = isEdit ? editVisitId : (resumedEdit?.visitId ?? null);
-  const activeEditPostId  = isEdit ? editPostId  : (resumedEdit?.postId  ?? null);
+  // An edit opened without a postId (the journal's pencil) finds the visit's
+  // post itself.
+  const [fetchedPostId, setFetchedPostId] = useState<number | null>(null);
+  const activeEditPostId  = isEdit ? (editPostId ?? fetchedPostId) : (resumedEdit?.postId ?? null);
   // Set right before any router.back() we trigger ourselves (Cancel/Discard/Save draft/
   // submit) — those paths already handle the draft + any messaging. Left false, it means
   // the screen is being torn down by something we didn't drive, i.e. the native swipe-down
@@ -2273,9 +2309,11 @@ export default function LogVisitModal() {
     (async () => {
       try {
         const v = await apiFetch<VisitDetail>(`/api/visits/${editVisitId}`, token);
+        const postId = editPostId ?? v.post_id ?? null;
+        if (editPostId == null) setFetchedPostId(v.post_id ?? null);
         let caption = '';
-        if (editPostId != null) {
-          const post = await apiFetch<{ caption: string | null }>(`/api/posts/${editPostId}`, token).catch(() => null);
+        if (postId != null) {
+          const post = await apiFetch<{ caption: string | null }>(`/api/posts/${postId}`, token).catch(() => null);
           caption = post?.caption ?? '';
         }
         let companionObjs: CompanionUser[] = [];
@@ -2317,6 +2355,9 @@ export default function LogVisitModal() {
           durationSeconds:     v.duration_seconds,
           elevationGainMeters: v.elevation_gain_meters,
           routePolyline:       v.route_polyline,
+          // No post yet: offer to share it (on when opened to write it up).
+          // An older API without post_id leaves it out.
+          ...(postId == null && v.post_id !== undefined ? { shareAsPost: shareParam === '1' } : {}),
         });
       } catch {
         Alert.alert('Could not load visit', 'Please try again.');
@@ -2325,7 +2366,7 @@ export default function LogVisitModal() {
         setEditLoading(false);
       }
     })();
-  }, [isEdit, token, editVisitId, editPostId, router]);
+  }, [isEdit, token, editVisitId, editPostId, shareParam, router]);
 
   // Union of NPS activity names across all parks — feeds activity autocomplete
   const [npsActivityNames, setNpsActivityNames] = useState<string[]>([]);
@@ -2342,6 +2383,8 @@ export default function LogVisitModal() {
 
   // A park and a start date are all a visit needs; everything else is optional.
   const canSave = !!draft.parkCode && !!draft.startDate;
+  // Saving this edit also shares the stamp as a post (StepShare's switch).
+  const sharingNow = isEditing && activeEditPostId == null && draft.shareAsPost === true && draft.visibility !== 'Private';
 
   const handleCancel = () => {
     if (mode === 'past') {
@@ -2403,6 +2446,18 @@ export default function LogVisitModal() {
               park_code: draft.parkCode,
             }),
           });
+        } else if (sharingNow) {
+          // A past trip written up as a post. The feed puts it on top and
+          // its header shows the trip's date.
+          await apiFetch('/api/posts', tok, {
+            method: 'POST',
+            body: JSON.stringify({
+              caption:   draft.caption || null,
+              photos:    draft.photos.length > 0 ? draft.photos : null,
+              park_code: draft.parkCode,
+              visit_id:  activeEditVisitId,
+            }),
+          });
         }
         // Original photos dropped during this edit are no longer referenced anywhere — clean them up.
         deletePhotos([...originalPhotos.current].filter(p => !draft.photos.includes(p)), tok);
@@ -2415,7 +2470,7 @@ export default function LogVisitModal() {
         // earns one gets the Badge earned moment (v3 redesign).
         badgeOutcome(tok).then(o => { if (o.badges.length) showMoment({ kind: 'badge', badges: o.badges }); });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        showToast('Visit updated');
+        showToast(sharingNow ? 'Shared as a post' : 'Visit updated');
         leavingViaAction.current = true;
         router.back();
         return;
@@ -2631,7 +2686,7 @@ export default function LogVisitModal() {
                 <>
                   <Ionicons name="checkmark" size={19} color={canSave ? C.onPrimary : C.inkMute} />
                   <Text style={{ fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
-                    {isEditing ? 'Save changes' : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
+                    {isEditing ? (sharingNow ? 'Save and share' : 'Save changes') : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
                   </Text>
                 </>
               )}
@@ -2978,6 +3033,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end', marginTop: 5,
     fontSize: 13, color: C.inkMute, fontWeight: '600', letterSpacing: 0.5,
   },
+  shareRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24,
+    backgroundColor: C.surface, borderRadius: 14, padding: 13,
+    borderWidth: 0.5, borderColor: C.hairline,
+  },
+  shareTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
+  shareSub: { fontSize: 13, lineHeight: 18, color: C.inkSoft, marginTop: 2 },
 
 
   // Date rows
