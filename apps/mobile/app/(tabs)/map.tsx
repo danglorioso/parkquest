@@ -39,6 +39,8 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 const CONTROL_INK = dyn('#4A4535', '#F0EAD9');
 const glassControls = liquidGlassAvailable && GlassView != null;
+// The map's search bar height.
+const SEARCH_H = 42;
 // Where the park's half sheet tops out (SHEET_PEEK in park/[id].tsx): the
 // controls lift to 12pt above it while a park is open.
 const HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
@@ -596,7 +598,10 @@ function MapSearchBar({
 
   return (
     <View>
-      <View style={styles.searchBar}>
+      {/* Liquid Glass like the map's other controls (Dan, Dec 4: the solid
+          bar was an eyesore over the map); a frosted fill without it. */}
+      <View style={[styles.searchBar, glassControls && styles.searchBarGlass]}>
+        {glassControls && <GlassIconBg borderRadius={SEARCH_H / 2} />}
         <Ionicons name="search" size={16} color={C.inkMute} />
         <TextInput
           style={styles.searchInput}
@@ -1535,17 +1540,22 @@ const styles = StyleSheet.create({
     backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
     borderWidth: 0.5,
     borderColor: C.hairline,
-    // Overshoots on purpose — a value past half the bar's own height just
-    // clamps to a full pill (iOS 26's rounded search bar look) regardless
-    // of how tall paddingVertical ends up making it.
-    borderRadius: 999,
+    // A full pill (iOS 26's rounded search bar). A fixed height so the glass
+    // can be given the same radius (it ignores its parent's clipping).
+    height: SEARCH_H,
+    borderRadius: SEARCH_H / 2,
     paddingHorizontal: 14,
-    paddingVertical: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 4,
+  },
+  searchBarGlass: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    overflow: 'hidden',
+    shadowOpacity: 0,
   },
   searchInput: {
     flex: 1,
