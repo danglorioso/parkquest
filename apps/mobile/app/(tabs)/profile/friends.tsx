@@ -3,13 +3,12 @@ import {
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { TopFade } from '@/components/TopFade';
@@ -180,7 +179,8 @@ export default function FriendsScreen() {
   const { getToken } = useAuth();
   const router = useRouter();
   const T = useColors();
-  const insets = useSafeAreaInsets();
+  // Under the status bar, and on iPad under Apple's top tab bar.
+  const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
 
   const [friends,   setFriends]   = useState<FriendUser[] | null>(null);
@@ -355,7 +355,7 @@ export default function FriendsScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: tabBarSpace + 24 }}
+          contentContainerStyle={{ paddingTop: topInset + 6, paddingBottom: tabBarSpace + 24 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -363,7 +363,7 @@ export default function FriendsScreen() {
               tintColor={T.primary}
               title="Checking for new friends…"
               titleColor={T.primary}
-              progressViewOffset={insets.top}
+              progressViewOffset={topInset}
             />
           }
         >

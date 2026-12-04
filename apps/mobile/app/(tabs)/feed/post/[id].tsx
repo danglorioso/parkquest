@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +8,7 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Wordmark } from '@/components/Wordmark';
 import { STATIC, dyn, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { isPostNumber, isPostShareId } from '@parkquest/types';
 
 // Offshoot of the feed tab, so back navigation and the bottom tab bar behave
@@ -26,9 +25,10 @@ export default function PostDetailScreen() {
   const { user: me } = useUser();
   const router = useRouter();
   const T = useColors();
-  const insets = useSafeAreaInsets();
+  // Under the status bar, and on iPad under Apple's top tab bar.
+  const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
-  const TOP_BAR_H = insets.top + 56.5;
+  const TOP_BAR_H = topInset + 56.5;
 
   const [post, setPost] = useState<FeedPost | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export default function PostDetailScreen() {
       )}
 
       {/* Floating glass top bar — matches the feed tab's header */}
-      <View style={[styles.topBar, { paddingTop: insets.top - 8, height: TOP_BAR_H }]}>
+      <View style={[styles.topBar, { paddingTop: topInset - 8, height: TOP_BAR_H }]}>
         <View style={styles.topBarInner}>
           <TouchableOpacity onPress={goBack} hitSlop={8} style={styles.backBtn} activeOpacity={0.7}>
             <Ionicons name="chevron-back" size={24} color={T.primary} />

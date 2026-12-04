@@ -5,11 +5,11 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import * as ImagePicker from 'expo-image-picker';
 import { fitUnderUploadCap } from '@/lib/uploadImage';
@@ -388,7 +388,8 @@ export default function JournalEntryScreen() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const { getToken } = useAuth();
   const tabBarSpace = useTabBarSpace();
-  const insets = useSafeAreaInsets();
+  // Under the status bar, and on iPad under Apple's top tab bar.
+  const topInset = useTopInset();
   const router = useRouter();
   const s = useThemedStyles(makeStyles);
   const T = useColors();
@@ -627,7 +628,7 @@ export default function JournalEntryScreen() {
             park. */}
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
           <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, left: 16 }]}
+            style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
             onPress={() => router.back()}
             hitSlop={8}
           >
@@ -635,7 +636,7 @@ export default function JournalEntryScreen() {
             <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
           </TouchableOpacity>
           <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, right: 68 }]}
+            style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
             onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id) } } as never)}
             hitSlop={8}
           >
@@ -643,7 +644,7 @@ export default function JournalEntryScreen() {
             <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
           </TouchableOpacity>
           <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, right: 16 }]}
+            style={[s.floatBtn, { top: topInset + 8, right: 16 }]}
             onPress={() => router.push({
               pathname: '/(modals)/log-visit',
               params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
