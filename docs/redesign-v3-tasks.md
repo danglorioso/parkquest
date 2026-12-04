@@ -324,12 +324,23 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Show (All, Visited, Bucket list, To go) and Park types with each type's count, "All Park Areas" (tapping it when everything's on goes back to National Parks), and at least one type stays on. Saved on the phone and to your account (`map_view` in `/api/preferences`), so another phone picks it up.
     - The map opens on the saved Show and goes back to it when you tap Home or the Map tab again (it always went back to All). A deep link with a filter (the passport's stats) still wins.
   - Checked in the simulator with a made-up account, light and dark: the hub row, Notifications, all of Email's steps and Confirm it's you, Offline data idle and saving, Default map view, and the map opening on Visited. Not yet: any taps, saving a switch, a real email change, Clerk asking to confirm it's you, or a weekly update on Wi-Fi.
-- [ ] **29. iPad, part 1**
-  - [ ] Check Apple's tab bar on iPad first (it moves to the top on iPadOS 18 and later) and decide how it fits with the sidebar. The floating + is placed for the iPhone bar.
-  - [ ] Sidebar layout at ≥700pt, all orientations in `app.json`
-  - [ ] You, Feed, Explore, Park page in the sidebar layout
+- [x] **29. iPad, part 1**
+  - [x] Check Apple's tab bar on iPad first (it moves to the top on iPadOS 18 and later) and decide how it fits with the sidebar. The floating + is placed for the iPhone bar.
+    - On iPadOS 26 `NativeTabs` draws a floating pill at the top: Explore · Map · Feed · You · Search. It can't be hidden, and react-native-screens 4.16 has no native sidebar mode.
+    - Dan, Dec 4: Apple's top bar for launch, the sidebar later (`parkquest-later-backlog.md`, "iPad sidebar").
+  - [x] Sidebar layout at ≥700pt, all orientations in `app.json`
+    - No sidebar for now (above). Instead, `useTopInset()` in `lib/tabBar.ts`: on iPad at 600pt or wider, tab pages start 58pt lower, under the top bar. Narrow windows get the bottom bar, like iPhone. The + moves to the bottom-right corner there (no Search circle to sit above).
+    - iPad already allowed every orientation in Info.plist (`UISupportedInterfaceOrientations~ipad`, `UIRequiresFullScreen` false). `app.json` now says `requireFullScreen: false` too. `orientation: portrait` stays for iPhone (there's no prebuild, so Info.plist decides).
+  - [x] You, Feed, Explore, Park page in the sidebar layout
+    - Explore, Feed, You and the Map's controls start below the top bar (the Map's search field was under it). The top fade reaches behind the bar.
+    - You: a short page (common on iPad) is cream to the bottom. The passport backdrop used to show below the footer.
+    - Park page: the body is a centered 760pt reading column under the full-width hero, and the Log a visit bar matches it.
+    - Feed already goes two columns at iPad width (session 14).
+  - Checked on the iPad Pro 11" simulator (iPadOS 26.5, portrait), signed in as the test account pqtest (its sessions were revoked after): Explore, Map, Feed, You and Zion. Not yet: landscape (the simulator can't be rotated from here), iPad mini, 13", Split View, or iPhone after these changes (they should look the same there).
+  - Known: the iPad top bar shows the selected tab in system blue (it ignores our tint; in the backlog note).
 - [ ] **30. iPad, part 2**
   - [ ] Map, Log a visit, moments (centered), lightboxes, profiles, Friends, Settings sheets
+  - [ ] You and Explore at iPad width (from session 29): You is built on the screen width at launch (the passport frame, its hole and the backdrop), so rotating an iPad doesn't re-fit it, and the card stretches across the whole screen. The design has a 380pt left column (passport and groups) beside the tabs and a 5-column stamp grid. Explore's design adds a 330pt right rail. Don't change the passport's gyroscope effect.
   - [ ] iPad splash
 - [ ] **31. Device pass** (Dan on real devices, Claude fixes)
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance

@@ -141,3 +141,11 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Today:** Settings › Notifications lists only Push, Friend requests, Likes, Comments and Badges, the kinds that send a push.
 - **Waiting:** Friends' visits (they make in-app notifications but no push; `notifyFriendsOfVisit` in `api/visits/route.ts`), Seasonal picks, Fee-free days, Monthly recap email and ParkQuest news. Their saved settings already exist (`NotificationPreferences` in `packages/types`, with defaults), so each one only needs its sender plus a row in `app/settings/notifications.tsx`.
 
+## iPad sidebar  (owner decision, Dec 4, 2026: "top bar now, sidebar later")
+
+- **The design:** at ≥700pt a floating 244pt Liquid Glass sidebar replaces the tab bar: logo + bell, Search, Log a visit, Explore / Map / Feed / You, a Your passport group (Journal, Badges, Plans with counts), and the avatar + settings.
+- **Today:** iPad uses Apple's own tab bar (`NativeTabs`), which iPadOS draws as a floating pill at the top. Tab pages start below it (`useTopInset()` in `lib/tabBar.ts`), and the + floats at the bottom right.
+- **Why:** `NativeTabs` can't hide its bar, and react-native-screens 4.16 has no native sidebar (`UITabBarController`'s sidebar-adaptable mode). A custom sidebar would mean a second, JS tab navigator just for iPad.
+- **To consider later:** check newer react-native-screens / expo-router for the native sidebar mode, which would give Apple's own Liquid Glass sidebar.
+- **Also:** the iPad top bar shows the selected tab in system blue. It ignores `tintColor` and the selected label color (both tried). Setting the app window's tint in native code would fix it, but changes every system control's tint, so it waits for the sidebar work.
+
