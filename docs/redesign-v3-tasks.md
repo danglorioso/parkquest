@@ -338,10 +338,19 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Feed already goes two columns at iPad width (session 14).
   - Checked on the iPad Pro 11" simulator (iPadOS 26.5, portrait), signed in as the test account pqtest (its sessions were revoked after): Explore, Map, Feed, You and Zion. Not yet: landscape (the simulator can't be rotated from here), iPad mini, 13", Split View, or iPhone after these changes (they should look the same there).
   - Known: the iPad top bar shows the selected tab in system blue (it ignores our tint; in the backlog note).
-- [ ] **30. iPad, part 2**
-  - [ ] Map, Log a visit, moments (centered), lightboxes, profiles, Friends, Settings sheets
-  - [ ] You and Explore at iPad width (from session 29): You is built on the screen width at launch (the passport frame, its hole and the backdrop), so rotating an iPad doesn't re-fit it, and the card stretches across the whole screen. The design has a 380pt left column (passport and groups) beside the tabs and a 5-column stamp grid. Explore's design adds a 330pt right rail. Don't change the passport's gyroscope effect.
-  - [ ] iPad splash
+- [x] **30. iPad, part 2**
+  - [x] Map, Log a visit, moments (centered), lightboxes, profiles, Friends, Settings sheets
+    - Map: on iPad at full width the park sheet is a 440pt column on the left (16pt in) instead of spanning the screen. Its half and full stops, drag and parallax are unchanged. Its buttons clear the top bar when it's full, and tapping a park the column would hide pans the map sideways so the park sits in the open area. "View on full map" lands it there too.
+    - Already right on iPad, checked: Log a visit, Settings, Interests and Notifications open as Apple's centered form sheets; the Stamped moment and onboarding are centered columns; the badge and stamp lightboxes stop at 440pt.
+    - Profiles (`user/[id]`): a centered 720pt column, like Friends. The design's two columns (1020pt) wait for the sidebar work.
+    - Friends, posts and journal entries (pushed inside a tab) start below the top bar too.
+  - [x] You and Explore at iPad width (from session 29): You is built on the screen width at launch (the passport frame, its hole and the backdrop), so rotating an iPad doesn't re-fit it, and the card stretches across the whole screen. The design has a 380pt left column (passport and groups) beside the tabs and a 5-column stamp grid. Explore's design adds a 330pt right rail. Don't change the passport's gyroscope effect.
+    - You, the passport behind it and the stamp grid are a centered 600pt column on iPad (`YOU_COLUMN` in `lib/responsive.ts`). Both iPad orientations are wider than that, so rotating no longer breaks it; phones are narrower, so nothing changes there. The gyroscope effect is untouched. The design's two columns wait for the sidebar.
+    - iOS 26 fades scroll content out under the top bar, which showed the dark passport through the top of the page. A cream layer sits behind the page there on iPad until the passport opens.
+    - Explore stays full width. Its rail would hold Recent trips, Seasonal and Trending, which don't exist yet (session 44's "Just back" / "Trip soon" decision).
+  - [x] iPad splash
+    - Already in place from session 9: the iPad launch screen shows the emblem, "ParkQuest" and the tagline (checked in portrait on the iPad Pro 11").
+  - Checked on the iPad Pro 11" simulator, portrait, signed in as pqtest (sessions revoked after). Not yet: landscape and rotation (the simulator can't be rotated from here), iPad mini or 13", Split View, any taps (dragging the map panel), or iPhone after these changes (they should look the same there).
 - [ ] **31. Device pass** (Dan on real devices, Claude fixes)
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
