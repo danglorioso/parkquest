@@ -732,9 +732,10 @@ export default function MapScreen() {
   const controlsUp = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(controlsUp, {
-      toValue: selectedPark ? 1 : 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      // iPad's side column doesn't cover them, so they stay put.
+      toValue: selectedPark && !sidePanel ? 1 : 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
     }).start();
-  }, [selectedPark, controlsUp]);
+  }, [selectedPark, controlsUp, sidePanel]);
   const [loading, setLoading]           = useState(true);
   // Kept mounted a beat past `loading` going false so the compass spinner can
   // fade out instead of popping off instantly.

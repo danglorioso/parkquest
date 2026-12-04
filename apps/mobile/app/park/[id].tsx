@@ -34,7 +34,7 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
@@ -510,6 +510,9 @@ export function ParkProfileScreen({
   // On iPad the map's sheet sits under Apple's top tab bar when full, so its
   // buttons go below the bar (the pushed page has no tab bar).
   const barInset = useTopInset() - insets.top;
+  // iPad at full width: the map's park sheet is the left column (v3 redesign).
+  const barOnTop = useTabBarOnTop();
+  const sidePanel = inSheet && barOnTop;
   const headerTop = inSheet ? (sheetFull ? insets.top + barInset + 8 : 20) : insets.top + 8;
 
   const [park,         setPark]         = useState<Park | null>(() => hasSeed ? {
@@ -1022,6 +1025,9 @@ export function ParkProfileScreen({
 
   useEffect(() => {
     if (!inSheet) return;
+    // iPad's side column opens full straight away (Dan, Dec 4); a drag down
+    // still goes to half, then away.
+    if (sidePanel) { snapSheetTo(0); return; }
     Animated.spring(sheetY, { toValue: SHEET_PEEK, useNativeDriver: true, bounciness: 4 }).start();
   // Entrance animation — mount only, deliberately not re-run on any dep change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1211,7 +1217,9 @@ export function ParkProfileScreen({
   // internal press-scale on the back button). transform has no such
   // conflict, so this reads straight off the native-driven sheetY — no
   // JS-mirrored value needed for this piece.
-  const headerBaseTop = insets.top + 8;
+  // In iPad's side column the full sheet's buttons sit below Apple's top tab
+  // bar (the share button ran into it).
+  const headerBaseTop = insets.top + 8 + (sidePanel ? barInset : 0);
   // 20 here matches headerTop's own peek-state constant above — keep them
   // in lockstep, this is just the continuously-animated version of it.
   const headerExtraTranslateY = inSheet
@@ -2612,7 +2620,9 @@ export function ParkProfileScreen({
           margins. Apple's tab bar can't be hidden in the map's sheet, so
           there it still clears it. */}
       <View
-        style={[styles.actionOverlay, { paddingBottom: inSheet ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
+        // iPad's side column has no tab bar below it, so the bar sits at the
+        // bottom as on the pushed page.
+        style={[styles.actionOverlay, { paddingBottom: inSheet && !sidePanel ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
         onLayout={(e) => setBottomOverlayHeight(e.nativeEvent.layout.height)}
       >
         {/* Readability fade behind the glass pills — bg-toned alpha ramp
