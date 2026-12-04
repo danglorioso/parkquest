@@ -260,9 +260,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Title and ✕, "Mark all read" on its own line with a check, then one line of chips: All · Friends · Likes & comments · Badges. Unread rows have a dot. "Push notifications: On · Manage" at the bottom.
     - Behavior change: opening the sheet no longer marks everything read. A row is marked read when it's opened (or Mark all read is tapped), so the bell count and the You dot stay until then. Swipe actions, friend-request Accept/Decline and the links are unchanged.
   - Checked in the simulator with made-up notifications and visits, light and dark. Not yet signed in, or any taps.
-- [ ] **25. Sign-in and create account**
-  - [ ] Modeled on the web sign-in: landing hero with meteors, "Start your quest."
-  - [ ] Create account, verification code step
+- [x] **25. Sign-in and create account**
+  - [x] Modeled on the web sign-in: landing hero with meteors, "Start your quest."
+    - `components/DuskScene.tsx`: the design's own dusk SVG (night-to-amber sky, stars, the low sun and its glow, ridgelines, lake and pines), converted to react-native-svg without its blur and grain filters, plus its six shooting stars as animated views (none under Reduce Motion). The logo on top, "Every park. One journal." and the subtitle at the bottom, fading into the page.
+    - Welcome: "Start your quest. / Free, no ads, and your data stays yours.", Continue with Apple (white) or Google, or, Sign in with email, "New to ParkQuest? Create an account", Terms. Returning (an account was used on this phone): "Welcome back", the account card, one-tap Continue, Use another account. A new Apple or Google account still gets "One last thing." for a username.
+    - Sign in with email (`login.tsx`): glass back, "Sign in / Use your email or username.", sentence-case fields with Show, Forgot password? (code boxes and a new password with a strength meter), "Don't have an account? Create one". The auth screens have no native headers now.
+  - [x] Create account, verification code step
+    - One form (`sign-up.tsx`): Apple / Google side by side (they run the sign-in screen's flow), "or with email", first and last name, a username with a live "Available" check (`GET /api/username-available`, which asks Clerk), email, a password with a strength meter (8+ characters), and the Terms checkbox with "I'm at least 13". Create account stays disabled until it's all in. The username and name go into Clerk's sign-up, so the code finishes the account.
+    - Verify: six code boxes (iOS can fill them from Mail), "Didn't get it? Resend code · check your spam folder", then Explore (onboarding comes in session 26).
+  - Checked in the simulator signed out, light and dark: Welcome, Welcome back, Sign in, Create account and Verify. The username check ran against the dev Clerk instance. Not yet: an actual sign-in or sign-up, Apple or Google, or the taps.
 - [ ] **26. Onboarding**
   - [ ] Steps 1–4 (simple and fun), park picks, skip
   - [ ] Shows once per new account
