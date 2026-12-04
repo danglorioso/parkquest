@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -28,9 +29,37 @@ const SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
 // the wrong side of the boundary. Reanimated shared values fix this at the
 // root: `slotIndex` below is read AND written on the UI thread inside the
 // gesture worklet itself, same frame, so there's nothing to race.
-export function GlassScrubTabs<T extends string | number>({
-  segments, active, onChange,
-}: { segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void }) {
+type TabsProps<T> = { segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void };
+
+// iOS (Dan, Dec 4): Apple's own segmented control, which iOS 26 draws in real
+// Liquid Glass, like the iPad tab bar, with the drag-across-segments built
+// in. The hand-built version below stays for other platforms.
+export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
+  if (Platform.OS === 'ios') return <NativeSegments {...props} />;
+  return <ScrubTabs {...props} />;
+}
+
+function NativeSegments<T extends string | number>({ segments, active, onChange }: TabsProps<T>) {
+  const dark = useColorScheme() === 'dark';
+  return (
+    <SegmentedControl
+      values={segments.map(s => s.label)}
+      selectedIndex={Math.max(0, segments.findIndex(s => s.key === active))}
+      onChange={e => {
+        const seg = segments[e.nativeEvent.selectedSegmentIndex];
+        if (!seg || seg.key === active) return;
+        Haptics.selectionAsync();
+        onChange(seg.key);
+      }}
+      appearance={dark ? 'dark' : 'light'}
+      fontStyle={{ fontSize: 14, fontWeight: '600' }}
+      activeFontStyle={{ fontSize: 14, fontWeight: '700' }}
+      style={styles.native}
+    />
+  );
+}
+
+function ScrubTabs<T extends string | number>({ segments, active, onChange }: TabsProps<T>) {
   const C = useColors();
   const [innerWidth, setInnerWidth] = useState(0);
   const segWidth = innerWidth > 0 ? innerWidth / segments.length : 0;
@@ -143,6 +172,8 @@ export function GlassScrubTabs<T extends string | number>({
 }
 
 const styles = StyleSheet.create({
+  // The system control's height on iOS 26.
+  native: { height: 36 },
   track: {
     height: 34,
     borderRadius: 17,
