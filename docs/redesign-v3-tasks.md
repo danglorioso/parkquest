@@ -352,6 +352,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Already in place from session 9: the iPad launch screen shows the emblem, "ParkQuest" and the tagline (checked in portrait on the iPad Pro 11").
   - Checked on the iPad Pro 11" simulator, portrait, signed in as pqtest (sessions revoked after). Not yet: landscape and rotation (the simulator can't be rotated from here), iPad mini or 13", Split View, any taps (dragging the map panel), or iPhone after these changes (they should look the same there).
 - [ ] **31. Device pass** (Dan on real devices, Claude fixes)
+  - Test script: `docs/device-pass-v3.md` (numbered checks for iPhone and iPad, from every "not yet" in sessions 10–30 and the two must-keep docs). The TestFlight build uses the live database, so the destructive checks (marked ⚠︎) use a throwaway account.
+  - Ready for a build (Dec 4): no native or dependency changes since the Dec 2 build, every permission string is in Info.plist, and a production iOS bundle (`expo export`, Hermes) builds cleanly.
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
