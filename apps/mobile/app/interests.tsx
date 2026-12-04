@@ -4,8 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { INTERESTS, type InterestId } from '@parkquest/types';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { LineIcon, isLineIconName } from '@/components/LineIcon';
-import { STATIC as C, dyn, useColors } from '@/lib/palette';
+import { LineIcon } from '@/components/LineIcon';
+import { InterestTiles } from '@/components/InterestTiles';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { activeInterests, cachedInterests, loadInterests, saveInterests } from '@/lib/interests';
 import { showToast } from '@/lib/toast';
 
@@ -81,34 +82,7 @@ export default function InterestsSheet() {
       </View>
       <Text style={styles.intro}>These shape Picked for you on Explore. Pick as many as you like.</Text>
 
-      <View style={styles.grid}>
-        {INTERESTS.map(i => {
-          const on = picked.has(i.id);
-          return (
-            <TouchableOpacity
-              key={i.id}
-              style={[styles.tile, on && styles.tileOn]}
-              onPress={() => toggle(i.id)}
-              activeOpacity={0.8}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-            >
-              <View style={[styles.tileIcon, on && { backgroundColor: C.visited }]}>
-                {isLineIconName(i.icon) && (
-                  <LineIcon name={i.icon} size={21} color={on ? '#FFFBF1' : C.inkSoft} />
-                )}
-              </View>
-              <View>
-                <Text style={styles.tileLabel}>{i.label}</Text>
-                <Text style={styles.tileDesc}>{i.description}</Text>
-              </View>
-              <View style={[styles.check, on && styles.checkOn]}>
-                {on && <LineIcon name="check" size={13} strokeWidth={2.6} color="#FFFBF1" />}
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <InterestTiles picked={picked} onToggle={toggle} style={styles.grid} />
 
       <TouchableOpacity
         style={[styles.done, { backgroundColor: primary }]}
@@ -135,33 +109,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   intro: { paddingTop: 6, paddingHorizontal: 18, fontSize: 14, lineHeight: 20, color: C.inkSoft },
-  grid: {
-    padding: 18, paddingTop: 14,
-    flexDirection: 'row', flexWrap: 'wrap', gap: 10,
-  },
-  tile: {
-    flexBasis: '45%', flexGrow: 1,
-    borderRadius: 18, padding: 14, gap: 12,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-  },
-  tileOn: {
-    borderWidth: 1.5, borderColor: C.visited,
-    backgroundColor: dyn('rgba(47,122,74,0.09)', 'rgba(79,167,108,0.14)'),
-  },
-  tileIcon: {
-    width: 42, height: 42, borderRadius: 13,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: C.surfaceAlt,
-  },
-  tileLabel: { fontSize: 15, fontWeight: '800', color: C.ink },
-  tileDesc: { fontSize: 12, lineHeight: 16, color: C.inkMute, marginTop: 2 },
-  check: {
-    position: 'absolute', top: 12, right: 12,
-    width: 22, height: 22, borderRadius: 11,
-    borderWidth: 1.5, borderColor: C.hairline,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  checkOn: { backgroundColor: C.visited, borderColor: C.visited },
+  grid: { padding: 18, paddingTop: 14 },
   done: { marginHorizontal: 18, marginTop: 4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   doneText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
 });
