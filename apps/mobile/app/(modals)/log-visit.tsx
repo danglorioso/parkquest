@@ -2008,7 +2008,10 @@ export default function LogVisitModal() {
   // (Other saved drafts are no obstacle — the resume banner lists every
   // draft, so a swipe-away save can't bury one.)
   const activeSliderDrags = useRef(0);
-  const blockSwipe = isEditing;
+  // Also blocked in Add past trips once parks are ticked, so closing always
+  // asks Save draft / Discard / Keep editing (v3 redesign: it no longer saves
+  // a draft silently). iOS finishes a swipe-dismiss before JS can stop it.
+  const blockSwipe = isEditing || (mode === 'past' && past.dirty);
   const blockSwipeRef = useRef(blockSwipe);
   blockSwipeRef.current = blockSwipe;
   // Also freezes the step ScrollView while a slider drag is live — a slightly
@@ -2111,7 +2114,13 @@ export default function LogVisitModal() {
     const unsub = navigation.addListener('beforeRemove', e => {
       if (leavingViaAction.current) return;
       if (mode === 'past') {
-        if (past.dirty) { past.saveDraft(); showToast('Draft saved'); }
+        if (!past.dirty) return;
+        // Swipe is off while there are picks, so this is the Android back key.
+        e.preventDefault();
+        past.promptClose(() => {
+          leavingViaAction.current = true;
+          navigation.dispatch(e.data.action);
+        });
         return;
       }
       if (!blockSwipe) {
