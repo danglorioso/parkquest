@@ -1,6 +1,6 @@
 import {
   ActivityIndicator, Animated, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert, useColorScheme,
+  Text, TouchableOpacity, View, Alert, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -16,15 +16,14 @@ import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { StampLightbox } from '@/components/StampLightbox';
 import { YouTabs, type YouStamp } from '@/components/YouTabs';
 import type { BadgeCellData } from '@/components/BadgeCell';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import {
-  PassportBackdrop, PASSPORT_CARD_INSET, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS,
+  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS, passportCardLeft,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
-import { YOU_COLUMN } from '@/lib/responsive';
 import { TopFade } from '@/components/TopFade';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
@@ -34,8 +33,6 @@ const GOLD = '#F0C550';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-// The You column (600 at most on iPad, see YOU_COLUMN in lib/responsive).
-const SCREEN_W = Math.min(Dimensions.get('window').width, YOU_COLUMN);
 // Cream frame below the hole, between the card and the section under it.
 const HOLE_TOP_PAD = 20;
 // The page header ("Your passport / You" and the gear) is part of the page:
@@ -48,8 +45,9 @@ const HEADER_GAP = 14;
 // rounded rect cut out of it (evenodd), so the passport backdrop shows
 // through the cutout. This is how the profile screen shows a passport card
 // without drawing one — see PassportBackdrop's own comment.
-function frameHolePath(frameH: number, holeTop: number, holeH: number) {
-  const x = PASSPORT_CARD_INSET, y = holeTop, w = PASSPORT_CARD_W, h = holeH, r = PASSPORT_CARD_RADIUS;
+function frameHolePath(frameH: number, holeTop: number, holeH: number, screenW: number) {
+  const x = passportCardLeft(screenW), y = holeTop, w = PASSPORT_CARD_W, h = holeH, r = PASSPORT_CARD_RADIUS;
+  const SCREEN_W = screenW;
   // Before the backdrop has reported its card block's height there's no
   // hole to cut yet — a degenerate rounded rect would draw garbage arcs.
   // The rect runs 1pt past frameH — see the Svg it's drawn into.
@@ -191,6 +189,10 @@ export default function ProfileScreen() {
   const { user }     = useUser();
   const { signOut }  = useClerk();
   const insets = useSafeAreaInsets();
+  // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
+  // the card is centered and follows the live width when an iPad rotates.
+  const { width: winW } = useWindowDimensions();
+  const holeX = passportCardLeft(winW);
   // Under the status bar, and on iPad under Apple's top tab bar.
   const topInset = useTopInset();
   const barOnTop = useTabBarOnTop();
@@ -496,10 +498,9 @@ export default function ProfileScreen() {
         <Text style={styles.pageEyebrow}>Your passport</Text>
         <Text style={styles.pageTitle}>You</Text>
       </View>
-      <TouchableOpacity style={styles.gearBtn} activeOpacity={0.8} onPress={openSettings} accessibilityLabel="Settings">
-        <GlassIconBg />
+      <GlassButton style={styles.gearBtn} onPress={openSettings} accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={21} color={C.inkSoft} />
-      </TouchableOpacity>
+      </GlassButton>
     </View>
   );
 
@@ -534,10 +535,9 @@ export default function ProfileScreen() {
           {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
         </Text>
       </View>
-      <TouchableOpacity style={styles.compactGear} activeOpacity={0.8} onPress={openSettings} accessibilityLabel="Settings">
-        <GlassIconBg />
+      <GlassButton style={styles.compactGear} onPress={openSettings} accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={19} color={C.inkSoft} />
-      </TouchableOpacity>
+      </GlassButton>
     </Animated.View>
   );
 
@@ -606,7 +606,7 @@ export default function ProfileScreen() {
   // below snapped to the pixel grid, leaving a 1px dark seam of backdrop
   // showing through as a full-width black line under the card.
   const FRAME_H = Math.ceil(HOLE_TOP + holeH + HOLE_TOP_PAD);
-  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH);
+  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH, winW);
 
   return (
     <View style={styles.outer}>
@@ -680,7 +680,7 @@ export default function ProfileScreen() {
               opaque section below (a later sibling, so it paints on top) —
               no exposed edge row between the two for the backdrop to bleed
               through, whatever the pixel rounding does. */}
-          <Svg width={SCREEN_W} height={FRAME_H + 1} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
+          <Svg width={winW} height={FRAME_H + 1} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
             <Path d={framePaths.frame} fill={colorStr(C.bg)} fillRule="evenodd" />
             {framePaths.hole && (
               <Path d={framePaths.hole} fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth={0.5} />
@@ -692,7 +692,7 @@ export default function ProfileScreen() {
               cover reports its own height — see PassportSkeleton above. */}
           {!cardMeasured && (
             <View
-              style={{ position: 'absolute', left: PASSPORT_CARD_INSET, top: HOLE_TOP }}
+              style={{ position: 'absolute', left: holeX, top: HOLE_TOP }}
               pointerEvents="none"
             >
               <PassportSkeleton onLayout={handleSkeletonHeight} />
@@ -702,7 +702,7 @@ export default function ProfileScreen() {
               stat/avatar taps take over once it's open). Transparent — the
               content it sits over is the backdrop's, not its own. */}
           <TouchableOpacity
-            style={{ position: 'absolute', left: PASSPORT_CARD_INSET, top: HOLE_TOP, width: PASSPORT_CARD_W, height: holeH }}
+            style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: PASSPORT_CARD_W, height: holeH }}
             onPress={openPassport}
             activeOpacity={1}
           />
@@ -721,7 +721,7 @@ export default function ProfileScreen() {
               collapsable={false}
               style={{
                 position: 'absolute',
-                left: PASSPORT_CARD_INSET + avatarRect.x,
+                left: holeX + avatarRect.x,
                 top: HOLE_TOP + avatarRect.y,
                 width: avatarRect.width,
                 height: avatarRect.height,
@@ -747,7 +747,7 @@ export default function ProfileScreen() {
                 // both link to /profile/journal (two views of the same
                 // visit log), so href alone isn't a unique key here.
                 key={i}
-                style={{ position: 'absolute', left: PASSPORT_CARD_INSET + r.left, top: HOLE_TOP + r.top, width: r.width, height: r.height }}
+                style={{ position: 'absolute', left: holeX + r.left, top: HOLE_TOP + r.top, width: r.width, height: r.height }}
                 onPress={() => router.push(href as never)}
                 activeOpacity={1}
                 hitSlop={4}
@@ -760,7 +760,7 @@ export default function ProfileScreen() {
             style={{
               position: 'absolute',
               top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
-              left: PASSPORT_CARD_INSET + PASSPORT_CARD_W - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
+              left: holeX + PASSPORT_CARD_W - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
               width: PASSPORT_SHARE_TARGET.size,
               height: PASSPORT_SHARE_TARGET.size,
               borderRadius: PASSPORT_SHARE_TARGET.size / 2,
@@ -928,17 +928,16 @@ export default function ProfileScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  // On iPad the page is a centered column (YOU_COLUMN); phones fill it.
   outer: { flex: 1, backgroundColor: C.bg },
   topBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
-  screen: { flex: 1, width: SCREEN_W, alignSelf: 'center', backgroundColor: C.bg },
+  screen: { flex: 1, backgroundColor: C.bg },
 
   // Passport card — everything visual about it (pattern, avatar, name,
   // stats, MRZ, watermark) lives in PassportBackdrop; this screen only cuts
   // the hole (see frameHolePath) and floats this one button over it.
   expandHint: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: PASSPORT_CARD_INSET,
+    width: PASSPORT_CARD_W, alignSelf: 'center',
     // HOLE_TOP_PAD (20) of cream frame sits between the hole and this
     // section — pull up into it so the hint reads as the card's caption,
     // not the next section's header.

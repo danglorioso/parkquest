@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { YOU_COLUMN } from '@/lib/responsive';
 import {
-  ActivityIndicator, Animated, Dimensions, Easing, ScrollView, StyleSheet,
+  ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions,
   Text, TouchableOpacity, View,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
@@ -12,7 +12,6 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
 import { PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
-import { GrowTouchable } from '@/components/GrowTouchable';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
@@ -20,6 +19,7 @@ import { BadgePatch, type BadgeColorPair } from '@/components/BadgePatch';
 import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { useColors } from '@/lib/palette';
 import type { CustomStampGlyph } from '@parkquest/types';
 import type { BadgeDesign } from '@parkquest/types';
@@ -81,21 +81,29 @@ const P_INK_DARK  = '#E8DCC0';
 const P_MUTE      = 'rgba(58,46,28,0.45)';
 const P_MUTE_DARK = 'rgba(232,220,192,0.45)';
 
-// The You column's width (600 at most on iPad, see YOU_COLUMN), and the
-// screen's long side so a rotated iPad is still covered top to bottom.
+// The passport fills the screen like any page (Dan, Dec 4: the iPad column
+// looked strangely narrow). SCREEN_W is the width its stamp and badge grids
+// are laid out in: the screen on phones, a centered 600pt column on iPad
+// (YOU_COLUMN). The pattern covers the screen's long side, and SCREEN_H its
+// height, so a rotated iPad is still covered. The card and its seal follow
+// the live width (useWindowDimensions), so rotating re-centers them.
 const WINDOW = Dimensions.get('window');
 const SCREEN_W = Math.min(WINDOW.width, YOU_COLUMN);
 const SCREEN_H = Math.max(WINDOW.width, WINDOW.height);
+// Phones keep the screen width, so the pattern draws exactly as before.
+const PATTERN_W = Platform.OS === 'ios' && Platform.isPad ? SCREEN_H : WINDOW.width;
 
 // Geometry of the cover's card block — shared with the profile screen,
 // which cuts its hole to exactly this rect. Keep these the single source of
 // truth for both sides.
-/** Horizontal inset of the card block (and hole) from the screen edges. */
+/** Horizontal inset of the card block (and hole) from the screen edges on phones. */
 export const PASSPORT_CARD_INSET = 20;
 /** Corner radius of the hole the profile screen cuts. */
 export const PASSPORT_CARD_RADIUS = 24;
-/** Rendered width of the card block (and hole). */
-export const PASSPORT_CARD_W = SCREEN_W - PASSPORT_CARD_INSET * 2;
+/** Rendered width of the card block (and hole): the screen less the insets, 560pt at most. */
+export const PASSPORT_CARD_W = Math.min(WINDOW.width - PASSPORT_CARD_INSET * 2, 560);
+/** Where the card (and the hole) starts across a screen this wide: centered. */
+export const passportCardLeft = (screenW: number) => (screenW - PASSPORT_CARD_W) / 2;
 // Gap between the card block's bottom and the stamps sheet below it.
 const CARD_GAP_BELOW = 20;
 
@@ -297,6 +305,8 @@ export function PassportBackdrop({
   getToken, rawVisits, earnedBadges, profile, stats, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2, isDark,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
+  // The live width: the card re-centers when an iPad rotates.
+  const { width: winW } = useWindowDimensions();
   const T = useColors();
   const router = useRouter();
   const paper = isDark ? PAPER_DARK : PAPER;
@@ -556,10 +566,10 @@ export function PassportBackdrop({
   // centered on the card's height. That's about 280pt; a constant rather than
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
   const seal = useMemo(() => ({
-    cx: SCREEN_W - PASSPORT_CARD_INSET - SEAL_R * 0.62,
+    cx: passportCardLeft(winW) + PASSPORT_CARD_W - SEAL_R * 0.62,
     cy: blockTopRest + 140,
     r: SEAL_R,
-  }), [blockTopRest]);
+  }), [blockTopRest, winW]);
 
   return (
     <Animated.View
@@ -595,9 +605,9 @@ export function PassportBackdrop({
             It just scrolls away like anything else; the compact bar
             (below, outside this ScrollView) is what stays on screen. */}
         <View style={[st.hero, { marginTop: -insets.top, backgroundColor: T.primaryDeep }]}>
-          <View style={{ position: 'absolute', top: 0, left: 0, width: SCREEN_W, height: PATTERN_H }}>
+          <View style={{ position: 'absolute', top: 0, left: 0, width: PATTERN_W, height: PATTERN_H }}>
             <HolographicShine
-              staticSize={{ w: SCREEN_W, h: PATTERN_H }}
+              staticSize={{ w: PATTERN_W, h: PATTERN_H }}
               seal={seal}
               edgeLockup={false}
               wavesAboveSeal
@@ -642,6 +652,8 @@ export function PassportBackdrop({
             // paper backdrop, is what's under a short stamp list.
             minHeight: SCREEN_H,
             paddingBottom: insets.bottom + 40,
+            // iPad: the grids are a centered column.
+            paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2),
           }]}
         >
           <View style={st.sectionHead}>
@@ -735,14 +747,12 @@ export function PassportBackdrop({
       </Animated.View>
 
       <View style={[st.topBar, { top: insets.top + 4 }]} pointerEvents="box-none">
-        <GrowTouchable onPress={requestClose} hitSlop={8} style={st.topBarBtn}>
-          <GlassIconBg onMedia fallbackColor="rgba(8,16,12,0.45)" />
+        <GlassButton onPress={requestClose} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
           <Ionicons name="close" size={22} color={GOLD} />
-        </GrowTouchable>
-        <GrowTouchable onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn}>
-          <GlassIconBg onMedia fallbackColor="rgba(8,16,12,0.45)" />
+        </GlassButton>
+        <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
           <Ionicons name="share-outline" size={20} color={GOLD} />
-        </GrowTouchable>
+        </GlassButton>
       </View>
 
       {selectedStamp && (
@@ -792,7 +802,7 @@ const st = StyleSheet.create({
   },
   // The face draws its own padding, so its band runs edge to edge.
   cardBlock: {
-    marginLeft: PASSPORT_CARD_INSET,
+    alignSelf: 'center',
     width: PASSPORT_CARD_W,
   },
   edgeSwipeZone: {

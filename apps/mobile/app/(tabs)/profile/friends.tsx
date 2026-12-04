@@ -10,7 +10,7 @@ import { MenuView } from '@react-native-menu/menu';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { relTime } from '@/lib/dates';
@@ -369,15 +369,13 @@ export default function FriendsScreen() {
         >
           <View style={styles.column}>
             <View style={styles.topBar}>
-              <TouchableOpacity style={styles.glassBtn} onPress={() => router.back()} activeOpacity={0.7} accessibilityLabel="Back">
-                <GlassIconBg />
+              <GlassButton style={styles.glassBtn} onPress={() => router.back()} accessibilityLabel="Back">
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.invite} onPress={invite} activeOpacity={0.7}>
-                <GlassIconBg />
+              </GlassButton>
+              <GlassButton style={styles.invite} onPress={invite}>
                 <Ionicons name="share-outline" size={16} color={C.ink} />
                 <Text style={styles.inviteText}>Invite</Text>
-              </TouchableOpacity>
+              </GlassButton>
             </View>
 
             <View>
@@ -523,7 +521,8 @@ export default function FriendsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   // iPad: one centered 720pt column.
-  column: { paddingHorizontal: 16, gap: 16, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  // Full width on iPad like the other pages (Dan, Dec 4).
+  column: { paddingHorizontal: 16, gap: 16 },
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glassBtn: {

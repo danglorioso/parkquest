@@ -11,7 +11,6 @@ import {
 } from '@/components/JournalEntryCard';
 import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { YOU_COLUMN } from '@/lib/responsive';
 
 // The You page's Stamps · Journal · Badges switcher (v3 redesign). Plans
 // joins it once it has its own session.
@@ -54,9 +53,10 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
 
 function StampYears({ stamps, onOpen }: { stamps: YouStamp[]; onOpen: (s: YouStamp) => void }) {
   const isDark = useColorScheme() === 'dark';
-  // The You column's width on iPad.
-  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
-  const cellW = (width - H_PAD * 2 - YEAR_COL - YEAR_GAP - 6 * 2) / 3;
+  // Full width: three stamps a row on phones, five on iPad.
+  const { width } = useWindowDimensions();
+  const cols = width >= 700 ? 5 : 3;
+  const cellW = (width - H_PAD * 2 - YEAR_COL - YEAR_GAP - 6 * (cols - 1)) / cols;
 
   // Newest year first; within a year, in the order they were stamped.
   const years = useMemo(() => {
@@ -147,8 +147,7 @@ export function YouTabs({
 }) {
   const router = useRouter();
   const T = useColors();
-  // The You column's width on iPad.
-  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
+  const { width } = useWindowDimensions();
   const [tab, setTab] = useState<YouTab>('stamps');
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);
