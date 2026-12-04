@@ -42,6 +42,8 @@ import { npsImage } from '@/lib/npsImage';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SW = Dimensions.get('window').width;
+// The body column's widest (iPad).
+const READING_W = 760;
 const SH = Dimensions.get('window').height;
 // The sheet's resting "peek" position — its top edge sits halfway down the
 // screen. Full is 0 (true top); dismissed is SH (fully below the screen).
@@ -1668,7 +1670,9 @@ export function ParkProfileScreen({
         bounces={!inSheet}
         overScrollMode={inSheet ? 'never' : 'auto'}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
+        // On iPad the body is a centered 760pt reading column under the
+        // full-width hero (v3 redesign); phones are narrower than that.
+        contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12, width: '100%', maxWidth: READING_W, alignSelf: 'center' }}
         contentInsetAdjustmentBehavior="never"
         scrollEventThrottle={16}
         onScroll={Animated.event(
@@ -2968,7 +2972,11 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginHorizontal: 20,
+    // The reading column's width on iPad; the full width (less 20pt a side) on phones.
+    width: '100%',
+    maxWidth: READING_W,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
     // No bottom margin — the overlay's tabBarSpace padding already leaves
     // a 12pt gap above the floating pill; this was doubling it.
   },
