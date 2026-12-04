@@ -1980,7 +1980,6 @@ export default function LogVisitModal() {
   const [pastDatePick, setPastDatePick] = useState<{
     title: string; value: Date; exact: boolean; onPick: (d: Date, exact: boolean) => void;
   } | null>(null);
-  const [pastSearch, setPastSearch] = useState<((code: string) => void) | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(isEdit);
   const scrollRef = useRef<ScrollView>(null);
@@ -2023,7 +2022,6 @@ export default function LogVisitModal() {
       exact: cur?.kind === 'date' ? cur.exact : false,
       onPick,
     }),
-    onSearchAll: onPick => setPastSearch(() => onPick),
     onDone: () => { leavingViaAction.current = true; router.back(); },
   });
 
@@ -2696,9 +2694,9 @@ export default function LogVisitModal() {
         </View>
 
         <ParkPickerSheet
-          visible={showPicker || pastSearch != null} parks={parks} selected={pastSearch ? '' : draft.parkCode}
-          onClose={() => { setShowPicker(false); setPastSearch(null); }}
-          onPick={code => (pastSearch ? pastSearch(code) : set('parkCode', code))}
+          visible={showPicker} parks={parks} selected={draft.parkCode}
+          onClose={() => setShowPicker(false)}
+          onPick={code => set('parkCode', code)}
         />
 
         <DateSheet

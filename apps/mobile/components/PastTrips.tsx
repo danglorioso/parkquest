@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,14 +9,15 @@ import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { fmtDate } from '@/lib/dates';
+import { fullStateName } from '@/lib/stateNames';
 import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import type { CustomStampGlyph } from '@parkquest/types';
 
 // Add past trips (v3 redesign), the other mode of the Log a visit sheet:
-// 1. "Where have you been?": tick every National Park you've been to (or
-//    search all Park Areas), with saved drafts at the top.
+// 1. "Where have you been?": a search field first (every Park Area), then
+//    saved drafts, then every National Park you haven't logged to tick.
 // 2. "Roughly when?": a year for each (a rough year is fine), or an exact
 //    date from the calendar.
 // Then every park is stamped at once. These are old trips, so no posts are
@@ -24,8 +25,7 @@ import type { CustomStampGlyph } from '@parkquest/types';
 // overwrite its visit.
 //
 // A hook rather than a screen: the Log a visit sheet owns the header, the
-// bottom buttons, the date sheet and the park search, and fills them in from
-// what this returns.
+// bottom buttons and the date sheet, and fills them in from what this returns.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const DRAFTS_KEY = 'pq-past-trip-drafts';
@@ -38,6 +38,7 @@ export interface PastPark {
   states: string;
   image_url: string | null;
   is_national_park?: boolean;
+  designation?: string | null;
   stamp_glyph?: CustomStampGlyph | null;
 }
 
@@ -74,13 +75,11 @@ function draftAge(iso: string) {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
-export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone }: {
+export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   parks: PastPark[];
   getToken: () => Promise<string | null>;
   /** Opens the sheet's date picker for one park; `onPick` gets the date chosen. */
   onOpenDate: (park: PastPark, current: PastDate | undefined, onPick: (d: Date, exact: boolean) => void) => void;
-  /** Opens the sheet's park search; `onPick` adds that park. */
-  onSearchAll: (onPick: (code: string) => void) => void;
   /** Called after the parks are stamped. */
   onDone: () => void;
 }) {
@@ -120,18 +119,28 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
     return [...extra, ...nps];
   }, [parks, picked, byCode, visited]);
 
+  // The search field at the top (Dan, Dec 4): every Park Area, not just the
+  // National Parks. Each word has to match the name, a state or the type.
+  const [query, setQuery] = useState('');
+  const results = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    return parks
+      .filter(p => {
+        if (visited.has(p.park_code)) return false;
+        const codes = p.states.split(',').map(x => x.trim());
+        const hay = [p.name, p.states, ...codes.map(fullStateName), p.designation ?? ''].join(' ').toLowerCase();
+        return words.every(w => hay.includes(w));
+      })
+      .sort((a, b) => Number(!!b.is_national_park) - Number(!!a.is_national_park) || a.name.localeCompare(b.name))
+      .slice(0, 60);
+  }, [query, parks, visited]);
+  const tiles = results ?? grid;
+
   const toggle = (code: string) => {
     Haptics.selectionAsync();
     setPicked(prev => (prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code]));
   };
-
-  const addFromSearch = () => onSearchAll(code => {
-    if (visited.has(code)) {
-      showToast('Already in your passport. Log another visit from its page.', 'error');
-      return;
-    }
-    setPicked(prev => (prev.includes(code) ? prev : [...prev, code]));
-  });
 
   const dirty = picked.length > 0;
 
@@ -226,6 +235,21 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
 
   const content = step === 1 ? (
     <View style={{ gap: 14 }}>
+      <View style={styles.search}>
+        <Ionicons name="search" size={16} color={C.inkMute} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search parks, monuments, states"
+          placeholderTextColor={C.inkMute}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          style={styles.searchInput}
+          accessibilityLabel="Search parks"
+        />
+      </View>
       {drafts.filter(d => d.id !== draftId.current).length > 0 && (
         <View style={styles.card}>
           <View style={styles.cardHead}>
@@ -253,11 +277,11 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
       )}
 
       <View style={styles.gridHead}>
-        <Text style={styles.gridTitle}>Tap every park you&apos;ve been to</Text>
+        <Text style={styles.gridTitle}>{results ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}` : 'Tap every park you\'ve been to'}</Text>
         <Text style={styles.gridCount}>{picked.length ? `${picked.length} selected` : 'None yet'}</Text>
       </View>
       <View style={styles.grid}>
-        {grid.map(p => {
+        {tiles.map(p => {
           const on = picked.includes(p.park_code);
           const img = npsImage(p.image_url);
           return (
@@ -281,12 +305,12 @@ export function usePastTrips({ parks, getToken, onOpenDate, onSearchAll, onDone 
           );
         })}
       </View>
-      <Text style={styles.searchNote}>
-        Looking for a monument or historic site?{' '}
-        <Text style={[styles.searchLink, { color: T.primary }]} onPress={addFromSearch} suppressHighlighting>
-          Search all Park Areas
-        </Text>
-      </Text>
+      {results && results.length === 0 && (
+        <Text style={styles.searchNote}>No parks match. Parks already in your passport aren&apos;t listed.</Text>
+      )}
+      {!results && (
+        <Text style={styles.searchNote}>Monuments, historic sites and every other Park Area are in the search above.</Text>
+      )}
     </View>
   ) : (
     <View style={{ gap: 12 }}>
@@ -430,7 +454,11 @@ const styles = StyleSheet.create({
   checkOn: { backgroundColor: C.visited, borderColor: C.visited },
   tileName: { fontSize: 12.5, fontWeight: '800', color: '#FFFBF1', lineHeight: 15 },
   searchNote: { fontSize: 13, lineHeight: 18, color: C.inkMute, textAlign: 'center', paddingHorizontal: 10 },
-  searchLink: { fontWeight: '700' },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  searchInput: { flex: 1, fontSize: 16, color: C.ink, padding: 0 },
   whenIntro: { fontSize: 14, lineHeight: 20, color: C.inkSoft },
   whenCard: {
     borderRadius: 16, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
