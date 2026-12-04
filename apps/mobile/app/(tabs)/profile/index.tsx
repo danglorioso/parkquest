@@ -23,7 +23,7 @@ import {
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
@@ -189,7 +189,9 @@ export default function ProfileScreen() {
   const { user }     = useUser();
   const { signOut }  = useClerk();
   const insets = useSafeAreaInsets();
-  const HEADER_TOP = insets.top + 13;
+  // Under the status bar, and on iPad under Apple's top tab bar.
+  const topInset = useTopInset();
+  const HEADER_TOP = topInset + 13;
   const isDark = useColorScheme() === 'dark';
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
@@ -501,14 +503,14 @@ export default function ProfileScreen() {
   // The name row sits beside the avatar, so the avatar's rect marks it.
   // Until the card reports it, a plain distance stands in.
   const nameBottom = avatarRect ? avatarRect.y + avatarRect.height : 120;
-  compactAtRef.current = HOLE_TOP + nameBottom - insets.top - 7;
-  const COMPACT_H = insets.top + 56;
+  compactAtRef.current = HOLE_TOP + nameBottom - topInset - 7;
+  const COMPACT_H = topInset + 56;
   const compactHeader = (
     <Animated.View
       pointerEvents={compactShown && !passportOpen ? 'auto' : 'none'}
       style={[styles.compactHeader, {
         height: COMPACT_H,
-        paddingTop: insets.top,
+        paddingTop: topInset,
         opacity: compactAnim,
         transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0] }) }],
       }]}
@@ -642,7 +644,7 @@ export default function ProfileScreen() {
             onRefresh={handleRefresh}
             tintColor={C.primary}
             // Below the status bar and the top fade.
-            progressViewOffset={insets.top}
+            progressViewOffset={topInset}
           />
         }
       >

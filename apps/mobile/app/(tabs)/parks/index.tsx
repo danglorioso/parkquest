@@ -9,7 +9,7 @@ import {
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollToTop } from '@react-navigation/native';
-import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
@@ -23,7 +23,7 @@ import { fullStateName } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
@@ -765,8 +765,9 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // from this component's very first render — fall back to it whenever the
   // live hook hasn't caught up yet, and use that (not a raw SafeAreaView) to
   // pad the screen so there's never a wrong-then-correct frame to see.
+  // useTopInset() does that fallback, and on iPad adds Apple's top tab bar.
   const insets = useSafeAreaInsets();
-  const topInset = insets.top || initialWindowMetrics?.insets.top || 0;
+  const topInset = useTopInset();
   // Menu icon tint — see the imageColor note on the view-toggle MenuView.
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
 

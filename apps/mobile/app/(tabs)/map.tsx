@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, useLogButtonBottom } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, useLogButtonBottom, useTopInset } from '@/lib/tabBar';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -679,6 +679,8 @@ export default function MapScreen() {
   const { getToken } = useAuth();
   const T = useColors();
   const insets = useSafeAreaInsets();
+  // On iPad the controls sit under Apple's top tab bar.
+  const topInset = useTopInset();
   const logButtonBottom = useLogButtonBottom();
   const router = useRouter();
   const { parkCode: focusParkCode, filter: focusFilter, zoomClose: focusZoomClose } = useLocalSearchParams<{ parkCode?: string; filter?: FilterStatus; zoomClose?: string }>();
@@ -1380,7 +1382,7 @@ export default function MapScreen() {
 
       {/* Search — rendered before the sheet so results overlay the map
           chrome but not the other way around. */}
-      <View style={[styles.searchBarWrap, { top: insets.top + 12 }]}>
+      <View style={[styles.searchBarWrap, { top: topInset + 12 }]}>
         <MapSearchBar
           token={token}
           parks={parks}
@@ -1394,7 +1396,7 @@ export default function MapScreen() {
           of buried in the Map Details sheet, whose checklist (any combination,
           via toggleParkType) it shares enabledParkTypes with. Was a scrolling
           chip row — see ParkTypeMenu for why it isn't any more. */}
-      <View style={[styles.parkTypeMenuWrap, { top: insets.top + 62 }]}>
+      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 }]}>
         <ParkTypeMenu
           floating
           enabled={enabledParkTypes}
@@ -1408,7 +1410,7 @@ export default function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: insets.top + 62 + 36 + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+        <View style={{ position: 'absolute', top: topInset + 62 + 36 + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
           <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}

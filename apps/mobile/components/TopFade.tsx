@@ -1,6 +1,6 @@
 import { StyleSheet, useColorScheme } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTopInset } from '@/lib/tabBar';
 
 // The v3 top fade: a fixed overlay at the very top of Explore, Feed and You,
 // above the scrolling content and below the status bar text. Solid background
@@ -9,9 +9,9 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
 // iPhones, as designed, and short enough not to cover headers on older ones.
 // Not used on Map or full-screen photos, which run edge to edge.
 export function TopFade() {
-  const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === 'dark';
-  const top = insets.top || initialWindowMetrics?.insets.top || 0;
+  // On iPad this reaches down behind Apple's top tab bar too.
+  const top = useTopInset();
   const bg = isDark ? '#171511' : '#F2EBDB';
   return (
     <LinearGradient

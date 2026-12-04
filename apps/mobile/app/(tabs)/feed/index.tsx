@@ -17,7 +17,7 @@ import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import { useFeedColumns } from '@/lib/responsive';
 import { loadOfflineFeed, saveOfflineFeed } from '@/lib/offlineFeed';
@@ -83,6 +83,8 @@ export default function FeedScreen() {
   const router = useRouter();
   const palette = useColors();
   const insets = useSafeAreaInsets();
+  // Under the status bar, and on iPad under Apple's top tab bar.
+  const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
 
   const [token, setToken]         = useState<string | null>(null);
@@ -346,7 +348,7 @@ export default function FeedScreen() {
   // scrolls away), then the filters. TopFade keeps the top clear of the
   // status bar.
   const ListHeader = (
-    <View style={[styles.header, { paddingTop: insets.top + 13 }]}>
+    <View style={[styles.header, { paddingTop: topInset + 13 }]}>
       <View style={styles.headerTop}>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>The feed</Text>
@@ -467,7 +469,7 @@ export default function FeedScreen() {
             onRefresh={() => loadFeed(true)}
             tintColor={palette.primary}
             // Below the status bar and the top fade.
-            progressViewOffset={insets.top}
+            progressViewOffset={topInset}
           />
         }
         // NOT removeClippedSubviews — this crashed in production:
