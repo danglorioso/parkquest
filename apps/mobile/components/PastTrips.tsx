@@ -231,7 +231,10 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
 
   const thisYear = new Date().getFullYear();
   const years = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
-  const tileW = Math.floor((Math.min(width, 700) - 40 - GRID_GAP * 2) / 3);
+  // Three across the grid's own width: on iPad the sheet is much narrower than
+  // the screen, and sizing from the screen left two tiles and a gap.
+  const [gridW, setGridW] = useState(0);
+  const tileW = Math.floor(((gridW || Math.min(width, 700) - 40) - GRID_GAP * 2) / 3);
 
   const content = step === 1 ? (
     <View style={{ gap: 14 }}>
@@ -280,7 +283,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
         <Text style={styles.gridTitle}>{results ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}` : 'Tap every park you\'ve been to'}</Text>
         <Text style={styles.gridCount}>{picked.length ? `${picked.length} selected` : 'None yet'}</Text>
       </View>
-      <View style={styles.grid}>
+      <View style={styles.grid} onLayout={e => setGridW(e.nativeEvent.layout.width)}>
         {tiles.map(p => {
           const on = picked.includes(p.park_code);
           const img = npsImage(p.image_url);

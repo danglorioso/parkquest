@@ -2784,11 +2784,12 @@ const styles = StyleSheet.create({
   // It floats over the content, so it carries the background.
   sheetHeader: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12,
-    paddingHorizontal: 20, paddingTop: 22, paddingBottom: 10,
+    // More room at the top and between the lines (Dan, Dec 4: it felt cramped).
+    paddingHorizontal: 20, paddingTop: 32, paddingBottom: 12,
     backgroundColor: C.bg,
   },
-  sheetKicker: { fontSize: 15, fontWeight: '600', color: C.inkMute },
-  modeSwitch: { width: '100%', marginTop: 2 },
+  sheetKicker: { fontSize: 15, fontWeight: '600', color: C.inkMute, marginBottom: 5 },
+  modeSwitch: { width: '100%', marginTop: 8 },
   sheetTitle: { fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: -0.5 },
   // Matches SearchOverlay's closeBtn (44pt Liquid Glass circle) — GlassIconBg
   // needs overflow hidden and no backgroundColor of its own.
