@@ -241,9 +241,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Draft prompt
     - Log one visit keeps today's behavior: ✕ asks Save as draft? / Discard / Keep editing (Discard changes? when editing), and a swipe-down on a fresh visit saves the draft. Add past trips asks the same, and turns off swipe-to-close while parks are ticked so it never saves silently.
   - Checked in the simulator, light and dark: both modes, step 2, the scroll, and the picker search. Not yet signed in, so nothing was saved to the server, and no taps.
-- [ ] **23. Logging moments**
-  - [ ] Stamped moment after logging
-  - [ ] Badge-earned moment (the new one, replacing the old)
+- [x] **23. Logging moments**
+  - [x] Stamped moment after logging
+    - `components/StampedMoment.tsx`, shown by `MomentsHost` (mounted at the root next to the toasts) from `showMoment()` in `lib/moments.ts`. It replaced the "Visit logged!" toast. The cream passport page ("VISAS · ENTRIES", page and number from your National Parks count) on a dark blur; the stamp slams on in red ink with an ink ring and a light haptic; the visit date types itself underneath ("ENTERED · NOV 28 2026", or "2023" / "JUL 2019" for rough dates); then "Stamped / Zion National Park", "17 of 64 National Parks" and the 64-tick bar with the new tick popping in amber. Several past trips land one after another ("5 parks stamped", up to 9 on the page). Share (a short message) and Done.
+    - The new tick shows only for a first visit to a National Park. Logging another visit still shows the stamp.
+  - [x] Badge-earned moment (the new one, replacing the old)
+    - `components/BadgeMoment.tsx`: near-black with a glow in the badge's color, the dashed stitch ring turning into place, the patch spinning in, "Badge earned", the name, description and rarity. Share opens the badge share sheet; Keep exploring (or Next badge when several came at once).
+    - It opens from the Stamped moment's "New badge" row, or on its own when an edit earns a badge. `GET /api/badges` now returns `newly_earned` (the badges that request awarded); the app calls it right after saving. There was no old in-app badge modal any more (the push and notification stay).
+    - Under Reduce Motion, both use fades only.
+  - Checked in the simulator with made-up moments (one stamp with a badge, five past trips, the badge alone). Not yet after a real log, or the taps (Share, Done, the badge row).
 - [ ] **24. Search and notifications**
   - [ ] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
   - [ ] Search screen
