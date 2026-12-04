@@ -6,6 +6,7 @@ import {
   type ColorValue,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import Svg, { Polygon } from 'react-native-svg';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -357,6 +358,28 @@ function shortParkName(name: string): string {
 
 // ── ParkMarker ────────────────────────────────────────────────────────────────
 
+// A five-point star for the National Park dots, drawn at the dot's exact
+// center. The icon-font star it replaced sat off center (Dan, Dec 4: most
+// visible on iPad) because of the font's own metrics. Nudged down a little
+// so it looks centered: a star's top point reaches further than its feet.
+function DotStar({ dotR }: { dotR: number }) {
+  const size = dotR * 2;
+  const R = dotR * 0.56;
+  const r = R * 0.45;
+  const cx = dotR;
+  const cy = dotR + R * 0.06;
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const rad = (i % 2 ? r : R);
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    return `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
+  }).join(' ');
+  return (
+    <Svg width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Polygon points={points} fill="#1B1A16" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean }) {
   // Android is pinned to the light theme app-wide (see palette.tsx), so only
   // iOS ever resolves dark marker colors.
@@ -393,7 +416,7 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
           // Fixed dark fill (not `border`, which flips to near-white in
           // light mode) — reads more clearly against the status colors
           // than white did, and stays constant across themes.
-          <Ionicons name="star" size={dotR * 1.15} color="#1B1A16" style={{ position: 'absolute' }} />
+          <DotStar dotR={dotR} />
         )}
       </View>
     </View>
