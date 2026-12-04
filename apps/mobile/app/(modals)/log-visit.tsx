@@ -36,6 +36,8 @@ import { getDefaultVisibility } from '@/lib/settings';
 import { fmtDuration, fmtElevationFt, fmtMiles } from '@/lib/hikeStats';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { usePastTrips, type PastDate } from '@/components/PastTrips';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -73,7 +75,7 @@ interface Draft {
   routePolyline:        string | null;
 }
 
-interface ParkInfo { park_code: string; name: string; states: string; image_url: string | null; }
+interface ParkInfo { park_code: string; name: string; states: string; image_url: string | null; is_national_park?: boolean; }
 
 interface VisitDetail {
   id: number;
@@ -1878,6 +1880,9 @@ export default function LogVisitModal() {
   const editVisitId = visitIdParam ? Number(visitIdParam) : null;
   const editPostId  = postIdParam && !isNaN(Number(postIdParam)) ? Number(postIdParam) : null;
   const isEdit = editVisitId != null && !isNaN(editVisitId);
+  // Two modes (v3 redesign): the + button opens Add past trips; a park page,
+  // an edit or a draft opens Log one visit.
+  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam ? 'one' : 'past'));
 
   const [token,      setToken]      = useState<string | null>(null);
   // Clerk session tokens are short-lived (~60s) — this modal's flow can easily run
@@ -1913,6 +1918,11 @@ export default function LogVisitModal() {
   // the screen root so the DateSheet overlay can render outside the step
   // ScrollView (see the render at the bottom of this component).
   const [openPicker, setOpenPicker] = useState<'start' | 'end' | null>(null);
+  // Add past trips borrows the date sheet and the park search.
+  const [pastDatePick, setPastDatePick] = useState<{
+    title: string; value: Date; exact: boolean; onPick: (d: Date, exact: boolean) => void;
+  } | null>(null);
+  const [pastSearch, setPastSearch] = useState<((code: string) => void) | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(isEdit);
   const scrollRef = useRef<ScrollView>(null);
@@ -1943,6 +1953,18 @@ export default function LogVisitModal() {
   // the screen is being torn down by something we didn't drive, i.e. the native swipe-down
   // gesture, so the listener below saves the draft and reassures the user it's not lost.
   const leavingViaAction = useRef(false);
+  const past = usePastTrips({
+    parks,
+    getToken: getFreshToken,
+    onOpenDate: (p, cur: PastDate | undefined, onPick) => setPastDatePick({
+      title: p.name,
+      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year' ? new Date(cur.year, 5, 1) : new Date(),
+      exact: cur?.kind === 'date' ? cur.exact : false,
+      onPick,
+    }),
+    onSearchAll: onPick => setPastSearch(() => onPick),
+    onDone: () => { leavingViaAction.current = true; router.back(); },
+  });
 
   // The sheet dismisses via the native swipe-down-to-close gesture on this `presentation:
   // 'modal'` screen (see app/_layout.tsx). That gesture and the star/slider controls both
@@ -2066,6 +2088,10 @@ export default function LogVisitModal() {
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', e => {
       if (leavingViaAction.current) return;
+      if (mode === 'past') {
+        if (past.dirty) { past.saveDraft(); showToast('Draft saved'); }
+        return;
+      }
       if (!blockSwipe) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         if (draftHasContent(draft)) {
@@ -2085,7 +2111,7 @@ export default function LogVisitModal() {
       });
     });
     return unsub;
-  }, [navigation, promptExit, blockSwipe, draft, parks]);
+  }, [navigation, promptExit, blockSwipe, draft, parks, mode, past]);
 
   const resumeDraft = (sd: SavedDraft) => {
     const doSwitch = () => {
@@ -2284,6 +2310,10 @@ export default function LogVisitModal() {
   const canSave = !!draft.parkCode && !!draft.startDate;
 
   const handleCancel = () => {
+    if (mode === 'past') {
+      past.promptClose(() => { leavingViaAction.current = true; router.back(); });
+      return;
+    }
     promptExit(() => {
       leavingViaAction.current = true;
       router.back();
@@ -2448,6 +2478,7 @@ export default function LogVisitModal() {
         showsVerticalScrollIndicator={false}
         scrollEnabled={!controlDragging}
       >
+        {mode === 'past' ? past.content : (<>
         {visibleDrafts.length > 0 && (
           <View style={styles.draftBanner}>
             <Text style={styles.draftBannerTitle}>Saved drafts ({visibleDrafts.length})</Text>
@@ -2499,18 +2530,28 @@ export default function LogVisitModal() {
             <StepShare draft={draft} set={set} />
           </>
         )}
+        </>)}
       </ScrollView>
 
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
         <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.sheetKicker}>{isEditing ? 'Edit visit' : 'Log one visit'}</Text>
-            <Text style={styles.sheetTitle}>How was it?</Text>
+            <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>
+            <Text style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
           </View>
           <TouchableOpacity onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
             <GlassIconBg />
             <Ionicons name="close" size={22} color={C.inkSoft} />
           </TouchableOpacity>
+          {!isEditing && (
+            <View style={styles.modeSwitch}>
+              <GlassScrubTabs
+                segments={[{ key: 'past', label: 'Add past trips' }, { key: 'one', label: 'Log one visit' }]}
+                active={mode}
+                onChange={m => { setMode(m); scrollRef.current?.scrollTo({ y: 0, animated: false }); }}
+              />
+            </View>
+          )}
         </View>
 
         <View style={{ flex: 1 }} pointerEvents="none" />
@@ -2526,6 +2567,7 @@ export default function LogVisitModal() {
             pointerEvents="none"
           />
           <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+            {mode === 'past' ? past.footer : (
             <TouchableOpacity
               onPress={handleSubmit}
               disabled={!canSave || submitting}
@@ -2543,13 +2585,25 @@ export default function LogVisitModal() {
                 </>
               )}
             </TouchableOpacity>
+            )}
           </View>
         </View>
 
-      <ParkPickerSheet
-        visible={showPicker} parks={parks} selected={draft.parkCode}
-        onClose={() => setShowPicker(false)} onPick={code => set('parkCode', code)}
-      />
+        <ParkPickerSheet
+          visible={showPicker || pastSearch != null} parks={parks} selected={pastSearch ? '' : draft.parkCode}
+          onClose={() => { setShowPicker(false); setPastSearch(null); }}
+          onPick={code => (pastSearch ? pastSearch(code) : set('parkCode', code))}
+        />
+
+        <DateSheet
+          visible={pastDatePick !== null}
+          title={pastDatePick?.title ?? ''}
+          value={pastDatePick?.value ?? new Date()}
+          exact={pastDatePick?.exact ?? false}
+          maximumDate={new Date()}
+          onPick={(d, exact) => pastDatePick?.onPick(d, exact)}
+          onClose={() => setPastDatePick(null)}
+        />
 
         {/* Date sheet — rendered at the screen root (not inside StepWhere's
           ScrollView, and deliberately not an RN Modal — see DateSheet). */}
@@ -2625,11 +2679,12 @@ const styles = StyleSheet.create({
   // Sheet header (v3 redesign): the kicker over the title, ✕ on the right.
   // It floats over the content, so it carries the background.
   sheetHeader: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12,
     paddingHorizontal: 20, paddingTop: 22, paddingBottom: 10,
     backgroundColor: C.bg,
   },
   sheetKicker: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  modeSwitch: { width: '100%', marginTop: 2 },
   sheetTitle: { fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: -0.5 },
   // Matches SearchOverlay's closeBtn (44pt Liquid Glass circle) — GlassIconBg
   // needs overflow hidden and no backgroundColor of its own.
