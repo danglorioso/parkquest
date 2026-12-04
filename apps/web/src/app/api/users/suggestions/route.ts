@@ -4,6 +4,7 @@ import { eq, and, or, ne, inArray, notInArray, isNotNull, sql } from 'drizzle-or
 import { db } from '@/lib/db';
 import { friendships, userProfiles, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
+import { privacyOptedOut } from '@/lib/preferences';
 
 const W_MUTUAL_FRIEND  = 3;
 const W_SHARED_PARK    = 2;
@@ -29,7 +30,9 @@ export async function GET(request: Request) {
 
     const myFriendIds  = myRelationships.filter(r => r.status === 'accepted').map(r => r.other_id);
     const blockedIds   = await getBlockedIds(userId);
-    const excludeIds   = new Set([userId, ...myRelationships.map(r => r.other_id), ...blockedIds]);
+    // People who turned off "Suggest me to others" (Privacy & moderation).
+    const optedOut     = await privacyOptedOut('suggest_me');
+    const excludeIds   = new Set([userId, ...myRelationships.map(r => r.other_id), ...blockedIds, ...optedOut]);
     const myFriendSet  = new Set(myFriendIds);
 
     const scores = new Map<string, { mutual_friends: number; shared_parks: number }>();

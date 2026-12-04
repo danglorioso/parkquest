@@ -8,6 +8,7 @@ import { getBlockedIds } from '@/lib/blocks';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { isProfileLocked } from '@/lib/profileAccess';
 import { isUserId } from '@/lib/userId';
+import { privacyOptedOut } from '@/lib/preferences';
 
 // v3 redesign extras, all additive:
 // - your own friends list: each friend's National Parks count and latest
@@ -132,7 +133,7 @@ export async function GET(request: Request) {
       // Your own list: everyone on it is your friend, so their public and
       // friends-only visits are yours to see. Totals count every visit.
       const ids = rows.map(r => r.clerk_user_id);
-      const [npCounts, recent, [npTotal]] = await Promise.all([
+      const [npCounts, recent, [npTotal], activityOff] = await Promise.all([
         db
           .select({ clerk_user_id: visits.clerk_user_id, n: countDistinct(visits.park_code) })
           .from(visits)
@@ -162,12 +163,14 @@ export async function GET(request: Request) {
           ))
           .orderBy(desc(visits.created_at)),
         db.select({ n: countDistinct(parks.park_code) }).from(parks).where(eq(parks.is_national_park, true)),
+        // Friends who turned off "Show friends my activity" get no latest line.
+        privacyOptedOut('show_activity', ids),
       ]);
       const npMap = new Map(npCounts.map(r => [r.clerk_user_id, r.n]));
       const latestMap = new Map<string, (typeof recent)[number]>();
       for (const v of recent) if (!latestMap.has(v.clerk_user_id)) latestMap.set(v.clerk_user_id, v);
       return NextResponse.json(rows.map(r => {
-        const l = latestMap.get(r.clerk_user_id);
+        const l = activityOff.has(r.clerk_user_id) ? undefined : latestMap.get(r.clerk_user_id);
         return {
           ...r,
           parks_visited: npMap.get(r.clerk_user_id) ?? 0,
