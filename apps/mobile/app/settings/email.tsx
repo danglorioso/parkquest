@@ -14,7 +14,8 @@ import { showToast } from '@/lib/toast';
 // 1. The current address and a new one. Send code waits for a valid address.
 // 2. The 6-digit code sent to the new address, Resend after a minute, or Use
 //    a different email. The old address keeps working until it's confirmed.
-// 3. Email updated.
+// 3. Email updated. Clerk emails the old address that it changed (Dan
+//    checked, Dec 4), so the heads-up needs nothing from us.
 // Clerk may first ask you to confirm it's you (password or a code to your
 // current email): useConfirmIdentity shows that step in place.
 
@@ -125,6 +126,7 @@ export default function EmailSettings() {
               <Text style={styles.doneTitle}>Email updated</Text>
               <Text style={styles.doneBody}>
                 Sign-in codes and notices now go to <Text style={{ fontWeight: '700', color: C.ink }}>{newEmail}</Text>.
+                {' '}We sent a heads-up to your old address in case this wasn&apos;t you.
               </Text>
               <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
                 <AuthButton label="Done" onPress={() => router.back()} />
