@@ -2,13 +2,12 @@ import {
   KeyboardAvoidingView, Platform, ScrollView,
   StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignIn } from '@clerk/clerk-expo';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  clerkMsg, ErrorBox, FField, InfoText, PrimaryBtn,
+  AuthButton, AuthField, AuthHeader, clerkMsg, CodeBoxes, ErrorBox, GlassBack, PasswordMeter,
 } from '@/components/AuthAtoms';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
@@ -19,7 +18,7 @@ type Step = 'form' | 'mfa' | 'forgot_email' | 'forgot_verify';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const T = useColors();
   const { signIn, setActive, isLoaded } = useSignIn();
   const { email: prefillEmail } = useLocalSearchParams<{ email?: string }>();
@@ -27,12 +26,10 @@ export default function LoginScreen() {
   const [step,      setStep]      = useState<Step>('form');
   const [email,     setEmail]     = useState(prefillEmail ?? '');
   const [password,  setPassword]  = useState('');
-  const [showPw,    setShowPw]    = useState(false);
   const [mfaCode,   setMfaCode]   = useState('');
   const [fgEmail,   setFgEmail]   = useState('');
   const [fgCode,    setFgCode]    = useState('');
   const [fgPw,      setFgPw]      = useState('');
-  const [fgShowPw,  setFgShowPw]  = useState(false);
   const [busy,      setBusy]      = useState(false);
   const [error,     setError]     = useState('');
 
@@ -52,16 +49,6 @@ export default function LoginScreen() {
     else if (step === 'forgot_verify') { setStep('forgot_email'); setFgCode(''); }
   };
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerLeft: step === 'form' ? undefined : () => (
-        <TouchableOpacity onPress={stepBack} hitSlop={10} style={{ paddingRight: 12, paddingVertical: 4 }}>
-          <Ionicons name="chevron-back" size={24} color={T.primary} />
-        </TouchableOpacity>
-      ),
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, step]);
 
   const handleSignIn = async () => {
     if (!isLoaded) return;
@@ -135,101 +122,73 @@ export default function LoginScreen() {
     finally { setBusy(false); }
   };
 
-  const headline =
-    step === 'mfa'           ? 'Verify your identity.' :
-    step === 'forgot_email'  ? 'Reset password.'       :
-    step === 'forgot_verify' ? 'Check your email.'     :
-                               'Welcome back.';
-
+  // v3 redesign copy.
+  const title =
+    step === 'mfa'           ? 'Check your email' :
+    step === 'forgot_email'  ? 'Reset your password' :
+    step === 'forgot_verify' ? 'Check your email' :
+                               'Sign in';
   const sub =
-    step === 'mfa'           ? "Enter the code sent to your email."    :
-    step === 'forgot_email'  ? "We'll send a reset code to your email." :
-    step === 'forgot_verify' ? "Enter the code and your new password." :
-                               'Pick up where you left off.';
+    step === 'mfa'           ? 'Enter the code we sent to your email.' :
+    step === 'forgot_email'  ? "We'll email you a code to reset it." :
+    step === 'forgot_verify' ? `Enter the code we sent to ${fgEmail}, then choose a new password.` :
+                               'Use your email or username.';
 
   return (
-    <SafeAreaView style={st.screen} edges={['bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        {/* Fields scroll independently of the footer below — on a short
-            screen with the keyboard up, the old single flex:1 column (no
-            ScrollView) could push the primary button entirely past the
-            visible/tappable area instead of reflowing, since a plain View
-            doesn't scroll when its content overflows a squeezed container.
-            The button now lives in a fixed footer sibling instead of in
-            this flow, so it stays pinned right above the keyboard
-            regardless of how tall the fields above are. */}
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 36, paddingBottom: 24 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={st.headline}>{headline}</Text>
-          <Text style={st.sub}>{sub}</Text>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.screen}>
+      <ScrollView
+        contentContainerStyle={[st.form, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Steps back within this screen first (code, reset), then leaves it. */}
+        <GlassBack onPress={step === 'form' ? () => router.back() : stepBack} />
+        <AuthHeader title={title} sub={sub} />
 
-          <View style={{ marginTop: 28 }}>
-            {step === 'mfa' && <>
-              <FField label="VERIFICATION CODE" value={mfaCode} onChange={setMfaCode} keyboard="number-pad" autoFocus textContentType="oneTimeCode" />
-              {error ? <ErrorBox msg={error} /> : null}
-            </>}
+        {step === 'form' && <>
+          <AuthField
+            label="Email or username" value={email} onChange={setEmail}
+            keyboard="email-address" autoFocus={!prefillEmail} textContentType="username"
+          />
+          <AuthField
+            label="Password" value={password} onChange={setPassword} secure
+            autoFocus={!!prefillEmail} textContentType="password" onSubmit={handleSignIn}
+          />
+          <TouchableOpacity
+            onPress={() => { setFgEmail(email); setStep('forgot_email'); setError(''); }}
+            style={{ alignSelf: 'flex-start' }}
+            hitSlop={6}
+          >
+            <Text style={[st.link, { color: T.primary }]}>Forgot password?</Text>
+          </TouchableOpacity>
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Sign in" onPress={handleSignIn} loading={busy} disabled={!email || !password} />
+          <Text style={st.switchLine}>
+            Don&apos;t have an account?{' '}
+            <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => router.replace('/(auth)/sign-up' as never)}>Create one</Text>
+          </Text>
+        </>}
 
-            {step === 'form' && <>
-              <FField label="EMAIL OR USERNAME" value={email} onChange={setEmail} keyboard="email-address" autoFocus={!prefillEmail} textContentType="username" />
-              <FField
-                label="PASSWORD" value={password} onChange={setPassword}
-                secureText={!showPw} trailing={showPw ? 'Hide' : 'Show'}
-                onTrailing={() => setShowPw(v => !v)} autoFocus={!!prefillEmail}
-                textContentType="password"
-              />
-              <TouchableOpacity
-                onPress={() => { setFgEmail(email); setStep('forgot_email'); setError(''); }}
-                style={{ alignSelf: 'flex-end', marginBottom: 14 }}
-              >
-                <Text style={[st.forgotText, { color: T.primary }]}>Forgot password?</Text>
-              </TouchableOpacity>
-              {error ? <ErrorBox msg={error} /> : null}
-            </>}
+        {step === 'mfa' && <>
+          <CodeBoxes value={mfaCode} onChange={setMfaCode} />
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Verify" onPress={handleMfa} loading={busy} disabled={mfaCode.length < 6} />
+        </>}
 
-            {step === 'forgot_email' && <>
-              <FField label="EMAIL" value={fgEmail} onChange={setFgEmail} keyboard="email-address" autoFocus textContentType="username" />
-              {error ? <ErrorBox msg={error} /> : null}
-            </>}
+        {step === 'forgot_email' && <>
+          <AuthField label="Email" value={fgEmail} onChange={setFgEmail} keyboard="email-address" autoFocus textContentType="username" />
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Send reset code" onPress={handleForgotSend} loading={busy} disabled={!fgEmail} />
+        </>}
 
-            {step === 'forgot_verify' && <>
-              <InfoText>
-                We sent a reset code to <Text style={{ color: C.ink, fontWeight: '700' }}>{fgEmail}</Text>.
-                {' '}Enter it with your new password.
-              </InfoText>
-              <FField label="RESET CODE" value={fgCode} onChange={setFgCode} autoFocus textContentType="oneTimeCode" />
-              <FField
-                label="NEW PASSWORD" value={fgPw} onChange={setFgPw}
-                secureText={!fgShowPw} trailing={fgShowPw ? 'Hide' : 'Show'}
-                onTrailing={() => setFgShowPw(v => !v)}
-                textContentType="newPassword"
-              />
-              {error ? <ErrorBox msg={error} /> : null}
-            </>}
-          </View>
-        </ScrollView>
-
-        {/* Pinned footer — the step's primary action is always visible and
-            tappable above the keyboard, independent of scroll position. */}
-        <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16 }}>
-          {step === 'mfa' && <PrimaryBtn label="Verify" onPress={handleMfa} loading={busy} />}
-          {step === 'form' && <PrimaryBtn label="Sign In" onPress={handleSignIn} loading={busy} />}
-          {step === 'forgot_email' && <PrimaryBtn label="Send Reset Code" onPress={handleForgotSend} loading={busy} disabled={!fgEmail} />}
-          {step === 'forgot_verify' && <PrimaryBtn label="Reset Password" onPress={handleForgotReset} loading={busy} disabled={!fgCode || !fgPw} />}
-
-          {(step === 'form') && (
-            <View style={st.switchRow}>
-              <Text style={st.switchText}>Don't have an account?</Text>
-              <TouchableOpacity onPress={() => router.replace('/(auth)/sign-up' as never)}>
-                <Text style={[st.switchLink, { color: T.primary }]}> Create one</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        {step === 'forgot_verify' && <>
+          <CodeBoxes value={fgCode} onChange={setFgCode} />
+          <AuthField label="New password" value={fgPw} onChange={setFgPw} secure textContentType="newPassword" />
+          <PasswordMeter password={fgPw} />
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Reset password" onPress={handleForgotReset} loading={busy} disabled={fgCode.length < 6 || !fgPw} />
+        </>}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -237,13 +196,7 @@ export default function LoginScreen() {
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-
-  headline: { fontSize: 32, fontWeight: '800', color: C.ink, letterSpacing: -0.8, marginTop: 8, lineHeight: 34 },
-  sub:      { fontSize: 14, color: C.inkMute, marginTop: 6 },
-
-  forgotText: { fontSize: 13, fontWeight: '600' },
-
-  switchRow:  { flexDirection: 'row', justifyContent: 'center', marginTop: 14 },
-  switchText: { fontSize: 13, color: C.inkMute },
-  switchLink: { fontSize: 13, fontWeight: '700' },
+  form: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  link: { fontSize: 14, fontWeight: '700' },
+  switchLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft },
 });
