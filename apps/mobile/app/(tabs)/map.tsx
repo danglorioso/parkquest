@@ -14,6 +14,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
@@ -377,6 +378,18 @@ function DotStar({ dotR }: { dotR: number }) {
     <Svg width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
       <Polygon points={points} fill="#1B1A16" strokeLinejoin="round" />
     </Svg>
+  );
+}
+
+// The map compass's needle: red points north, the gray half south.
+function CompassNeedle({ heading }: { heading: number }) {
+  return (
+    <View style={{ transform: [{ rotate: `${-heading}deg` }] }}>
+      <Svg width={22} height={22} viewBox="0 0 22 22">
+        <Polygon points="11,2 15,11 7,11" fill="#E5484D" />
+        <Polygon points="11,20 15,11 7,11" fill="#8E8676" />
+      </Svg>
+    </View>
   );
 }
 
@@ -746,6 +759,27 @@ export default function MapScreen() {
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
   const mapRef = useRef<MapView>(null);
+
+  // Compass (Dan, Dec 4): like Apple Maps, it shows once the map is rotated
+  // off north, turns with it, and a tap swings the map back to north.
+  // MapKit's own compass would sit under the search bar, and this version of
+  // react-native-maps can't move it.
+  const [heading, setHeading] = useState(0);
+  const headingBusy = useRef(false);
+  const readHeading = useCallback(() => {
+    if (headingBusy.current || !mapRef.current) return;
+    headingBusy.current = true;
+    mapRef.current.getCamera()
+      .then(c => setHeading(h => (Math.abs(h - c.heading) > 0.5 ? c.heading : h)))
+      .catch(() => {})
+      .finally(() => { headingBusy.current = false; });
+  }, []);
+  const offNorth = Math.min(((heading % 360) + 360) % 360, 360 - (((heading % 360) + 360) % 360)) > 1;
+  const faceNorth = useCallback(() => {
+    Haptics.selectionAsync();
+    mapRef.current?.animateCamera({ heading: 0 }, { duration: 350 });
+    setHeading(0);
+  }, []);
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   // Last ?parkCode= deep-link value already presented (see the effect below).
@@ -1332,7 +1366,9 @@ export default function MapScreen() {
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
+        onRegionChange={readHeading}
         onRegionChangeComplete={region => {
+          readHeading();
           currentRegionRef.current = region;
           setLabelRegion(region);
         }}
@@ -1393,6 +1429,13 @@ export default function MapScreen() {
           transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -rightLift] }) }],
         }]}
       >
+        {offNorth && (
+          <TouchableOpacity style={styles.mapControlCircle} onPress={faceNorth} activeOpacity={0.75} accessibilityLabel="Point the map north">
+            <GlassIconBg />
+            <CompassNeedle heading={heading} />
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75} accessibilityLabel="Map options">
           <GlassIconBg />
           <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
