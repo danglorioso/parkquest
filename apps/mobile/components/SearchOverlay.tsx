@@ -11,7 +11,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { GlassIconBg } from '@/components/GlassIconBg';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn } from '@/lib/palette';
 
@@ -23,6 +22,8 @@ interface ParkLite {
   park_code: string;
   name: string;
   states: string;
+  is_national_park?: boolean;
+  designation?: string | null;
 }
 
 interface Visit {
@@ -49,6 +50,16 @@ const STATUS_DOT: Record<ParkStatus, ColorValue> = {
   bucketList: C.bucket,
   notVisited: UNVISITED,
 };
+
+// Scope pills while typing (v3 redesign).
+type Scope = 'all' | 'np' | 'areas' | 'people';
+const SCOPES: { key: Scope; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'np', label: 'National Parks' },
+  { key: 'areas', label: 'Park Areas' },
+  { key: 'people', label: 'People' },
+];
+const GROUP_MAX = 5;
 
 const MAX_LIST = 50;
 
@@ -79,7 +90,38 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
         <Text style={styles.rowTitle} numberOfLines={1}>{park.name}</Text>
         <Text style={styles.rowSub} numberOfLines={1}>
           {fullStateName(park.states.split(',')[0].trim())}
+          {!park.is_national_park && park.designation ? ` · ${park.designation}` : ''}
         </Text>
+      </View>
+      {park.status !== 'notVisited' && (
+        <View style={[styles.tag, park.status === 'visited' ? styles.tagVisited : styles.tagBucket]}>
+          <Text style={[styles.tagText, { color: park.status === 'visited' ? C.visited : C.bucket }]}>
+            {park.status === 'visited' ? 'Visited' : 'Bucket list'}
+          </Text>
+        </View>
+      )}
+      <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
+    </TouchableOpacity>
+  );
+}
+
+function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
+      {u.avatar_url ? (
+        <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
+      ) : (
+        <View style={styles.rowIcon}>
+          <Ionicons name="person" size={14} color={C.inkMute} />
+        </View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {u.display_name ?? (u.username ? `@${u.username}` : 'Member')}
+        </Text>
+        {u.display_name && u.username ? (
+          <Text style={styles.rowSub} numberOfLines={1}>@{u.username}</Text>
+        ) : null}
       </View>
       <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
     </TouchableOpacity>
@@ -87,7 +129,7 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
 }
 
 export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
   // clerk-expo returns a new getToken every render — keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -107,6 +149,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const [parks, setParks]             = useState<ParkLite[]>([]);
   const [visits, setVisits]           = useState<Visit[]>([]);
   const [userResults, setUserResults] = useState<UserResult[]>([]);
+  const [friends, setFriends]         = useState<UserResult[]>([]);
+  const [scope, setScope]             = useState<Scope>('all');
   const [searching, setSearching]     = useState(false);
 
   const parksLoaded = useRef(false);
@@ -191,19 +235,24 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       if (!tok) return;
       const headers = { Authorization: `Bearer ${tok}` };
       try {
-        const [parksRes, visitsRes] = await Promise.all([
+        const [parksRes, visitsRes, friendsRes] = await Promise.all([
           parksLoaded.current ? null : fetch(`${BASE}/api/parks`, { headers }),
           fetch(`${BASE}/api/visits`, { headers }),
+          userId ? fetch(`${BASE}/api/friends?userId=${userId}&type=friends`, { headers }) : null,
         ]);
         if (parksRes?.ok) {
           const data: ParkLite[] = await parksRes.json();
-          setParks(data.map(p => ({ park_code: p.park_code, name: p.name, states: p.states })));
+          setParks(data.map(p => ({
+            park_code: p.park_code, name: p.name, states: p.states,
+            is_national_park: p.is_national_park, designation: p.designation ?? null,
+          })));
           parksLoaded.current = true;
         }
         if (visitsRes.ok) setVisits(await visitsRes.json());
+        if (friendsRes?.ok) setFriends(await friendsRes.json());
       } catch { /* ignore */ }
     })();
-  }, [visible]);
+  }, [visible, userId]);
 
   const searchUsers = useCallback(async (q: string) => {
     const trimmed = q.trim();
@@ -234,6 +283,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const close = () => {
     if (timer.current) clearTimeout(timer.current);
     setQuery('');
+    setScope('all');
     setUserResults([]);
     setSearching(false);
     dismiss();
@@ -259,11 +309,18 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     status: resolveParkStatus(p.park_code, visits),
   }));
 
+  // Every word has to match the name, a state (code or full name) or the
+  // designation (v3 redesign): "utah monument", "wy", "grand".
+  const words = trimmedQuery.split(/\s+/).filter(Boolean);
   const filteredParks = parksWithStatus.filter(p => {
-    if (!trimmedQuery) return true;
-    const stateStr = p.states.split(',').map(s => fullStateName(s.trim())).join(' ');
-    return `${p.name} ${p.states} ${stateStr}`.toLowerCase().includes(trimmedQuery);
+    if (!words.length) return true;
+    const states = p.states.split(',').map(st => st.trim());
+    const hay = [p.name, ...states, ...states.map(st => fullStateName(st)), p.designation ?? ''].join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
   });
+  const byName = (x: ParkWithStatus, y: ParkWithStatus) => x.name.localeCompare(y.name);
+  const npResults = filteredParks.filter(p => p.is_national_park).sort(byName);
+  const areaResults = filteredParks.filter(p => !p.is_national_park).sort(byName);
 
   const latestVisitDate = (code: string) =>
     visits
@@ -280,12 +337,17 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             .sort((a, b) => latestVisitDate(b.park_code).localeCompare(latestVisitDate(a.park_code)))
             .slice(0, 3),
           bucket: parksWithStatus.filter(p => p.status === 'bucketList').slice(0, 3),
-          discover: parksWithStatus.filter(p => p.status === 'notVisited').slice(0, 3),
+          // Signed out (no visits): a few National Parks to start with.
+          popular: visits.length ? [] : parksWithStatus.filter(p => p.is_national_park).slice(0, 5),
         }
       : null;
 
-  const showUsers   = trimmedQuery.length > 0 && userResults.length > 0;
   const noResults   = trimmedQuery.length > 0 && !searching && filteredParks.length === 0 && userResults.length === 0;
+  // "All" shows a few of each group; a scope pill shows that group in full.
+  const cap = (n: number) => (scope === 'all' ? Math.min(n, GROUP_MAX) : Math.min(n, MAX_LIST));
+  const showNp = trimmedQuery && (scope === 'all' || scope === 'np') && npResults.length > 0;
+  const showAreas = trimmedQuery && (scope === 'all' || scope === 'areas') && areaResults.length > 0;
+  const showPeople = trimmedQuery && (scope === 'all' || scope === 'people') && userResults.length > 0;
 
   return (
     <Modal
@@ -313,18 +375,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             },
           ]}
         >
-          {/* Header */}
-          <View style={styles.header} {...panResponder.panHandlers}>
-            <View>
-              <Text style={styles.title}>Search</Text>
-            </View>
-            <TouchableOpacity onPress={close} style={styles.closeBtn} hitSlop={8}>
-              <GlassIconBg />
-              <Ionicons name="close" size={22} color={C.inkSoft} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Search input */}
+          {/* Search field with Cancel (v3 redesign) */}
           <View style={styles.searchWrap}>
             <View style={styles.searchBar}>
               <Ionicons name="search" size={16} color={C.inkMute} />
@@ -333,19 +384,35 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 style={styles.searchInput}
                 value={query}
                 onChangeText={handleChange}
-                placeholder="Parks, states, or users…"
+                placeholder="Parks, states, or people…"
                 placeholderTextColor={C.inkMute}
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="search"
               />
               {query.length > 0 && (
-                <TouchableOpacity onPress={() => handleChange('')} hitSlop={8}>
+                <TouchableOpacity onPress={() => handleChange('')} hitSlop={8} accessibilityLabel="Clear">
                   <Ionicons name="close-circle" size={16} color={C.inkMute} />
                 </TouchableOpacity>
               )}
             </View>
+            <TouchableOpacity onPress={close} hitSlop={8}>
+              <Text style={styles.cancel}>Cancel</Text>
+            </TouchableOpacity>
           </View>
+
+          {trimmedQuery.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.scopes} keyboardShouldPersistTaps="handled">
+              {SCOPES.map(sc => {
+                const on = scope === sc.key;
+                return (
+                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && styles.scopeOn]} activeOpacity={0.8}>
+                    <Text style={[styles.scopeText, on && styles.scopeTextOn]}>{sc.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
 
           {/* Results */}
           <ScrollView
@@ -353,41 +420,11 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {showUsers && (
-              <>
-                <Text style={styles.sectionTitle}>USERS</Text>
-                {userResults.map(u => (
-                  <TouchableOpacity
-                    key={u.clerk_user_id}
-                    style={styles.row}
-                    onPress={() => openUser(u.clerk_user_id)}
-                    activeOpacity={0.7}
-                  >
-                    {u.avatar_url ? (
-                      <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
-                    ) : (
-                      <View style={styles.rowIcon}>
-                        <Ionicons name="person" size={14} color={C.inkMute} />
-                      </View>
-                    )}
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {u.display_name ?? (u.username ? `@${u.username}` : 'User')}
-                      </Text>
-                      {u.display_name && u.username ? (
-                        <Text style={styles.rowSub} numberOfLines={1}>@{u.username}</Text>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </>
-            )}
-
             {suggestions ? (
               <>
                 {suggestions.recent.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>RECENTLY VISITED</Text>
+                    <Text style={styles.sectionTitle}>Recently visited</Text>
                     {suggestions.recent.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -395,37 +432,62 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.bucket.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>ON YOUR BUCKET LIST</Text>
+                    <Text style={styles.sectionTitle}>On your bucket list</Text>
                     {suggestions.bucket.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
                   </>
                 )}
-                {suggestions.discover.length > 0 && (
+                {suggestions.popular.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>DISCOVER</Text>
-                    {suggestions.discover.map(p => (
+                    <Text style={styles.sectionTitle}>Popular parks</Text>
+                    {suggestions.popular.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
                   </>
                 )}
-              </>
-            ) : filteredParks.length > 0 ? (
-              <>
-                <Text style={styles.sectionTitle}>
-                  {filteredParks.length} PARK{filteredParks.length !== 1 ? 'S' : ''}
-                </Text>
-                {filteredParks.slice(0, MAX_LIST).map(p => (
-                  <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
-                ))}
+                {friends.length > 0 && (
+                  <>
+                    <Text style={styles.sectionTitle}>People</Text>
+                    {friends.slice(0, 3).map(u => (
+                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u.clerk_user_id)} />
+                    ))}
+                  </>
+                )}
               </>
             ) : noResults ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.emptyEmoji}>🔍</Text>
                 <Text style={styles.emptyTitle}>No results</Text>
                 <Text style={styles.emptyMuted}>Nothing matched &ldquo;{query.trim()}&rdquo;.</Text>
               </View>
-            ) : null}
+            ) : (
+              <>
+                {showNp && (
+                  <>
+                    <Text style={styles.sectionTitle}>National Parks ({npResults.length})</Text>
+                    {npResults.slice(0, cap(npResults.length)).map(p => (
+                      <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                    ))}
+                  </>
+                )}
+                {showAreas && (
+                  <>
+                    <Text style={styles.sectionTitle}>Park Areas ({areaResults.length})</Text>
+                    {areaResults.slice(0, cap(areaResults.length)).map(p => (
+                      <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
+                    ))}
+                  </>
+                )}
+                {showPeople && (
+                  <>
+                    <Text style={styles.sectionTitle}>People</Text>
+                    {userResults.map(u => (
+                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u.clerk_user_id)} />
+                    ))}
+                  </>
+                )}
+              </>
+            )}
             <View style={{ height: 8 }} />
           </ScrollView>
 
@@ -462,41 +524,30 @@ const styles = StyleSheet.create({
     backgroundColor: dyn('rgba(27,26,22,0.15)', 'rgba(240,234,217,0.20)'),
   },
 
-  header: {
+  // The field and Cancel on one row (v3 redesign; there's no title row).
+  searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    paddingBottom: 14,
-    borderBottomWidth: 0.5,
-    borderBottomColor: C.hairlineSoft,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: C.ink,
-    letterSpacing: -0.3,
-  },
-  // Matches the header icon buttons (44pt Liquid Glass circle) — GlassIconBg
-  // needs overflow hidden and no backgroundColor of its own.
-  closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  searchWrap: {
+    gap: 12,
     paddingHorizontal: 14,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
+  cancel: { fontSize: 15, fontWeight: '600', color: C.ink },
+  scopes: { gap: 6, paddingHorizontal: 14, paddingBottom: 10 },
+  scope: {
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100,
+    backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  scopeOn: { backgroundColor: C.ink, borderColor: C.ink },
+  scopeText: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
+  scopeTextOn: { color: C.bg },
+  tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  tagVisited: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
+  tagBucket: { backgroundColor: 'rgba(224,164,74,0.16)' },
+  tagText: { fontSize: 11, fontWeight: '700' },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -526,7 +577,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: C.inkMute,
-    letterSpacing: 1,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 2,
@@ -571,10 +621,6 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
     alignItems: 'center',
     gap: 6,
-  },
-  emptyEmoji: {
-    fontSize: 34,
-    marginBottom: 4,
   },
   emptyTitle: {
     fontSize: 16,
