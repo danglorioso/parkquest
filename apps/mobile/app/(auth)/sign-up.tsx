@@ -9,6 +9,7 @@ import {
 } from '@/components/AuthAtoms';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
+import { markOnboardingPending } from '@/lib/onboarding';
 import { showToast } from '@/lib/toast';
 
 // Create account (v3 redesign): Apple or Google side by side, or with email:
@@ -71,9 +72,10 @@ export default function SignUpScreen() {
 
   const finish = async (sessionId: string | null | undefined) => {
     markLastAuthStrategy('password', email.trim());
+    // Pending before the session goes live, so AuthSync sends it there too.
+    markOnboardingPending();
     if (sessionId) await setActive!({ session: sessionId });
-    // Onboarding (session 26) will go here.
-    router.replace('/(tabs)/parks' as never);
+    router.replace('/onboarding' as never);
   };
 
   const verify = async (value = code) => {

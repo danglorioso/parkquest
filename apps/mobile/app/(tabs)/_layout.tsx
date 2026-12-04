@@ -12,7 +12,6 @@ import {
 import { SearchOverlay } from '../../components/SearchOverlay';
 import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
-import { OnboardingWalkthrough } from '../../components/OnboardingWalkthrough';
 import { useUnreadCount } from '../../components/NotificationCenter';
 
 // Apple's own tab bar (UITabBarController), so the selection lens, its
@@ -168,7 +167,6 @@ export default function TabsLayout() {
       </NativeTabs>
       <LogVisitButton />
       <SearchButton />
-      <OnboardingWalkthrough />
     </>
   );
 }

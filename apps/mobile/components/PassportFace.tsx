@@ -212,17 +212,18 @@ export function PassportFace({
             {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
 
-          <TouchableOpacity
-            style={st.share}
-            onPress={onShare}
-            disabled={!onShare}
-            activeOpacity={0.7}
-            accessibilityLabel="Share passport"
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia />
-            <Ionicons name="share-outline" size={16} color={CREAM} />
-          </TouchableOpacity>
+          {onShare ? (
+            <TouchableOpacity
+              style={st.share}
+              onPress={onShare}
+              activeOpacity={0.7}
+              accessibilityLabel="Share passport"
+              hitSlop={8}
+            >
+              <GlassIconBg onMedia />
+              <Ionicons name="share-outline" size={16} color={CREAM} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View

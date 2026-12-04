@@ -30,6 +30,7 @@ import { useAuthBootstrapReady } from '../lib/network';
 import { useLandingReady } from '../lib/landingReady';
 import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
 import { SHEET } from '../lib/sheets';
+import { isOnboardingPending } from '../lib/onboarding';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
 // frame underneath it, then fades out quickly. Called here, at module scope,
@@ -86,7 +87,8 @@ function AuthSync() {
     if (!isLoaded || (segments as string[]).length === 0) return;
     if (isSignedIn) wasSignedIn.current = true;
     const inAuth = segments[0] === '(auth)';
-    if (isSignedIn && inAuth) router.replace('/(tabs)/parks');
+    // A new account goes to onboarding first (lib/onboarding.ts).
+    if (isSignedIn && inAuth) router.replace(isOnboardingPending() ? '/onboarding' : '/(tabs)/parks');
     if (!isSignedIn && !inAuth && !wasSignedIn.current) router.replace('/(auth)/sign-in');
   }, [isLoaded, isSignedIn, segments]);
 
@@ -196,6 +198,7 @@ function RootStack() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: STATIC.bg } }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false, headerBackTitle: '' }} />
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen
         name="(modals)/log-visit"
         options={{ ...SHEET.large, headerShown: false }}

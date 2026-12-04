@@ -16,6 +16,7 @@ import { Avatar } from '@/components/Avatar';
 import { DuskScene } from '@/components/DuskScene';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount, getLastAccount, markLastAuthStrategy, type LastAccount } from '@/lib/lastAccount';
+import { isOnboardingPending, markOnboardingPending } from '@/lib/onboarding';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
@@ -173,6 +174,8 @@ export default function LandingScreen() {
           return;
         }
         markLastAuthStrategy(pendingOAuthProviderRef.current ?? 'google');
+        // A new account: onboarding next (lib/onboarding.ts).
+        markOnboardingPending();
         await sa!({ session: result.createdSessionId });
       } else if (user) {
         markLastAuthStrategy(pendingOAuthProviderRef.current ?? 'google');
@@ -181,7 +184,7 @@ export default function LandingScreen() {
         setError('Account not ready yet. Please try again.');
         return;
       }
-      router.replace('/(tabs)/parks' as never);
+      router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
     } catch (e) {
       setError(clerkMsg(e));
     } finally {
