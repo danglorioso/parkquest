@@ -23,7 +23,8 @@ import {
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { YOU_COLUMN } from '@/lib/responsive';
 import { TopFade } from '@/components/TopFade';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
@@ -33,7 +34,8 @@ const GOLD = '#F0C550';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-const SCREEN_W = Dimensions.get('window').width;
+// The You column (600 at most on iPad, see YOU_COLUMN in lib/responsive).
+const SCREEN_W = Math.min(Dimensions.get('window').width, YOU_COLUMN);
 // Cream frame below the hole, between the card and the section under it.
 const HOLE_TOP_PAD = 20;
 // The page header ("Your passport / You" and the gear) is part of the page:
@@ -191,6 +193,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   // Under the status bar, and on iPad under Apple's top tab bar.
   const topInset = useTopInset();
+  const barOnTop = useTabBarOnTop();
   const HEADER_TOP = topInset + 13;
   const isDark = useColorScheme() === 'dark';
 
@@ -599,6 +602,7 @@ export default function ProfileScreen() {
   const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH);
 
   return (
+    <View style={styles.outer}>
     <View style={styles.screen}>
       {/* Permanently mounted, never resized/remounted, and the ONLY place
           the passport cover is drawn — this screen's own "card" is a hole
@@ -623,6 +627,13 @@ export default function ProfileScreen() {
         mrzLine2={mrzLine2}
         isDark={isDark}
       />
+
+      {/* iPad: iOS 26 fades scroll content out under the top tab bar, which
+          showed the dark passport through the top of the page. Cream behind
+          the page there instead, until the passport opens. */}
+      {barOnTop && !passportOpen && (
+        <View pointerEvents="none" style={[styles.topBacking, { height: topInset + 40 }]} />
+      )}
 
       {/* This screen's own foreground. Everything here scales up
           (pageZoomStyle) and clears off past the screen edges on open,
@@ -903,13 +914,17 @@ export default function ProfileScreen() {
       ) : null}
       </Animated.View>
     </View>
+    </View>
   );
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
+  // On iPad the page is a centered column (YOU_COLUMN); phones fill it.
+  outer: { flex: 1, backgroundColor: C.bg },
+  topBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
+  screen: { flex: 1, width: SCREEN_W, alignSelf: 'center', backgroundColor: C.bg },
 
   // Passport card — everything visual about it (pattern, avatar, name,
   // stats, MRZ, watermark) lives in PassportBackdrop; this screen only cuts

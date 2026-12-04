@@ -11,6 +11,7 @@ import {
 } from '@/components/JournalEntryCard';
 import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { STATIC as C, useColors } from '@/lib/palette';
+import { YOU_COLUMN } from '@/lib/responsive';
 
 // The You page's Stamps · Journal · Badges switcher (v3 redesign). Plans
 // joins it once it has its own session.
@@ -53,7 +54,8 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
 
 function StampYears({ stamps, onOpen }: { stamps: YouStamp[]; onOpen: (s: YouStamp) => void }) {
   const isDark = useColorScheme() === 'dark';
-  const { width } = useWindowDimensions();
+  // The You column's width on iPad.
+  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
   const cellW = (width - H_PAD * 2 - YEAR_COL - YEAR_GAP - 6 * 2) / 3;
 
   // Newest year first; within a year, in the order they were stamped.
@@ -145,7 +147,8 @@ export function YouTabs({
 }) {
   const router = useRouter();
   const T = useColors();
-  const { width } = useWindowDimensions();
+  // The You column's width on iPad.
+  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
   const [tab, setTab] = useState<YouTab>('stamps');
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);

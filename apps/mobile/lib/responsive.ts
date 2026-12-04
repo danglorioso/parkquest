@@ -20,3 +20,9 @@ export function useFeedColumns(): 1 | 2 {
   const { width } = useWindowDimensions();
   return width >= GRID_BREAKPOINT ? 2 : 1;
 }
+
+// You (v3 redesign, iPad): the page and the passport behind it are a centered
+// column this wide on iPad, so the card doesn't stretch across the screen and
+// rotating doesn't break it (both iPad orientations are wider, so it's the
+// same width either way). Phones are narrower, so nothing changes there.
+export const YOU_COLUMN = 600;

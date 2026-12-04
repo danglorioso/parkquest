@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { YOU_COLUMN } from '@/lib/responsive';
 import {
   ActivityIndicator, Animated, Dimensions, Easing, ScrollView, StyleSheet,
   Text, TouchableOpacity, View,
@@ -80,7 +81,11 @@ const P_INK_DARK  = '#E8DCC0';
 const P_MUTE      = 'rgba(58,46,28,0.45)';
 const P_MUTE_DARK = 'rgba(232,220,192,0.45)';
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+// The You column's width (600 at most on iPad, see YOU_COLUMN), and the
+// screen's long side so a rotated iPad is still covered top to bottom.
+const WINDOW = Dimensions.get('window');
+const SCREEN_W = Math.min(WINDOW.width, YOU_COLUMN);
+const SCREEN_H = Math.max(WINDOW.width, WINDOW.height);
 
 // Geometry of the cover's card block — shared with the profile screen,
 // which cuts its hole to exactly this rect. Keep these the single source of
