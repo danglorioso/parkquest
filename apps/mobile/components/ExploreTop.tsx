@@ -96,15 +96,19 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
             { width: dot, height: dot, borderRadius: dot / 2 },
             v ? { backgroundColor: C.visited } : { borderWidth: 1.2, borderColor: bk ? GOLD : C.hairline },
           ];
+          // The dot is its own View inside the tap target: drawn as the
+          // Pressable's own style, the green fill didn't show (Dan, Dec 5).
           return v ? (
             <Pressable
               key={p.park_code}
               onPress={() => onOpenStamp(p)}
               hitSlop={2}
-              style={({ pressed }) => [dotStyle, pressed && { opacity: 0.6 }]}
+              style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}
               accessibilityRole="button"
               accessibilityLabel={`${shortPark(p.name)} stamp`}
-            />
+            >
+              <View style={dotStyle} />
+            </Pressable>
           ) : (
             <View key={p.park_code} style={dotStyle} />
           );
