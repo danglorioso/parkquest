@@ -98,10 +98,27 @@ function LightboxPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onZoomChange]);
 
+  // Pinch zooms around the spot between your fingers, like the double tap
+  // (Dan, Dec 5), and moving both fingers pans. The photo point under the
+  // fingers at the start stays under them: scale is center-origin, so with
+  // d the fingers' offset from center, translate = d - scale * q, where q
+  // is that point in the photo's own unscaled coordinates.
+  const pinchStart = useRef({ q: { x: 0, y: 0 } });
   const pinch = Gesture.Pinch()
     .runOnJS(true)
+    .onStart(e => {
+      const s0 = savedScale.value;
+      pinchStart.current.q = {
+        x: (e.focalX - W / 2 - translateX.value) / s0,
+        y: (e.focalY - H / 2 - translateY.value) / s0,
+      };
+    })
     .onUpdate(e => {
-      scale.value = Math.min(Math.max(savedScale.value * e.scale, 1), 5);
+      const s = Math.min(Math.max(savedScale.value * e.scale, 1), 5);
+      const { q } = pinchStart.current;
+      scale.value = s;
+      translateX.value = e.focalX - W / 2 - s * q.x;
+      translateY.value = e.focalY - H / 2 - s * q.y;
       onTouch();
     })
     .onEnd(() => {
@@ -109,14 +126,22 @@ function LightboxPage({
         resetZoom();
       } else {
         savedScale.value = scale.value;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
         setZoomed(true);
         onZoomChange(true);
       }
     });
 
+  // One finger only: two-finger moves belong to the pinch above.
   const pan = Gesture.Pan()
     .enabled(zoomed)
+    .maxPointers(1)
     .runOnJS(true)
+    .onStart(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    })
     .onUpdate(e => {
       translateX.value = savedTranslateX.value + e.translationX;
       translateY.value = savedTranslateY.value + e.translationY;
@@ -134,6 +159,7 @@ function LightboxPage({
   // to the pager FlatList untouched.
   const dismissPan = Gesture.Pan()
     .enabled(!zoomed)
+    .maxPointers(1)
     .activeOffsetY([-20, 20])
     .failOffsetX([-15, 15])
     .runOnJS(true)
