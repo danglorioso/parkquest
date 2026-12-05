@@ -23,6 +23,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
+import { YOU_COLUMN } from '@/lib/responsive';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { emitUserBlocked } from '@/lib/blocking';
 import { showToast } from '@/lib/toast';
@@ -112,9 +113,10 @@ export default function UserProfileScreen() {
   const T = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
-  // Full width on iPad too (Dan, Dec 4), with more grid columns there.
-  const width = useWindowDimensions().width;
-  const cols = width >= 700 ? 5 : 3;
+  // The page fills the screen, so it scrolls and takes touches anywhere,
+  // but its content is a centered column on iPad, as on You (Dan, Dec 5).
+  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
+  const cols = 3;
 
   // Opened from a push or a parkquest.me/u link, this can be the first screen
   // on the stack, so back falls back to the Feed.
@@ -659,8 +661,10 @@ export default function UserProfileScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 40 }]}
         >
-          {topBar}
-          {body}
+          <View style={styles.column}>
+            {topBar}
+            {body}
+          </View>
         </ScrollView>
         <TopFade tabBar={false} />
       </View>
@@ -715,7 +719,9 @@ export default function UserProfileScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  content: { paddingHorizontal: H_PAD, gap: 14 },
+  content: { paddingHorizontal: H_PAD },
+  // The You column on iPad; the width on phones.
+  column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center', gap: 14 },
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glassBtn: {
