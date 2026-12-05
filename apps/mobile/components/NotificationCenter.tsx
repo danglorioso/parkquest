@@ -424,7 +424,7 @@ async function _fetchCount(retriesLeft = 4) {
 export function refreshUnreadCount() { _fetchCount(); }
 
 /**
- * The unread notification count, shared by every bell (Explore and Feed):
+ * The unread notification count, shared by every bell and the Feed tab's dot:
  * one fetch on mount, again when the app comes back and when a push arrives.
  */
 export function useUnreadCount(): number {
