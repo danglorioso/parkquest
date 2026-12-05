@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import {
   INTEREST_COLLECTIONS, INTERESTS, busyLevel, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
@@ -21,6 +21,7 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // Each park's visitor counts, kept for the session: they change yearly.
 const visitationCache = new Map<string, ParkVisitation>();
 const LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const BAR_MAX = 56;
 const BAR_MIN = 6;
 const LEVEL_OPACITY: Record<BusyLevel, number> = { busy: 1, shoulder: 0.5, quiet: 0.2 };
@@ -41,6 +42,8 @@ export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: 
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
+  // A tapped month shows its visitor count (Dan, Dec 5); none by default.
+  const [picked, setPicked] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,21 +105,37 @@ export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: 
               const level = busyLevel(months, i);
               const h = Math.max(BAR_MIN, Math.round((v / max) * BAR_MAX));
               const isNow = i === now;
+              const isPicked = i === picked;
               return (
-                <View key={i} style={styles.barCol}>
+                <Pressable
+                  key={i}
+                  style={styles.barCol}
+                  onPress={() => setPicked(p => (p === i ? null : i))}
+                  hitSlop={{ top: 8, bottom: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${MONTHS[i]}, about ${v.toLocaleString()} visitors`}
+                >
                   <View style={styles.barSlot}>
                     <View style={[styles.bar, { height: h, opacity: LEVEL_OPACITY[level] }]} />
                     {/* This month: an outline over the bar, so its shade still shows. */}
                     {isNow && <View style={[styles.barNow, { height: h, borderColor: T.accent }]} />}
+                    {isPicked && <View style={[styles.barNow, { height: h, borderColor: C.ink }]} />}
                   </View>
-                  <Text style={[styles.letter, isNow && { color: T.accent, fontWeight: '800' }]}>{LETTERS[i]}</Text>
-                </View>
+                  <Text style={[styles.letter, isNow && { color: T.accent, fontWeight: '800' }, isPicked && { color: C.ink, fontWeight: '800' }]}>{LETTERS[i]}</Text>
+                </Pressable>
               );
             })}
           </View>
-          <Text style={styles.nowLine}>
-            It&apos;s {nowLevel} season now.{ranges === 'all year' ? '' : ` Busiest ${ranges}.`}
-          </Text>
+          {picked != null ? (
+            <Text style={styles.nowLine}>
+              <Text style={styles.pickedNum}>{months[picked].toLocaleString()}</Text>
+              {' '}visitors in {MONTHS[picked]}, on average
+            </Text>
+          ) : (
+            <Text style={styles.nowLine}>
+              It&apos;s {nowLevel} season now.{ranges === 'all year' ? '' : ` Busiest ${ranges}.`} Tap a month for its visitors.
+            </Text>
+          )}
           <Text style={styles.source}>NPS visitor counts, {yearsLine} average</Text>
         </View>
       )}
@@ -143,5 +162,6 @@ const styles = StyleSheet.create({
   barNow: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 6, borderWidth: 2 },
   letter: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   nowLine: { fontSize: 14, color: C.inkSoft },
+  pickedNum: { fontSize: 15, fontWeight: '800', color: C.ink },
   source: { fontSize: 12, color: C.inkMute },
 });
