@@ -84,7 +84,7 @@ export interface StampOwner {
 }
 
 export function StampLightbox({
-  stamp, visits = [], designation = 'National Park', owner, onClose, onViewPark, onLogVisit, onOpenVisit,
+  stamp, visits = [], designation = 'National Park', owner, unearned, onClose, onViewPark, onLogVisit, onOpenVisit,
 }: {
   stamp: StampLightboxStamp;
   /** Your visits to this park, any order. Not used for someone else's stamp. */
@@ -92,6 +92,9 @@ export function StampLightbox({
   designation?: string;
   /** Someone else's stamp. */
   owner?: StampOwner;
+  /** Your stamp still to earn (Explore's Sixty-Four, Dan, Dec 5): shown
+      faded, with Log a visit first. */
+  unearned?: { bucketListed: boolean };
   onClose: () => void;
   onViewPark: () => void;
   onLogVisit?: () => void;
@@ -173,7 +176,7 @@ export function StampLightbox({
               bounces={false}
               contentContainerStyle={styles.content}
             >
-              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
+              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle, unearned && { opacity: 0.35 }]}>
                 <ParkStamp
                   parkCode={stamp.park_code}
                   name={stamp.name}
@@ -188,7 +191,14 @@ export function StampLightbox({
               </Animated.View>
               <Text style={styles.name}>{stamp.name}</Text>
               <Text style={styles.place}>{place}</Text>
-              {owner ? (
+              {unearned ? (
+                <View style={styles.summary}>
+                  <Ionicons name={unearned.bucketListed ? 'bookmark' : 'ellipse-outline'} size={14} color={unearned.bucketListed ? C.bucket : C.inkMute} />
+                  <Text style={[styles.summaryText, { color: unearned.bucketListed ? C.bucket : C.inkMute }]}>
+                    {unearned.bucketListed ? 'On your bucket list' : 'Not stamped yet'}
+                  </Text>
+                </View>
+              ) : owner ? (
                 <>
                   <Text style={styles.ownerLine}>
                     {owner.name} stamped this{owner.stampedOn
@@ -227,15 +237,31 @@ export function StampLightbox({
                 </>
               )}
               <View style={styles.actions}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, { backgroundColor: T.primary }]}
-                  onPress={() => leave(onViewPark)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.primaryText}>View park page</Text>
-                  <Ionicons name="chevron-forward" size={17} color="#FFFBF1" />
-                </TouchableOpacity>
-                {!owner && onLogVisit && (
+                {unearned && onLogVisit && (
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { backgroundColor: T.primary }]}
+                    onPress={() => leave(onLogVisit)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="checkmark" size={18} color="#FFFBF1" />
+                    <Text style={styles.primaryText}>Log a visit</Text>
+                  </TouchableOpacity>
+                )}
+                {unearned ? (
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
+                    <Text style={styles.secondaryText}>View park page</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { backgroundColor: T.primary }]}
+                    onPress={() => leave(onViewPark)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryText}>View park page</Text>
+                    <Ionicons name="chevron-forward" size={17} color="#FFFBF1" />
+                  </TouchableOpacity>
+                )}
+                {!owner && !unearned && onLogVisit && (
                   <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
                     <Text style={styles.secondaryText}>Log another visit</Text>
                   </TouchableOpacity>

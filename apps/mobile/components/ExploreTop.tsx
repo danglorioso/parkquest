@@ -69,7 +69,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   bucket: Set<string>;
   areasLogged: number;
   onPress: () => void;
-  /** A stamped park's dot opens its stamp (Dan, Dec 5); the rest of the card opens You. */
+  /** A park's dot opens its stamp (Dan, Dec 5); the rest of the card opens You. */
   onOpenStamp: (park: ExplorePark) => void;
 }) {
   const { width } = useWindowDimensions();
@@ -96,21 +96,20 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
             { width: dot, height: dot, borderRadius: dot / 2 },
             v ? { backgroundColor: C.visited } : { borderWidth: 1.2, borderColor: bk ? GOLD : C.hairline },
           ];
-          // The dot is its own View inside the tap target: drawn as the
-          // Pressable's own style, the green fill didn't show (Dan, Dec 5).
-          return v ? (
+          // Every dot opens its park's stamp, earned or still to earn (Dan,
+          // Dec 5). The dot is its own View inside the tap target: drawn as
+          // the Pressable's own style, the green fill didn't show.
+          return (
             <Pressable
               key={p.park_code}
               onPress={() => onOpenStamp(p)}
               hitSlop={2}
               style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}
               accessibilityRole="button"
-              accessibilityLabel={`${shortPark(p.name)} stamp`}
+              accessibilityLabel={`${shortPark(p.name)}${v ? ' stamp' : ', not stamped yet'}`}
             >
               <View style={dotStyle} />
             </Pressable>
-          ) : (
-            <View key={p.park_code} style={dotStyle} />
           );
         })}
       </View>
@@ -410,6 +409,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
           }}
           // The full visit rows from /api/visits (ExploreVisit only names the fields used here).
           visits={visits.filter(v => v.park_code === stampPark.park_code && !v.is_bucket_list && v.visited_date) as never}
+          unearned={visited.has(stampPark.park_code) ? undefined : { bucketListed: bucket.has(stampPark.park_code) }}
           onClose={() => setStampPark(null)}
           onViewPark={() => {
             const p = stampPark;
