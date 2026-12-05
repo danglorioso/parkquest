@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import type { Collection } from '@parkquest/types';
+import type { Collection, InterestId } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
@@ -38,6 +38,13 @@ export interface ExploreSectionPark extends ExplorePark {
 }
 
 // ── Interests check-in ────────────────────────────────────────────────────────
+
+// "Big hikes, Camping + 3 more": the first two interests, then how many others.
+function basedOn(ids: InterestId[]) {
+  const labels = interestLabels(ids);
+  if (labels.length <= 2) return labels.join(' and ');
+  return `${labels.slice(0, 2).join(', ')} + ${labels.length - 2} more`;
+}
 
 function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
   suggested: InterestsState['suggested'];
@@ -298,12 +305,18 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Picked for you</Text>
             {isSignedIn && (
-              <Text style={styles.basedOn} numberOfLines={1}>
-                {active.length ? `Based on ${interestLabels(active).join(' · ')} · ` : 'Tailor these to you · '}
-                <Text style={styles.link} onPress={() => openInterests()} suppressHighlighting>
+              // Two interests at most, then a count (Dan, Dec 5: with many
+              // picked the line ran off the screen and took Edit with it).
+              // Edit sits outside the line, so it's never the part cut off.
+              <View style={styles.basedOnRow}>
+                <Text style={[styles.basedOn, styles.basedOnText]} numberOfLines={1}>
+                  {active.length ? `Based on ${basedOn(active)}` : 'Tailor these to you'}
+                </Text>
+                <Text style={styles.basedOn}> · </Text>
+                <Text style={[styles.basedOn, styles.link]} onPress={() => openInterests()} suppressHighlighting>
                   {active.length ? 'Edit' : 'Pick interests'}
                 </Text>
-              </Text>
+              </View>
             )}
           </View>
           <ScrollView
@@ -361,7 +374,9 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   sectionHead: { paddingHorizontal: H_PAD, gap: 1 },
   sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
+  basedOnRow: { flexDirection: 'row', alignItems: 'baseline' },
   basedOn: { fontSize: 13, color: C.inkMute },
+  basedOnText: { flexShrink: 1 },
   link: { fontWeight: '700', color: C.ink },
   rail: { paddingHorizontal: H_PAD, gap: PICK_GAP, paddingBottom: 2 },
 
