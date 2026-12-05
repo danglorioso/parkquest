@@ -270,3 +270,16 @@ button, [role="button"], a {
   --rdp-accent-color: var(--primary);
   --rdp-background-color: var(--surface-alt);
 }
+
+/* Dropdown menus (v3 redesign, ui/dropdown-menu.tsx): a short fade and rise
+   from the side they open on. */
+.pq-menu[data-state="open"] { animation: pqMenuIn 150ms cubic-bezier(.2,.7,.3,1); }
+.pq-menu[data-side="top"] { --pq-menu-from: 4px; }
+.pq-menu[data-side="bottom"] { --pq-menu-from: -4px; }
+@keyframes pqMenuIn {
+  from { opacity: 0; transform: translateY(var(--pq-menu-from, 0)) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-menu[data-state="open"] { animation: none; }
+}
