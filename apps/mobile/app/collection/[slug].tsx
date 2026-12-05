@@ -342,7 +342,7 @@ export default function CollectionScreen() {
 
       {/* Once the banner's gone, the page gets the usual top fade. */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fadeIn }]}>
-        <TopFade />
+        <TopFade tabBar={false} />
       </Animated.View>
 
       <View style={[styles.topBar, { top: topInset + 4 }]} pointerEvents="box-none">

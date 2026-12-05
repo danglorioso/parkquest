@@ -36,8 +36,6 @@ import { parkColor } from '@/lib/parkColors';
 // you're not friends with shows the passport card and a lock card instead.
 // Blocked people can't open it (the API answers 404).
 
-// iPad: profiles are a centered column this wide (v3 redesign).
-const PROFILE_COLUMN = 720;
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const MENU_DESTRUCTIVE = '#FF3B30';
 const H_PAD = 16;
@@ -114,8 +112,9 @@ export default function UserProfileScreen() {
   const T = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
-  // On iPad the page is a centered column (as Friends is).
-  const width = Math.min(useWindowDimensions().width, PROFILE_COLUMN);
+  // Full width on iPad too (Dan, Dec 4), with more grid columns there.
+  const width = useWindowDimensions().width;
+  const cols = width >= 700 ? 5 : 3;
 
   // Opened from a push or a parkquest.me/u link, this can be the first screen
   // on the stack, so back falls back to the Feed.
@@ -377,7 +376,7 @@ export default function UserProfileScreen() {
     const mutualCount = person.mutual_friends ?? 0;
     const mutual = person.mutual_preview ?? [];
     const locked = !!person.is_locked;
-    const cellW = (width - H_PAD * 2 - 12) / 3;
+    const cellW = (width - H_PAD * 2 - 6 * (cols - 1)) / cols;
 
     body = (
       <>
@@ -663,7 +662,7 @@ export default function UserProfileScreen() {
           {topBar}
           {body}
         </ScrollView>
-        <TopFade />
+        <TopFade tabBar={false} />
       </View>
 
       {stampOpen && person && (
@@ -716,7 +715,7 @@ export default function UserProfileScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  content: { paddingHorizontal: H_PAD, gap: 14, width: '100%', maxWidth: PROFILE_COLUMN, alignSelf: 'center' },
+  content: { paddingHorizontal: H_PAD, gap: 14 },
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glassBtn: {
