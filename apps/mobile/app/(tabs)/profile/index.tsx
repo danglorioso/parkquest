@@ -536,22 +536,31 @@ export default function ProfileScreen() {
         transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0], extrapolate: 'clamp' }) }],
       }]}
     >
-      <View style={styles.compactAvatarRing}>
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
-        ) : (
-          <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
-            <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
-          </View>
-        )}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
-        <Text style={styles.compactSub} numberOfLines={1}>
-          {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
-          {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
-        </Text>
-      </View>
+      {/* Tapping your picture or name goes back to the top (Dan, Dec 5). */}
+      <TouchableOpacity
+        style={styles.compactWho}
+        onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+        activeOpacity={0.6}
+        accessibilityRole="button"
+        accessibilityLabel="Scroll to top"
+      >
+        <View style={styles.compactAvatarRing}>
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
+          ) : (
+            <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
+              <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
+            </View>
+          )}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
+          <Text style={styles.compactSub} numberOfLines={1}>
+            {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
+            {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
       <NotificationBell style={styles.compactGear} />
       <GlassButton style={styles.compactGear} onPress={openSettings} accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={19} color={C.inkSoft} />
@@ -1068,6 +1077,7 @@ const styles = StyleSheet.create({
   },
 
   // Compact header that slides down once the passport's name scrolls away.
+  compactWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   compactHeader: {
     position: 'absolute',
     top: 0,
