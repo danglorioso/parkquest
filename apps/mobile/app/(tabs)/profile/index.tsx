@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Animated, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
   Text, TouchableOpacity, View, Alert, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,7 +23,7 @@ import {
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { EXPAND_TAB_BAR, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { YOU_COLUMN } from '@/lib/responsive';
@@ -392,6 +392,8 @@ export default function ProfileScreen() {
   }, [loadData]);
 
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+  // Back on You (from Your stats, say): the tab bar comes back full size.
+  useFocusEffect(useCallback(() => { DeviceEventEmitter.emit(EXPAND_TAB_BAR); }, []));
 
   // null = identity not loaded yet (offline/slow) — show a skeleton, not "Explorer"
   const realName    = profile?.display_name || user?.fullName || user?.username || null;

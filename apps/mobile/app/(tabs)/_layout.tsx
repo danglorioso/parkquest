@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
 import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { usePendingRequestCount } from '../../lib/friendRequests';
+import { EXPAND_TAB_BAR } from '../../lib/tabBar';
 import { useNewFriendPosts } from '../../lib/feedSeen';
 import { useUnreadCount, useUnreadFriendRequestCount } from '../../components/NotificationCenter';
 import { Animated, DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -151,6 +152,19 @@ export default function TabsLayout() {
   const unreadNotifications = useUnreadCount();
   const unreadRequestNotes = useUnreadFriendRequestCount();
   const newFriendPosts = useNewFriendPosts();
+  // iOS keeps the tab bar shrunk when you go back within a tab (Dan, Dec 5:
+  // back from Your stats, it stayed small). There's no call to expand it,
+  // but switching shrinking off for a moment brings it back full size.
+  const [minimize, setMinimize] = useState<'onScrollDown' | 'never'>('onScrollDown');
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const sub = DeviceEventEmitter.addListener(EXPAND_TAB_BAR, () => {
+      setMinimize('never');
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setMinimize('onScrollDown'), 400);
+    });
+    return () => { sub.remove(); if (t) clearTimeout(t); };
+  }, []);
   // Unread notifications, waiting friend requests and friends' posts you
   // haven't seen yet (Dan, Dec 5: show a number). A request whose
   // notification is still unread counts once.
@@ -161,7 +175,7 @@ export default function TabsLayout() {
     <>
       {/* Selected tab in the theme's text color: green with the default
           Forest theme, in light and dark mode. */}
-      <NativeTabs minimizeBehavior="onScrollDown" tintColor={theme.primaryText[paletteId]}>
+      <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
         {/* iOS's own scroll-to-top is off here: on iPad it also fired when
             Explore came back from a collection, landing it at the top (Dan,

@@ -64,4 +64,6 @@ export function useLogButtonBottom() {
 
 /** The map emits this (true or false) as its park sheet opens and closes on iPhone. */
 export const PARK_SHEET_EVENT = 'pq-map-park-sheet';
+/** Emit to bring a shrunk tab bar back to full size (see the tab layout). */
+export const EXPAND_TAB_BAR = 'pq-expand-tab-bar';
 
