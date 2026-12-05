@@ -654,6 +654,12 @@ export default function ProfileScreen() {
       {barOnTop && !passportOpen && (
         <View pointerEvents="none" style={[styles.topBacking, { height: topInset + 40 }]} />
       )}
+      {/* The same at the bottom: iOS 26 fades the page out under the tab bar
+          too, which showed the open passport's stamp grid through the bar
+          (Dan, Dec 5). Cream there while the passport is closed. */}
+      {!passportOpen && (
+        <View pointerEvents="none" style={[styles.bottomBacking, { height: tabBarSpace + 60 }]} />
+      )}
 
       {/* This screen's own foreground. Everything here scales up
           (pageZoomStyle) and clears off past the screen edges on open,
@@ -945,6 +951,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   outer: { flex: 1, backgroundColor: C.bg },
   topBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
+  bottomBacking: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.bg },
   screen: { flex: 1, backgroundColor: C.bg },
   // The content under the card: the You column on iPad, the width on phones.
   column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center' },
