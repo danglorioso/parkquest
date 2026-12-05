@@ -2189,21 +2189,15 @@ export function ParkProfileScreen({
                 (journalTab already defaults to 'community' in that case —
                 see journalTab above). */}
             {hasCommunityPosts && visits.length > 0 && (
+              // The design's compact switch, the same control as Info /
+              // Community above (Dan, Dec 4: this one didn't match).
               <View style={styles.journalTabRow}>
-                <TouchableOpacity
-                  style={[styles.journalTabBtn, journalTab === 'you' && styles.journalTabBtnActive]}
-                  onPress={() => setJournalTabOverride('you')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.journalTabText, journalTab === 'you' && styles.journalTabTextActive]}>You</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.journalTabBtn, journalTab === 'community' && styles.journalTabBtnActive]}
-                  onPress={() => setJournalTabOverride('community')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.journalTabText, journalTab === 'community' && styles.journalTabTextActive]}>Everyone</Text>
-                </TouchableOpacity>
+                <GlassScrubTabs
+                  size="small"
+                  segments={[{ key: 'you', label: 'You' }, { key: 'community', label: 'Everyone' }]}
+                  active={journalTab}
+                  onChange={k => setJournalTabOverride(k)}
+                />
               </View>
             )}
             {journalTab === 'you' ? renderJournalYou() : renderJournalCommunity()}
@@ -3248,33 +3242,10 @@ const styles = StyleSheet.create({
   // You / Everyone segmented control, inside the Community page tab —
   // standard iOS look, light track + a bordered "surface" pill for
   // whichever side is active.
+  // Content width, like the design (not full width).
   journalTabRow: {
-    flexDirection: 'row',
-    backgroundColor: C.surfaceAlt,
-    borderRadius: 10,
-    padding: 3,
-    gap: 3,
+    width: 230,
     marginBottom: 14,
-  },
-  journalTabBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  journalTabBtnActive: {
-    backgroundColor: C.surface,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-  },
-  journalTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: C.inkMute,
-  },
-  journalTabTextActive: {
-    color: C.ink,
-    fontWeight: '700',
   },
   visitCard: {
     backgroundColor: C.surface,

@@ -29,18 +29,24 @@ const SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
 // the wrong side of the boundary. Reanimated shared values fix this at the
 // root: `slotIndex` below is read AND written on the UI thread inside the
 // gesture worklet itself, same frame, so there's nothing to race.
-type TabsProps<T> = { segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void };
+type TabsProps<T> = {
+  segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void;
+  /** 'small': the shorter version, such as You / Everyone on a park's Community tab. */
+  size?: 'regular' | 'small';
+};
 
-// iOS (Dan, Dec 4): Apple's own segmented control, which iOS 26 draws in real
-// Liquid Glass, like the iPad tab bar, with the drag-across-segments built
-// in. The hand-built version below stays for other platforms.
+// iOS (Dan, Dec 4): Apple's own segmented control (its drag-across-segments
+// and Liquid Glass lens are built in), in the design's colors: a warm track
+// and a lighter selected pill with ink text. The hand-built version below
+// stays for other platforms.
 export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
   if (Platform.OS === 'ios') return <NativeSegments {...props} />;
   return <ScrubTabs {...props} />;
 }
 
-function NativeSegments<T extends string | number>({ segments, active, onChange }: TabsProps<T>) {
+function NativeSegments<T extends string | number>({ segments, active, onChange, size = 'regular' }: TabsProps<T>) {
   const dark = useColorScheme() === 'dark';
+  const fontSize = size === 'small' ? 13 : 14;
   return (
     <SegmentedControl
       values={segments.map(s => s.label)}
@@ -52,9 +58,13 @@ function NativeSegments<T extends string | number>({ segments, active, onChange 
         onChange(seg.key);
       }}
       appearance={dark ? 'dark' : 'light'}
-      fontStyle={{ fontSize: 14, fontWeight: '600' }}
-      activeFontStyle={{ fontSize: 14, fontWeight: '700' }}
-      style={styles.native}
+      // The design's segmentTrack and selected colors (tokens.ts), as plain
+      // values: the native control can't take dynamic colors.
+      backgroundColor={dark ? '#2A2721' : '#E9E1CD'}
+      tintColor={dark ? '#3A362E' : '#FFFBF1'}
+      fontStyle={{ fontSize, fontWeight: '600', color: dark ? '#8E8676' : '#7A746A' }}
+      activeFontStyle={{ fontSize, fontWeight: '700', color: dark ? '#F2EBDB' : '#1B1A16' }}
+      style={size === 'small' ? styles.nativeSmall : styles.native}
     />
   );
 }
@@ -172,8 +182,8 @@ function ScrubTabs<T extends string | number>({ segments, active, onChange }: Ta
 }
 
 const styles = StyleSheet.create({
-  // The system control's height on iOS 26.
-  native: { height: 36 },
+  native: { height: 40 },
+  nativeSmall: { height: 34 },
   track: {
     height: 34,
     borderRadius: 17,
