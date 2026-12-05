@@ -213,7 +213,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Map options (`components/MapDetailsSheet.tsx`) is a native page sheet: the title, Status with counts and a checkmark (All / Visited / Bucket list / To go, no more all caps), Park types with checkboxes and All Park Areas, and Labels (Show park names and the size slider). At least one type stays on; unticking All Park Areas goes back to National Parks.
     - Controls are Liquid Glass: Map options, the zoom capsule and Home on the right, My location alone at the bottom-left. They lift to sit above the park's half sheet while one is open.
     - Labels keep the existing declutter and clustering, unchanged.
-    - Not built: the prototype's row of status pills and its Map/List switch at the top. The map's own search bar sits there, and Status lives in Map options.
+    - Status pills built in the device pass (Dec 4): a glass row under the search bar, "● 64 All · ● 16 Visited · ● 4 Bucket · ● 48 To go", with "Showing" under it. To go counts the bucket list too, as its filter always did. The Map/List switch is still not built.
   - The map's full park sheet keeps Apple's tab bar (`NativeTabs` can't hide it). Dan, Dec 3: leave it for now. It's in `parkquest-later-backlog.md` to reconsider.
   - [x] Offline pill (data from N hours/days ago)
     - `OfflineBanner` is now the design's glass pill, "Offline · parks saved 3 hours ago" with an amber cloud-off icon, so the map, park page, Feed and parks list all get it.
@@ -288,7 +288,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Settings root restyle
     - Add the Preferences → Interests row (subtitle: your interests). It opens the existing `/interests` sheet.
     - Settings is one large sheet with its own stack now (`app/settings/`, shared pieces in `components/SettingsKit.tsx`), opened by the You page's gear and its Settings row. Pages push inside the sheet with a glass "‹ Settings" pill and ✕. The old `profile/edit`, `profile/security` and `profile/moderation` screens are gone.
-    - The hub: Appearance (Light · Dark · Automatic and the four themes), then Profile (Profile, Email, Sign-in & security), Privacy (Privacy & moderation), Preferences (Interests, Default map view, Offline data) and Help (Send feedback, Invite a friend, Terms & Privacy), and "ParkQuest 3.0.0 (171) · Sign out · Delete account". Each row's subtitle shows its current state. Notifications joins Privacy in session 28.
+    - The hub: Appearance (Light · Dark · Automatic and the four themes), then Profile (Profile, Email, Sign-in & security), Privacy (Privacy & moderation), Preferences (Interests, Default map view, Offline data) and Help (Send feedback, Invite a friend, Terms & Privacy), and "ParkQuest 3.0.0 (171) · Sign out" (Delete account left the hub in the device pass, Dec 4; it's in Sign-in & security). Each row's subtitle shows its current state. Notifications joins Privacy in session 28.
     - Moved from the old one-page Settings, working as before: Profile (photo, name, username, bio; Save takes the place of ✕ once something changes, and the sheet can't be swiped away until it's saved or dropped), Email (now a page with the 6-digit code boxes), Default map view (park types as a checklist) and Offline data (Update now). Session 28 finishes Email, Default map view and Offline data.
     - Delete account still asks you to type DELETE (in a shared dialog).
   - [x] Sign-in & security
@@ -354,6 +354,14 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 - [ ] **31. Device pass** (Dan on real devices, Claude fixes)
   - Test script: `docs/device-pass-v3.md` (numbered checks for iPhone and iPad, from every "not yet" in sessions 10–30 and the two must-keep docs). The TestFlight build uses the live database, so the destructive checks (marked ⚠︎) use a throwaway account.
   - Ready for a build (Dec 4): no native or dependency changes since the Dec 2 build, every permission string is in Info.plist, and a production iOS bundle (`expo export`, Hermes) builds cleanly.
+  - Fixes from Dan's device feedback (Dec 4), each checked in the simulator only:
+    - Glass and sizes: every button is real Liquid Glass (`GlassButton`); round icon buttons are all 44pt; segmented controls are the native control in the design's colors; the map search bar is glass.
+    - iPad: You and Friends fill the width; the map's park sheet opens full in the side panel; its action bar drops into the fade.
+    - Map: compass to face north again; National Park star centered; status pills under the search bar; dots in their full status colors (visited green, bucket gold, to go gray) with a cream star.
+    - Park page: photo dashes on the hero; sentence-case state; collapsible section cards; the floating + hides behind the park sheet; the guide card (rough interest match and NPS busy months, `/api/parks/:code/visitation`; things to do and a starter plan are in the backlog); the photo strip lists every photo with the hero's ringed and the rest dimmed; the check is green once visited; each hero photo's blurhash is kept instead of re-encoded every rotation.
+    - You: the passport card matches the design (olive cover, gold guilloche, sage seal, gold-to-peach foil, peach ticks). The tilt shimmer is unchanged and now runs on the design's line work. The share image (`PassportExportCard`) still has its own older style.
+    - Log a visit has more room under its header; Add past trips starts with a search field.
+    - Notifications: a Liquid Glass sheet with the design's rows (48pt avatars, solid type badges, unread cards with the green dot), chips and footer.
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
