@@ -15,6 +15,12 @@ const withClerk = clerkMiddleware(async (auth, req) => {
     return NextResponse.next();
   }
 
+  // Collection pages: the app's share button sends /collections/{slug}
+  // links, so they open signed out too.
+  if (req.nextUrl.pathname.startsWith('/collections/')) {
+    return NextResponse.next();
+  }
+
   // Public map — signed-out visitors get a read-only view (see app/map)
   if (req.nextUrl.pathname === '/map') {
     return NextResponse.next();
