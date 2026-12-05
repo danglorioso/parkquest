@@ -455,7 +455,13 @@ function ParkMapMarker({
   const scheme = useColorScheme();
   const snapshotKey = `${park.status}:${scheme}:${selected}`;
   const prevKey = useRef(snapshotKey);
-  const [justChanged, setJustChanged] = useState(false);
+  // Live for a moment after mounting too, so the first picture is taken
+  // after the dot has actually drawn.
+  const [justChanged, setJustChanged] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setJustChanged(false), 600);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (prevKey.current === snapshotKey) return;
@@ -465,8 +471,15 @@ function ParkMapMarker({
     return () => clearTimeout(t);
   }, [snapshotKey]);
 
+  // A new status or theme rebuilds the native marker outright (the key), so
+  // it gets a fresh picture. On a real iPhone the brief tracksViewChanges
+  // window alone didn't redraw it: dots first drawn from the cached park
+  // list, before your visits loaded, stayed "to go" gray (Dan, Dec 5).
+  const drawKey = `${park.status}:${scheme}`;
+
   return (
     <Marker
+      key={drawKey}
       coordinate={{ latitude: park.latitude, longitude: park.longitude }}
       onPress={e => { e.stopPropagation(); onSelect(park); }}
       tracksViewChanges={selected || justChanged}
@@ -994,13 +1007,20 @@ export default function MapScreen() {
     const step = () => {
       let converged = false;
       setRenderedIndividualParks(prev => {
+        // Dots already showing take the latest park data (Dan, Dec 5): this
+        // kept the old objects, so a park whose status changed after it was
+        // first drawn (visits load after the cached park list) stayed "to
+        // go" gray forever.
+        const latest = new Map(individualParks.map(p => [p.park_code, p]));
+        const refreshed = prev.map(p => latest.get(p.park_code) ?? p);
+        const changed = refreshed.some((p, i) => p !== prev[i]);
         const prevCodes = new Set(prev.map(p => p.park_code));
         const toAdd = individualParks.filter(p => !prevCodes.has(p.park_code));
         const dropCodes = new Set(prev.filter(p => !targetCodes.has(p.park_code)).map(p => p.park_code));
-        if (toAdd.length === 0 && dropCodes.size === 0) { converged = true; return prev; }
+        if (toAdd.length === 0 && dropCodes.size === 0) { converged = true; return changed ? refreshed : prev; }
         const addNow = toAdd.slice(0, STAGE_CHUNK);
         const dropNow = new Set([...dropCodes].slice(0, STAGE_CHUNK));
-        return [...prev.filter(p => !dropNow.has(p.park_code)), ...addNow];
+        return [...refreshed.filter(p => !dropNow.has(p.park_code)), ...addNow];
       });
       rampRef.current = converged ? null : requestAnimationFrame(step);
     };
