@@ -1,23 +1,28 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  useColorScheme,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { GlassButton } from '@/components/GlassButton';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
 import type { BadgeDesign } from '@parkquest/types';
 import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
-// Share-to-feed sheet for an earned badge — matches web BadgeShareModal.
-// Shared by the badges screen and the profile preview row so both open the
-// exact same popup.
+// Share-to-feed popup for an earned badge, in the badge popup's style (v3
+// redesign; no separate design): blurred backdrop, the patch glowing in its
+// color, who can see it as the app's segmented control, a note and one
+// Share to feed button. Shared by every place that shares a badge.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 const AUDIENCE_OPTS = [
-  { value: 'friends', label: 'Friends', icon: 'people-outline' },
-  { value: 'public',  label: 'Public',  icon: 'globe-outline'  },
-  { value: 'private', label: 'Only me', icon: 'lock-closed-outline' },
+  { value: 'friends', label: 'Friends' },
+  { value: 'public',  label: 'Public' },
+  { value: 'private', label: 'Only me' },
 ] as const;
 type Audience = typeof AUDIENCE_OPTS[number]['value'];
 
@@ -33,6 +38,7 @@ export interface ShareableBadge extends BadgeDesign {
 export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onClose: () => void }) {
   const { getToken, userId } = useAuth();
   const T = useColors();
+  const isDark = useColorScheme() === 'dark';
   const [caption, setCaption]             = useState('');
   const [audience, setAudience]           = useState<Audience>('friends');
   const [submitting, setSubmitting]       = useState(false);
@@ -89,80 +95,66 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.shareOverlay}
+        style={styles.overlay}
       >
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.shareModal}>
-          {/* Header */}
-          <View style={styles.shareHeader}>
-            <Text style={styles.shareTitle}>Share badge</Text>
-          </View>
+        {/* The badge popup's backdrop: blurred and dimmed. */}
+        <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
 
-          {/* Badge preview */}
-          <View style={[styles.sharePreview, { borderColor: color + '44', backgroundColor: color + '18' }]}>
-            <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={56} earned />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.sharePreviewKicker, { color }]}>Badge earned</Text>
-              <Text style={styles.sharePreviewName}>{badge.name}</Text>
-              {badge.description ? (
-                <Text style={styles.sharePreviewDesc} numberOfLines={2}>{badge.description}</Text>
-              ) : null}
-            </View>
-          </View>
+        <View style={styles.card}>
+          <GlassButton style={styles.close} onPress={onClose} accessibilityLabel="Close">
+            <Ionicons name="close" size={20} color={C.ink} />
+          </GlassButton>
 
-          {/* Visibility picker */}
-          <View style={styles.audienceRow}>
-            {AUDIENCE_OPTS.map(opt => {
-              const active = audience === opt.value;
-              return (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => setAudience(opt.value)}
-                  activeOpacity={0.7}
-                  style={[styles.audiencePill, active && { borderWidth: 1.5, borderColor: T.primary, backgroundColor: `${T.primary}17` }]}
-                >
-                  <Ionicons name={opt.icon} size={13} color={active ? T.primary : C.inkMute} />
-                  <Text style={[styles.audienceLabel, active && { color: T.primary }]}>
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          {/* The patch with a soft glow in its own color, as in the badge popup. */}
+          <View style={styles.patchWrap}>
+            <View style={[styles.glow, { backgroundColor: color, shadowColor: color }]} />
+            <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={112} earned />
           </View>
+          <Text style={styles.kicker}>Share to your feed</Text>
+          <Text style={styles.name}>{badge.name}</Text>
+          {badge.description ? (
+            <Text style={styles.desc} numberOfLines={3}>{badge.description}</Text>
+          ) : null}
 
-          {/* Caption */}
+          <Text style={styles.label}>Who can see it</Text>
+          <GlassScrubTabs
+            size="small"
+            segments={AUDIENCE_OPTS.map(o => ({ key: o.value, label: o.label }))}
+            active={audience}
+            onChange={setAudience}
+          />
+
           <TextInput
             value={caption}
             onChangeText={txt => setCaption(txt.slice(0, 500))}
-            placeholder="Add a note… (optional)"
+            placeholder="Say something about it (optional)"
             placeholderTextColor={C.inkMute}
             multiline
-            style={styles.captionInput}
+            style={styles.caption}
           />
-          <Text style={styles.captionCount}>{caption.length} / 500</Text>
+          {caption.length > 400 && <Text style={styles.count}>{caption.length} / 500</Text>}
 
-          {/* Action buttons — bottom right */}
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-            <TouchableOpacity onPress={onClose} style={styles.shareCancelBtn} activeOpacity={0.7}>
-              <Text style={styles.shareCancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleShare}
-              disabled={submitting || alreadyShared}
-              activeOpacity={0.8}
-              style={[
-                styles.shareBtn,
-                { backgroundColor: T.primary },
-                alreadyShared && styles.shareBtnDisabled,
-                submitting && { opacity: 0.55 },
-              ]}
-            >
-              {!alreadyShared && <Ionicons name="checkmark" size={13} color={C.onPrimary} />}
+          <TouchableOpacity
+            onPress={handleShare}
+            disabled={submitting || alreadyShared}
+            activeOpacity={0.85}
+            style={[
+              styles.shareBtn,
+              { backgroundColor: alreadyShared ? undefined : T.primary },
+              alreadyShared && styles.shareBtnDone,
+              submitting && { opacity: 0.6 },
+            ]}
+          >
+            {submitting ? (
+              <ActivityIndicator color={C.onPrimary} />
+            ) : (
               <Text style={[styles.shareBtnText, alreadyShared && { color: C.inkMute }]}>
-                {alreadyShared ? 'Already shared' : 'Share'}
+                {alreadyShared ? 'Already on your feed' : 'Share to feed'}
               </Text>
-            </TouchableOpacity>
-          </View>
+            )}
+          </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -170,80 +162,41 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
 }
 
 const styles = StyleSheet.create({
-  shareOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center', justifyContent: 'center', padding: 20,
-  },
-  shareModal: {
-    width: '100%', maxWidth: 440,
-    backgroundColor: C.surface, borderRadius: 18,
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  // The badge popup's card (v3 redesign; Dan, Dec 5: share badge to match).
+  card: {
+    width: '100%', maxWidth: 420,
+    backgroundColor: C.surface, borderRadius: 24,
     borderWidth: 0.5, borderColor: C.hairline,
-    overflow: 'hidden', paddingBottom: 18,
+    paddingHorizontal: 20, paddingTop: 28, paddingBottom: 20,
+    alignItems: 'stretch',
   },
-  shareHeader: {
-    paddingHorizontal: 18, paddingVertical: 14,
-    borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  close: {
+    position: 'absolute', top: 12, right: 12, zIndex: 2,
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
   },
-  shareTitle: {
-    fontSize: 13, fontWeight: '700', color: C.ink,
+  patchWrap: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  glow: {
+    position: 'absolute', width: 90, height: 90, borderRadius: 45, opacity: 0.35,
+    shadowOpacity: 1, shadowRadius: 30, shadowOffset: { width: 0, height: 0 },
   },
-  shareCancelBtn: {
-    borderWidth: 0.5, borderColor: C.hairline, borderRadius: 8,
-    paddingHorizontal: 12, paddingVertical: 5,
-  },
-  shareCancelText: {
-    fontSize: 13, fontWeight: '700', color: C.ink,
-  },
-  shareBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    borderRadius: 8,
-    paddingHorizontal: 14, paddingVertical: 5,
-  },
-  shareBtnDisabled: {
-    backgroundColor: C.surfaceAlt,
-    borderWidth: 0.5, borderColor: C.hairline,
-  },
-  shareBtnText: {
-    fontSize: 13, fontWeight: '700', color: C.onPrimary,
-  },
-  sharePreview: {
-    marginHorizontal: 18, marginTop: 16,
-    padding: 14, paddingHorizontal: 16,
-    borderRadius: 12, borderWidth: 0.5,
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-  },
-  sharePreviewKicker: {
-    fontSize: 13, fontWeight: '700', marginBottom: 2,
-  },
-  sharePreviewName: {
-    fontSize: 16, fontWeight: '800', color: C.ink, letterSpacing: -0.3,
-  },
-  sharePreviewDesc: {
-    fontSize: 13, color: C.inkMute, marginTop: 2,
-  },
-  audienceRow: {
-    flexDirection: 'row', gap: 6,
-    paddingHorizontal: 18, paddingTop: 14,
-  },
-  audiencePill: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    paddingVertical: 7, borderRadius: 8,
-    borderWidth: 0.5, borderColor: C.hairline,
-  },
-  audienceLabel: {
-    fontSize: 13, fontWeight: '700', color: C.inkMute,
-  },
-  captionInput: {
-    marginHorizontal: 18, marginTop: 12,
-    minHeight: 80, maxHeight: 160,
-    backgroundColor: C.bg, borderWidth: 0.5, borderColor: C.hairline,
-    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10,
-    fontSize: 14, color: C.ink, lineHeight: 21,
+  kicker: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: C.inkMute },
+  name: { textAlign: 'center', fontSize: 22, fontWeight: '800', letterSpacing: -0.5, color: C.ink, marginTop: 2 },
+  desc: { textAlign: 'center', fontSize: 14, lineHeight: 19, color: C.inkSoft, marginTop: 4 },
+  label: { fontSize: 13, fontWeight: '700', color: C.inkMute, marginTop: 20, marginBottom: 8 },
+  caption: {
+    marginTop: 12,
+    minHeight: 76, maxHeight: 150,
+    backgroundColor: C.surfaceAlt, borderRadius: 14,
+    paddingHorizontal: 14, paddingTop: 12, paddingBottom: 12,
+    fontSize: 15, color: C.ink, lineHeight: 20,
     textAlignVertical: 'top',
   },
-  captionCount: {
-    fontSize: 13, fontWeight: '600', color: C.inkMute, letterSpacing: 0.5,
-    textAlign: 'right', marginHorizontal: 18, marginTop: 6,
+  count: { fontSize: 12, color: C.inkMute, textAlign: 'right', marginTop: 4 },
+  shareBtn: {
+    marginTop: 16, height: 52, borderRadius: 26,
+    alignItems: 'center', justifyContent: 'center',
   },
+  shareBtnDone: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
+  shareBtnText: { fontSize: 16, fontWeight: '800', color: C.onPrimary },
 });
