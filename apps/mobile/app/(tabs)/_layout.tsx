@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
-import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { Animated, DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +12,6 @@ import {
 import { SearchOverlay } from '../../components/SearchOverlay';
 import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
-import { useUnreadCount } from '../../components/NotificationCenter';
 
 // Apple's own tab bar (UITabBarController), so the selection lens, its
 // magnification and the morphing are the real iOS 26 Liquid Glass. Search
@@ -144,7 +143,6 @@ function useTabTaps() {
 
 export default function TabsLayout() {
   const { paletteId } = usePalette();
-  const unread = useUnreadCount();
   useTabTaps();
 
   return (
@@ -169,10 +167,9 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="profile">
           <Label>You</Label>
+          {/* No unread dot here (Dan, Dec 4): the bells on Explore and Feed
+              carry the count, and the You page has no bell to explain it. */}
           <Icon sf={{ default: 'person', selected: 'person.fill' }} />
-          {/* The unread dot (v3 redesign). An empty badge text means no badge,
-              so a space draws an empty one: a dot. */}
-          <Badge hidden={unread === 0}>{' '}</Badge>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="search" role="search">
           <Label>Search</Label>
