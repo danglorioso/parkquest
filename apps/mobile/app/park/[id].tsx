@@ -214,12 +214,58 @@ const WEATHER_GAP = 9;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// Each state's time zone, close enough for "open now" (a few states span two
+// zones; this picks the one their national parks are in).
+const STATE_TZ: Record<string, string> = {
+  AK: 'America/Anchorage', AZ: 'America/Phoenix', HI: 'Pacific/Honolulu',
+  CA: 'America/Los_Angeles', NV: 'America/Los_Angeles', OR: 'America/Los_Angeles', WA: 'America/Los_Angeles',
+  CO: 'America/Denver', ID: 'America/Denver', MT: 'America/Denver', NM: 'America/Denver', UT: 'America/Denver',
+  WY: 'America/Denver', SD: 'America/Denver', ND: 'America/Denver',
+  AL: 'America/Chicago', AR: 'America/Chicago', IA: 'America/Chicago', IL: 'America/Chicago', KS: 'America/Chicago',
+  KY: 'America/Chicago', LA: 'America/Chicago', MN: 'America/Chicago', MO: 'America/Chicago', MS: 'America/Chicago',
+  NE: 'America/Chicago', OK: 'America/Chicago', TX: 'America/Chicago', WI: 'America/Chicago',
+  MI: 'America/Detroit', IN: 'America/Indiana/Indianapolis',
+  VI: 'America/St_Thomas', PR: 'America/Puerto_Rico', AS: 'Pacific/Pago_Pago', GU: 'Pacific/Guam', MP: 'Pacific/Guam',
+};
+
+/**
+ * Whether a park is open right now, from today's NPS standard hours in the
+ * park's time zone: "All Day", "Closed" or "9:00AM - 5:00PM". Null for any
+ * other wording (no guess).
+ */
+function openNow(hours: { standardHours?: Record<string, string> } | undefined, states: string): 'open' | 'closed' | null {
+  const std = hours?.standardHours;
+  if (!std) return null;
+  const tz = STATE_TZ[states.split(',')[0]?.trim() ?? ''] ?? 'America/New_York';
+  let day = '', mins = 0;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+      .formatToParts(new Date());
+    day = parts.find(p => p.type === 'weekday')?.value.toLowerCase() ?? '';
+    mins = Number(parts.find(p => p.type === 'hour')?.value ?? 0) * 60 + Number(parts.find(p => p.type === 'minute')?.value ?? 0);
+  } catch { return null; }
+  const today = (std[day] ?? '').trim();
+  if (!today) return null;
+  if (/all day|24 hours/i.test(today)) return 'open';
+  if (/^closed/i.test(today)) return 'closed';
+  const m = today.match(/(\d{1,2})(?::(\d{2}))?\s*([AP]M)\s*[-–]\s*(\d{1,2})(?::(\d{2}))?\s*([AP]M)/i);
+  if (!m) return null;
+  const toMins = (h: string, mm: string | undefined, ap: string) =>
+    ((Number(h) % 12) + (/p/i.test(ap) ? 12 : 0)) * 60 + Number(mm ?? 0);
+  const start = toMins(m[1], m[2], m[3]);
+  const end = toMins(m[4], m[5], m[6]);
+  const inside = end > start ? mins >= start && mins < end : mins >= start || mins < end;
+  return inside ? 'open' : 'closed';
+}
+
 // ── Section wrapper ───────────────────────────────────────────────────────────
 
-function Section({ title, children, defaultOpen = true }: {
+function Section({ title, children, defaultOpen = true, collapsedTag }: {
   title: string; children: React.ReactNode;
   /** Less-used sections start collapsed (Dan, Dec 5). */
   defaultOpen?: boolean;
+  /** A small tag beside the arrow while collapsed, e.g. Open / Closed. */
+  collapsedTag?: { label: string; color: string; bg: string } | null;
 }) {
   const C = useColors();
   const [open, setOpen] = useState(defaultOpen);
@@ -257,7 +303,15 @@ function Section({ title, children, defaultOpen = true }: {
         activeOpacity={0.6}
         style={styles.sectionHeader}
       >
-        <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>{title}</Text>
+        <Text style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
+        {collapsedTag && (
+          <Animated.View
+            style={[styles.sectionTag, { backgroundColor: collapsedTag.bg, opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
+            pointerEvents="none"
+          >
+            <Text style={[styles.sectionTagText, { color: collapsedTag.color }]}>{collapsedTag.label}</Text>
+          </Animated.View>
+        )}
         {/* Up while open, down while closed, as designed. */}
         <Animated.View
           style={{
@@ -2052,7 +2106,16 @@ export function ParkProfileScreen({
 
         {/* ── Operating hours ───────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.operatingHours && nps.operatingHours.length > 0 ? (
-          <Section title="Operating hours" defaultOpen={false}>
+          <Section
+            title="Operating hours"
+            defaultOpen={false}
+            collapsedTag={(() => {
+              const st = openNow(nps.operatingHours[0], park.states);
+              if (st === 'open') return { label: 'Open', color: C.visited as string, bg: 'rgba(63,125,88,0.14)' };
+              if (st === 'closed') return { label: 'Closed', color: '#C0453A', bg: 'rgba(192,69,58,0.12)' };
+              return null;
+            })()}
+          >
             {nps.operatingHours.map((h, hi) => (
               <View key={hi} style={[styles.hoursCard, hi < nps.operatingHours.length - 1 && { marginBottom: 10 }]}>
                 {nps.operatingHours.length > 1 && (
@@ -3429,6 +3492,9 @@ const styles = StyleSheet.create({
   // styling itself lives in the shared GlassScrubTabs component.
   // The same gap below as above, between the divider and the switcher
   // (Dan, Dec 5).
+  // Open / Closed beside a collapsed section's arrow: small and quiet.
+  sectionTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, marginRight: 10 },
+  sectionTagText: { fontSize: 12.5, fontWeight: '700' },
   pageTabWrap: {
     marginHorizontal: 16,
     marginTop: 14,
