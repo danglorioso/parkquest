@@ -302,7 +302,9 @@ function StarRating({ value, onChange, onDragChange }: {
           drift, so a wide starting margin is what actually stops a
           slightly-off-horizontal swipe from instead being grabbed by the
           sheet's own swipe-to-dismiss gesture. */}
-      <View style={{ paddingVertical: 28, paddingHorizontal: 20 }} {...panResponder.panHandlers}>
+      {/* Room to drag around the stars, mostly below them, so Your rating
+          sits close above (Dan, Dec 5). */}
+      <View style={{ paddingTop: 4, paddingBottom: 24, paddingHorizontal: 20 }} {...panResponder.panHandlers}>
         <View
           ref={r => {
             if (r) r.measure((_x, _y, _w, _h, px) => { containerX.current = px; });
@@ -1621,7 +1623,8 @@ function StepWhere({
           )}
         </Section>
 
-        <Section title="Trip title" mb={0}>
+        {/* The questions' own gap before Your rating (Dan, Dec 5). */}
+        <Section title="Trip title" mb={30}>
           <TextInput
             value={draft.title} onChangeText={v => set('title', v.slice(0, 80))}
             placeholder="Give this trip a name" placeholderTextColor={C.inkMute}
