@@ -70,6 +70,9 @@ const N_HUES = 4;
 // rgba. Scale everything down against this so the lines stay as faint
 // background texture, not a solid rainbow drawn over the readable text.
 const LINE_INTENSITY = 0.45;
+// How bright the passport's rainbow gets while the phone is tilting (see
+// waveInk below).
+const MOVING_INTENSITY = 0.55;
 const hueStops = (offsetDeg: number) =>
   [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, 0.85, 0.62));
 
@@ -542,9 +545,14 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           toValue: 0.10 + rateMag * 0.34, duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
         }).start();
 
+        // Over the passport's solid gold line work (waveInk), the rainbow
+        // sits faint at rest, so it also brightens while you tilt and
+        // settles back when you stop (Dan, Dec 5: at rest-level only, the
+        // tilt barely showed). Without waveInk, constant as before.
+        const level = waveInk ? intensity + rateMag * (MOVING_INTENSITY - intensity) : intensity;
         crossfadeWeights(phaseRef.current, N_HUES).forEach((wt, i) => {
           Animated.timing(hueGlows[i], {
-            toValue: wt * intensity, duration: UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
+            toValue: wt * level, duration: waveInk ? UPDATE_MS * 3 : UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
           }).start();
         });
       });
