@@ -8,6 +8,7 @@ export * from './drafts';
 export * from './greetings';
 export * from './people';
 export * from './links';
+export * from './statsRanks';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 

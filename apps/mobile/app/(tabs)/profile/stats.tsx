@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
-import { getParks, getVisits, type ParkDetail, type VisitEntry } from '@/lib/api';
+import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
+import { getParks, getStatsRanks, getVisits, type ParkDetail, type VisitEntry } from '@/lib/api';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { dayCount, fmtDate } from '@/lib/dates';
 import { fullStateName } from '@/lib/stateNames';
@@ -11,7 +12,9 @@ import { YOU_COLUMN } from '@/lib/responsive';
 // Your stats (v3 redesign; Dan, Dec 5): what tapping the passport card on You
 // opens, in place of the expanded passport (its stamps already sit on You).
 // Everything is worked out here from your visits and the park list: totals,
-// parks by year and by month, highlights, regions and a few fun facts.
+// parks by year and by month, highlights, regions and a few fun facts. How
+// you rank among explorers comes from /api/stats/ranks, which never says how
+// many explorers there are.
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -35,6 +38,23 @@ const REGIONS: Record<string, string> = {
 // The ten busiest national parks by NPS visitor counts (2024), for a fun fact.
 const MOST_VISITED = ['grsm', 'grca', 'zion', 'yell', 'romo', 'yose', 'acad', 'grte', 'jotr', 'olym'];
 
+const RANK_LABELS: Record<RankMetric, string> = {
+  parks: 'National parks', areas: 'Park Areas', states: 'States',
+  visits: 'Visits', days: 'Days in parks', badges: 'Badges',
+};
+const RANK_UNITS: Record<RankMetric, [string, string]> = {
+  parks: ['national park', 'national parks'], areas: ['Park Area', 'Park Areas'], states: ['state', 'states'],
+  visits: ['visit', 'visits'], days: ['day', 'days'], badges: ['badge', 'badges'],
+};
+const ORDINALS = ['', '1st', '2nd', '3rd'];
+
+/** "Tied for 2nd", "Top 10%", or null when it isn't worth showing. */
+function rankText(r: StatRank) {
+  if (r.place) return `${r.tied ? 'Tied for ' : ''}${ORDINALS[r.place]}`;
+  if (r.topPercent) return `Top ${r.topPercent}%`;
+  return null;
+}
+
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
 
 function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -57,11 +77,14 @@ export default function StatsScreen() {
   const tabBarSpace = useTabBarSpace();
   const [visits, setVisits] = useState<VisitEntry[] | null>(null);
   const [parks, setParks] = useState<ParkDetail[] | null>(null);
+  const [ranks, setRanks] = useState<StatsRanks | null>(null);
 
   useEffect(() => {
     (async () => {
       const tok = await getTokenRef.current();
       if (!tok) return;
+      // Ranks load on their own; the page doesn't wait for them.
+      getStatsRanks(tok).then(setRanks).catch(() => {});
       const [v, p] = await Promise.allSettled([getVisits(tok), getParks(tok)]);
       setVisits(v.status === 'fulfilled' ? v.value : []);
       setParks(p.status === 'fulfilled' ? p.value : []);
@@ -160,6 +183,49 @@ export default function StatsScreen() {
     return <View style={styles.center}><ActivityIndicator color={C.inkMute} /></View>;
   }
 
+  // ── On ParkQuest: ranks, firsts and your rarest stamp ──
+  const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));
+  const rankFacts: string[] = [];
+  if (ranks?.firstsCount) {
+    const names = ranks.firsts.map(f => shortPark(f.name));
+    const more = ranks.firstsCount - names.length;
+    const list = more > 0
+      ? `${names.join(', ')} and ${more} more`
+      : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+    rankFacts.push(`You were the first on ParkQuest to stamp ${list}.`);
+  }
+  if (ranks?.rarest) {
+    const { name, explorers } = ranks.rarest;
+    rankFacts.push(`Your rarest stamp is ${shortPark(name)}. ${
+      explorers <= 1 ? 'Only you have it.'
+        : explorers === 2 ? 'You and one other explorer have it.'
+        : `Only ${explorers} explorers have it.`}`);
+  }
+  const rankCard = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>On ParkQuest</Text>
+      {shownRanks.length > 0 ? shownRanks.map((r, i) => {
+        const [one, many] = RANK_UNITS[r.metric];
+        return (
+          <View key={r.metric} style={[styles.line, i > 0 && styles.lineSep]}>
+            <Text style={styles.lineLabel}>{RANK_LABELS[r.metric]}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.lineValue}>{rankText(r)}</Text>
+              {r.toNext ? (
+                <Text style={styles.rankNext}>{r.toNext} more {r.toNext === 1 ? one : many} to move up</Text>
+              ) : null}
+            </View>
+          </View>
+        );
+      }) : ranks.ranks.length > 0 ? (
+        <Text style={styles.cardFoot}>Log a few more parks to climb the ranks.</Text>
+      ) : null}
+      {rankFacts.map((f, i) => (
+        <Text key={i} style={[styles.fact, (i > 0 || shownRanks.length > 0 || ranks.ranks.length > 0) && styles.rankFact]}>{f}</Text>
+      ))}
+    </View>
+  ) : null;
+
   const yearMax = Math.max(1, ...stats.yearList.map(y => y.n));
   const monthMax = Math.max(1, ...stats.months);
   const regionMax = Math.max(1, ...stats.regions.map(r => r[1]));
@@ -189,6 +255,8 @@ export default function StatsScreen() {
                 ))}
               </View>
             )}
+
+            {rankCard}
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Parks by year</Text>
@@ -285,6 +353,8 @@ const styles = StyleSheet.create({
   lineSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
   lineLabel: { width: 112, fontSize: 15, color: C.inkMute },
   lineValue: { flex: 1, fontSize: 15, fontWeight: '600', color: C.ink },
+  rankNext: { fontSize: 13, color: C.inkMute, marginTop: 2 },
+  rankFact: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 10 },
   regionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   regionName: { width: 132, fontSize: 15, color: C.ink },
   regionTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt, overflow: 'hidden' },

@@ -1,4 +1,4 @@
-import type { EnrichedPost, EnrichedComment, PublicProfile, UserProfile, ParkWithStatus, BadgesResponse, Friend, FriendRequest, BlockedUser, ReportTargetType, ReportReason, EnrichedReport, Report, FeedbackCategory } from '@parkquest/types';
+import type { StatsRanks, EnrichedPost, EnrichedComment, PublicProfile, UserProfile, ParkWithStatus, BadgesResponse, Friend, FriendRequest, BlockedUser, ReportTargetType, ReportReason, EnrichedReport, Report, FeedbackCategory } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -416,6 +416,10 @@ export interface VisitEntry {
 
 export const getVisits = (token: string) =>
   req<VisitEntry[]>('/api/visits', token);
+
+/** How you rank among explorers, for Your stats. */
+export const getStatsRanks = (token: string) =>
+  req<StatsRanks>('/api/stats/ranks', token);
 
 export const createVisit = (token: string, body: {
   park_code: string;
