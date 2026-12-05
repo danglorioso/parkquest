@@ -1765,6 +1765,21 @@ export function ParkProfileScreen({
           }
         )}
       >
+        {!inSheet && (
+          // Over the hero, inside the scroll content: taps open the photo,
+          // sideways swipes change it (heroPan claims only those), and
+          // vertical drags fall through to the page's own scrolling.
+          <View style={[styles.heroTouch, { height: heroMax }]} {...heroPan.panHandlers}>
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              disabled={!nps?.images?.length}
+              onPress={() => { nps?.images?.length && openImageLightbox({ images: nps.images, initialIndex: heroIdx, onClose: () => {} }); }}
+              accessibilityRole="imagebutton"
+              accessibilityLabel="Open photos"
+            />
+          </View>
+        )}
         <View style={styles.readingColumn}>
         {/* First thing in the scrollable content, not after the photo strip —
             in the half-sheet peek, the strip alone could push it below the
@@ -2294,7 +2309,12 @@ export function ParkProfileScreen({
           // before the scale.
           transform: [{ translateY: heroTranslateY }, { translateY: heroParallaxY }, { scale: heroStretchScale }],
         }]}
-        {...heroPan.panHandlers}
+        // On the pushed page the hero takes no touches itself: a clear layer
+        // at the top of the scroll content (heroTouch) does, so a vertical
+        // drag over the photo scrolls the page (Dan, Dec 5). In the map's
+        // sheet a vertical drag here moves the sheet instead, as before.
+        pointerEvents={inSheet ? 'auto' : 'none'}
+        {...(inSheet ? heroPan.panHandlers : {})}
       >
         <Animated.View
           style={{
@@ -3047,6 +3067,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   readingColumn: { width: '100%', maxWidth: READING_W, alignSelf: 'center' },
+  heroTouch: { position: 'absolute', top: 0, left: 0, right: 0 },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
