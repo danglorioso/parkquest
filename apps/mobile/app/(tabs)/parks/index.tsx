@@ -1,5 +1,5 @@
 import {
-  Animated, Dimensions, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
+  Animated, DeviceEventEmitter, Dimensions, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
@@ -812,7 +812,19 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // leave, and put back on return if the list came back anywhere else.
   const scrollYRef = useRef(0);
   const leftAtRef = useRef<number | null>(null);
+  const focusedAtRef = useRef(0);
+  // A second tap on the Explore tab scrolls to the top (iOS's own version is
+  // off; see the tab layout). One that arrives as Explore reappears isn't a
+  // tap, so it's ignored.
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('parksTabPress', () => {
+      if (Date.now() - focusedAtRef.current < 800) return;
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => sub.remove();
+  }, []);
   useFocusEffect(useCallback(() => {
+    focusedAtRef.current = Date.now();
     const y = leftAtRef.current;
     if (y != null && y > 0) {
       const restore = () => {

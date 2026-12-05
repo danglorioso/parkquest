@@ -106,8 +106,8 @@ function SearchButton() {
 // before the state changes, so the selected tab read here is the one the tap
 // started from.
 // - A second tap on the selected tab that iOS doesn't handle itself (popping a
-//   pushed screen or scrolling to the top): Feed scrolls to the top and
-//   refreshes, and Map goes back to its home view, as with the custom tab bar.
+//   pushed screen or scrolling to the top): Explore scrolls to the top, Feed
+//   scrolls to the top and refreshes, and Map goes back to its home view.
 // - Selecting the Search tab some other way, such as with VoiceOver: open the
 //   overlay and go straight back to the tab that was showing.
 type NavState = { index?: number; routes: { name: string; state?: NavState }[] };
@@ -136,6 +136,7 @@ function useTabTaps() {
         return;
       }
       if (!name || name !== selected) return;
+      if (name === 'parks') DeviceEventEmitter.emit('parksTabPress');
       if (name === 'feed') DeviceEventEmitter.emit('feedTabPress');
       if (name === 'map') DeviceEventEmitter.emit('mapTabPress');
     });
@@ -153,7 +154,10 @@ export default function TabsLayout() {
           Forest theme, in light and dark mode. */}
       <NativeTabs minimizeBehavior="onScrollDown" tintColor={theme.primaryText[paletteId]}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
-        <NativeTabs.Trigger name="parks">
+        {/* iOS's own scroll-to-top is off here: on iPad it also fired when
+            Explore came back from a collection, landing it at the top (Dan,
+            Dec 5). A real second tap scrolls up via useTabTaps instead. */}
+        <NativeTabs.Trigger name="parks" disableScrollToTop>
           <Label>Explore</Label>
           <Icon sf={{ default: 'safari', selected: 'safari.fill' }} />
         </NativeTabs.Trigger>
