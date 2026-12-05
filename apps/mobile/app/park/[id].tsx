@@ -2346,8 +2346,22 @@ export function ParkProfileScreen({
             opacity: barAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
           }]}
         >
-          <Text style={styles.heroDesignation}>{stateName.toUpperCase()}</Text>
+          <Text style={styles.heroDesignation}>{stateName}</Text>
           <Text style={styles.heroName}>{park.name}</Text>
+          {/* Which photo is showing (v3 redesign): a short dash each, the
+              current one long and white. Nine at most; past that the row
+              slides with the current photo. */}
+          {totalImgs > 1 && (() => {
+            const shown = Math.min(totalImgs, 9);
+            const start = Math.min(Math.max(heroIdx - 4, 0), totalImgs - shown);
+            return (
+              <View style={styles.heroDashes}>
+                {Array.from({ length: shown }, (_, i) => (
+                  <View key={start + i} style={[styles.heroDash, start + i === heroIdx && styles.heroDashOn]} />
+                ))}
+              </View>
+            );
+          })()}
         </Animated.View>
       </Animated.View>
 
@@ -2795,13 +2809,16 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 22,
   },
+  // Sentence case, as designed ("Utah"), not tracked capitals.
   heroDesignation: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.65)',
-    letterSpacing: 1.4,
-    marginBottom: 4,
+    color: 'rgba(255,251,241,0.85)',
+    marginBottom: 2,
   },
+  heroDashes: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12 },
+  heroDash: { width: 8, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
+  heroDashOn: { width: 22, backgroundColor: '#FFFBF1' },
   heroName: {
     fontSize: 28,
     fontWeight: '900',
