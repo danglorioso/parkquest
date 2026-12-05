@@ -114,7 +114,10 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
         })}
       </View>
       <View style={styles.sixtyFoot}>
-        <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
+        {/* No "+ 0" (Dan, Dec 5); the empty View keeps What counts? on the right. */}
+        {areasLogged > 0
+          ? <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
+          : <View />}
         <TouchableOpacity
           hitSlop={8}
           onPress={() => Alert.alert(
