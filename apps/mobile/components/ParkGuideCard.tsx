@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useAuth } from '@clerk/clerk-expo';
+import {
+  INTEREST_COLLECTIONS, INTERESTS, busyLevel, busyRanges, type Collection, type InterestId, type ParkVisitation,
+} from '@parkquest/types';
+import { STATIC as C, useColors } from '@/lib/palette';
+import { activeInterests, cachedInterests, loadInterests } from '@/lib/interests';
+import { cachedCollections, loadCollections } from '@/lib/collections';
+
+// The park page's guide card (v3 redesign), on the Info tab:
+// - "N% match · Big hikes": your interests this park suits, as a share of
+//   all your interests (Dan, Dec 4: a rough %; parks have no tags, so suiting
+//   comes from the interest collections). Left out when none match.
+// - A line for where you stand with the park.
+// - "When people visit": NPS visitor counts by month (Dan, Dec 4: busy
+//   season for now; the curated "best time to go" score is in the backlog),
+//   with this month outlined.
+
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const BAR_MAX = 56;
+const BAR_MIN = 6;
+
+type Status = 'visited' | 'bucketList' | 'notVisited';
+
+const LINES: Record<Status, string> = {
+  visited: 'You stamped this one. Your visit, photos and journal are on the Community tab.',
+  bucketList: "It's on your bucket list. Here's when it's busy, to help you pick a time.",
+  notVisited: "Not stamped yet. Here's when it's busy, to help you pick a time.",
+};
+
+export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: Status }) {
+  const T = useColors();
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const [visitation, setVisitation] = useState<ParkVisitation | null>(null);
+  const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
+  const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${BASE}/api/parks/${parkCode}/visitation`)
+      .then(r => (r.ok ? r.json() as Promise<ParkVisitation> : null))
+      .then(v => { if (!cancelled) setVisitation(v); })
+      .catch(() => {});
+    if (!collections) loadCollections().then(c => { if (!cancelled && c) setCollections(c); });
+    getTokenRef.current().then(tok => {
+      if (tok) loadInterests(tok).then(s => { if (!cancelled) setInterests(activeInterests(s)); });
+    });
+    return () => { cancelled = true; };
+  // Once per park.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parkCode]);
+
+  const match = useMemo(() => {
+    if (!interests.length || !collections) return null;
+    const bySlug = new Map(collections.map(c => [c.slug, c.park_codes]));
+    const hits = interests.filter(id => bySlug.get(INTEREST_COLLECTIONS[id])?.includes(parkCode));
+    if (!hits.length) return null;
+    return {
+      pct: Math.round((hits.length / interests.length) * 100),
+      labels: hits.slice(0, 2).map(id => INTERESTS.find(i => i.id === id)?.label ?? id).join(', '),
+    };
+  }, [interests, collections, parkCode]);
+
+  const months = visitation?.months ?? null;
+  const now = new Date().getMonth();
+  const max = months ? Math.max(...months) : 0;
+  const ranges = months ? busyRanges(months) : '';
+  const nowLevel = months ? busyLevel(months, now) : null;
+  const yearsLine = visitation?.years.length
+    ? (visitation.years.length > 1 ? `${visitation.years[0]}–${visitation.years[visitation.years.length - 1]}` : String(visitation.years[0]))
+    : '';
+
+  return (
+    <View style={styles.card}>
+      {match && (
+        <Text style={styles.match}>
+          <Text style={[styles.pct, { color: C.visited }]}>{match.pct}%</Text>
+          {'  '}match · {match.labels}
+        </Text>
+      )}
+      <Text style={styles.line}>{LINES[status]}</Text>
+
+      {months && (
+        <View style={styles.chartBlock}>
+          <View style={styles.chartHead}>
+            <Text style={styles.chartTitle}>When people visit</Text>
+            <Text style={[styles.busiest, { color: C.visited }]}>
+              {ranges === 'all year' ? 'Busy all year' : `Busiest ${ranges}`}
+            </Text>
+          </View>
+          <View style={styles.bars}>
+            {months.map((v, i) => {
+              const level = busyLevel(months, i);
+              const h = Math.max(BAR_MIN, Math.round((v / max) * BAR_MAX));
+              const isNow = i === now;
+              return (
+                <View key={i} style={styles.barCol}>
+                  <View style={styles.barSlot}>
+                    <View style={[
+                      styles.bar,
+                      { height: h },
+                      level === 'busy' ? { backgroundColor: C.visited }
+                        : level === 'shoulder' ? { backgroundColor: C.visited, opacity: 0.55 }
+                          : { backgroundColor: C.surfaceAlt },
+                      isNow && { borderWidth: 2, borderColor: T.accent, opacity: 1 },
+                      isNow && level === 'quiet' && { backgroundColor: 'transparent' },
+                    ]} />
+                  </View>
+                  <Text style={[styles.letter, isNow && { color: T.accent, fontWeight: '800' }]}>{LETTERS[i]}</Text>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={styles.nowLine}>
+            It&apos;s {nowLevel} season now.{ranges === 'all year' ? '' : ` Busiest ${ranges}.`}
+          </Text>
+          <Text style={styles.source}>NPS visitor counts, {yearsLine} average</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    marginHorizontal: 16, marginBottom: 12, padding: 16, gap: 10,
+    borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  match: { fontSize: 15, color: C.inkSoft },
+  pct: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  line: { fontSize: 16, lineHeight: 22, color: C.ink },
+  chartBlock: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 12, marginTop: 2, gap: 10 },
+  chartHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  chartTitle: { fontSize: 17, fontWeight: '800', color: C.ink },
+  busiest: { fontSize: 14, fontWeight: '700' },
+  bars: { flexDirection: 'row', gap: 4 },
+  barCol: { flex: 1, alignItems: 'center', gap: 6 },
+  barSlot: { height: BAR_MAX, width: '100%', justifyContent: 'flex-end' },
+  bar: { width: '100%', borderRadius: 6 },
+  letter: { fontSize: 11, fontWeight: '600', color: C.inkMute },
+  nowLine: { fontSize: 14, color: C.inkSoft },
+  source: { fontSize: 12, color: C.inkMute },
+});

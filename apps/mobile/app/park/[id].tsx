@@ -39,6 +39,7 @@ import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
+import { ParkGuideCard } from '@/components/ParkGuideCard';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SW = Dimensions.get('window').width;
@@ -1907,6 +1908,10 @@ export function ParkProfileScreen({
 
         {pageTab === 'info' && (
         <>
+        <ParkGuideCard
+          parkCode={id}
+          status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
+        />
         {/* ── About ─────────────────────────────────────────────────────────── */}
         {/* Shows the section (spinner inside) as soon as we know it's
             coming, i.e. before parkLoaded, rather than not existing at all

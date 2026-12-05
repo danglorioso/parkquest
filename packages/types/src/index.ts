@@ -287,3 +287,4 @@ export interface ParkWithStatus extends Park {
   status: ParkStatus;
   visit?: Visit;
 }
+export * from './visitation';
