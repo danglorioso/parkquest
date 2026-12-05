@@ -1,8 +1,10 @@
 import type { DatePrecision } from '@parkquest/types';
 import {
-  Alert, Dimensions, KeyboardAvoidingView, Platform, ScrollView,
+  Alert, Dimensions, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -172,74 +174,57 @@ function MultiChips({
 
 // ── Photo section (view mode) ─────────────────────────────────────────────────
 
-function PhotoHero({ photos, cover }: { photos: string[]; cover: string | null }) {
+// The entry's photos, full width and swipeable, with the park page's photo
+// dashes, and the park and title over the bottom (v3 redesign; Dan, Dec 5).
+// A tap opens the photo viewer; no photos shows the park's color.
+const HERO_H = 380;
+function JournalHero({ photos, cover, color, park, title, topInset, onPark }: {
+  photos: string[]; cover: string | null; color: string; park: string; title: string;
+  topInset: number; onPark: () => void;
+}) {
   const s = useThemedStyles(makeStyles);
-  const [idx, setIdx] = useState(() => {
-    const ci = cover ? photos.indexOf(cover) : -1;
-    return ci >= 0 ? ci : 0;
-  });
-
-  if (!photos.length) return null;
-
+  const h = HERO_H + topInset;
+  const start = Math.max(0, cover ? photos.indexOf(cover) : 0);
+  const [idx, setIdx] = useState(start);
   return (
-    <View>
-      <View style={{ width: W, height: 280, backgroundColor: '#111' }}>
-        <Image
-          source={{ uri: photos[idx] }}
-          style={{ width: W, height: 280 }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
-        {/* Prev / next arrows */}
-        {photos.length > 1 && (
-          <>
-            <TouchableOpacity
-              style={[s.heroArrow, idx === 0 && { opacity: 0.3 }]}
-              onPress={() => setIdx(i => (i - 1 + photos.length) % photos.length)}
-              disabled={idx === 0}
-            >
-              <View style={s.heroArrowBg}>
-                <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-                <Ionicons name="chevron-back" size={18} color="#FFFBF1" />
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[s.heroArrow, { right: 12, left: undefined }, idx === photos.length - 1 && { opacity: 0.3 }]}
-              onPress={() => setIdx(i => (i + 1) % photos.length)}
-              disabled={idx === photos.length - 1}
-            >
-              <View style={s.heroArrowBg}>
-                <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-                <Ionicons name="chevron-forward" size={18} color="#FFFBF1" />
-              </View>
-            </TouchableOpacity>
-            {/* Dot indicators */}
-            <View style={s.heroDots}>
-              {photos.map((_, i) => (
-                <TouchableOpacity key={i} onPress={() => setIdx(i)}>
-                  <View style={[s.heroDot, i === idx && s.heroDotOn]} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
-        )}
-      </View>
-
-      {/* Thumbnail strip (if >1 photo) */}
-      {photos.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: '#000' }}>
+    <View style={{ height: h, backgroundColor: color }}>
+      {photos.length > 0 && (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: start * W, y: 0 }}
+          onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / W))}
+        >
           {photos.map((uri, i) => (
-            <TouchableOpacity key={i} onPress={() => setIdx(i)}>
-              <Image
-                source={{ uri }}
-                style={{ width: 64, height: 64, opacity: i === idx ? 1 : 0.45 }}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-              />
-            </TouchableOpacity>
+            <Pressable
+              key={i}
+              onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} })}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
+            >
+              <Image source={{ uri }} style={{ width: W, height: h }} contentFit="cover" cachePolicy="memory-disk" />
+            </Pressable>
           ))}
         </ScrollView>
       )}
+      <LinearGradient
+        colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.72)']}
+        locations={[0, 0.45, 1]}
+        style={s.heroFade}
+        pointerEvents="none"
+      />
+      <View style={s.heroText} pointerEvents="box-none">
+        <TouchableOpacity onPress={onPark} activeOpacity={0.7} style={{ alignSelf: 'flex-start' }} accessibilityRole="link">
+          <Text style={s.heroPark}>{park} ›</Text>
+        </TouchableOpacity>
+        <Text style={s.heroTitle} numberOfLines={3}>{title}</Text>
+        {photos.length > 1 && (
+          <View style={s.heroDashes} pointerEvents="none">
+            {photos.slice(0, 9).map((_, i) => <View key={i} style={[s.heroDash, i === Math.min(idx, 8) && s.heroDashOn]} />)}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -616,25 +601,43 @@ export default function JournalEntryScreen() {
       ...((entry.companions?.length ?? 0) > 0 ? [{ key: 'With', value: `${entry.companions!.length} ${entry.companions!.length === 1 ? 'person' : 'people'}` }] : []),
     ];
 
+    const visLabel = VIS_OPTS.find(o => o.value === visKey)?.label ?? capitalize(visKey);
+    // The date is already the title when the trip has no name.
+    const metaLine = [
+      entry.title ? fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision) : null,
+      days > 1 ? `${days} days` : null,
+      visLabel,
+    ].filter(Boolean).join(' · ');
+    // A Strava-style strip of how it went (only what was filled in).
+    const stats = [
+      ...(entry.rating ? [{ label: 'Rating', value: `${entry.rating}/5` }] : []),
+      ...(entry.crowd ? [{ label: 'Crowds', value: CROWD_LABELS[(entry.crowd ?? 1) - 1] }] : []),
+      ...(entry.difficulty ? [{ label: 'Difficulty', value: DIFF_LABELS[(entry.difficulty ?? 1) - 1] }] : []),
+      ...(entry.would_return ? [{ label: 'Go back', value: capitalize(entry.would_return) }] : []),
+    ];
+    const details = [
+      ...(weatherLabels.length > 0 ? [{ label: 'Weather', value: weatherLabels.join(', ') }] : []),
+      ...((entry.activities?.length ?? 0) > 0 ? [{ label: 'Activities', value: entry.activities!.map(capitalize).join(', ') }] : []),
+      ...((entry.companions?.length ?? 0) > 0 ? [{ label: 'With', value: `${entry.companions!.length} ${entry.companions!.length === 1 ? 'person' : 'people'}` }] : []),
+      ...(entry.created_at ? [{ label: 'Posted', value: fmtDate(entry.created_at) }] : []),
+    ];
+
     return (
       <SafeAreaView style={s.screen} edges={['bottom']}>
         <Stack.Screen options={{ headerShown: false }} />
 
-        {/* Floating back + edit + log-another-visit — 44pt glass circles
-            over the hero, same recipe (and same edit/log-visit icon pair)
-            as the park detail page's header buttons for an already-visited
-            park. */}
+        {/* Back, edit and log another visit: the park page's glass buttons. */}
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
           <GlassButton
             style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
             onPress={() => router.back()}
-            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Back">
             <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
           </GlassButton>
           <GlassButton
             style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
             onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id) } } as never)}
-            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Edit">
             <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
           </GlassButton>
           <GlassButton
@@ -643,107 +646,61 @@ export default function JournalEntryScreen() {
               pathname: '/(modals)/log-visit',
               params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
             } as never)}
-            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Log another visit">
             <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
           </GlassButton>
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
-          {/* Hero photo section */}
-          {photos.length > 0
-            ? <PhotoHero photos={photos} cover={entry.cover_photo} />
-            : (
-              <View style={[s.heroPlaceholder, { backgroundColor: placeholderBg }]}>
-                <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.6)', fontWeight: '600', letterSpacing: 0.8 }}>
-                  {(entry.park_name ?? entry.park_code).toUpperCase()}
-                </Text>
+          <JournalHero
+            photos={photos}
+            cover={entry.cover_photo}
+            color={placeholderBg}
+            park={entry.park_name ?? entry.park_code}
+            title={title}
+            topInset={topInset}
+            onPark={() => router.push(`/park/${entry.park_code}` as never)}
+          />
+
+          <View style={s.readBody}>
+            <Text style={s.meta}>{metaLine}</Text>
+            {entry.caption ? <Text style={s.caption}>{entry.caption}</Text> : null}
+
+            {stats.length > 0 && (
+              <View style={s.statStrip}>
+                {stats.map((st, i) => (
+                  <View key={st.label} style={[s.statCell, i > 0 && s.statCellSep]}>
+                    <Text style={s.statLabel}>{st.label}</Text>
+                    <Text style={s.statValue} numberOfLines={1}>{st.value}</Text>
+                  </View>
+                ))}
               </View>
-            )
-          }
+            )}
 
-          {/* Body */}
-          <View style={s.body}>
-            {/* Park + state — links to the park's own profile page */}
-            <TouchableOpacity
-              onPress={() => router.push(`/park/${entry.park_code}` as never)}
-              activeOpacity={0.6}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' }}
-            >
-              <Ionicons name="location" size={12} color={T.primary} />
-              <Text style={s.parkLabel}>
-                {entry.park_name ?? entry.park_code}
-                {entry.states ? <Text style={{ color: C.inkMute }}> · {entry.states}</Text> : null}
-              </Text>
-              <Ionicons name="chevron-forward" size={13} color={T.primary} />
-            </TouchableOpacity>
-
-            {/* Title */}
-            <Text style={s.entryTitle}>{title}</Text>
-
-            {/* Caption */}
-            {entry.caption ? (
-              <Text style={{ fontSize: 14, color: C.inkSoft, lineHeight: 21, marginTop: 4 }}>{entry.caption}</Text>
+            {entry.highlight ? (
+              <View style={s.quote}>
+                <Text style={s.quoteText}>{entry.highlight}</Text>
+              </View>
             ) : null}
 
-            {/* Grouped into sections, like the park profile page, instead of
-                one undifferentiated list — when/who/what-it-was-like are
-                different questions. */}
-            {tripRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Trip</Text>
-                <View style={s.detailList}>
-                  {tripRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
+            {entry.notes ? (
+              <View style={s.readCard}>
+                <Text style={s.readCardTitle}>Notes</Text>
+                <Text style={s.notesText}>{entry.notes}</Text>
               </View>
-            )}
+            ) : null}
 
-            {statRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Conditions</Text>
-                <View style={s.detailList}>
-                  {statRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {activityRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Activity</Text>
-                <View style={s.detailList}>
-                  {activityRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {(entry.highlight || entry.notes) && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Notes</Text>
-                {entry.highlight ? (
-                  <View style={s.highlightBox}>
-                    <Ionicons name="sparkles-outline" size={13} color={T.accent} style={{ marginTop: 2 }} />
-                    <Text style={s.highlightText}>"{entry.highlight}"</Text>
+            {details.length > 0 && (
+              <View style={s.readCard}>
+                {details.map((d, i) => (
+                  <View key={d.label} style={[s.detailLine, i > 0 && s.detailLineSep]}>
+                    <Text style={s.detailLabel}>{d.label}</Text>
+                    <Text style={s.detailValue}>{d.value}</Text>
                   </View>
-                ) : null}
-                {entry.notes ? <Text style={s.notesText}>{entry.notes}</Text> : null}
+                ))}
               </View>
             )}
 
-            {/* Hike stats + route (attached from a GPX upload in the log-visit wizard) */}
             {hasHike ? (
               <HikeStatsCard
                 distanceMeters={entry.distance_meters}
@@ -758,22 +715,24 @@ export default function JournalEntryScreen() {
             {hasPost === false && (
               <TouchableOpacity
                 onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id), share: '1' } } as never)}
-                style={s.editEntryBtn}
+                style={[s.sharePill, { backgroundColor: T.primary }]}
+                activeOpacity={0.85}
               >
-                <Ionicons name="paper-plane-outline" size={15} color={T.primary} />
-                <Text style={[s.editEntryBtnText, { color: T.primary }]}>Share as a post</Text>
+                <Ionicons name="paper-plane-outline" size={17} color="#FFFBF1" />
+                <Text style={s.sharePillText}>Share as a post</Text>
               </TouchableOpacity>
             )}
 
-            {/* Edit + delete */}
-            <TouchableOpacity onPress={() => setEditing(true)} style={s.editEntryBtn}>
-              <Ionicons name="pencil-outline" size={15} color={T.primary} />
-              <Text style={[s.editEntryBtnText, { color: T.primary }]}>Edit entry</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={confirmDelete} style={s.deleteBtn}>
-              <Ionicons name="trash-outline" size={15} color={DANGER} />
-              <Text style={s.deleteBtnText}>Delete entry</Text>
-            </TouchableOpacity>
+            <View style={s.readCard}>
+              <TouchableOpacity onPress={() => setEditing(true)} style={s.actionLine} activeOpacity={0.6}>
+                <Ionicons name="pencil-outline" size={18} color={T.primary} />
+                <Text style={[s.actionText, { color: T.primary }]}>Edit entry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={confirmDelete} style={[s.actionLine, s.detailLineSep]} activeOpacity={0.6}>
+                <Ionicons name="trash-outline" size={18} color={DANGER} />
+                <Text style={[s.actionText, { color: DANGER }]}>Delete entry</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -966,6 +925,47 @@ export default function JournalEntryScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const makeStyles = (T: Colors) => StyleSheet.create({
+  // ── Read view (v3 redesign) ──
+  heroFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '60%' },
+  heroText: { position: 'absolute', left: 20, right: 20, bottom: 20, gap: 4 },
+  heroPark: { fontSize: 15, fontWeight: '700', color: 'rgba(255,251,241,0.88)' },
+  heroTitle: {
+    fontSize: 30, fontWeight: '800', letterSpacing: -0.8, lineHeight: 34, color: '#FFFBF1',
+    textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8,
+  },
+  heroDashes: { flexDirection: 'row', gap: 5, marginTop: 8 },
+  heroDash: { width: 14, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
+  heroDashOn: { width: 26, backgroundColor: '#FFFBF1' },
+  readBody: { paddingTop: 16, gap: 12 },
+  meta: { marginHorizontal: 20, fontSize: 15, fontWeight: '600', color: C.inkMute },
+  caption: { marginHorizontal: 20, fontSize: 16, lineHeight: 22, color: C.ink },
+  statStrip: {
+    marginHorizontal: 16, flexDirection: 'row', borderRadius: 18,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14,
+  },
+  statCell: { flex: 1, paddingHorizontal: 12, gap: 3 },
+  statCellSep: { borderLeftWidth: 0.5, borderLeftColor: C.hairline },
+  statLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  statValue: { fontSize: 17, fontWeight: '800', color: C.ink },
+  // The highlight as a pull quote on one left edge.
+  quote: { marginHorizontal: 20, borderLeftWidth: 3, borderLeftColor: T.accent, paddingLeft: 14, paddingVertical: 2 },
+  quoteText: { fontSize: 18, lineHeight: 25, fontWeight: '600', fontStyle: 'italic', color: C.ink },
+  readCard: {
+    marginHorizontal: 16, borderRadius: 18, backgroundColor: C.surface,
+    borderWidth: 0.5, borderColor: C.hairline, paddingHorizontal: 16, paddingVertical: 4,
+  },
+  readCardTitle: { fontSize: 17, fontWeight: '800', color: C.ink, paddingTop: 12, paddingBottom: 6 },
+  detailLine: { flexDirection: 'row', gap: 12, paddingVertical: 12 },
+  detailLineSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
+  detailLabel: { width: 92, fontSize: 15, color: C.inkMute },
+  detailValue: { flex: 1, fontSize: 15, fontWeight: '600', color: C.ink },
+  sharePill: {
+    marginHorizontal: 16, height: 52, borderRadius: 26,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  sharePillText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
+  actionLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
+  actionText: { fontSize: 16, fontWeight: '700' },
   screen: { flex: 1, backgroundColor: C.bg },
 
   heroPlaceholder: { width: W, height: 200, justifyContent: 'flex-end', padding: 16 },
