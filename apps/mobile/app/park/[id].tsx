@@ -1711,8 +1711,10 @@ export function ParkProfileScreen({
         overScrollMode={inSheet ? 'never' : 'auto'}
         showsVerticalScrollIndicator={false}
         // On iPad the body is a centered 760pt reading column under the
-        // full-width hero (v3 redesign); phones are narrower than that.
-        contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12, width: '100%', maxWidth: READING_W, alignSelf: 'center' }}
+        // full-width hero (v3 redesign; readingColumn below). The scroll
+        // content itself stays full width, so the sides scroll too (Dan,
+        // Dec 5: they didn't when the content was the column).
+        contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
         contentInsetAdjustmentBehavior="never"
         scrollEventThrottle={16}
         onScroll={Animated.event(
@@ -1763,6 +1765,7 @@ export function ParkProfileScreen({
           }
         )}
       >
+        <View style={styles.readingColumn}>
         {/* First thing in the scrollable content, not after the photo strip —
             in the half-sheet peek, the strip alone could push it below the
             visible fold, reading as "the banner doesn't show" even though it
@@ -2251,6 +2254,7 @@ export function ParkProfileScreen({
             {journalTab === 'you' ? renderJournalYou() : renderJournalCommunity()}
           </View>
         )}
+        </View>
       </Animated.ScrollView>
       </Animated.View>
 
@@ -3042,6 +3046,7 @@ const styles = StyleSheet.create({
     top: -32,
     bottom: 0,
   },
+  readingColumn: { width: '100%', maxWidth: READING_W, alignSelf: 'center' },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
