@@ -35,10 +35,13 @@ import { GlassView, liquidGlassAvailable } from '@/lib/glass';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { ParkProfileScreen } from '../park/[id]';
 
-// Not-yet-visited marker gray — map-only, not part of the shared palette
-const UNVISITED = '#A8A29A';
+// Not-yet-visited marker gray — map-only, not part of the shared palette.
+// Dark enough for the National Park dots' cream star to read on it.
+const UNVISITED = '#9A938A';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+// Height of the status pills and the "Showing" pill under the search bar.
+const PILL_H = 36;
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 const CONTROL_INK = dyn('#4A4535', '#F0EAD9');
 const glassControls = liquidGlassAvailable && GlassView != null;
@@ -313,17 +316,6 @@ function parkSheetProps(park: ParkForMap) {
   };
 }
 
-// Blends a hex color toward white — used to pastel-ify a national-park
-// dot's fill so the dark center star (see ParkMarker) has enough contrast
-// to read, without giving up the status hue entirely like a flat neutral
-// fill would.
-function lighten(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (channel: number) => Math.round(channel + (255 - channel) * amt);
-  const r = mix((n >> 16) & 255), g = mix((n >> 8) & 255), b = mix(n & 255);
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
-
 // Concrete hex strings only — markers render into static bitmaps
 // (tracksViewChanges={false}), and a DynamicColorIOS resolves at whatever
 // theme was active when each marker happened to be snapshotted, leaving a
@@ -377,7 +369,7 @@ function DotStar({ dotR }: { dotR: number }) {
   }).join(' ');
   return (
     <Svg width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
-      <Polygon points={points} fill="#1B1A16" strokeLinejoin="round" />
+      <Polygon points={points} fill="#FFFBF1" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -420,16 +412,15 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
       <View style={{ width: dotR * 2, height: dotR * 2, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{
           width: dotR * 2, height: dotR * 2, borderRadius: dotR,
-          backgroundColor: park.is_national_park ? lighten(color, 0.55) : color,
+          backgroundColor: color,
           opacity: dotOpacity,
           borderWidth,
           borderColor: border,
         }} />
         {park.is_national_park && (
           // Stamped in the center of the dot itself, not a corner badge.
-          // Fixed dark fill (not `border`, which flips to near-white in
-          // light mode) — reads more clearly against the status colors
-          // than white did, and stays constant across themes.
+          // The dot is the full status color (Dan, Dec 4: the pastel fill
+          // read as uncolored), so the star is cream on every theme.
           <DotStar dotR={dotR} />
         )}
       </View>
@@ -563,6 +554,53 @@ const FILTERS: Array<{ key: FilterStatus; dot: ColorValue; label: string }> = [
   { key: 'bucketList', dot: C.bucket,    label: 'Bucket list' },
   { key: 'notVisited', dot: UNVISITED,   label: 'To go'       },
 ];
+
+// ── Status pills ──────────────────────────────────────────────────────────────
+
+const PILL_LABELS: Record<FilterStatus, string> = {
+  all: 'All', visited: 'Visited', bucketList: 'Bucket', notVisited: 'To go',
+};
+
+// The design's row of status pills under the search bar (Dan, Dec 4: bring
+// them back): "● 52 All · ● 16 Visited · ● 1 Bucket · ● 36 To go", each dot
+// in its pin color, counted against the park types showing. The same choice
+// as Status in Map options. A plain row, not a ScrollView: iOS 26 shades a
+// scroll view's whole frame over the map. It shrink-wraps its pills so the
+// map beside them still pans, and tightens up on narrow phones to fit.
+function StatusPills({ options, active, dark, onSelect }: {
+  options: StatusOption[];
+  active: FilterStatus;
+  dark: boolean;
+  onSelect: (key: FilterStatus) => void;
+}) {
+  const onFill = dark ? '#F2EBDB' : '#1B1A16';
+  const onInk = dark ? '#1B1A16' : '#FFFBF1';
+  const narrow = useWindowDimensions().width < 390;
+  return (
+    <View style={[styles.statusPills, narrow && styles.statusPillsNarrow]}>
+      {options.map(o => {
+        const key = o.key as FilterStatus;
+        const on = key === active;
+        return (
+          <GlassButton
+            key={key}
+            style={[styles.statusPill, narrow && styles.statusPillNarrow]}
+            standard={false}
+            tintColor={on ? onFill : undefined}
+            fallbackColor={on ? onFill : undefined}
+            onPress={() => { if (!on) { Haptics.selectionAsync(); onSelect(key); } }}
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${PILL_LABELS[key]}, ${o.count}`}
+          >
+            <View style={[styles.statusDot, { backgroundColor: on && key === 'all' ? onInk : o.dot }]} />
+            <Text style={[styles.statusCount, on && { color: onInk }]}>{o.count}</Text>
+            <Text style={[styles.statusLabel, on && { color: onInk }]}>{PILL_LABELS[key]}</Text>
+          </GlassButton>
+        );
+      })}
+    </View>
+  );
+}
 
 // ── Search bar ────────────────────────────────────────────────────────────────
 
@@ -891,7 +929,8 @@ export default function MapScreen() {
     all:        visibleParks.length,
     visited:    visibleParks.filter(p => p.status === 'visited').length,
     bucketList: visibleParks.filter(p => p.status === 'bucketList').length,
-    notVisited: visibleParks.filter(p => p.status === 'notVisited').length,
+    // To go includes the bucket list, the same as its filter (below).
+    notVisited: visibleParks.filter(p => p.status !== 'visited').length,
   };
 
   // Plain hex strings, not STATIC/dyn() DynamicColorIOS objects — these dots
@@ -1490,11 +1529,20 @@ export default function MapScreen() {
         />
       </View>
 
+      <View style={[styles.statusPillsWrap, { top: topInset + 62 }]} pointerEvents="box-none">
+        <StatusPills
+          options={statusOptions}
+          active={filterStatus}
+          dark={isDarkScheme}
+          onSelect={key => { setFilterStatus(key); setSelectedPark(null); }}
+        />
+      </View>
+
       {/* Park-type picker — "Showing: National Parks ⌄". One tap away instead
           of buried in the Map Details sheet, whose checklist (any combination,
           via toggleParkType) it shares enabledParkTypes with. Was a scrolling
           chip row — see ParkTypeMenu for why it isn't any more. */}
-      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 }]}>
+      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 + PILL_H + 8 }]}>
         <ParkTypeMenu
           floating
           enabled={enabledParkTypes}
@@ -1508,7 +1556,7 @@ export default function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: topInset + 62 + 36 + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+        <View style={{ position: 'absolute', top: topInset + 62 + (PILL_H + 8) * 2, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
           <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}
@@ -1593,6 +1641,28 @@ const styles = StyleSheet.create({
     zIndex: 40,
     elevation: 10,
   },
+  statusPillsWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 39,
+    elevation: 9,
+  },
+  // Sized to its pills (not the full width).
+  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', marginHorizontal: 14, gap: 5 },
+  statusPillsNarrow: { marginHorizontal: 12, gap: 4 },
+  statusPill: {
+    height: PILL_H,
+    borderRadius: PILL_H / 2,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  statusPillNarrow: { paddingHorizontal: 8, gap: 4 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusCount: { fontSize: 13, fontWeight: '800', color: C.ink, fontVariant: ['tabular-nums'] },
+  statusLabel: { fontSize: 13, fontWeight: '600', color: C.inkSoft, marginLeft: -1 },
   // No `right` — shrink-wraps the pill, so the rest of that strip of map
   // stays pannable.
   parkTypeMenuWrap: {
