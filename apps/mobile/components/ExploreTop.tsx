@@ -9,6 +9,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
+import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -213,6 +214,9 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
 
   const [greeting, setGreeting] = useState<string | null>(null);
   const [milestone, setMilestone] = useState<string | null | undefined>(undefined);
+  // That badge, for its popup from the greeting's link.
+  const [nearBadge, setNearBadge] = useState<LightboxBadge | null>(null);
+  const [badgeOpen, setBadgeOpen] = useState(false);
   const [now] = useState(() => new Date());
   // Location only counts if it's already allowed. Then give it a moment to
   // arrive, so "Welcome to Zion" can win the greeting.
@@ -263,11 +267,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
       if (!tok) { if (active) setMilestone(null); return; }
       try {
         const res = await fetch(`${BASE}/api/badges`, { headers: { Authorization: `Bearer ${tok}` } });
-        const badges: { name: string; earned: boolean; progress_current: number | null; progress_target: number | null }[] =
-          res.ok ? (await res.json()).badges ?? [] : [];
+        const badges: LightboxBadge[] = res.ok ? (await res.json()).badges ?? [] : [];
         const near = badges.find(b => !b.earned && b.progress_target && b.progress_target > 1
           && (b.progress_target - (b.progress_current ?? 0)) === 1);
-        if (active) setMilestone(near?.name ?? null);
+        if (active) { setMilestone(near?.name ?? null); setNearBadge(near ?? null); }
       } catch {
         if (active) setMilestone(null);
       }
@@ -297,6 +300,11 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
   }, [greeting, loaded, milestone, locationSettled, visits, parks, nationalParks, bucket, visited, inPark, user?.createdAt, now]);
 
   const dateLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  // The greeting split around the badge it names, if it names one.
+  const badgeAt = greeting && milestone && nearBadge ? greeting.indexOf(milestone) : -1;
+  const greetingParts = greeting && milestone && badgeAt >= 0
+    ? [greeting.slice(0, badgeAt), milestone, greeting.slice(badgeAt + milestone.length)] as const
+    : null;
   const goYou = () => router.navigate('/(tabs)/profile' as never);
 
   return (
@@ -314,9 +322,26 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
           </View>
         </View>
         <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-          {greeting ?? ' '}
+          {greetingParts ? (
+            // A badge's name gets a dashed underline and opens its popup, so
+            // "State Hopper" reads as a badge (Dan, Dec 5).
+            <>
+              {greetingParts[0]}
+              <Text
+                style={styles.badgeLink}
+                onPress={() => setBadgeOpen(true)}
+                accessibilityRole="link"
+                accessibilityHint="Shows what this badge takes"
+                suppressHighlighting
+              >
+                {greetingParts[1]}
+              </Text>
+              {greetingParts[2]}
+            </>
+          ) : (greeting ?? ' ')}
         </Text>
       </View>
+      {badgeOpen && nearBadge && <BadgeLightbox badge={nearBadge} onClose={() => setBadgeOpen(false)} />}
 
       {inPark ? (
         <View style={styles.cardWrap}><InPark park={inPark} stampedToday={stampedToday} /></View>
@@ -343,6 +368,9 @@ const styles = StyleSheet.create({
   date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
+  badgeLink: {
+    textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: C.inkMute,
+  },
   bell: {
     width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
