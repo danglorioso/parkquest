@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, AppState, Dimensions, FlatList, Linking, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  ActivityIndicator, Animated, AppState, FlatList, Linking, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -434,10 +434,6 @@ export function NotificationBell({ style }: { style?: ViewStyle }) {
   );
 }
 
-// The sheet's height at its full detent, measured the first time it gets
-// there and kept for the session (see NotificationsSheet's layout note).
-let fullSheetH = 0;
-
 type Filter = 'all' | 'friends' | 'social' | 'badges';
 const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[] = [
   { key: 'all', label: 'All', types: null },
@@ -466,21 +462,26 @@ export function NotificationsSheet() {
   const [filter, setFilter] = useState<Filter>('all');
   const [headerH, setHeaderH] = useState(0);
   const [footerH, setFooterH] = useState(0);
-  // The header, footer and list mask are laid out once, at the sheet's full
-  // height, instead of following the sheet as it resizes (Dan, Dec 5: the
-  // footer jumped while the sheet grew). React Native lays out after each
-  // native resize, so anything pinned to the sheet's live bottom trails it
-  // a frame behind. Fixed to the full height, the footer rides up with the
-  // sheet and sits at its very bottom once it's full; at half height it's
-  // below the screen's edge. (react-native-screens has a native sheet footer,
-  // but only on Android.) Until the full height is measured, an estimate.
-  const [sheetH, setSheetH] = useState(() => fullSheetH || Dimensions.get('window').height - insets.top - 10);
+  // The footer sits on the sheet's bottom at both heights (Dan, Dec 5).
+  // React Native lays out only after each native resize, so while the sheet
+  // grows or shrinks a pinned footer trails it and bounces (react-native-
+  // screens' native sheet footer is Android only). Instead it fades out as
+  // soon as the sheet starts changing size and back in once it settles.
+  const footerFade = useRef(new Animated.Value(1)).current;
+  const lastH = useRef(0);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onRootLayout = (h: number) => {
-    // Only the full detent counts; half height is about half the window.
-    if (h < Dimensions.get('window').height * 0.7 || Math.abs(h - fullSheetH) < 1) return;
-    fullSheetH = h;
-    setSheetH(h);
+    const prev = lastH.current;
+    lastH.current = h;
+    if (!prev || Math.abs(h - prev) < 1) return;
+    footerFade.stopAnimation();
+    footerFade.setValue(0);
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      Animated.timing(footerFade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
+    }, 220);
   };
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
   // Our own accept/decline outcome per friend request, keyed by friendship_id.
   const [friendReqStatus, setFriendReqStatus] = useState<Record<number, 'accepted' | 'declined'>>({});
   const [pushStatus, setPushStatus] = useState<PushStatus>('undetermined');
@@ -574,7 +575,7 @@ export function NotificationsSheet() {
   // and footer have no fill of their own: the list fades out under them
   // instead of showing through.
   const listMask = (
-    <View style={{ height: sheetH }}>
+    <View style={{ flex: 1 }}>
       <View style={{ height: Math.max(0, headerH - 8) }} />
       <LinearGradient colors={['transparent', '#000']} style={{ height: 12 }} />
       <View style={{ flex: 1, backgroundColor: '#000' }} />
@@ -619,10 +620,10 @@ export function NotificationsSheet() {
       />
       </MaskedView>
 
-      {/* Measures the sheet; nothing is laid out from it while it moves. */}
+      {/* Watches the sheet's size for the footer fade. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={e => onRootLayout(e.nativeEvent.layout.height)} />
 
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: sheetH }} pointerEvents="box-none" collapsable={false}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
         <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={styles.sheetTitleRow}>
             <Text style={styles.sheetTitle}>Notifications</Text>
@@ -648,6 +649,7 @@ export function NotificationsSheet() {
 
         <View style={{ flex: 1 }} pointerEvents="none" />
 
+        <Animated.View style={{ opacity: footerFade }}>
         <TouchableOpacity
           style={[styles.permFooter, { paddingBottom: 14 + insets.bottom }]}
           onPress={() => Linking.openURL('app-settings:')}
@@ -669,6 +671,7 @@ export function NotificationsSheet() {
           </View>
           <Text style={styles.permFooterAction}>Manage</Text>
         </TouchableOpacity>
+        </Animated.View>
       </View>
     </>
   );
