@@ -382,11 +382,16 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 ## Phase 3: Web (same `redesign-v3` branch, tested on the Vercel preview)
 
-- [ ] **32. Shell**
-  - [ ] Sidebar with Passport / Journal / Badges
-  - [ ] Account menu opening above the profile row (`DropdownMenu`)
-  - [ ] ⌘K search (`CommandDialog`)
-  - [ ] Landing meteors (varied, fade without stopping)
+- [x] **32. Shell**
+  - [x] Sidebar with Passport / Journal / Badges
+    - `components/desktop/DesktopShell.tsx`: logo, Search ⌘K, orange Log a visit, Explore (`/parks`) · Map · Feed · Friends, a "You" group (Passport, Journal and Badges with counts), then the avatar, name and @handle beside the bell. The mobile drawer uses the same contents. The Quest card, the Visited / Bucket list items and the caps group labels are gone. Badge count: `GET /api/badges` once per browser session (it also awards badges).
+  - [x] Account menu opening above the profile row (`DropdownMenu`)
+    - View profile, Edit profile, Settings, Appearance (Light / Dark / Automatic; Automatic is new on web, saved as `pq-theme`), Contact & feedback (`/support`), Terms, Privacy, Sign out. Add an **Interests** row once the web Interests dialog exists (session 33).
+  - [x] ⌘K search (`CommandDialog`)
+    - `components/SearchPalette.tsx` on shadcn `Command` (cmdk). Groups, scope pills, tags and keys as in the design doc; signed out shows Popular parks (`MOST_VISITED`, now in `packages/types`). Session 34: the map's "Find a park" should open it with `onPickPark` in place of `MapSpotlight`. Session 39: the public header search opens it too.
+    - Checked headless (Chrome over CDP) signed out, light and dark. The signed-in groups (Recently visited, bucket list, People, Visited tags) weren't seen in a browser.
+  - [x] Landing meteors (varied, fade without stopping)
+    - Six in `AuthHeroLayout.tsx` (`METEORS`), each with its own brightness, head, speed, streak and direction; constant speed, streak grows in, fades while moving; hidden under reduced motion.
 - [ ] **33. Explore and collections**
   - The collection page must live at `/collections/{slug}`: the app's share button already sends that link (`collectionUrl()`). Picked for you should rank the same way as the app's `apps/mobile/lib/picks.ts` (move it into `packages/types` so both use it).
 - [ ] **34. Park page and map park panel**
