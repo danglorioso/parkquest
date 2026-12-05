@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import {
-  APP_VERSION, DANGER, DeleteAccountModal, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
+  APP_VERSION, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
 import type { MapShow, UserPreferences } from '@parkquest/types';
@@ -15,7 +15,8 @@ import { loadOfflineParks } from '@/lib/offlineParks';
 import { agoText } from '@/lib/dates';
 
 // Settings hub (v3 redesign): Appearance on top, then Profile, Privacy,
-// Preferences and Help, and the version with Sign out and Delete account.
+// Preferences and Help, and the version with Sign out. Delete account is in
+// Account & security only (Dan, Dec 4: not on this page).
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -41,7 +42,6 @@ export default function SettingsHub() {
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
   const [feedback, setFeedback] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   // Coming back from a page (or the Interests sheet) refreshes its line here.
   useFocusEffect(useCallback(() => {
@@ -167,13 +167,10 @@ export default function SettingsHub() {
           <Text style={styles.footer}>
             {APP_VERSION ? `ParkQuest ${APP_VERSION} · ` : ''}
             <Text style={styles.footerLink} onPress={signOut}>Sign out</Text>
-            {' · '}
-            <Text style={[styles.footerLink, { color: DANGER }]} onPress={() => setDeleting(true)}>Delete account</Text>
           </Text>
         </View>
       </ScrollView>
       {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
-      <DeleteAccountModal visible={deleting} onClose={() => setDeleting(false)} />
     </>
   );
 }
