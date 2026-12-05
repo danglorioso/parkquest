@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn } from '@/lib/palette';
+import { MOST_VISITED } from '@/lib/mostVisited';
 
 const UNVISITED = '#A8A29A';
 
@@ -321,8 +322,12 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             .sort((a, b) => latestVisitDate(b.park_code).localeCompare(latestVisitDate(a.park_code)))
             .slice(0, 3),
           bucket: parksWithStatus.filter(p => p.status === 'bucketList').slice(0, 3),
-          // Signed out (no visits): a few National Parks to start with.
-          popular: visits.length ? [] : parksWithStatus.filter(p => p.is_national_park).slice(0, 5),
+          // No visits yet: the busiest national parks (it used to take the
+          // first five in list order).
+          popular: visits.length ? [] : MOST_VISITED
+            .map(c => parksWithStatus.find(p => p.park_code === c))
+            .filter((p): p is NonNullable<typeof p> => !!p)
+            .slice(0, 5),
         }
       : null;
 

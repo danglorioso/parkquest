@@ -8,6 +8,7 @@ import { dayCount, fmtDate } from '@/lib/dates';
 import { fullStateName } from '@/lib/stateNames';
 import { useTabBarSpace } from '@/lib/tabBar';
 import { YOU_COLUMN } from '@/lib/responsive';
+import { MOST_VISITED } from '@/lib/mostVisited';
 
 // Your stats (v3 redesign; Dan, Dec 5): what tapping the passport card on You
 // opens, in place of the expanded passport (its stamps already sit on You).
@@ -35,8 +36,6 @@ const REGIONS: Record<string, string> = {
   VI: 'Caribbean', PR: 'Caribbean',
 };
 
-// The ten busiest national parks by NPS visitor counts (2024), for a fun fact.
-const MOST_VISITED = ['grsm', 'grca', 'zion', 'yell', 'romo', 'yose', 'acad', 'grte', 'jotr', 'olym'];
 
 const RANK_LABELS: Record<RankMetric, string> = {
   parks: 'National parks', areas: 'Park Areas', states: 'States',
