@@ -362,6 +362,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - You: the passport card matches the design (olive cover, gold guilloche, sage seal, gold-to-peach foil, peach ticks). The tilt shimmer is unchanged and now runs on the design's line work. The share image (`PassportExportCard`) still has its own older style.
     - Log a visit has more room under its header; Add past trips starts with a search field.
     - Notifications: a Liquid Glass sheet with the design's rows (48pt avatars, solid type badges, unread cards with the green dot), chips and footer.
+    - Friend requests: a dot on the Feed tab and a count on the feed's People button while requests are waiting (`lib/friendRequests.ts`); the You tab's unread dot is gone. People opens Friends inside the Feed tab (`app/(tabs)/feed/friends.tsx`), so back returns to the feed.
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
