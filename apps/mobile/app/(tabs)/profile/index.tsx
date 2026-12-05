@@ -470,6 +470,11 @@ export default function ProfileScreen() {
   const [passportOpen, setPassportOpen] = useState(false);
   const passportForeground = useRef(new Animated.Value(0)).current;
 
+  const openStats = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    router.push('/profile/stats' as never);
+  }, [router]);
+
   const openPassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     // The zoom's pivot (pageZoomStyle, below) is a FIXED content-local Y —
@@ -717,12 +722,12 @@ export default function ProfileScreen() {
               <PassportSkeleton onLayout={handleSkeletonHeight} />
             </View>
           )}
-          {/* Tap anywhere on the card to open it (the backdrop's own
-              stat/avatar taps take over once it's open). Transparent — the
-              content it sits over is the backdrop's, not its own. */}
+          {/* Tap anywhere on the card for your stats (Dan, Dec 5: in place of
+              the expanded passport, whose stamps are already on this page).
+              Transparent — the content it sits over is the backdrop's. */}
           <TouchableOpacity
             style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: PASSPORT_CARD_W, height: holeH }}
-            onPress={openPassport}
+            onPress={openStats}
             activeOpacity={1}
           />
           {/* Avatar target — a later sibling of the hole catch-all above, so
@@ -800,9 +805,9 @@ export default function ProfileScreen() {
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={styles.expandHint} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity style={styles.expandHint} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
-          <Text style={styles.expandHintText}>TAP TO EXPAND</Text>
+          <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />
         </TouchableOpacity>
 
@@ -969,7 +974,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
-  expandHintText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: C.inkMute },
+  expandHintText: { fontSize: 14, fontWeight: '700', color: C.inkMute },
 
   // Sections
   section: {
