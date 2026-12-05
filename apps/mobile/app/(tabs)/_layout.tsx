@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
-import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { usePendingRequestCount } from '../../lib/friendRequests';
 import { Animated, DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -143,6 +144,7 @@ function useTabTaps() {
 
 export default function TabsLayout() {
   const { paletteId } = usePalette();
+  const pendingRequests = usePendingRequestCount();
   useTabTaps();
 
   return (
@@ -164,6 +166,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger name="feed" disableScrollToTop>
           <Label>Feed</Label>
           <Icon sf={{ default: 'newspaper', selected: 'newspaper.fill' }} />
+          {/* A dot while friend requests are waiting (Dan, Dec 4); People on
+              the feed shows the count. An empty badge text means no badge, so
+              a space draws an empty one: a dot. */}
+          <Badge hidden={pendingRequests === 0}>{' '}</Badge>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="profile">
           <Label>You</Label>

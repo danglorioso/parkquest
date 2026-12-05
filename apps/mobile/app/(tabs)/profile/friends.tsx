@@ -15,6 +15,7 @@ import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { relTime } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
+import { setPendingRequestCount } from '@/lib/friendRequests';
 
 // Friends (v3 redesign): back and Invite, "Your people / Friends" with the
 // counts, a search field (filters your friends and finds anyone by name or
@@ -312,6 +313,10 @@ export default function FriendsScreen() {
   const friendIds = useMemo(() => new Set((friends ?? []).map(f => f.clerk_user_id)), [friends]);
   const outgoingIds = useMemo(() => new Set(outgoing.map(o => o.clerk_user_id)), [outgoing]);
   const requests = incoming.filter(r => !handled.has(r.friendship_id));
+  // Keeps the Feed tab's dot and the People count in step with this list.
+  useEffect(() => {
+    if (friends !== null) setPendingRequestCount(requests.length);
+  }, [friends, requests.length]);
 
   // Most recent activity first; friends with none, by name.
   const sortedFriends = useMemo(() => [...(friends ?? [])].sort((a, b) => {

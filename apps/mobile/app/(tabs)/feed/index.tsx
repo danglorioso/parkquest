@@ -15,6 +15,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
+import { usePendingRequestCount } from '@/lib/friendRequests';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
@@ -333,14 +334,11 @@ export default function FeedScreen() {
     )
   ), [posts, scope, kind, myId]);
 
-  // Friends lives under the You tab: seed that stack with its root before
-  // pushing Friends, so back has somewhere to go. The second navigate waits
-  // a tick: expo-router computes navigate() targets against the state at call
-  // time, so two back-to-back calls would both see the old state.
+  // Friends opens inside the Feed tab (Dan, Dec 4), so back comes here.
   const openPeople = useCallback(() => {
-    router.navigate('/(tabs)/profile' as never);
-    setTimeout(() => router.navigate('/(tabs)/profile/friends' as never), 0);
+    router.push('/(tabs)/feed/friends' as never);
   }, [router]);
+  const pendingRequests = usePendingRequestCount();
 
   // ── Header component ──────────────────────────────────────────────────────
 
@@ -354,10 +352,23 @@ export default function FeedScreen() {
           <Text style={styles.eyebrow}>The feed</Text>
           <Text style={styles.title}>Out there</Text>
         </View>
-        <GlassButton style={styles.peopleBtn} onPress={openPeople} accessibilityLabel="People">
-          <Ionicons name="person-add-outline" size={16} color={C.ink} />
-          <Text style={styles.peopleText}>People</Text>
-        </GlassButton>
+        {/* The count of friend requests waiting sits on the button's corner,
+            outside the glass (which clips). */}
+        <View>
+          <GlassButton
+            style={styles.peopleBtn}
+            onPress={openPeople}
+            accessibilityLabel={pendingRequests ? `People, ${pendingRequests} friend ${pendingRequests === 1 ? 'request' : 'requests'}` : 'People'}
+          >
+            <Ionicons name="person-add-outline" size={16} color={C.ink} />
+            <Text style={styles.peopleText}>People</Text>
+          </GlassButton>
+          {pendingRequests > 0 && (
+            <View style={styles.peopleBadge} pointerEvents="none">
+              <Text style={styles.peopleBadgeText}>{pendingRequests > 99 ? '99+' : pendingRequests}</Text>
+            </View>
+          )}
+        </View>
         <NotificationBell style={styles.iconBtn} />
       </View>
 
@@ -547,6 +558,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   peopleText: { fontSize: 13, fontWeight: '700', color: C.ink },
+  // Same as the bell's unread badge.
+  peopleBadge: {
+    position: 'absolute', top: -4, right: -4,
+    minWidth: 18, height: 18, borderRadius: 9,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5, borderColor: C.bg,
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  peopleBadgeText: { fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15 },
   filters: {
     gap: 10,
     marginTop: 14,

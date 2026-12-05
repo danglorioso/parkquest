@@ -18,6 +18,7 @@ import {
 } from '@/lib/api';
 import { STATIC as C, dyn, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
+import { refreshPendingRequests } from '@/lib/friendRequests';
 
 // Each type's badge on the avatar, as in the design: a solid color with a
 // white icon (green visit, red like, blue comment, gold badge, purple
@@ -518,6 +519,7 @@ export function NotificationsSheet() {
     markRead(notificationId);
     try {
       await respondFriendRequest(tok, friendshipId, action);
+      refreshPendingRequests();
       if (action === 'accept') {
         const actor = items.find(n => n.id === notificationId);
         const name = actor?.actor_display_name || actor?.actor_username || 'them';
