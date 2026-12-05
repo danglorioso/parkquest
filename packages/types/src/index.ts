@@ -9,6 +9,7 @@ export * from './greetings';
 export * from './people';
 export * from './links';
 export * from './statsRanks';
+export * from './mostVisited';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 

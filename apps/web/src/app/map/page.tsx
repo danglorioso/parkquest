@@ -217,7 +217,7 @@ function SignedInMap() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        e.stopImmediatePropagation(); // prevent GlobalSpotlight in DesktopShell from also opening
+        e.stopImmediatePropagation(); // prevent the shell's ⌘K palette (SearchPalette) from also opening
         setSpotOpen((s) => !s);
       } else if (e.key === 'Escape') {
         setSpotOpen(false);
