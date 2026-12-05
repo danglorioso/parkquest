@@ -21,7 +21,6 @@ import {
   PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS, passportCardLeft,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
-import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { EXPAND_TAB_BAR, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
@@ -236,7 +235,6 @@ export default function ProfileScreen() {
         ? prev : r,
     );
   }, []);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [rawVisits, setRawVisits] = useState<any[]>([]);
   const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState(false);
@@ -842,7 +840,7 @@ export default function ProfileScreen() {
             <NavRow
               icon="chatbox-ellipses-outline"
               label="Send feedback"
-              onPress={() => setFeedbackOpen(true)}
+              onPress={() => router.push('/feedback' as never)}
             />
           </View>
         </View>
@@ -944,9 +942,6 @@ export default function ProfileScreen() {
         />
       ) : null}
 
-      {feedbackOpen ? (
-        <FeedbackSheet onClose={() => setFeedbackOpen(false)} />
-      ) : null}
       </Animated.View>
     </View>
     </View>

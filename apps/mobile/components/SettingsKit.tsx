@@ -69,7 +69,7 @@ export function useCloseSettings() {
   return () => navigation.getParent()?.goBack();
 }
 
-function CloseButton({ onPress }: { onPress: () => void }) {
+export function CloseButton({ onPress }: { onPress: () => void }) {
   return (
     <GlassButton onPress={onPress} style={st.close} hitSlop={6} accessibilityLabel="Close">
       <LineIcon name="x" size={20} color={C.ink} />

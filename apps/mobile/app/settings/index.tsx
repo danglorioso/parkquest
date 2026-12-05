@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
-import { FeedbackSheet } from '@/components/FeedbackSheet';
 import {
   APP_VERSION, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
@@ -41,7 +40,6 @@ export default function SettingsHub() {
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
-  const [feedback, setFeedback] = useState(false);
 
   // Coming back from a page (or the Interests sheet) refreshes its line here.
   useFocusEffect(useCallback(() => {
@@ -80,7 +78,6 @@ export default function SettingsHub() {
   const go = (path: string) => () => router.push(path as never);
 
   return (
-    <>
       <ScrollView style={settingsStyles.screen} contentContainerStyle={settingsStyles.content} showsVerticalScrollIndicator={false}>
         <SettingsTop title="Settings" />
         <View style={settingsStyles.body}>
@@ -159,7 +156,7 @@ export default function SettingsHub() {
           </SettingsGroup>
 
           <SettingsGroup title="Help">
-            <SettingsRow icon="chatbubble-ellipses" tint="#6FA3C7" label="Send feedback" sub="Bug, suggestion, question" onPress={() => setFeedback(true)} />
+            <SettingsRow icon="chatbubble-ellipses" tint="#6FA3C7" label="Send feedback" sub="Bug, suggestion, question" onPress={() => router.push('/feedback' as never)} />
             <SettingsRow icon="paper-plane" tint="#5DB582" label="Invite a friend" sub="Share the download link" onPress={invite} />
             <SettingsRow icon="document-text" tint="#A8A29A" label="Terms & Privacy" onPress={legal} />
           </SettingsGroup>
@@ -170,8 +167,6 @@ export default function SettingsHub() {
           </Text>
         </View>
       </ScrollView>
-      {feedback && <FeedbackSheet onClose={() => setFeedback(false)} />}
-    </>
   );
 }
 
