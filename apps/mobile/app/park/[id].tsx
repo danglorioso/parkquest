@@ -238,14 +238,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         style={styles.sectionHeader}
       >
         <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>{title}</Text>
+        {/* Up while open, down while closed, as designed. */}
         <Animated.View
           style={{
             transform: [{
-              rotate: anim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }),
+              rotate: anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }),
             }],
           }}
         >
-          <Ionicons name="chevron-down" size={16} color={C.inkMute} />
+          <Ionicons name="chevron-down" size={18} color={C.inkMute} />
         </Animated.View>
       </TouchableOpacity>
 
@@ -1938,7 +1939,7 @@ export function ParkProfileScreen({
 
         {/* ── Operating hours ───────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.operatingHours && nps.operatingHours.length > 0 ? (
-          <Section title="Operating Hours">
+          <Section title="Operating hours">
             {nps.operatingHours.map((h, hi) => (
               <View key={hi} style={[styles.hoursCard, hi < nps.operatingHours.length - 1 && { marginBottom: 10 }]}>
                 {nps.operatingHours.length > 1 && (
@@ -2037,7 +2038,7 @@ export function ParkProfileScreen({
 
         {/* ── Entrance fees ─────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.entranceFees && nps.entranceFees.length > 0 ? (
-          <Section title="Entrance Fees">
+          <Section title="Entrance fees">
             {nps.entranceFees.map((fee, fi) => (
               <View key={fi} style={[styles.feeRow, fi < nps.entranceFees.length - 1 && { marginBottom: 12 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
@@ -3044,9 +3045,19 @@ const styles = StyleSheet.create({
   },
 
   // Section
+  // Each section is its own card (v3 redesign, Dan, Dec 4), collapsing in
+  // place. Clipped to its corners, so the weather strip ends at the card's
+  // edge.
   section: {
+    marginHorizontal: 16,
+    marginBottom: 12,
     paddingHorizontal: 16,
     paddingVertical: 16,
+    borderRadius: 18,
+    backgroundColor: C.surface,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    overflow: 'hidden',
   },
   // iPad 2-column posts grid — see renderJournalYou/renderJournalCommunity.
   postsGrid: {
@@ -3063,10 +3074,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '800',
     color: C.ink,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
     marginBottom: 12,
   },
   bodyText: {
