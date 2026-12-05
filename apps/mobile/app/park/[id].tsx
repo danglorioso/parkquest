@@ -1,7 +1,7 @@
 import {
   ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
   PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
-  useColorScheme,
+  useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -478,6 +478,8 @@ export function ParkProfileScreen({
   const { getToken } = useAuth();
   const { user } = useUser();
   const insets = useSafeAreaInsets();
+  // For the hero's height on wide screens (see heroBase).
+  const { width: winW } = useWindowDimensions();
   // Only relevant inSheet: the pushed page is a root-stack screen the tab
   // navigator doesn't render chrome around at all, so FloatingTabBar
   // genuinely isn't there to clear (see the pinned action bar below).
@@ -1501,7 +1503,10 @@ export function ParkProfileScreen({
   // to sit behind the frozen title — instead of continuing to shrink or
   // scrolling away. The frozen title itself fades/slides in separately once
   // locked (see `barAnim` below), not tied 1:1 to the image's shrink.
-  const heroMax = HERO_MAX + insets.top;
+  // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
+  // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
+  const heroBase = inSheet ? HERO_MAX : Math.round(Math.min(Math.max(winW * 0.62, HERO_MAX), 460));
+  const heroMax = heroBase + insets.top;
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
   // from headerTop instead of that flat constant so the collapsed banner
@@ -1562,12 +1567,12 @@ export function ParkProfileScreen({
     outputRange: [0, shrinkDistance],
     extrapolate: 'clamp',
   });
-  // Rests slightly zoomed in (1.15) and zooms OUT toward 1 as you scroll
-  // down — the shrinking window reads as widening/fitting more width.
-  // Never dips below 1, or the image would narrow past the screen edges.
+  // Rests at the photo's own framing now (it rested zoomed in at 1.15; Dan,
+  // Dec 5: too cropped). Never below 1, or the image would narrow past the
+  // screen edges.
   const heroImageScale = scrollY.interpolate({
     inputRange: [0, shrinkDistance],
-    outputRange: [1.15, 1],
+    outputRange: [1, 1],
     extrapolate: 'clamp',
   });
   // The big title is bottom-anchored in the hero (heroContent's 22px bottom
