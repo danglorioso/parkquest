@@ -75,8 +75,16 @@ export default function InterestsSheet() {
           <Text style={styles.kicker}>Settings</Text>
           <Text style={styles.title}>Interests</Text>
         </View>
-        <GlassButton style={styles.close} onPress={() => router.back()} accessibilityLabel="Close">
-          <LineIcon name="x" size={20} color={C.ink} />
+        {/* A ✓, not a ✕ (Dan, Dec 5): closing saves, and this way there's
+            no scrolling past every interest to the Done button. */}
+        <GlassButton
+          style={styles.close}
+          onPress={() => router.back()}
+          tintColor={primary}
+          fallbackColor={primary}
+          accessibilityLabel="Save interests"
+        >
+          <LineIcon name="check" size={20} strokeWidth={2.4} color="#FFFBF1" />
         </GlassButton>
       </View>
       <Text style={styles.intro}>These shape Picked for you on Explore. Pick as many as you like.</Text>
