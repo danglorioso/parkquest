@@ -622,57 +622,36 @@ function StatusPills({ options, active, dark, onSelect }: {
 
 // ── Search bar ────────────────────────────────────────────────────────────────
 
-interface UserSearchResult {
-  clerk_user_id: string;
-  username: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-}
-
+// Parks only (Dan, Dec 5): people are found from the Search tab.
 function MapSearchBar({
-  token, parks, closeSignal, onSelectPark, onSelectUser,
+  parks, closeSignal, onSelectPark,
 }: {
-  token: string | null;
   parks: ParkForMap[];
   closeSignal: number;
   onSelectPark: (p: ParkForMap) => void;
-  onSelectUser: (clerkUserId: string) => void;
 }) {
   const [query, setQuery]             = useState('');
-  const [userResults, setUserResults] = useState<UserSearchResult[]>([]);
   const [parkResults, setParkResults] = useState<ParkForMap[]>([]);
   const [open, setOpen]               = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seq = useRef(0);
 
   // Close dropdown when the map is tapped
   useEffect(() => {
     if (closeSignal > 0) { setOpen(false); Keyboard.dismiss(); }
   }, [closeSignal]);
 
-  const runSearch = useCallback(async (q: string) => {
+  const runSearch = useCallback((q: string) => {
     const trimmed = q.trim();
-    if (!trimmed) { setUserResults([]); setParkResults([]); setOpen(false); return; }
-    const mySeq = ++seq.current;
+    if (!trimmed) { setParkResults([]); setOpen(false); return; }
     const lower = trimmed.toLowerCase();
     const matchedParks = parks.filter(p =>
       p.name.toLowerCase().includes(lower) ||
       p.states.toLowerCase().includes(lower) ||
       fullStateName(p.states.split(',')[0].trim()).toLowerCase().includes(lower)
     ).slice(0, 5);
-    let matchedUsers: UserSearchResult[] = [];
-    if (token) {
-      try {
-        matchedUsers = await apiFetch<UserSearchResult[]>(
-          `/api/users?q=${encodeURIComponent(trimmed)}&limit=5`, token
-        );
-      } catch { /* ignore */ }
-    }
-    if (mySeq !== seq.current) return;
     setParkResults(matchedParks);
-    setUserResults(matchedUsers.slice(0, 5));
-    setOpen(matchedParks.length > 0 || matchedUsers.length > 0);
-  }, [parks, token]);
+    setOpen(matchedParks.length > 0);
+  }, [parks]);
 
   const handleChange = (q: string) => {
     setQuery(q);
@@ -683,7 +662,6 @@ function MapSearchBar({
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     setQuery('');
-    setUserResults([]);
     setParkResults([]);
     setOpen(false);
     Keyboard.dismiss();
@@ -700,8 +678,8 @@ function MapSearchBar({
           style={styles.searchInput}
           value={query}
           onChangeText={handleChange}
-          onFocus={() => { if (userResults.length > 0 || parkResults.length > 0) setOpen(true); }}
-          placeholder="Parks, states, or users…"
+          onFocus={() => { if (parkResults.length > 0) setOpen(true); }}
+          placeholder="Parks or states…"
           placeholderTextColor={C.inkMute}
           autoCorrect={false}
           autoCapitalize="none"
@@ -732,35 +710,6 @@ function MapSearchBar({
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.searchRowTitle} numberOfLines={1}>{p.name}</Text>
                     <Text style={styles.searchRowSub} numberOfLines={1}>{p.states}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </>
-          )}
-          {userResults.length > 0 && (
-            <>
-              <Text style={styles.searchSectionTitle}>USERS</Text>
-              {userResults.map(u => (
-                <TouchableOpacity
-                  key={u.clerk_user_id}
-                  style={styles.searchRow}
-                  onPress={() => { clear(); onSelectUser(u.clerk_user_id); }}
-                  activeOpacity={0.7}
-                >
-                  {u.avatar_url ? (
-                    <Image source={{ uri: u.avatar_url }} style={styles.searchRowAvatar} />
-                  ) : (
-                    <View style={styles.searchRowIcon}>
-                      <Ionicons name="person" size={14} color={C.inkMute} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.searchRowTitle} numberOfLines={1}>
-                      {u.display_name ?? (u.username ? `@${u.username}` : 'User')}
-                    </Text>
-                    {u.display_name && u.username ? (
-                      <Text style={styles.searchRowSub} numberOfLines={1}>@{u.username}</Text>
-                    ) : null}
                   </View>
                 </TouchableOpacity>
               ))}
@@ -1568,11 +1517,9 @@ export default function MapScreen() {
           chrome but not the other way around. */}
       <View style={[styles.searchBarWrap, { top: topInset + 12 }]}>
         <MapSearchBar
-          token={token}
           parks={parks}
           closeSignal={mapPressKey}
           onSelectPark={handleSearchPark}
-          onSelectUser={id => router.push(`/user/${id}` as never)}
         />
       </View>
 
@@ -1791,11 +1738,6 @@ const styles = StyleSheet.create({
     backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  searchRowAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
   },
   searchRowTitle: {
     fontSize: 13.5,
