@@ -344,14 +344,17 @@ function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNa
 
 // Strips the designation suffix for map labels, where space is tight —
 // "Grand Canyon National Park" → "Grand Canyon", "Coltsville National
-// Historical Park" → "Coltsville". Handles the "X National Park & Preserve" /
-// "National and State Parks" variants and the one park named "National Park
-// of American Samoa" (designation is a prefix, not a suffix).
+// Historical Park" → "Coltsville", and the same for every other Park Area
+// designation (Dan, Dec 5): "Lake Mead National Recreation Area" → "Lake
+// Mead", "Cape Cod National Seashore" → "Cape Cod". Handles the "X National
+// Park & Preserve" / "National and State Parks" variants and the one park
+// named "National Park of American Samoa" (designation is a prefix, not a
+// suffix).
 function shortParkName(name: string): string {
   return name
     .replace(/^National Park of /i, '')
     .replace(/ National (?:Historical )?(?:and State )?Parks?(?: (?:&|and) Preserve)?$/i, '')
-    .replace(/ National Monument$/i, '')
+    .replace(/ National (?:Monument|Historic Site|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield(?: Park| Site)?|Military Park|Parkway|Scenic Riverways?|Scenic River|Wild and Scenic River|River|Reserve)(?: (?:&|and) Preserve)?$/i, '')
     .trim();
 }
 
