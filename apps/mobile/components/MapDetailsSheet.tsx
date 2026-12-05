@@ -3,7 +3,7 @@ import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { PARK_TYPES } from '@/lib/parkTypes';
+import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 
 // Map options (v3 redesign; was "Map Details"): how the map is displayed, in
 // one native page sheet opened from the sliders button at the top of the
@@ -42,11 +42,7 @@ const STATUS_ICONS: Record<string, { icon: keyof typeof Ionicons.glyphMap; color
   bucketList: { icon: 'bookmark', color: C.bucket as unknown as string },
   notVisited: { icon: 'ellipse-outline', color: '#9A938A' },
 };
-const TYPE_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  national_park: 'star', historical_park: 'business-outline', monument: 'flag-outline',
-  historic_site: 'home-outline', preserve: 'leaf-outline', recreation_area: 'boat-outline',
-  seashore: 'water-outline',
-};
+const TYPE_ICONS = PARK_TYPE_ICONS;
 
 function Row({ icon, iconColor, label, count, checked, onPress, first, role }: {
   icon: keyof typeof Ionicons.glyphMap; iconColor: string; label: string; count?: number;

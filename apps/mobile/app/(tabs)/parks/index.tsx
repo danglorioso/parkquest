@@ -14,7 +14,7 @@ import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
-import { PARK_TYPES } from '@/lib/parkTypes';
+import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
@@ -218,18 +218,6 @@ function ParkCard({
           <Text style={styles.cardDesc} numberOfLines={descLines}>{park.description}</Text>
         ) : null}
       </View>
-      {park.is_national_park && (
-        // One of the curated 64 — a primary-accent border, not just the
-        // usual neutral hairline, so they read as distinct at a glance.
-        // Rendered as a separate non-clipping overlay on top of the card's
-        // own content, not merged onto styles.card's borderWidth — a border
-        // living on the SAME view that clips a full-bleed photo (overflow:
-        // hidden + borderRadius + borderWidth all together) is the iOS
-        // rendering seam that left a thin gap/white line along the image's
-        // edges. This frame has no overflow:hidden and no clipped children
-        // of its own, so it can't trigger that.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.cardAccentBorder, { borderColor: primary }]} />
-      )}
     </TouchableOpacity>
   );
 }
@@ -329,11 +317,6 @@ function ParkListRow({
           <Text style={styles.cardDesc} numberOfLines={4}>{park.description}</Text>
         ) : null}
       </View>
-      {park.is_national_park && (
-        // See ParkCard's identical overlay for why this isn't merged onto
-        // styles.listCard's own borderWidth.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.cardAccentBorder, { borderColor: primary }]} />
-      )}
     </TouchableOpacity>
   );
 }
@@ -344,20 +327,21 @@ function ParkListRow({
 // list — tapping a row pushes /parks/designation/[key], a scoped copy of
 // this same screen (see ParksScreen's onlyType prop) rather than just
 // toggling the filter in place.
+// v3 redesign (Dan, Dec 5): the Map options rows: an icon, the name, a quiet
+// count and a chevron, with the divider starting after the icon.
 function DesignationRow({
-  label, count, onPress, isLast,
-}: { label: string; count: number; onPress: () => void; isLast: boolean }) {
+  typeKey, label, count, onPress, isFirst,
+}: { typeKey: string; label: string; count: number; onPress: () => void; isFirst: boolean }) {
   const { primary } = useColors();
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.75}
-      style={[styles.designationRow, { borderLeftColor: primary }, !isLast && styles.designationRowDivider]}
-    >
-      <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={styles.designationRowCount}>{count} {count === 1 ? 'park' : 'parks'}</Text>
-        <Ionicons name="chevron-forward" size={15} color={C.inkMute} />
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.designationRow}>
+      <View style={styles.designationIcon}>
+        <Ionicons name={PARK_TYPE_ICONS[typeKey] ?? 'location-outline'} size={20} color={primary} />
+      </View>
+      <View style={[styles.designationBody, !isFirst && styles.designationRowDivider]}>
+        <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
+        <Text style={styles.designationRowCount}>{count}</Text>
+        <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
       </View>
     </TouchableOpacity>
   );
@@ -371,10 +355,11 @@ function DesignationCarousel({
       {PARK_TYPES.map((t, i) => (
         <DesignationRow
           key={t.key}
+          typeKey={t.key}
           label={t.label}
           count={parkTypeCounts[t.key] ?? 0}
           onPress={() => onSelect(t.key)}
-          isLast={i === PARK_TYPES.length - 1}
+          isFirst={i === 0}
         />
       ))}
     </View>
@@ -1144,8 +1129,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
             activeOpacity={0.7}
             style={styles.designationSubheaderRow}
           >
-            <Text style={styles.designationSubheader}>By Park Designation</Text>
-            <Ionicons name={designationOpen ? 'chevron-down' : 'chevron-up'} size={18} color={C.inkMute} />
+            <Text style={styles.designationSubheader}>Browse by designation</Text>
+            <Ionicons name={designationOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.inkMute} />
           </TouchableOpacity>
           <Collapsible open={designationOpen}>
             <DesignationCarousel
@@ -1181,7 +1166,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
       {/* Results count */}
       {(hasFilter || !!query) && !loading && (
-        <Text style={styles.resultsCount}>{filtered.length} RESULT{filtered.length !== 1 ? 'S' : ''}</Text>
+        <Text style={styles.resultsCount}>{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</Text>
       )}
 
       {/* Last thing in the header — sits directly above the park cards,
@@ -1371,43 +1356,40 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   designationSubheader: {
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: '800',
     color: C.ink,
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
   },
   designationList: {
     marginHorizontal: H_PAD,
     marginBottom: 16,
     backgroundColor: C.surface,
-    borderRadius: 14,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: 0.5,
     borderColor: C.hairline,
     overflow: 'hidden',
   },
-  designationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderLeftWidth: 3,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+  designationRow: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: 16 },
+  designationIcon: { width: 28, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  designationBody: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 14, paddingRight: 14, minHeight: 50,
   },
   designationRowDivider: {
-    borderBottomWidth: 0.5,
-    borderBottomColor: C.hairlineSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.hairline,
   },
   designationRowLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    flex: 1,
+    fontSize: 16,
     color: C.ink,
-    flexShrink: 1,
   },
   designationRowCount: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 14,
     color: C.inkMute,
+    fontVariant: ['tabular-nums'],
   },
   filterPanel: {
     marginTop: 8,
@@ -1506,7 +1488,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: C.inkMute,
-    letterSpacing: 1.2,
   },
 
   // View toggle button — 44pt, the app-wide round icon button size (matches
@@ -1555,14 +1536,6 @@ const styles = StyleSheet.create({
     borderColor: C.hairline,
     overflow: 'hidden',
   },
-  // National-park accent frame — a plain overlay, deliberately no
-  // overflow:hidden/clipped children of its own (see ParkCard/ParkListRow
-  // for why that combination left a seam along the photo's edges).
-  cardAccentBorder: {
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-  },
   cardImg: {
     height: 120,
     position: 'relative',
@@ -1571,12 +1544,11 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.14)',
   },
+  // Sentence case, as everywhere in the v3 redesign.
   cardState: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
     color: C.inkMute,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
     marginBottom: 4,
   },
   cardName: {
