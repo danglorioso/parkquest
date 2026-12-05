@@ -40,6 +40,17 @@ The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "
 
 **Where it's used:** park page BestTimeBar and "now" line, map panel, Discover "Great in {month}", collections, Plans sorting and readiness labels, and trip-idea generation.
 
+**Partly started (Dec 4, 2026):** the park page's guide card shows real NPS crowd data now. `/api/parks/:code/visitation` averages IRMA recreation visits over the last three full years, and the card's "When people visit" chart shows busy / shoulder / quiet by month. This covers input 3 only. The scored BestTimeBar still waits for this algorithm.
+
+## Park guide card: "Top things to do" and "3-day starter plan"  (owner request, Dec 4, 2026)
+
+The design's guide card has two more parts after the match line and the monthly chart. They're left out for now because they need data per park:
+
+- **Top things to do:** a short list of the park's best activities (hikes, drives, viewpoints). Possible source: NPS `/thingstodo?parkCode=` (titles, short descriptions, images, durations; quality varies by park). Pick the top 3–5 per park by hand for the 64, or rank NPS items by type and duration, and show them only where there's enough.
+- **3-day starter plan:** Day 1 / Day 2 / Day 3 with stops. No source covers this. It needs hand-written plans (the 64 first, editable in Admin → Parks), or plans drafted from the things-to-do list and reviewed before they ship. Fits with Plans and trip ideas.
+
+Both should fall back gracefully: parks without curated content show just the match line and the chart.
+
 ## ⏰ REMINDER: check the collections that state facts, every spring
 
 Nothing in the app updates these, so they can become wrong. NPS published its 2025 visit numbers in March 2026. Change the parks in the admin collections editor (session 43) or the admin API.
