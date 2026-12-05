@@ -58,6 +58,9 @@ const SHEET_PEEK = SH * 0.5;
 // a plain View using the same padding, which is what caused a small pop
 // even once the skeleton's padding/item-height matched the real strip's.
 const PHOTO_STRIP_HEIGHT = 96;
+// Photo strip boxes, and the most photos it lists.
+const STRIP_ITEM_W = 110;
+const STRIP_MAX = 12;
 
 // Local luminance of an image at a normalized (x, y) point, decoded from a
 // spatial blurhash by evaluating the full DCT — no pixel access and no new
@@ -829,11 +832,11 @@ export function ParkProfileScreen({
       const cachedNps = cache?.npsByCode[id];
       if (!cachedNps) return;
       const total = cachedNps.images.length;
-      // Mirrors stripCount's own formula exactly (see stripImages below) —
+      // Mirrors stripImages below (every photo, up to STRIP_MAX) —
       // a cache hit should produce the SAME count (and, via the shared
       // width formula, the same box widths) the real strip renders once
       // nps itself loads.
-      setCachedStripCount(total >= 2 ? Math.min(total - 1, 4) : 0);
+      setCachedStripCount(total >= 2 ? Math.min(total, STRIP_MAX) : 0);
     });
     return () => { cancelled = true; };
   }, [id]);
@@ -922,6 +925,24 @@ export function ParkProfileScreen({
     setHeroIdx(prev => (prev + dir + total) % total);
     setHeroSwipeEpoch(e => e + 1);
   }, []);
+
+  // Tapping a strip photo shows it in the hero (and restarts the timer).
+  const pickHero = useCallback((idx: number) => {
+    setHeroIdx(idx);
+    setHeroSwipeEpoch(e => e + 1);
+  }, []);
+
+  // Keep the hero's photo in view in the strip, centered where it can be.
+  const stripRef = useRef<ScrollView>(null);
+  const [stripW, setStripW] = useState(0);
+  useEffect(() => {
+    if (!stripW || totalImgs < 2) return;
+    const n = Math.min(totalImgs, STRIP_MAX);
+    const contentW = 16 * 2 + n * STRIP_ITEM_W + (n - 1) * 8;
+    const center = 16 + heroIdx * (STRIP_ITEM_W + 8) + STRIP_ITEM_W / 2;
+    const x = Math.max(0, Math.min(center - stripW / 2, contentW - stripW));
+    stripRef.current?.scrollTo({ x, animated: true });
+  }, [heroIdx, stripW, totalImgs]);
 
   // ── Custom sheet (inSheet only) ────────────────────────────────────────
   // Not a native formSheet, and not a separate presented screen at all —
@@ -1304,12 +1325,12 @@ export function ParkProfileScreen({
     return [{ day: p, night: next && !next.isDaytime ? next : null }];
   }).slice(0, 7);
 
+  // Every photo in order, the hero's one ringed and the rest dimmed (v3
+  // redesign; Dan, Dec 4). It used to list only the next four after the hero.
   const stripImages: Array<{ img: NpsImage; actualIdx: number }> = [];
   if (nps && totalImgs >= 2) {
-    const stripCount = Math.min(totalImgs - 1, 4);
-    for (let i = 0; i < stripCount; i++) {
-      const actualIdx = (heroIdx + 1 + i) % totalImgs;
-      stripImages.push({ img: nps.images[actualIdx], actualIdx });
+    for (let i = 0; i < Math.min(totalImgs, STRIP_MAX); i++) {
+      stripImages.push({ img: nps.images[i], actualIdx: i });
     }
   }
 
@@ -1750,7 +1771,7 @@ export function ParkProfileScreen({
             long/imageUrl/status are, see hasSeed above), so this shows for
             every park view, seeded or not — not just a cold, unseeded load.
             Box count is cachedStripCount when known (exact — see its own
-            comment above) or a fixed guess of 4 (the cap — see stripCount
+            comment above) or a fixed guess of 4 (it fills the width — see stripImages
             in stripImages below) otherwise; skipped
             entirely when the cache confirms 0 (this park has fewer than 2
             total images, so no strip will render once nps loads either).
@@ -1783,19 +1804,31 @@ export function ParkProfileScreen({
         )}
         {stripImages.length > 0 && (
           <ScrollView
+            ref={stripRef}
             horizontal showsHorizontalScrollIndicator={false}
             style={{ height: PHOTO_STRIP_HEIGHT }}
             contentContainerStyle={styles.photoStrip}
+            onLayout={e => setStripW(e.nativeEvent.layout.width)}
           >
-            {stripImages.map(({ img, actualIdx }, slotIdx) => {
+            {stripImages.map(({ img, actualIdx }) => {
               const gc = parkGradient(park.park_code);
+              const on = actualIdx === heroIdx;
+              // The hero's photo: ink ring (black in light mode, cream in
+              // dark), and a tap opens it full screen. Any other: dimmed,
+              // and a tap shows it in the hero.
               return (
                 <TouchableOpacity
-                  key={slotIdx}
-                  onPress={() => openImageLightbox({ images: nps!.images, initialIndex: actualIdx, onClose: () => {} })}
+                  key={actualIdx}
+                  onPress={() => on
+                    ? openImageLightbox({ images: nps!.images, initialIndex: actualIdx, onClose: () => {} })
+                    : pickHero(actualIdx)}
                   activeOpacity={0.85}
-                  style={styles.photoStripItem}
+                  style={[styles.stripRing, on && styles.stripRingOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Photo ${actualIdx + 1} of ${totalImgs}`}
                 >
+                  <View style={[styles.stripPhoto, !on && styles.stripPhotoOff]}>
                   <LinearGradient
                     colors={gc}
                     start={{ x: 0, y: 0 }}
@@ -1823,6 +1856,7 @@ export function ParkProfileScreen({
                     transition={200}
                     cachePolicy="memory-disk"
                   />
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -2496,7 +2530,13 @@ export function ParkProfileScreen({
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
-              <Ionicons name="checkmark-outline" size={25} color={ink} />
+              {/* Green once you've logged a visit here: dark green over a light
+                  photo, mint over a dark one. */}
+              <Ionicons
+                name="checkmark-outline"
+                size={25}
+                color={parkStatus === 'visited' ? (ink === '#FFFBF1' ? '#7CD99B' : '#2F7A4A') : ink}
+              />
             </GlassButton>
           );
           const secondBtn = parkStatus === 'visited' ? (
@@ -2852,8 +2892,27 @@ const styles = StyleSheet.create({
     gap: 8,
     flexDirection: 'row',
   },
+  // The live strip's box: the same outer size as photoStripItem (the
+  // skeleton), with room inside for the hero photo's ring.
+  stripRing: {
+    width: STRIP_ITEM_W,
+    height: 72,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    padding: 2,
+  },
+  stripRingOn: { borderColor: C.ink },
+  stripPhoto: {
+    flex: 1,
+    borderRadius: 9,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    overflow: 'hidden',
+  },
+  stripPhotoOff: { opacity: 0.5 },
   photoStripItem: {
-    width: 110,
+    width: STRIP_ITEM_W,
     height: 72,
     borderRadius: 10,
     borderWidth: 0.5,
