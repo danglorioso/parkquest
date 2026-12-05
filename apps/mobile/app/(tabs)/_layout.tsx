@@ -197,7 +197,9 @@ export default function TabsLayout() {
               notifications, waiting friend requests and new friends' posts.
               The first two also have their own badges there: the count on
               the bell, and on People. */}
-          <Badge hidden={feedCount <= 0}>{feedCount > 99 ? '99+' : String(Math.max(0, feedCount))}</Badge>
+          {/* No text when there's nothing new: expo-router shows any text,
+              hidden or not (a "0" showed; Dan, Dec 5). */}
+          <Badge hidden={feedCount <= 0}>{feedCount > 0 ? (feedCount > 99 ? '99+' : String(feedCount)) : undefined}</Badge>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="profile">
           <Label>You</Label>
