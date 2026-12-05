@@ -54,11 +54,20 @@ const ANIMATIONS = `
   @keyframes pqTopoDrift      { 0% { background-position: 0 0 } 100% { background-position: calc(var(--topo-tile) * 2) var(--topo-tile) } }
   @keyframes pqScrollHint     { 0%,100% { transform: translateX(-50%) translateY(0); opacity: 0.7 } 50% { transform: translateX(-50%) translateY(6px); opacity: 1 } }
   @keyframes pqCloud          { 0% { transform: translateX(-110%) } 100% { transform: translateX(800%) } }
-  @keyframes pqShootingStar   {
-    0%,10%  { transform: translateX(0) translateY(0) rotate(-42deg); opacity: 0; }
-    12%     { opacity: 1; }
-    24%     { transform: translateX(var(--ss-dx,-320px)) translateY(var(--ss-dy,320px)) rotate(-42deg); opacity: 0; }
-    100%    { transform: translateX(var(--ss-dx,-320px)) translateY(var(--ss-dy,320px)) rotate(-42deg); opacity: 0; }
+  /* Meteors (v3 redesign): each flies at a constant speed (linear, one move
+     from 0% to 10% of its cycle), its streak grows in behind the head, and it
+     fades to nothing while still moving. The rest of the cycle is the wait. */
+  @keyframes pqMeteorFly {
+    0%   { transform: translateX(0); opacity: 0; }
+    1.2% { opacity: 1; }
+    6%   { opacity: 1; }
+    10%  { transform: translateX(var(--travel)); opacity: 0; }
+    100% { transform: translateX(var(--travel)); opacity: 0; }
+  }
+  @keyframes pqMeteorTail {
+    0%   { transform: scaleX(0); }
+    5%   { transform: scaleX(1); }
+    100% { transform: scaleX(1); }
   }
   .pq-left-col::-webkit-scrollbar { display: none }
   .pq-hero-link {
@@ -78,6 +87,7 @@ const ANIMATIONS = `
   .pq-hero-link:focus-visible { outline: 2px solid #FFFBF1; outline-offset: 2px }
   .pq-screens-row::-webkit-scrollbar { display: none }
   @media (prefers-reduced-motion: reduce) {
+    .pq-meteor { display: none !important; }
     .pq-left-col *, .pq-left-col *::before, .pq-left-col *::after {
       animation: none !important;
       transition-duration: 0.01ms !important;
@@ -93,15 +103,72 @@ const STARS: [number, number, number, number][] = [
   [80,220,0.6,0.9],[200,260,0.65,2.1],[60,140,0.55,3.2],[600,90,0.7,1.0],[700,170,0.6,0.4],
 ];
 
-const SHOOTING_STARS: Array<{ right: string; top: number; width: number; height: number; delay: number; duration: number; dx: number; dy: number }> = [
-  { right: "28%", top: 55,  width: 90,  height: 1.5, delay: 0,  duration: 22, dx: -300, dy: 300 },
-  { right: "14%", top: 32,  width: 65,  height: 1,   delay: 31, duration: 30, dx: -250, dy: 250 },
-  { right: "42%", top: 78,  width: 115, height: 2,   delay: 11, duration: 19, dx: -380, dy: 380 },
-  { right: "7%",  top: 18,  width: 50,  height: 1,   delay: 52, duration: 40, dx: -200, dy: 200 },
-  { right: "58%", top: 95,  width: 140, height: 2.5, delay: 6,  duration: 16, dx: -440, dy: 440 },
-  { right: "50%", top: 42,  width: 60,  height: 1,   delay: 43, duration: 46, dx: -220, dy: 220 },
-  { right: "22%", top: 135, width: 85,  height: 1.5, delay: 24, duration: 33, dx: -340, dy: 340 },
+// Six meteors, each its own (design doc, landing page): brightness, head size,
+// speed, streak length and direction, shallow and steep, left-to-right and
+// right-to-left. angle: degrees clockwise from pointing right (so 0–90 heads
+// down and right, 90–180 down and left). cycle: seconds between starts; the
+// flight itself is the first tenth of it, so the speed is travel / (cycle/10).
+const METEORS: Array<{
+  left: number; top: number; angle: number; travel: number; streak: number;
+  head: number; brightness: number; cycle: number; delay: number;
+}> = [
+  { left: 6,  top: 12, angle: 17,  travel: 440, streak: 120, head: 2.5, brightness: 0.9,  cycle: 17, delay: 2 },
+  { left: 80, top: 5,  angle: 128, travel: 300, streak: 80,  head: 2,   brightness: 0.7,  cycle: 23, delay: 9 },
+  { left: 28, top: 3,  angle: 34,  travel: 380, streak: 160, head: 3,   brightness: 1,    cycle: 29, delay: 15 },
+  { left: 90, top: 22, angle: 166, travel: 470, streak: 100, head: 2,   brightness: 0.6,  cycle: 21, delay: 5.5 },
+  { left: 54, top: 2,  angle: 60,  travel: 260, streak: 60,  head: 1.5, brightness: 0.55, cycle: 26, delay: 19 },
+  { left: 68, top: 10, angle: 146, travel: 390, streak: 175, head: 3.5, brightness: 0.95, cycle: 34, delay: 27 },
 ];
+
+/** The meteors, for the landing hero and (smaller, fewer) the phone hero. */
+function Meteors({ scale = 1, count = METEORS.length }: { scale?: number; count?: number }) {
+  return (
+    <>
+      {METEORS.slice(0, count).map((m, i) => {
+        const timing = `${m.cycle}s ${m.delay}s linear infinite backwards`;
+        return (
+          <div
+            key={i}
+            className="pq-meteor"
+            aria-hidden
+            style={{
+              position: "absolute", left: `${m.left}%`, top: `${m.top}%`, width: 0, height: 0,
+              transform: `rotate(${m.angle}deg)`, transformOrigin: "0 0",
+              opacity: m.brightness, pointerEvents: "none",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute", left: 0, top: 0, opacity: 0,
+                animation: `pqMeteorFly ${timing}`,
+                "--travel": `${Math.round(m.travel * scale)}px`,
+              } as React.CSSProperties}
+            >
+              {/* The streak, growing out behind the head. */}
+              <div
+                style={{
+                  position: "absolute", right: 0, top: -(m.head * scale) / 4,
+                  width: Math.round(m.streak * scale), height: Math.max(1, (m.head * scale) / 2),
+                  borderRadius: 2, transformOrigin: "100% 50%",
+                  background: "linear-gradient(90deg, rgba(255,251,241,0) 0%, rgba(255,251,241,0.35) 55%, rgba(255,251,241,0.95) 100%)",
+                  animation: `pqMeteorTail ${timing}`,
+                }}
+              />
+              {/* The head, with a little glow. */}
+              <div
+                style={{
+                  position: "absolute", left: -(m.head * scale) / 2, top: -(m.head * scale) / 2,
+                  width: m.head * scale, height: m.head * scale, borderRadius: "50%",
+                  background: "#FFFBF1", boxShadow: `0 0 ${m.head * scale * 3}px rgba(255,251,241,0.85)`,
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 const CLOUDS: Array<{ width: string; top: string; opacity: number; duration: number; delay: number; variant: number }> = [
   { width: "42%", top: "13%", opacity: 0.16, duration: 60,  delay: 0,  variant: 0 },
@@ -1054,26 +1121,8 @@ function MobileHeroSection() {
         />
       ))}
 
-      {/* Shooting stars */}
-      {SHOOTING_STARS.slice(0, 4).map((s, i) => (
-        <div
-          key={`mss-${i}`}
-          style={{
-            position: "absolute",
-            top: `${(s.top / 160) * 70}%`,
-            right: s.right,
-            width: Math.round(s.width * 0.75),
-            height: s.height,
-            borderRadius: 2,
-            background: "linear-gradient(90deg, #FFFBF1 0%, rgba(255,251,241,0.9) 30%, transparent 100%)",
-            animation: `pqShootingStar ${s.duration}s ${s.delay}s ease-out infinite`,
-            animationFillMode: "backwards",
-            pointerEvents: "none",
-            "--ss-dx": `${Math.round(s.dx * 0.65)}px`,
-            "--ss-dy": `${Math.round(s.dy * 0.65)}px`,
-          } as React.CSSProperties}
-        />
-      ))}
+      {/* Meteors */}
+      <Meteors scale={0.65} count={4} />
 
       {/* Wordmark */}
       <div style={{ position: "absolute", top: 28, left: 24, color: "#FFFBF1", zIndex: 2, display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1237,26 +1286,8 @@ function HeroSection({ onScroll }: { onScroll: () => void }) {
         />
       ))}
 
-      {/* Shooting stars */}
-      {SHOOTING_STARS.map((s, i) => (
-        <div
-          key={`ss-${i}`}
-          style={{
-            position: "absolute",
-            top: s.top,
-            right: s.right,
-            width: s.width,
-            height: s.height,
-            borderRadius: 2,
-            background: "linear-gradient(90deg, #FFFBF1 0%, rgba(255,251,241,0.9) 30%, transparent 100%)",
-            animation: `pqShootingStar ${s.duration}s ${s.delay}s ease-out infinite`,
-            animationFillMode: "backwards",
-            pointerEvents: "none",
-            "--ss-dx": `${s.dx}px`,
-            "--ss-dy": `${s.dy}px`,
-          } as React.CSSProperties}
-        />
-      ))}
+      {/* Meteors */}
+      <Meteors />
 
       {/* Wordmark */}
       <div
