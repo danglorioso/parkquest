@@ -328,7 +328,12 @@ function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNa
   const color =
     status === 'visited'    ? (dark ? '#4FA76C' : '#2F7A4A') :
     status === 'bucketList' ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
-  const border = dark ? '#201D17' : '#FFFBF1';
+  // The ring says it too (Dan, Dec 5): a deeper shade of the status color
+  // for visited and bucket list; the usual page-colored ring for to go.
+  const border =
+    status === 'visited'    ? (dark ? '#2F7A4A' : '#1E5233') :
+    status === 'bucketList' ? (dark ? '#A9791F' : '#8F6212') :
+    (dark ? '#201D17' : '#FFFBF1');
   const dotR  = selected ? 11 : status === 'visited' ? 8 : 6.5;
   const haloR = selected ? 18 : status === 'visited' ? 14 : 11;
   const haloOpacity = selected ? 0.24 : 0.16;
