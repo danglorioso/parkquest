@@ -25,6 +25,7 @@ import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
+import { NotificationBell } from '@/components/NotificationCenter';
 import { YOU_COLUMN } from '@/lib/responsive';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
@@ -503,9 +504,13 @@ export default function ProfileScreen() {
         <Text style={styles.pageEyebrow}>Your passport</Text>
         <Text style={styles.pageTitle}>You</Text>
       </View>
-      <GlassButton style={styles.gearBtn} onPress={openSettings} accessibilityLabel="Settings">
-        <Ionicons name="settings-outline" size={21} color={C.inkSoft} />
-      </GlassButton>
+      {/* The bell here too (Dan, Dec 5), as on Explore and Feed. */}
+      <View style={styles.headerBtns}>
+        <NotificationBell style={styles.gearBtn} />
+        <GlassButton style={styles.gearBtn} onPress={openSettings} accessibilityLabel="Settings">
+          <Ionicons name="settings-outline" size={21} color={C.inkSoft} />
+        </GlassButton>
+      </View>
     </View>
   );
 
@@ -542,6 +547,7 @@ export default function ProfileScreen() {
           {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
         </Text>
       </View>
+      <NotificationBell style={styles.compactGear} />
       <GlassButton style={styles.compactGear} onPress={openSettings} accessibilityLabel="Settings">
         <Ionicons name="settings-outline" size={19} color={C.inkSoft} />
       </GlassButton>
@@ -1039,6 +1045,7 @@ const styles = StyleSheet.create({
   },
   pageEyebrow: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   pageTitle: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink },
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   gearBtn: {
     width: 42,
     height: 42,
