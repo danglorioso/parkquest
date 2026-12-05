@@ -9,7 +9,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { GlassButton } from '@/components/GlassButton';
 import { npsImage } from '@/lib/npsImage';
 import Reanimated, {
-  useSharedValue, useAnimatedStyle, withTiming,
+  Easing as REasing, useSharedValue, useAnimatedStyle, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
 const { width: W, height: H } = Dimensions.get('window');
@@ -18,6 +18,9 @@ const FRAME_H = H * 0.75;
 const FRAME_LEFT = W * 0.05;
 const FRAME_TOP = (H - FRAME_H) / 2;
 const ARROW_FADE_DELAY = 2500;
+// Opening and closing (Dan, Dec 5: it used to pop in and out).
+const OPEN_MS = 240;
+const CLOSE_MS = 220;
 // The photo strip at the bottom.
 const THUMB_W = 60;
 const THUMB_H = 44;
@@ -33,11 +36,15 @@ export interface LightboxImage {
 // its neighbors, and un-zooms itself the moment it's swiped off-screen ───────
 
 function LightboxPage({
-  image, active, onRequestClose, onZoomChange, onTouch, onToggleChrome,
+  image, active, drag, onRequestClose, onDragChange, onZoomChange, onTouch, onToggleChrome,
 }: {
   image: LightboxImage;
   active: boolean;
-  onRequestClose: () => void;
+  /** 0–1, how far a swipe-to-close has pulled; the backdrop dims with it. */
+  drag: SharedValue<number>;
+  /** dir: which way the photo leaves (1 down, -1 up); none for the close button. */
+  onRequestClose: (dir?: number) => void;
+  onDragChange: (dragging: boolean) => void;
   onZoomChange: (zoomed: boolean) => void;
   onTouch: () => void;
   onToggleChrome: () => void;
@@ -163,14 +170,21 @@ function LightboxPage({
     .activeOffsetY([-20, 20])
     .failOffsetX([-15, 15])
     .runOnJS(true)
+    .onStart(() => onDragChange(true))
     .onUpdate(e => {
       translateY.value = e.translationY;
+      drag.value = Math.min(1, Math.abs(e.translationY) / 400);
     })
     .onEnd(e => {
       if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 800) {
-        onRequestClose();
+        // Keep going the way it was thrown while everything else fades.
+        const dir = Math.sign(e.translationY || e.velocityY) || 1;
+        translateY.value = withTiming(dir * H * 0.6, { duration: CLOSE_MS, easing: REasing.out(REasing.quad) });
+        onRequestClose(dir);
       } else {
         translateY.value = withTiming(0);
+        drag.value = withTiming(0);
+        onDragChange(false);
       }
     });
 
@@ -276,6 +290,36 @@ export function ImageLightboxView({
   // so it reports the last-viewed image regardless of which handler fires.
   const handleClose = useCallback(() => onClose(idxRef.current), [onClose]);
 
+  // Opening: the backdrop fades in and the photo grows from 94%. Closing runs
+  // it backwards (or, after a swipe, the photo carries on off screen). The
+  // glass buttons only mount once it's fully open, and unmount while closing
+  // or dragging: glass under a fading parent renders no material.
+  const appear = useSharedValue(0);
+  const drag = useSharedValue(0);
+  const [opened, setOpened] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const closing = useRef(false);
+  useEffect(() => {
+    appear.value = withTiming(1, { duration: OPEN_MS, easing: REasing.out(REasing.cubic) });
+    const t = setTimeout(() => setOpened(true), OPEN_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const closeAnimated = useCallback((dir?: number) => {
+    if (closing.current) return;
+    closing.current = true;
+    setOpened(false);
+    appear.value = withTiming(0, { duration: CLOSE_MS, easing: dir ? REasing.linear : REasing.in(REasing.quad) });
+    setTimeout(handleClose, CLOSE_MS);
+  }, [appear, handleClose]);
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: appear.value * (1 - drag.value * 0.8) }));
+  const pagerStyle = useAnimatedStyle(() => ({
+    opacity: appear.value,
+    transform: [{ scale: 0.94 + 0.06 * appear.value }],
+  }));
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: appear.value * (1 - Math.min(1, drag.value * 2)) }));
+  const showGlass = opened && !dragging;
+
   // For wrap-around swiping, pad the real data with a clone of the last image
   // up front and a clone of the first image at the end. List index `k` maps
   // to real image index `k - 1`. Landing on a clone snaps silently (no
@@ -347,7 +391,9 @@ export function ImageLightboxView({
 
   return (
     <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
-      <View style={styles.bg}>
+      <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bg, backdropStyle]} />
+      <View style={{ flex: 1 }}>
+        <Reanimated.View style={[StyleSheet.absoluteFill, pagerStyle]}>
         {/* Fullscreen pager — swipe anywhere to change image, wraps at the ends.
             Disabled while zoomed in so a pan-to-inspect never also flips pages.
             Chrome wakes on swipes/pinches/pans, but NOT on every touch — a tap
@@ -383,13 +429,16 @@ export function ImageLightboxView({
             <LightboxPage
               image={item}
               active={wraps ? index === idx + 1 : index === idx}
-              onRequestClose={handleClose}
+              drag={drag}
+              onRequestClose={closeAnimated}
+              onDragChange={setDragging}
               onZoomChange={setZoomed}
               onTouch={showChromeBriefly}
               onToggleChrome={toggleChrome}
             />
           )}
         />
+        </Reanimated.View>
 
         {/* The v3 redesign's lightbox chrome (Dan, Dec 5): "3 of 12" in plain
             type top left and the glass close top right; glass arrows at the
@@ -398,25 +447,24 @@ export function ImageLightboxView({
             with inactivity; the glass buttons mount and unmount instead,
             since glass under a faded parent renders no material. */}
         {n > 1 && (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.counter, { top: insets.top + 22, opacity: chromeOpacity }]}
-          >
-            <Text style={styles.counterText}>{idx + 1} of {n}</Text>
-          </Animated.View>
+          <Reanimated.View pointerEvents="none" style={[styles.counter, { top: insets.top + 22 }, chromeStyle]}>
+            <Animated.View style={{ opacity: chromeOpacity }}>
+              <Text style={styles.counterText}>{idx + 1} of {n}</Text>
+            </Animated.View>
+          </Reanimated.View>
         )}
 
-        {chromeVisible && (
+        {showGlass && chromeVisible && (
           <GlassButton
             style={[styles.close, { top: insets.top + 12 }]}
-            onPress={handleClose}
+            onPress={() => closeAnimated()}
             hitSlop={16} onMedia fallbackColor="rgba(0,0,0,0.35)"
             accessibilityLabel="Close">
             <Ionicons name="close" size={22} color="#FFFBF1" />
           </GlassButton>
         )}
 
-        {chromeVisible && n > 1 && (!wraps ? idx > 0 : true) && (
+        {showGlass && chromeVisible && n > 1 && (!wraps ? idx > 0 : true) && (
           <GlassButton
             style={[styles.navBtn, { left: 14 }]}
             onPress={() => goTo(idx - 1)}
@@ -425,7 +473,7 @@ export function ImageLightboxView({
             <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
           </GlassButton>
         )}
-        {chromeVisible && n > 1 && (!wraps ? idx < n - 1 : true) && (
+        {showGlass && chromeVisible && n > 1 && (!wraps ? idx < n - 1 : true) && (
           <GlassButton
             style={[styles.navBtn, { right: 14 }]}
             onPress={() => goTo(idx + 1)}
@@ -435,10 +483,11 @@ export function ImageLightboxView({
           </GlassButton>
         )}
 
-        <Animated.View
+        <Reanimated.View
           pointerEvents={chromeVisible ? 'box-none' : 'none'}
-          style={[styles.bottom, { paddingBottom: insets.bottom + 16, opacity: chromeOpacity }]}
+          style={[styles.bottom, { paddingBottom: insets.bottom + 16 }, chromeStyle]}
         >
+        <Animated.View pointerEvents="box-none" style={{ opacity: chromeOpacity }}>
           {images[idx]?.title ? (
             <Text style={styles.captionText} numberOfLines={2}>{images[idx].title}</Text>
           ) : null}
@@ -472,6 +521,7 @@ export function ImageLightboxView({
             </ScrollView>
           )}
         </Animated.View>
+        </Reanimated.View>
       </View>
     </View>
   );
@@ -480,7 +530,6 @@ export function ImageLightboxView({
 const styles = StyleSheet.create({
   // Solid near-black in the app's warm dark, so the page behind doesn't show.
   bg: {
-    flex: 1,
     backgroundColor: '#0C0B09',
   },
   page: {
