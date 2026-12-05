@@ -799,7 +799,7 @@ export default function ProfileScreen() {
         />
 
         {/* ── Support ───────────────────────────────────────────────────────── */}
-        <View style={styles.section}>
+        <View style={[styles.section, styles.supportSection]}>
           <View style={styles.sectionHeader}>
             <Ionicons name="heart-outline" size={13} color={C.inkMute} />
             <Text style={styles.sectionKicker}>SUPPORT PARKQUEST</Text>
@@ -954,6 +954,8 @@ const styles = StyleSheet.create({
   sectionHeader: {
     marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
   },
+  // Room between the tab content's last divider and Support (Dan, Dec 4).
+  supportSection: { marginTop: 28 },
   sectionKicker: {
     fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 1.4, textTransform: 'uppercase',
   },
