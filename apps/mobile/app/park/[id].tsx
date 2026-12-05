@@ -942,6 +942,11 @@ export function ParkProfileScreen({
   }, [nps]);
 
   const totalImgs = nps?.images?.length ?? 0;
+  // The photos the lightbox opens: NPS's full set once it's in, the cover
+  // alone before that, so a tap on the photo works from the first frame.
+  const lightboxImages = totalImgs > 0
+    ? nps!.images
+    : park?.image_url ? [{ url: park.image_url, title: park.name }] : [];
   const heroImage = npsImage(totalImgs > 0 ? nps!.images[heroIdx]?.url : park?.image_url);
 
   useEffect(() => {
@@ -1897,8 +1902,8 @@ export function ParkProfileScreen({
             <TouchableOpacity
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
-              disabled={!nps?.images?.length}
-              onPress={() => { nps?.images?.length && openImageLightbox({ images: nps.images, initialIndex: heroIdx, onClose: () => {} }); }}
+              disabled={!lightboxImages.length}
+              onPress={() => { lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} }); }}
               accessibilityRole="imagebutton"
               accessibilityLabel="Open photos"
             />
@@ -1933,21 +1938,28 @@ export function ParkProfileScreen({
         {nps === null && cachedStripCount !== 0 && (
           <View style={[styles.photoStrip, { height: PHOTO_STRIP_HEIGHT }]}>
             {Array.from({ length: cachedStripCount ?? 4 }).map((_, i) => (
-              // Outer plain View (not the gradient itself) owns
-              // photoStripItem's borderRadius/overflow, same structure as
-              // the real strip's TouchableOpacity-wraps-absoluteFill-
-              // LinearGradient below — a LinearGradient clipping its OWN
-              // corners (radius applied directly to it, as this used to
-              // do) doesn't reliably self-round on device the way a plain
-              // View clipping a child does, which read as the corners
-              // changing shape while the skeleton was up.
-              <View key={i} style={styles.photoStripItem}>
-                <LinearGradient
-                  colors={parkGradient(park.park_code)}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
+              // The same ring-and-photo boxes as the real strip below, so
+              // nothing moves when it arrives. The first box is the cover,
+              // already in the hero: it gets the ink ring and the cover
+              // photo now (Dan, Dec 5: the ring used to appear only once
+              // every photo had loaded); the rest are dimmed placeholders.
+              <View key={i} style={[styles.stripRing, i === 0 && styles.stripRingOn]}>
+                <View style={[styles.stripPhoto, i > 0 && styles.stripPhotoOff]}>
+                  <LinearGradient
+                    colors={parkGradient(park.park_code)}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  {i === 0 && park.image_url ? (
+                    <ExpoImage
+                      source={{ uri: npsImage(park.image_url) }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : null}
+                </View>
               </View>
             ))}
           </View>
@@ -2478,7 +2490,7 @@ export function ParkProfileScreen({
                 // tap in the peeked area (see contentPan above); tap again
                 // once full to actually open it.
                 if (inSheet && !sheetFull) { snapSheetTo(0); return; }
-                nps?.images?.length && openImageLightbox({ images: nps.images, initialIndex: heroIdx, onClose: () => {} });
+                lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} });
               }}
             >
               <ExpoImage
@@ -2561,13 +2573,19 @@ export function ParkProfileScreen({
           {/* Which photo is showing (v3 redesign): a short dash each, the
               current one long and white. Nine at most; past that the row
               slides with the current photo. */}
-          {totalImgs > 1 && (() => {
-            const shown = Math.min(totalImgs, 9);
-            const start = Math.min(Math.max(heroIdx - 4, 0), totalImgs - shown);
+          {/* Drawn from the first frame (Dan, Dec 5: the row arriving with
+              the photos pushed the title up a beat after the page opened).
+              Until NPS's photos are in, the cover's dash shows alone (or the
+              offline cache's count); the rest join it in the same row. */}
+          {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) && (() => {
+            const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
+            const idx = nps === null ? 0 : heroIdx;
+            const shown = Math.min(count, 9);
+            const start = Math.min(Math.max(idx - 4, 0), count - shown);
             return (
               <View style={styles.heroDashes}>
                 {Array.from({ length: shown }, (_, i) => (
-                  <View key={start + i} style={[styles.heroDash, start + i === heroIdx && styles.heroDashOn]} />
+                  <View key={start + i} style={[styles.heroDash, start + i === idx && styles.heroDashOn]} />
                 ))}
               </View>
             );
@@ -2576,7 +2594,7 @@ export function ParkProfileScreen({
               photo is the tap target. A plain dark circle, not glass: this
               layer fades as the title collapses, and glass under a fade
               renders no material. */}
-          {totalImgs > 0 && (
+          {lightboxImages.length > 0 && (
             <View style={styles.heroExpand} pointerEvents="none">
               <Ionicons name="expand" size={16} color="#FFFBF1" />
             </View>
