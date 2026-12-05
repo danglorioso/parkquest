@@ -351,7 +351,8 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] iPad splash
     - Already in place from session 9: the iPad launch screen shows the emblem, "ParkQuest" and the tagline (checked in portrait on the iPad Pro 11").
   - Checked on the iPad Pro 11" simulator, portrait, signed in as pqtest (sessions revoked after). Not yet: landscape and rotation (the simulator can't be rotated from here), iPad mini or 13", Split View, any taps (dragging the map panel), or iPhone after these changes (they should look the same there).
-- [ ] **31. Device pass** (Dan on real devices, Claude fixes)
+- [x] **31. Device pass** (Dan on real devices, Claude fixes)
+  - Dan called his pass complete for now on Dec 5. Later device findings come in as fixes on `redesign-v3`. Waiting for later: Scan photos (backlog), and the real best-time score behind Great in {month} (backlog).
   - Test script: `docs/device-pass-v3.md` (numbered checks for iPhone and iPad, from every "not yet" in sessions 10–30 and the two must-keep docs). The TestFlight build uses the live database, so the destructive checks (marked ⚠︎) use a throwaway account.
   - Ready for a build (Dec 4): no native or dependency changes since the Dec 2 build, every permission string is in Info.plist, and a production iOS bundle (`expo export`, Hermes) builds cleanly.
   - Fixes from Dan's device feedback (Dec 4), each checked in the simulator only:
@@ -375,9 +376,9 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
       - Later on Dec 5: map dots' rings take a deeper shade of their status color; a swipe no longer opens a notification; the passport's tilt colors are much stronger; the park cover rests unzoomed and is taller on iPad; iPad's map panel is a floating card below the top tab bar with its pull pill showing and an Open full page button.
       - Dec 5 evening: map dots show visited / bucket colors on device (dots already drawn kept stale park data); passport card opens Your stats (`app/(tabs)/profile/stats.tsx`); Feed tab badge counts unread notifications, waiting requests and new friends' posts (`/api/feed/new-count`, `lib/feedSeen.ts`); search is a full-screen page; Map options in Mail's filter style; share passport has Post or Story; journal entries redesigned; park header icon contrast redone; less-used park sections start collapsed with an Open / Closed tag on hours. Interests grew from 6 to 19 (camping, history, rocks & caves, climbing, snow, fishing, biking, birding, horseback, waterfalls, sightseeing, photography, swimming); the new ones match on parks' NPS activities and topics (`INTEREST_TAGS`), with new line icons.
       - Dec 5 night: Send feedback is a system sheet; Your stats ranks you among explorers (places for the top 3, then "Top N%", never the user count; `/api/stats/ranks`); photo lightbox animates in and out; Explore adds Your recent trips, Great in early/mid/late {month} (interim: NWS forecast + NPS crowds, `/api/parks/great-now`), Trending in the community and Fill in your passport; Most visited collection (top 10, 2025); Interests sheet saves with a top-right check; You top bar taps scroll to top; park page dashes, expand cue and strip ring show from the first frame; map search is parks-only and pin labels drop every designation; All parks filters moved into a Map options–style sheet. Scan photos waits (backlog).
-  - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
-  - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
-  - [ ] TestFlight internal build out
+  - [x] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
+  - [x] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
+  - [x] TestFlight internal build out
 
 ## Phase 3: Web (same `redesign-v3` branch, tested on the Vercel preview)
 
