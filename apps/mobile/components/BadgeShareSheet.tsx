@@ -6,6 +6,7 @@ import {
 import { BlurView } from 'expo-blur';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { showToast } from '@/lib/toast';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -43,6 +44,9 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
   const [audience, setAudience]           = useState<Audience>('friends');
   const [submitting, setSubmitting]       = useState(false);
   const [alreadyShared, setAlreadyShared] = useState(false);
+  // The existing post, when this badge was shared already: it can be edited
+  // (caption and who sees it) instead of shared again (Dan, Dec 5).
+  const [existingId, setExistingId] = useState<number | null>(null);
   const color = badgeColor(badge);
 
   // One-time share: check if this badge was already posted
@@ -57,13 +61,41 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           { headers: { Authorization: `Bearer ${tok}` } }
         );
         if (res.ok) {
-          const rows = await res.json();
-          if (Array.isArray(rows) && rows.length > 0) setAlreadyShared(true);
+          const rows = await res.json() as Array<{ id: number; caption: string | null; visibility: string | null }>;
+          if (Array.isArray(rows) && rows.length > 0) {
+            setAlreadyShared(true);
+            setExistingId(rows[0].id);
+            setCaption(rows[0].caption ?? '');
+            if (rows[0].visibility === 'public' || rows[0].visibility === 'friends' || rows[0].visibility === 'private') {
+              setAudience(rows[0].visibility);
+            }
+          }
         }
       } catch {}
     })();
     // getToken intentionally omitted — unstable identity re-runs this every render
   }, [userId, badge.id]);
+
+  const handleSave = async () => {
+    if (existingId == null) return;
+    setSubmitting(true);
+    try {
+      const tok = await getToken();
+      if (!tok) return;
+      const res = await fetch(`${BASE}/api/posts/${existingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ caption: caption.trim() || null, visibility: audience }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      onClose();
+      showToast('Post updated');
+    } catch {
+      Alert.alert('Something went wrong', 'Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleShare = async () => {
     setSubmitting(true);
@@ -112,7 +144,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
             <View style={[styles.glow, { backgroundColor: color, shadowColor: color }]} />
             <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={112} earned />
           </View>
-          <Text style={styles.kicker}>Share to your feed</Text>
+          <Text style={styles.kicker}>{alreadyShared ? 'Your post' : 'Share to your feed'}</Text>
           <Text style={styles.name}>{badge.name}</Text>
           {badge.description ? (
             <Text style={styles.desc} numberOfLines={3}>{badge.description}</Text>
@@ -136,23 +168,17 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           />
           {caption.length > 400 && <Text style={styles.count}>{caption.length} / 500</Text>}
 
+          {/* Shared once only; after that, this edits the post instead. */}
           <TouchableOpacity
-            onPress={handleShare}
-            disabled={submitting || alreadyShared}
+            onPress={alreadyShared ? handleSave : handleShare}
+            disabled={submitting || (alreadyShared && existingId == null)}
             activeOpacity={0.85}
-            style={[
-              styles.shareBtn,
-              { backgroundColor: alreadyShared ? undefined : T.primary },
-              alreadyShared && styles.shareBtnDone,
-              submitting && { opacity: 0.6 },
-            ]}
+            style={[styles.shareBtn, { backgroundColor: T.primary }, submitting && { opacity: 0.6 }]}
           >
             {submitting ? (
               <ActivityIndicator color={C.onPrimary} />
             ) : (
-              <Text style={[styles.shareBtnText, alreadyShared && { color: C.inkMute }]}>
-                {alreadyShared ? 'Already on your feed' : 'Share to feed'}
-              </Text>
+              <Text style={styles.shareBtnText}>{alreadyShared ? 'Save changes' : 'Share to feed'}</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -197,6 +223,5 @@ const styles = StyleSheet.create({
     marginTop: 16, height: 52, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center',
   },
-  shareBtnDone: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
   shareBtnText: { fontSize: 16, fontWeight: '800', color: C.onPrimary },
 });
