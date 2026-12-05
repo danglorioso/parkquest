@@ -534,10 +534,11 @@ const styles = StyleSheet.create({
     fontSize: 31, fontWeight: '800', color: C.ink,
     letterSpacing: -0.9, lineHeight: 35,
   },
+  // As tall as the round buttons beside it (ROUND_SIZE).
   peopleBtn: {
-    height: 42,
+    height: 44,
     paddingHorizontal: 14,
-    borderRadius: 21,
+    borderRadius: 22,
     overflow: 'hidden',
     borderWidth: 0.5,
     borderColor: C.hairline,

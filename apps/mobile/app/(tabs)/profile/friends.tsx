@@ -531,7 +531,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   invite: {
-    height: 40, paddingHorizontal: 14, borderRadius: 20, overflow: 'hidden',
+    height: 44, paddingHorizontal: 14, borderRadius: 22, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
     flexDirection: 'row', alignItems: 'center', gap: 6,
   },

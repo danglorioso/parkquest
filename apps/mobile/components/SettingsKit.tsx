@@ -97,7 +97,7 @@ export function SettingsTop({ title, back, right, onBack }: {
   return (
     <View>
       <View style={st.pageTop}>
-        <GlassButton onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`} radius={19}>
+        <GlassButton onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`} radius={22}>
           <LineIcon name="chevLeft" size={18} color={C.ink} />
           <Text style={st.backText}>{back}</Text>
         </GlassButton>
@@ -289,7 +289,7 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   backPill: {
-    height: 38, borderRadius: 19, overflow: 'hidden', paddingLeft: 8, paddingRight: 13,
+    height: 44, borderRadius: 22, overflow: 'hidden', paddingLeft: 10, paddingRight: 15,
     flexDirection: 'row', alignItems: 'center', gap: 2,
   },
   backText: { fontSize: 15, fontWeight: '600', color: C.ink },

@@ -36,16 +36,34 @@ type Props = Omit<PressableProps, 'style' | 'children'> & {
   /** The flat fallback's fill when Liquid Glass isn't available. */
   fallbackColor?: string;
   interactive?: boolean;
+  /**
+   * Round icon buttons are all one size, ROUND_SIZE (Dan, Dec 4: match the
+   * bell, about Apple's standard). Pass false to keep this one's own size.
+   */
+  standard?: boolean;
 };
 
+/** The size of every round icon button (Apple's standard 44pt). */
+export const ROUND_SIZE = 44;
+
 export const GlassButton = forwardRef<RNView, Props>(function GlassButton(
-  { style, children, onMedia = false, radius, tintColor, fallbackColor, interactive = true, accessibilityRole, ...rest },
+  { style, children, onMedia = false, radius, tintColor, fallbackColor, interactive = true, standard = true, accessibilityRole, ...rest },
   ref,
 ) {
   const flat = (StyleSheet.flatten(style) ?? {}) as Record<string, unknown>;
   const outer: Record<string, unknown> = {};
   const inner: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(flat)) (OUTER.has(k) ? outer : inner)[k] = v;
+  // A round icon button (square, fully rounded, 28-48pt) gets the standard
+  // size. Small badges on photos and the bigger 52pt bars keep theirs.
+  const w = inner.width, h = inner.height, br = radius ?? inner.borderRadius;
+  if (standard && typeof w === 'number' && w === h && w >= 28 && w <= 48
+    && (br == null || (typeof br === 'number' && br >= w / 2 - 1))) {
+    inner.width = ROUND_SIZE;
+    inner.height = ROUND_SIZE;
+    inner.borderRadius = ROUND_SIZE / 2;
+    if (radius != null) radius = ROUND_SIZE / 2;
+  }
   // A button that grows (flex) fills its touch target with the glass too.
   const fills = outer.flex != null || outer.flexGrow != null || outer.alignSelf === 'stretch';
   const r = radius ?? (typeof inner.borderRadius === 'number' ? inner.borderRadius : 999);

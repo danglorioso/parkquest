@@ -213,7 +213,7 @@ export function PassportFace({
           </View>
 
           {onShare ? (
-            <GlassButton
+            <GlassButton standard={false}
               style={st.share}
               onPress={onShare}
               accessibilityLabel="Share passport"

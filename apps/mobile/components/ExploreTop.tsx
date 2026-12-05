@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   avatarRing: {
-    width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, borderColor: GOLD,
+    width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: GOLD,
     alignItems: 'center', justifyContent: 'center',
   },
   cardWrap: { paddingHorizontal: H_PAD, paddingTop: 12 },
