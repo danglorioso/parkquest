@@ -1281,6 +1281,20 @@ export default function MapScreen() {
     revealAboveSheet(park);
   }, [revealAboveSheet]);
 
+  // From the search bar the park can be anywhere, off screen included, so
+  // the map always moves to it (Dan, Dec 5): same zoom, the park a quarter
+  // of the way down, above the half sheet (iPad: right of the side panel).
+  const handleSearchPark = useCallback((park: ParkForMap) => {
+    setSelectedPark(park);
+    const r = currentRegionRef.current;
+    mapRef.current?.animateToRegion(
+      sidePanel
+        ? { ...r, latitude: park.latitude, longitude: park.longitude - (sideTargetX - 0.5) * r.longitudeDelta }
+        : { ...r, latitude: park.latitude - 0.25 * r.latitudeDelta, longitude: park.longitude },
+      400
+    );
+  }, [sidePanel, sideTargetX]);
+
   // "View on full map" (park profile's mini-map button) wants a close,
   // single-park view, not just whatever pan/zoom the map already happens
   // to be at — unlike handleSelectPark/revealAboveSheet above (which
@@ -1557,7 +1571,7 @@ export default function MapScreen() {
           token={token}
           parks={parks}
           closeSignal={mapPressKey}
-          onSelectPark={handleSelectPark}
+          onSelectPark={handleSearchPark}
           onSelectUser={id => router.push(`/user/${id}` as never)}
         />
       </View>
