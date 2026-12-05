@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react';
 import {
-  Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { Avatar } from '@/components/Avatar';
-import { STATIC as C, useColors } from '@/lib/palette';
+import { GlassButton } from '@/components/GlassButton';
+import { STATIC as C } from '@/lib/palette';
 import type { ParkVisitorsSummary } from '@/lib/api';
 
-// Tap-through list for the "N friends and M others have visited" row — same
-// slide-up sheet pattern as PostCard's LikersSheet ("Liked by"). Friends
-// (mutuals) section first, then everyone else with a public post from the park.
+// Who's been to a park, from the park page's "Maya & Jon and 3 others have
+// visited" row. A centered popup in the badge popup's style (v3 redesign;
+// Dan, Dec 5: the old slide-up sheet looked dated): blurred backdrop, a
+// card with the glass close, friends first, then everyone else with a
+// public post from the park. Tapping someone opens their page.
 export function FriendsVisitedSheet({
   friends, others = [], onClose,
 }: {
@@ -20,30 +24,32 @@ export function FriendsVisitedSheet({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const T = useColors();
+  const isDark = useColorScheme() === 'dark';
+  const { height } = useWindowDimensions();
+  const total = friends.length + others.length;
 
-  const slide = useRef(new Animated.Value(400)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-
+  // The backdrop fades and the card grows into place. The card itself never
+  // fades: glass under a faded parent renders no material.
+  const backdrop = useRef(new Animated.Value(0)).current;
+  const grow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(slide, { toValue: 0, duration: 260, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }),
+      Animated.timing(grow, { toValue: 1, duration: 280, easing: Easing.bezier(0.2, 0.9, 0.3, 1.1), useNativeDriver: true }),
     ]).start();
-  }, [slide, backdropOpacity]);
+  }, [backdrop, grow]);
 
-  const dismiss = () => {
+  const closing = useRef(false);
+  const dismiss = (then?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
     Animated.parallel([
-      Animated.timing(slide, { toValue: 400, duration: 200, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => onClose());
+      Animated.timing(backdrop, { toValue: 0, duration: 160, useNativeDriver: true }),
+      Animated.timing(grow, { toValue: 0, duration: 160, useNativeDriver: true }),
+    ]).start(() => { onClose(); then?.(); });
   };
 
-  const openProfile = (userId: string) => {
-    dismiss();
-    router.push(`/user/${userId}` as never);
-  };
+  const openProfile = (userId: string) => dismiss(() => router.push(`/user/${userId}` as never));
 
   const renderRow = (f: ParkVisitorsSummary['friends'][number]) => {
     const name = f.display_name ?? f.username ?? 'Explorer';
@@ -54,33 +60,50 @@ export function FriendsVisitedSheet({
         activeOpacity={0.7}
         onPress={() => openProfile(f.clerk_user_id)}
       >
-        <Avatar url={f.avatar_url} name={name} size={36} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{name}</Text>
-          {f.username ? <Text style={styles.sub}>@{f.username}</Text> : null}
+        <Avatar url={f.avatar_url} name={name} size={44} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+          {f.username ? <Text style={styles.sub} numberOfLines={1}>@{f.username}</Text> : null}
         </View>
-        <Ionicons name="chevron-forward" size={14} color={T.inkMute} />
+        <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
       </TouchableOpacity>
     );
   };
 
+  const countLine = [
+    `${total} ${total === 1 ? 'person' : 'people'}`,
+    friends.length ? `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}` : null,
+  ].filter(Boolean).join(' · ');
+
   return (
-    <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <Modal visible transparent animationType="none" onRequestClose={() => dismiss()} statusBarTranslucent>
+      <View style={styles.overlay}>
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]} pointerEvents="none">
+          <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
+        </Animated.View>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
+
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdropOpacity }]}
-          pointerEvents="none"
-        />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
-        <Animated.View
-          style={[styles.sheet, { paddingBottom: insets.bottom + 8, transform: [{ translateY: slide }] }]}
+          style={[styles.card, {
+            maxHeight: height * 0.7,
+            transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
+          }]}
         >
-          <View style={styles.handle} />
-          <Text style={styles.title}>WHO'S VISITED</Text>
-          {friends.length === 0 && others.length === 0 ? (
-            <Text style={styles.empty}>No one has visited yet</Text>
+          <View style={styles.head}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>Who&apos;s been here</Text>
+              {total > 0 && <Text style={styles.count}>{countLine}</Text>}
+            </View>
+            <GlassButton style={styles.close} onPress={() => dismiss()} accessibilityLabel="Close">
+              <Ionicons name="close" size={20} color={C.ink} />
+            </GlassButton>
+          </View>
+
+          {total === 0 ? (
+            <Text style={styles.empty}>No one has visited yet.</Text>
           ) : (
-            <ScrollView style={{ maxHeight: 380 }} bounces={false}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
               {friends.length > 0 && (
                 <>
                   <Text style={styles.sectionLabel}>Friends</Text>
@@ -102,31 +125,29 @@ export function FriendsVisitedSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: {
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 18, borderTopRightRadius: 18,
-    paddingTop: 8, paddingBottom: 34,
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  card: {
+    width: '100%', maxWidth: 420,
+    backgroundColor: C.surface, borderRadius: 24,
+    borderWidth: 0.5, borderColor: C.hairline,
+    overflow: 'hidden',
   },
-  handle: {
-    alignSelf: 'center', width: 36, height: 4, borderRadius: 2,
-    backgroundColor: C.hairline, marginBottom: 10,
+  head: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+    paddingLeft: 20, paddingRight: 12, paddingTop: 18, paddingBottom: 6,
   },
-  title: {
-    textAlign: 'center', fontSize: 13, fontWeight: '700',
-    color: C.inkMute, letterSpacing: 1.2,
-    paddingBottom: 10, borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft,
-  },
-  empty: { textAlign: 'center', fontSize: 13, color: C.inkMute, padding: 24 },
+  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5, color: C.ink, marginTop: 4 },
+  count: { fontSize: 14, color: C.inkMute, marginTop: 2 },
+  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  empty: { fontSize: 15, color: C.inkMute, paddingHorizontal: 20, paddingVertical: 24 },
   sectionLabel: {
-    fontSize: 12, fontWeight: '700', color: C.inkMute,
-    letterSpacing: 0.8, textTransform: 'uppercase',
-    paddingHorizontal: 18, paddingTop: 14, paddingBottom: 4,
+    fontSize: 13, fontWeight: '700', color: C.inkMute,
+    paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4,
   },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 18, paddingVertical: 10,
+    paddingHorizontal: 20, paddingVertical: 9,
   },
-  name: { fontSize: 14, fontWeight: '600', color: C.ink },
-  sub: { fontSize: 13, color: C.inkMute, marginTop: 1 },
+  name: { fontSize: 16, fontWeight: '700', color: C.ink },
+  sub: { fontSize: 14, color: C.inkMute, marginTop: 1 },
 });
