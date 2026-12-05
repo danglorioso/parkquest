@@ -565,7 +565,7 @@ export function PassportBackdrop({
   // centered on the card's height. That's about 280pt; a constant rather than
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
   const seal = useMemo(() => {
-    const s = passportSeal(PASSPORT_CARD_W, blockTopRest + 140);
+    const s = passportSeal(PASSPORT_CARD_W, blockTopRest + 165);
     return { ...s, cx: passportCardLeft(winW) + s.cx };
   }, [blockTopRest, winW]);
 

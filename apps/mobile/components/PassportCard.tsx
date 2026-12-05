@@ -27,7 +27,7 @@ export interface PassportPerson {
 const CARD_INSET = 16;
 // About the card's height, for the pattern and the seal (constants, so the
 // pattern isn't rebuilt when the card is laid out).
-const CARD_H = 290;
+const CARD_H = 330;
 
 const monthYear = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();

@@ -29,7 +29,7 @@ export const EXPORT_H: Record<ExportVariant, number> = {
 };
 
 // About where the seal sits on the card (behind Badges and the top right).
-const SEAL_CY = 150;
+const SEAL_CY = 175;
 
 export type ExportVariant = 'square' | 'story';
 

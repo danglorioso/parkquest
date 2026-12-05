@@ -57,10 +57,11 @@ const AVATAR_SAGE = '#7F9766';
 // The share button's glass is tinted sage, as in the design.
 const SHARE_TINT = '#6B8A61';
 
-const BAND_H = 30;
-const PAD_H = 18;
-const PAD_TOP = 22;
-const AVATAR = 54;
+// Roomier since Dec 5 (Dan: the passport is the You page's biggest feature).
+const BAND_H = 34;
+const PAD_H = 20;
+const PAD_TOP = 28;
+const AVATAR = 60;
 const SHARE = 34;
 const TICKS = 64;
 // Stat columns, as in the design (National Parks needs room for "/64").
@@ -322,36 +323,36 @@ const st = StyleSheet.create({
   bandText: { width: 2400, height: 12, marginLeft: -150 },
   micro: { fontSize: 9, fontWeight: '800', letterSpacing: 2, color: '#000' },
   rule: { alignSelf: 'stretch' },
-  body: { paddingHorizontal: PAD_H, paddingTop: PAD_TOP, paddingBottom: 20, gap: 22 },
+  body: { paddingHorizontal: PAD_H, paddingTop: PAD_TOP, paddingBottom: 26, gap: 28 },
   holder: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarRing: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, padding: 2.5 },
   hidden: { opacity: 0 },
   avatar: { width: AVATAR - 5, height: AVATAR - 5, borderRadius: (AVATAR - 5) / 2, overflow: 'hidden' },
   avatarFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: AVATAR_SAGE },
-  avatarInitial: { fontSize: 18, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
+  avatarInitial: { fontSize: 21, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
   holderText: { flex: 1, minWidth: 0, gap: 2 },
   // Document-style caps are kept on purpose on the passport.
-  label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 1.1, color: CREAM_SOFT },
+  label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color: CREAM_SOFT },
   name: {
-    fontSize: 28, fontWeight: '800', letterSpacing: -0.8, lineHeight: 32, color: CREAM,
+    fontSize: 31, fontWeight: '800', letterSpacing: -0.9, color: CREAM,
     textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 12,
   },
-  handle: { fontSize: 12, color: CREAM_SOFT },
+  handle: { fontSize: 14, color: CREAM_SOFT },
   share: {
     width: SHARE, height: SHARE, borderRadius: SHARE / 2, overflow: 'hidden',
     alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
   stat: { gap: 2 },
-  statLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
+  statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
-  statValue: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, color: '#000' },
+  statValue: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6, color: '#000' },
   // "/64": smaller and muted, with the same thin gap on both sides of the slash.
   statOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   // The slash's own side bearings differ, so these margins even the gaps.
   statSlash: { marginLeft: 1.5, marginRight: 2.5 },
   extra: { paddingHorizontal: PAD_H, paddingBottom: 16 },
-  mrz: { paddingHorizontal: PAD_H, paddingTop: 13, paddingBottom: 16 },
+  mrz: { paddingHorizontal: PAD_H, paddingTop: 15, paddingBottom: 18 },
   mrzText: {
     fontFamily: 'JetBrainsMono_400Regular',
     fontSize: 10, letterSpacing: 0.8, lineHeight: 14, color: CREAM_MRZ,
