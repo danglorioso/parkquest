@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import type { DatePrecision, GreatNow, GreatNowPark, InterestId } from '@parkquest/types';
+import { monthPart, rankGreatNow, seasonWord, type DatePrecision, type GreatNow, type InterestId } from '@parkquest/types';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
@@ -161,41 +161,9 @@ function RecentTrips({ trips, byCode }: { trips: TripVisit[]; byCode: Map<string
 }
 
 // ── Great in early / mid / late {month} ───────────────────────────────────────
-// An interim stand-in for the real best-time score (backlog: "Best time to
-// visit"): this week's forecast plus how busy the month usually is, both
-// real. Parks with a comfortable week rank first. Crowds break ties: a busy
-// month means it's in season, unless you picked Fewer crowds, which flips it.
-// Snow counts against a park unless you picked Snow days.
+// Ranked by rankGreatNow (packages/types/src/greatNow.ts, shared with the web).
 
-const GREAT_SHOWN = 4;
 let greatCache: GreatNow | null = null;
-
-function comfort(p: GreatNowPark) {
-  const h = p.high;
-  let c = h < 58 ? 1 - (58 - h) / 25 : h > 80 ? 1 - (h - 80) / 14 : 1;
-  if (p.rain > 50) c -= 0.2;
-  return Math.max(0, c);
-}
-
-function rankGreatNow(parks: GreatNowPark[], interests: InterestId[]) {
-  const quiet = interests.includes('quiet');
-  const snowFan = interests.includes('snow');
-  return parks
-    .map(p => {
-      const crowd = p.crowd ?? 0.5;
-      let score = comfort(p) * 0.7 + (quiet ? 1 - crowd : crowd) * 0.3;
-      if (p.snow) score += snowFan ? 0.15 : -0.3;
-      return { p, score };
-    })
-    .filter(x => comfort(x.p) >= 0.5 || (snowFan && x.p.snow))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, GREAT_SHOWN)
-    .map(x => x.p);
-}
-
-/** Busy / shoulder / quiet, the same words as the park page's crowd chart. */
-const seasonWord = (crowd: number | null) =>
-  crowd == null ? null : crowd >= 0.8 ? 'Busy season' : crowd >= 0.45 ? 'Shoulder season' : 'Quiet season';
 
 function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
   const router = useRouter();
@@ -221,7 +189,7 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
   if (picks.length < 2) return null;
 
   const now = new Date();
-  const part = now.getDate() <= 10 ? 'early' : now.getDate() <= 20 ? 'mid' : 'late';
+  const part = monthPart(now);
 
   return (
     <View style={styles.section}>

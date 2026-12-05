@@ -7,10 +7,12 @@ import Link from "next/link";
 import {
   Compass, Map, Newspaper, Users, BookUser, NotebookPen, Award,
   Plus, LogOut, UserCircle, Pencil, Search, Menu, X, Settings,
-  SunMoon, MessageCircle, FileText, Shield,
+  SunMoon, MessageCircle, FileText, Shield, Sparkles,
 } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SearchPalette } from "@/components/SearchPalette";
+import { InterestsDialogHost } from "@/components/explore/InterestsDialog";
+import { openInterestsDialog } from "@/lib/interests.client";
 import { NotificationCenter } from "@/components/desktop/NotificationCenter";
 import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt";
 import EditProfileDialog from "@/components/EditProfileDialog";
@@ -122,6 +124,9 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => router.push("/settings")}>
           <Settings /> Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openInterestsDialog()}>
+          <Sparkles /> Interests
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -430,11 +435,16 @@ export function DesktopShell({
   onOpenSpotlight: onOpenSpotlightOverride,
 }: DesktopShellProps) {
   const { user } = useUser();
-  // The sidebar's counts, kept for the session so pages don't flash 0.
-  const [counts, setCounts] = useState<ShellCounts>(() => {
-    if (typeof window === "undefined") return {};
-    try { return JSON.parse(sessionStorage.getItem("pq_shell_counts") ?? "{}") as ShellCounts; } catch { return {}; }
-  });
+  // The sidebar's counts, kept for the session so pages don't wait for them.
+  // Read after the first render: the server has no sessionStorage, and a
+  // different first render breaks hydration.
+  const [counts, setCounts] = useState<ShellCounts>({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("pq_shell_counts") ?? "{}") as ShellCounts;
+      setCounts(prev => ({ ...saved, ...prev }));
+    } catch { /* none yet */ }
+  }, []);
   const updateCounts = (patch: ShellCounts) => setCounts(prev => {
     const next = { ...prev, ...patch };
     try { sessionStorage.setItem("pq_shell_counts", JSON.stringify(next)); } catch {}
@@ -503,6 +513,7 @@ export function DesktopShell({
         onSaved={() => { void user?.reload(); }}
       />
       <SearchPalette open={spotlightOpen} onOpenChange={setSpotlightOpen} />
+      <InterestsDialogHost />
       <LogVisitModal open={logVisitOpen} onClose={() => setLogVisitOpen(false)} />
 
       {/* Mobile-only: fixed top header + slide-in drawer */}

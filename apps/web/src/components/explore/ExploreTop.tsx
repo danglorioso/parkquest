@@ -1,0 +1,135 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useUser } from "@clerk/nextjs";
+import { DEFAULT_GREETING } from "@parkquest/types";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { chooseGreeting } from "@/lib/greeting.client";
+import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
+import { shortPark } from "@/components/explore/format";
+
+// The top of the web Explore (v3 redesign, session 33): the date over a
+// greeting that changes with context, season and time of day (the app's
+// rules; web lines and the first name allowed), then the Sixty-Four card:
+// the number on the left, the 16×4 dots on the right (design doc, Web →
+// Explore). Stamped parks are solid green, bucket-list parks a gold ring,
+// the rest thin outlines; each dot opens its park.
+
+export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded: boolean }) {
+  const { user } = useUser();
+  const [greeting, setGreeting] = useState<string | null>(null);
+  // Set after the first render: the server's clock and time zone aren't yours.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), []);
+
+  useEffect(() => {
+    if (!loaded || greeting || !now) return;
+    const nps = parks.filter(p => p.is_national_park);
+    const visited = new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code));
+    const bucket = new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code));
+    const dated = visits.filter(v => !v.is_bucket_list && v.visited_date)
+      .sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""));
+    const first = dated[0];
+    const firstPark = first ? parks.find(p => p.park_code === first.park_code) : undefined;
+    chooseGreeting({
+      now,
+      firstName: user?.firstName ?? null,
+      bucketParks: nps.filter(p => bucket.has(p.park_code)).map(p => shortPark(p.name)),
+      toGo: nps.length ? nps.length - nps.filter(p => visited.has(p.park_code)).length : null,
+      joinedAt: user?.createdAt ? new Date(user.createdAt).toISOString() : null,
+      firstStamp: first && firstPark ? { date: first.visited_date!, park: shortPark(firstPark.name) } : null,
+    }).then(setGreeting);
+  }, [loaded, greeting, parks, visits, user, now]);
+
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>
+        {now ? now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }) : "\u00a0"}
+      </div>
+      <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 0", minHeight: 42 }}>
+        {greeting ?? (loaded ? DEFAULT_GREETING : " ")}
+      </h1>
+    </div>
+  );
+}
+
+export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits: ExploreVisit[] }) {
+  const nps = useMemo(
+    () => parks.filter(p => p.is_national_park).sort((a, b) => a.name.localeCompare(b.name)),
+    [parks],
+  );
+  const visited = useMemo(
+    () => new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)),
+    [visits],
+  );
+  const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
+  const total = nps.length || 64;
+  const stamped = nps.filter(p => visited.has(p.park_code)).length;
+  const areasLogged = [...visited].filter(code => !nps.some(p => p.park_code === code)).length;
+
+  return (
+    <div style={{
+      background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 22,
+      padding: "18px 22px 0", marginBottom: 26,
+    }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
+        <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The Sixty-Four</div>
+        {total - stamped > 0 && (
+          <div style={{ fontSize: 15, fontWeight: 700, color: "var(--accent)" }}>{total - stamped} to go</div>
+        )}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 28, padding: "12px 0 18px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 180 }}>
+          <span style={{ fontSize: 64, fontWeight: 800, letterSpacing: -2.5, lineHeight: 1, color: "var(--ink)" }}>{stamped}</span>
+          <span style={{ fontSize: 17, color: "var(--ink-soft)" }}>of {total} National Parks</span>
+        </div>
+        <div
+          style={{ flex: 1, minWidth: 280, display: "grid", gridTemplateColumns: "repeat(16, 1fr)", gap: 6, justifyItems: "center" }}
+          role="list"
+          aria-label="The National Parks, stamped and not"
+        >
+          {nps.map(p => {
+            const v = visited.has(p.park_code);
+            const b = !v && bucket.has(p.park_code);
+            return (
+              <Link
+                key={p.park_code}
+                href={`/parks/${p.park_code}`}
+                role="listitem"
+                title={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
+                className="pq-sixty-dot"
+                style={{
+                  width: 15, height: 15, borderRadius: "50%", display: "block",
+                  background: v ? "var(--visited)" : "transparent",
+                  border: v ? "none" : b ? "2px solid var(--bucket)" : "1px solid var(--hairline)",
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <style>{`.pq-sixty-dot { transition: transform 120ms } .pq-sixty-dot:hover { transform: scale(1.35) }`}</style>
+      <div style={{
+        borderTop: "0.5px solid var(--hairline)", padding: "12px 0 14px",
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+      }}>
+        {/* No "+ 0" (as in the app). */}
+        <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
+          {areasLogged > 0 ? `+ ${areasLogged} Park ${areasLogged === 1 ? "Area" : "Areas"} logged` : ""}
+        </span>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button style={{ background: "none", border: 0, cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--ink)", fontFamily: "inherit" }}>
+              What counts?
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 rounded-[14px] border-[var(--hairline)] text-[14px] leading-[20px]">
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>What counts toward the 64?</div>
+            Only the 64 designated National Parks count. Monuments, historic sites, seashores and other NPS units are Park Areas. They still go in your passport and earn badges.
+          </PopoverContent>
+        </Popover>
+      </div>
+    </div>
+  );
+}

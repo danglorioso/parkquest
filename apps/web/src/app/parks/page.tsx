@@ -5,8 +5,12 @@ import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Search, X, Check, Bookmark, Plus, ChevronDown } from "lucide-react";
+import { Search, X, Check, Bookmark, Plus, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { ExploreHeader, SixtyFourCard } from "@/components/explore/ExploreTop";
+import { ExploreSections, SectionTitle } from "@/components/explore/ExploreSections";
+import { ExploreRail } from "@/components/explore/ExploreRail";
+import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
 import { PublicFooter, FIXED_BANNER_CLEARANCE } from "@/components/public/PublicFooter";
 
@@ -662,8 +666,8 @@ function ParksPageContent() {
   const parkGrid = (
     <>
       {hasFilter && (
-        <div style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-mute)", letterSpacing: "1px", marginBottom: 14, fontWeight: 600 }}>
-          {filtered.length} RESULT{filtered.length !== 1 ? "S" : ""}
+        <div style={{ fontSize: 14, color: "var(--ink-mute)", marginBottom: 14, fontWeight: 600 }}>
+          {filtered.length} {filtered.length === 1 ? "result" : "results"}
         </div>
       )}
       {loading ? (
@@ -696,6 +700,34 @@ function ParksPageContent() {
       )}
     </>
   );
+
+  // For the v3 Explore (signed in).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const statusCounts = useMemo(() => {
+    const c = { visited: 0, bucketList: 0, notVisited: 0 };
+    parks.forEach((p) => { c[parkStatus(p.park_code, visits)]++; });
+    return c;
+  }, [parks, visits]);
+  const rankByUse = (m: Record<string, string[]>, limit: number) => {
+    const freq: Record<string, number> = {};
+    parks.forEach((p) => (m[p.park_code] ?? []).forEach((x) => { freq[x] = (freq[x] ?? 0) + 1; }));
+    return Object.entries(freq).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n]) => n).slice(0, limit);
+  };
+  const topActivities = useMemo(() => rankByUse(activitiesMap, 40), [parks, activitiesMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const topTopics = useMemo(() => rankByUse(topicsMap, 60), [parks, topicsMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each park's NPS activities and topics, lowercase, for Picked for you's newer interests.
+  const parkTags = useMemo(() => {
+    if (filtersLoading) return null;
+    const m = new Map<string, Set<string>>();
+    for (const src of [activitiesMap, topicsMap]) {
+      for (const [code, names] of Object.entries(src)) {
+        const set = m.get(code) ?? new Set<string>();
+        names.forEach((n) => set.add(n.toLowerCase()));
+        m.set(code, set);
+      }
+    }
+    return m;
+  }, [activitiesMap, topicsMap, filtersLoading]);
 
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
@@ -775,77 +807,112 @@ function ParksPageContent() {
     );
   }
 
-  // Authenticated layout
+  // Authenticated layout: the v3 redesign's Explore (session 33). The date and
+  // greeting, the Sixty-Four card, the interests check-in, Picked for you and
+  // the collections, with Great in {month}, recent trips and trending in the
+  // right rail; then All parks with search, Filters (a dialog like the app's
+  // sheet) and sort.
+  const filterCount = (statusFilter !== "all" ? 1 : 0) + (stateFilter !== "all" ? 1 : 0)
+    + activityFilters.length + topicFilters.length;
   return (
-    <DesktopShell fullbleed>
-      <div style={{ display: "flex", height: "100%", overflow: "hidden" }}>
+    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} />}>
+      <div style={{ padding: "28px 32px 40px", maxWidth: 1040 }}>
+        <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
+        <SixtyFourCard parks={parks} visits={visits} />
+        <ExploreSections parks={parks} visits={visits} tags={parkTags} />
 
-        <FilterSidebar {...filterSidebarProps} />
-
-        <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-          <div style={{ padding: "28px 32px" }}>
-
-            {/* Header */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-                <div style={{ fontWeight: 900, fontSize: 30, color: "var(--ink)", letterSpacing: -0.8 }}>
-                  Explore the Parks
-                </div>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-mute)", fontWeight: 600 }}>
-                  {visitedCount} / {parks.length} visited
-                </div>
-              </div>
-            </div>
-
-            {/* Search bar + sort */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-              <div
+        <div style={{ marginTop: 34 }}>
+          <SectionTitle>All parks</SectionTitle>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 16px" }}>
+            <div
+              style={{
+                flex: 1, minWidth: 0, height: 38, boxSizing: "border-box",
+                display: "flex", alignItems: "center", gap: 10,
+                background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12,
+                padding: "0 14px",
+              }}
+            >
+              <Search size={15} style={{ color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search parks"
                 style={{
-                  flex: 1, minWidth: 0, height: 36, boxSizing: "border-box",
-                  display: "flex", alignItems: "center", gap: 10,
-                  background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12,
-                  padding: "0 14px",
+                  flex: 1, minWidth: 0, border: 0, outline: "none",
+                  background: "transparent", fontSize: 14.5,
+                  color: "var(--ink)", fontFamily: "var(--font-sans)",
                 }}
-              >
-                <Search size={15} style={{ color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search parks…"
-                  style={{
-                    flex: 1, minWidth: 0, border: 0, outline: "none",
-                    background: "transparent", fontSize: 14, fontWeight: 500,
-                    color: "var(--ink)", fontFamily: "var(--font-sans)",
-                  }}
-                />
-                {query && (
-                  <button onClick={() => setQuery("")} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-mute)", display: "flex", padding: 0 }}>
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-              {sortSelect}
+              />
+              {query && (
+                <button onClick={() => setQuery("")} aria-label="Clear search" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-mute)", display: "flex", padding: 0 }}>
+                  <X size={14} />
+                </button>
+              )}
             </div>
-
-            {parkGrid}
-
-            {/* Data attribution */}
-            <div style={{ padding: "20px 0 8px", borderTop: "0.5px solid var(--hairline)", marginTop: 28 }}>
-              <p style={{ fontSize: 11, color: "var(--ink-mute)", lineHeight: 1.6, margin: 0 }}>
-                Park information is sourced directly from the{" "}
-                <a href="https://www.nps.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                  National Park Service (NPS)
-                </a>
-                . Weather forecasts are provided by the{" "}
-                <a href="https://www.weather.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                  National Weather Service (NWS)
-                </a>
-                . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.
-              </p>
-            </div>
+            <button
+              onClick={() => setFiltersOpen(true)}
+              style={{
+                height: 38, padding: "0 14px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit",
+                display: "flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 600,
+                background: filterCount ? "var(--primary)" : "var(--surface)",
+                color: filterCount ? "#FFFBF1" : "var(--ink-soft)",
+                border: `0.5px solid ${filterCount ? "var(--primary)" : "var(--hairline)"}`,
+              }}
+            >
+              <SlidersHorizontal size={15} strokeWidth={2} />
+              Filters
+              {filterCount > 0 && (
+                <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: "#FFFBF1", color: "var(--primary)", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>
+                  {filterCount}
+                </span>
+              )}
+            </button>
+            {sortSelect}
           </div>
+
+          {parkGrid}
+        </div>
+
+        {/* Data attribution */}
+        <div style={{ padding: "20px 0 8px", borderTop: "0.5px solid var(--hairline)", marginTop: 28 }}>
+          <p style={{ fontSize: 12, color: "var(--ink-mute)", lineHeight: 1.6, margin: 0 }}>
+            Park information is sourced directly from the{" "}
+            <a href="https://www.nps.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              National Park Service (NPS)
+            </a>
+            . Weather forecasts are provided by the{" "}
+            <a href="https://www.weather.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              National Weather Service (NWS)
+            </a>
+            . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.
+          </p>
         </div>
       </div>
+
+      <ParkFiltersDialog
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        statuses={[
+          { key: "all", label: "All parks", count: parks.length },
+          { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
+          { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
+          { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
+        ]}
+        status={statusFilter}
+        onStatus={(k) => setStatusFilter(k as StatusFilter)}
+        regions={REGIONS.map(r => r.label)}
+        region={stateFilter}
+        onRegion={setStateFilter}
+        activities={topActivities}
+        pickedActivities={activityFilters}
+        onToggleActivity={toggleActivity}
+        topics={topTopics}
+        pickedTopics={topicFilters}
+        onToggleTopic={toggleTopic}
+        listsLoading={filtersLoading}
+        hasFilter={filterCount > 0}
+        onReset={() => { setStatusFilter("all"); setStateFilter("all"); setActivityFilters([]); setTopicFilters([]); }}
+      />
     </DesktopShell>
   );
 }
