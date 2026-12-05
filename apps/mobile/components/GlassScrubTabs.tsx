@@ -35,10 +35,12 @@ type TabsProps<T> = {
   size?: 'regular' | 'small';
 };
 
-// iOS (Dan, Dec 4): Apple's own segmented control (its drag-across-segments
-// and Liquid Glass lens are built in), in the design's colors: a warm track
-// and a lighter selected pill with ink text. The hand-built version below
-// stays for other platforms.
+// iOS (Dan, Dec 4): Apple's own segmented control, in its own colors. Its
+// drag-across-segments and Liquid Glass lens are built in. Custom track and
+// tint colors were tried and dropped (Dan, Dec 5): a backgroundColor paints
+// a square box behind the rounded track on iOS 26, and the tinted selected
+// segment was hard to see. The hand-built version below stays for other
+// platforms.
 export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
   if (Platform.OS === 'ios') return <NativeSegments {...props} />;
   return <ScrubTabs {...props} />;
@@ -58,12 +60,8 @@ function NativeSegments<T extends string | number>({ segments, active, onChange,
         onChange(seg.key);
       }}
       appearance={dark ? 'dark' : 'light'}
-      // The design's segmentTrack and selected colors (tokens.ts), as plain
-      // values: the native control can't take dynamic colors.
-      backgroundColor={dark ? '#2A2721' : '#E9E1CD'}
-      tintColor={dark ? '#3A362E' : '#FFFBF1'}
-      fontStyle={{ fontSize, fontWeight: '600', color: dark ? '#8E8676' : '#7A746A' }}
-      activeFontStyle={{ fontSize, fontWeight: '700', color: dark ? '#F2EBDB' : '#1B1A16' }}
+      fontStyle={{ fontSize, fontWeight: '600' }}
+      activeFontStyle={{ fontSize, fontWeight: '700' }}
       style={size === 'small' ? styles.nativeSmall : styles.native}
     />
   );
@@ -182,8 +180,9 @@ function ScrubTabs<T extends string | number>({ segments, active, onChange }: Ta
 }
 
 const styles = StyleSheet.create({
-  native: { height: 40 },
-  nativeSmall: { height: 34 },
+  // The system control's height on iOS 26, and a compact one.
+  native: { height: 36 },
+  nativeSmall: { height: 32 },
   track: {
     height: 34,
     borderRadius: 17,
