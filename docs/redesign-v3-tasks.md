@@ -372,6 +372,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
       - Notifications: the footer shows at both heights and fades while the sheet resizes; rows swipe like Mail.
       - Badge sharing and "who's been here" are popups in the badge popup's style.
       - Log a visit: room under Trip title, rating closer to its stars.
+      - Later on Dec 5: map dots' rings take a deeper shade of their status color; a swipe no longer opens a notification; the passport's tilt colors are much stronger; the park cover rests unzoomed and is taller on iPad; iPad's map panel is a floating card below the top tab bar with its pull pill showing and an Open full page button.
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
