@@ -16,6 +16,7 @@ import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { usePendingRequestCount } from '@/lib/friendRequests';
+import { markFeedSeen } from '@/lib/feedSeen';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
@@ -237,6 +238,12 @@ export default function FeedScreen() {
   }, [hasMore, isOnline]);
 
   useFocusEffect(useCallback(() => { loadFeedRef.current(); }, []));
+  // Friends' posts count as seen while the Feed is on screen, through the
+  // moment you leave it (the Feed tab's badge; lib/feedSeen.ts).
+  useFocusEffect(useCallback(() => {
+    markFeedSeen();
+    return () => markFeedSeen();
+  }, []));
 
   // React to connectivity changes without waiting for the next focus/tab-press:
   // coming back online quietly refetches (dropping the banner once fresh data
