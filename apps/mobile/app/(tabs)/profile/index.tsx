@@ -512,11 +512,13 @@ export default function ProfileScreen() {
   const compactHeader = (
     <Animated.View
       pointerEvents={compactShown && !passportOpen ? 'auto' : 'none'}
+      // Slides in from above with no fade: any ancestor below full opacity
+      // turns Liquid Glass off, which left the gear without its circle
+      // (Dan, Dec 4). Clamped so the spring's overshoot never opens a gap.
       style={[styles.compactHeader, {
         height: COMPACT_H,
         paddingTop: topInset,
-        opacity: compactAnim,
-        transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0] }) }],
+        transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0], extrapolate: 'clamp' }) }],
       }]}
     >
       <View style={styles.compactAvatarRing}>
