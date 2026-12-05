@@ -2571,6 +2571,15 @@ export function ParkProfileScreen({
               </View>
             );
           })()}
+          {/* A cue that the photo opens full screen (Dan, Dec 5); the whole
+              photo is the tap target. A plain dark circle, not glass: this
+              layer fades as the title collapses, and glass under a fade
+              renders no material. */}
+          {totalImgs > 0 && (
+            <View style={styles.heroExpand} pointerEvents="none">
+              <Ionicons name="expand" size={16} color="#FFFBF1" />
+            </View>
+          )}
         </Animated.View>
       </Animated.View>
 
@@ -3038,6 +3047,13 @@ const styles = StyleSheet.create({
   heroContent: {
     padding: 20,
     paddingBottom: 22,
+  },
+  heroExpand: {
+    position: 'absolute', right: 20, bottom: 22,
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+    borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.35)',
+    alignItems: 'center', justifyContent: 'center',
   },
   // Sentence case, as designed ("Utah"), not tracked capitals.
   heroDesignation: {
