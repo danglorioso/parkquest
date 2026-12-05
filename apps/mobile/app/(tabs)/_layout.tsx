@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
 import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
-import { DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { STATIC, usePalette } from '../../lib/palette';
 import { theme } from '../../lib/theme';
 import {
-  BAR_EDGE, LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, SEARCH_CIRCLE, useLogButtonBottom, useSearchCircleBottom,
+  BAR_EDGE, LOG_BUTTON_RIGHT, LOG_BUTTON_SIZE, PARK_SHEET_EVENT, SEARCH_CIRCLE, useLogButtonBottom, useSearchCircleBottom,
 } from '../../lib/tabBar';
 import { SearchOverlay } from '../../components/SearchOverlay';
 import { LineIcon } from '../../components/LineIcon';
@@ -29,14 +29,27 @@ function LogVisitButton() {
   const router = useRouter();
   const bottom = useLogButtonBottom();
   const [hasDraft, setHasDraft] = useState(false);
+  // Hidden while the map's park sheet is open on iPhone: its own Log a visit
+  // bar sits right where this floats (Dan, Dec 4). The map says when.
+  const [hidden, setHidden] = useState(false);
+  const fade = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     hasDrafts().then(setHasDraft);
     return onDraftsChanged(() => { hasDrafts().then(setHasDraft); });
   }, []);
 
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(PARK_SHEET_EVENT, (open: boolean) => setHidden(open));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(fade, { toValue: hidden ? 0 : 1, duration: 180, useNativeDriver: true }).start();
+  }, [hidden, fade]);
+
   return (
-    <View pointerEvents="box-none" style={[styles.fabWrap, { bottom }]}>
+    <Animated.View pointerEvents={hidden ? 'none' : 'box-none'} style={[styles.fabWrap, { bottom, opacity: fade }]}>
       <Pressable
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -54,7 +67,7 @@ function LogVisitButton() {
           </>
         )}
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 

@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
 import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
@@ -744,6 +744,14 @@ export default function MapScreen() {
   // at mid-screen (SHEET_PEEK in park/[id].tsx); at full height the sheet
   // covers them anyway.
   const controlsUp = useRef(new Animated.Value(0)).current;
+  // The floating + hides while a park sheet is open here on iPhone (the
+  // sheet's own Log a visit bar sits where it floats), and comes back when
+  // the sheet closes or another tab shows. iPad's side column doesn't overlap.
+  const sheetOver = !!selectedPark && !sidePanel;
+  useFocusEffect(useCallback(() => {
+    DeviceEventEmitter.emit(PARK_SHEET_EVENT, sheetOver);
+    return () => { DeviceEventEmitter.emit(PARK_SHEET_EVENT, false); };
+  }, [sheetOver]));
   useEffect(() => {
     Animated.timing(controlsUp, {
       // iPad's side column doesn't cover them, so they stay put.

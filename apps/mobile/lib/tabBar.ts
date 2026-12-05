@@ -61,3 +61,7 @@ export function useLogButtonBottom() {
   if (useTabBarOnTop()) return Math.max(insets.bottom, 12) + 12;
   return searchBottom + SEARCH_CIRCLE + 12;
 }
+
+/** The map emits this (true or false) as its park sheet opens and closes on iPhone. */
+export const PARK_SHEET_EVENT = 'pq-map-park-sheet';
+
