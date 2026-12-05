@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import MaskedView from '@react-native-masked-view/masked-view';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from '@/components/Avatar';
 import { GlassButton } from '@/components/GlassButton';
 import {
@@ -14,20 +16,24 @@ import {
   respondFriendRequest, dismissNotification, setNotificationRead,
   type NotificationItem, type NotificationType,
 } from '@/lib/api';
-import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/palette';
+import { STATIC as C, dyn, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
-const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; bg: string; color: string }> = {
-  friend_request:  { icon: 'person-add', bg: '#EDE9FE', color: '#7C3AED' },
-  friend_accepted: { icon: 'checkmark',  bg: '#D1FAE5', color: '#059669' },
-  like:            { icon: 'heart',      bg: '#FEE2E2', color: '#DC2626' },
-  comment:         { icon: 'chatbubble', bg: '#D1FAE5', color: '#059669' },
-  post:            { icon: 'location',   bg: '#DCFCE7', color: '#16A34A' },
-  visit_logged:    { icon: 'location',   bg: '#DCFCE7', color: '#16A34A' },
-  badge_earned:    { icon: 'trophy',     bg: '#FEF3C7', color: '#D97706' },
-  system:          { icon: 'sparkles',   bg: '#FEF3C7', color: '#D97706' },
-  recommendation:  { icon: 'sparkles',   bg: '#FEF3C7', color: '#D97706' },
+// Each type's badge on the avatar, as in the design: a solid color with a
+// white icon (green visit, red like, blue comment, gold badge, purple
+// friend request).
+const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; bg: string }> = {
+  friend_request:  { icon: 'person-add',          bg: '#7A5BA8' },
+  friend_accepted: { icon: 'checkmark',           bg: '#3F7D58' },
+  like:            { icon: 'heart',               bg: '#D9534F' },
+  comment:         { icon: 'chatbubble-outline',  bg: '#40698A' },
+  post:            { icon: 'location-outline',    bg: '#3F7D58' },
+  visit_logged:    { icon: 'location-outline',    bg: '#3F7D58' },
+  badge_earned:    { icon: 'star',                bg: '#D2A43A' },
+  system:          { icon: 'sparkles',            bg: '#D2A43A' },
+  recommendation:  { icon: 'sparkles',            bg: '#D2A43A' },
 };
+const AVATAR = 48;
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -59,6 +65,11 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
     };
     default: return { actorName: null, rest: n.metadata?.message ?? 'New notification' };
   }
+}
+
+// "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
+function shortPark(name: string) {
+  return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
 }
 
 const DISMISS_THRESHOLD = -80;
@@ -114,7 +125,7 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
   })).current;
 
   return (
-    <View style={{ overflow: 'hidden' }}>
+    <View style={styles.swipeWrap}>
       {/* Underlay stays invisible until the row has actually moved — the row
           above it is a TouchableOpacity, so its press-in dim would otherwise
           flash the unread/delete buttons through on every plain tap. */}
@@ -202,23 +213,23 @@ function NotificationRow({
     <TouchableOpacity
       activeOpacity={handlePress ? 0.7 : 1}
       onPress={handlePress}
-      style={styles.row}
+      style={[styles.row, !n.read && styles.rowUnread]}
     >
 
       {/* Avatar / type icon */}
       <View style={{ flexShrink: 0, alignSelf: 'flex-start', position: 'relative' }}>
         {n.actor_id ? (
           <TouchableOpacity onPress={goToActor} activeOpacity={0.7} hitSlop={4}>
-            <Avatar url={n.actor_avatar_url} name={actorName ?? undefined} size={40} />
+            <Avatar url={n.actor_avatar_url} name={actorName ?? undefined} size={AVATAR} />
           </TouchableOpacity>
         ) : (
           <View style={[styles.typeCircle, { backgroundColor: cfg.bg }]}>
-            <Ionicons name={cfg.icon} size={18} color={cfg.color} />
+            <Ionicons name={cfg.icon} size={22} color="#FFFFFF" />
           </View>
         )}
         {n.actor_id && (
           <View style={[styles.typeDot, { backgroundColor: cfg.bg }]}>
-            <Ionicons name={cfg.icon} size={8} color={cfg.color} />
+            <Ionicons name={cfg.icon} size={11} color="#FFFFFF" />
           </View>
         )}
       </View>
@@ -241,10 +252,27 @@ function NotificationRow({
             </Text>
           ) : n.type === 'badge_earned' ? (
             <>
-              {n.metadata?.badge_emoji ? <Text>{n.metadata.badge_emoji} </Text> : null}
-              <Text>You earned the </Text>
+              <Text>You earned the badge </Text>
               <Text style={styles.rowTextBold}>{n.metadata?.badge_name ?? 'badge'}</Text>
-              <Text> badge!</Text>
+            </>
+          ) : (n.type === 'like' || n.type === 'comment') && n.park_name ? (
+            // "liked your post about Joshua Tree", "commented on your
+            // Yosemite visit", as in the design.
+            <>
+              {actorName ? (
+                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+              ) : null}
+              {n.type === 'like' ? (
+                <>
+                  <Text> liked your post about </Text>
+                  <Text style={styles.rowTextBold}>{shortPark(n.park_name)}</Text>
+                </>
+              ) : (
+                <>
+                  <Text> commented on </Text>
+                  <Text style={styles.rowTextBold}>your {shortPark(n.park_name)} visit</Text>
+                </>
+              )}
             </>
           ) : (n.type === 'post' || n.type === 'visit_logged') && n.park_name ? (
             <>
@@ -413,8 +441,8 @@ const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[
   { key: 'badges', label: 'Badges', types: ['badge_earned'] },
 ];
 
-// The Notifications sheet (v3 redesign), a native sheet at medium and large
-// (SHEET.mediumLarge). The title and ✕, "Mark all read" on its own line, and
+// The Notifications sheet (v3 redesign), a native Liquid Glass sheet at
+// medium and large (SHEET.mediumLargeGlass). The title and ✕, "Mark all read" on its own line, and
 // one line of filter chips float over the list, with the push status at the
 // bottom; react-native-screens sizes the sheet's first scroll view (the list)
 // to the whole sheet. Opening it no longer marks everything read: unread rows
@@ -521,13 +549,27 @@ export function NotificationsSheet() {
     } catch { /* keep the optimistic unread state */ }
   }, []);
 
+  // The sheet is Liquid Glass (see SHEET.mediumLargeGlass), so the header
+  // and footer have no fill of their own: the list fades out under them
+  // instead of showing through.
+  const listMask = (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: Math.max(0, headerH - 8) }} />
+      <LinearGradient colors={['transparent', '#000']} style={{ height: 12 }} />
+      <View style={{ flex: 1, backgroundColor: '#000' }} />
+      <LinearGradient colors={['#000', 'transparent']} style={{ height: 12 }} />
+      <View style={{ height: Math.max(0, footerH - 8) }} />
+    </View>
+  );
+
   return (
     <>
+      <MaskedView style={{ flex: 1 }} maskElement={listMask}>
       <FlatList
         data={loading ? [] : shown}
         keyExtractor={n => String(n.id)}
-        style={{ flex: 1, backgroundColor: C.bg }}
-        contentContainerStyle={{ paddingTop: headerH, paddingBottom: footerH + 12 }}
+        style={{ flex: 1, backgroundColor: 'transparent' }}
+        contentContainerStyle={{ paddingTop: headerH + 2, paddingBottom: footerH + 12 }}
         ListEmptyComponent={loading ? (
           <View style={styles.centerBox}><ActivityIndicator color={C.inkMute} /></View>
         ) : (
@@ -554,6 +596,7 @@ export function NotificationsSheet() {
           </SwipeableRow>
         )}
       />
+      </MaskedView>
 
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
         <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
@@ -564,7 +607,7 @@ export function NotificationsSheet() {
             </GlassButton>
           </View>
           <TouchableOpacity onPress={markAllRead} disabled={!unread} style={styles.markAll} hitSlop={6}>
-            <Ionicons name="checkmark" size={15} color={unread ? T.primary : C.inkMute} />
+            <Ionicons name="checkmark" size={17} color={unread ? T.primary : C.inkMute} />
             <Text style={[styles.markAllText, { color: unread ? T.primary : C.inkMute }]}>Mark all read</Text>
           </TouchableOpacity>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
@@ -582,7 +625,7 @@ export function NotificationsSheet() {
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         <TouchableOpacity
-          style={[styles.permFooter, { paddingBottom: 11 + insets.bottom }]}
+          style={[styles.permFooter, { paddingBottom: 14 + insets.bottom }]}
           onPress={() => Linking.openURL('app-settings:')}
           activeOpacity={0.8}
           onLayout={e => setFooterH(e.nativeEvent.layout.height)}
@@ -590,7 +633,7 @@ export function NotificationsSheet() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons
               name={pushStatus === 'granted' ? 'notifications-outline' : 'notifications-off-outline'}
-              size={14}
+              size={16}
               color={C.inkMute}
             />
             <Text style={styles.permFooterLabel}>
@@ -600,7 +643,7 @@ export function NotificationsSheet() {
               </Text>
             </Text>
           </View>
-          <Text style={[styles.permFooterAction, { color: T.primary }]}>Manage</Text>
+          <Text style={styles.permFooterAction}>Manage</Text>
         </TouchableOpacity>
       </View>
     </>
@@ -620,16 +663,17 @@ const makeStyles = (T: Colors) => StyleSheet.create({
     fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15,
   },
 
+  // Rows are inset, rounded cards on the glass, as in the design.
+  swipeWrap: { overflow: 'hidden', marginHorizontal: 12, marginBottom: 4, borderRadius: 18 },
   swipeUnderlay: {
     ...StyleSheet.absoluteFillObject,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: C.surfaceAlt,
   },
   // Wider than the exposed area so rubber-band overshoot never reveals a gap;
   // the inner wrappers keep the icon/label centered within the exposed strip.
   unreadAction: {
-    width: 160,
+    width: UNREAD_ACTION_WIDTH + 24,
     backgroundColor: '#2563EB',
     justifyContent: 'center',
     alignItems: 'flex-start',
@@ -643,7 +687,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
     fontSize: 11, fontWeight: '700', color: '#fff',
   },
   dismissAction: {
-    width: 160,
+    width: UNREAD_ACTION_WIDTH + 24,
     backgroundColor: '#DC2626',
     justifyContent: 'center',
     alignItems: 'flex-end',
@@ -656,16 +700,14 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   // Sheet header (v3 redesign): the title and ✕, then Mark all read on its
   // own line, then one line of filter chips. It floats over the list.
   sheetTop: {
-    backgroundColor: C.bg,
-    paddingTop: 22, paddingBottom: 10,
-    borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft,
+    paddingTop: 22, paddingBottom: 12,
   },
   sheetTitleRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18,
   },
   sheetTitle: {
-    fontWeight: '800', fontSize: 24, color: C.ink, letterSpacing: -0.5,
+    fontWeight: '800', fontSize: 28, color: C.ink, letterSpacing: -0.6,
   },
   // 44pt Liquid Glass circle; GlassIconBg is the fill.
   closeBtn: {
@@ -675,39 +717,41 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   },
   markAll: {
     flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start',
-    paddingHorizontal: 18, paddingTop: 4, paddingBottom: 10,
+    paddingHorizontal: 18, paddingTop: 2, paddingBottom: 14,
   },
-  markAllText: { fontSize: 14, fontWeight: '700' },
-  chips: { gap: 6, paddingHorizontal: 18 },
+  markAllText: { fontSize: 16, fontWeight: '700' },
+  chips: { gap: 6, paddingHorizontal: 16 },
   chip: {
-    paddingHorizontal: 13, paddingVertical: 7, borderRadius: 100,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100,
+    backgroundColor: dyn('rgba(255,255,255,0.5)', 'rgba(255,255,255,0.08)'),
+    borderWidth: 0.5, borderColor: C.hairline,
   },
-  chipText: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
+  chipText: { fontSize: 15, fontWeight: '600', color: C.inkSoft },
 
   // Rows
   row: {
-    flexDirection: 'row', gap: 12,
-    paddingHorizontal: 18, paddingVertical: 13,
+    flexDirection: 'row', gap: 14,
+    paddingHorizontal: 14, paddingVertical: 14,
     position: 'relative',
-    backgroundColor: C.surface,
   },
+  // Unread: a faint card behind the row, and the green dot.
+  rowUnread: { backgroundColor: dyn('rgba(60,72,58,0.07)', 'rgba(255,255,255,0.07)') },
   unreadDot: {
-    width: 9, height: 9, borderRadius: 5, alignSelf: 'center',
-    backgroundColor: T.primary,
+    width: 9, height: 9, borderRadius: 5, alignSelf: 'flex-start', marginTop: 7,
+    backgroundColor: C.visited,
   },
   typeCircle: {
-    width: 40, height: 40, borderRadius: 20,
+    width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2,
     alignItems: 'center', justifyContent: 'center',
   },
   typeDot: {
-    position: 'absolute', bottom: -1, right: -1,
-    width: 17, height: 17, borderRadius: 9,
-    borderWidth: 1.5, borderColor: C.surface,
+    position: 'absolute', bottom: -3, right: -3,
+    width: 22, height: 22, borderRadius: 11,
+    borderWidth: 2, borderColor: dyn('#FFFFFF', '#2A2721'),
     alignItems: 'center', justifyContent: 'center',
   },
-  rowText: { fontSize: 13.5, color: C.ink, lineHeight: 19 },
-  rowTextBold: { fontWeight: '700', fontSize: 13.5, color: C.ink },
+  rowText: { fontSize: 16, color: C.ink, lineHeight: 21 },
+  rowTextBold: { fontWeight: '700', fontSize: 16, color: C.ink },
   excerptWrap: {
     backgroundColor: C.surfaceAlt, borderRadius: 8,
     paddingHorizontal: 9, paddingVertical: 5,
@@ -716,7 +760,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   rowExcerpt: {
     fontSize: 13, color: C.inkSoft, fontStyle: 'italic',
   },
-  rowTime: { fontSize: 13, color: C.inkMute, marginTop: 1 },
+  rowTime: { fontSize: 14, color: C.inkMute, marginTop: 2 },
 
   // Friend request
   actionRow: { flexDirection: 'row', gap: 7, marginTop: 8 },
@@ -739,13 +783,11 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   // Push permission
   permFooter: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingVertical: 11,
-    borderTopWidth: 0.5, borderTopColor: C.hairlineSoft,
-    backgroundColor: C.surface,
-    marginTop: 0,
+    paddingHorizontal: 18, paddingTop: 14,
+    borderTopWidth: 0.5, borderTopColor: C.hairline,
   },
-  permFooterLabel: { fontSize: 13, color: C.inkMute },
-  permFooterAction: { fontSize: 13, color: C.inkMute, fontWeight: '600' },
+  permFooterLabel: { fontSize: 15, color: C.inkSoft },
+  permFooterAction: { fontSize: 15, color: C.ink, fontWeight: '700' },
 
   // Empty / loading — sized to content (not a fixed height) so an empty/loading
   // sheet doesn't reserve a huge block of blank space before the footer below it.

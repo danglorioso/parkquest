@@ -28,6 +28,15 @@ export const SHEET = {
     // Fills the sheet at either height (see large below).
     contentStyle: { backgroundColor: STATIC.bg, bottom: 0 },
   },
+  // mediumLarge on the sheet's own Liquid Glass: the screen draws no
+  // background, so the system material shows through (Notifications, as in
+  // the design).
+  mediumLargeGlass: {
+    presentation: 'formSheet',
+    sheetAllowedDetents: [0.5, 1.0],
+    sheetGrabberVisible: true,
+    contentStyle: { backgroundColor: 'transparent', bottom: 0 },
+  },
   large: {
     presentation: 'formSheet',
     sheetAllowedDetents: [1.0],
