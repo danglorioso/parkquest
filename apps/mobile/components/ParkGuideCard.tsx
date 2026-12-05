@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import {
-  INTEREST_COLLECTIONS, INTERESTS, busyLevel, busyRanges, type Collection, type InterestId, type ParkVisitation,
+  INTEREST_COLLECTIONS, INTERESTS, busyLevel, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
 } from '@parkquest/types';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { activeInterests, cachedInterests, loadInterests } from '@/lib/interests';
@@ -21,6 +21,7 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const BAR_MAX = 56;
 const BAR_MIN = 6;
+const LEVEL_OPACITY: Record<BusyLevel, number> = { busy: 1, shoulder: 0.5, quiet: 0.2 };
 
 type Status = 'visited' | 'bucketList' | 'notVisited';
 
@@ -100,15 +101,9 @@ export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: 
               return (
                 <View key={i} style={styles.barCol}>
                   <View style={styles.barSlot}>
-                    <View style={[
-                      styles.bar,
-                      { height: h },
-                      level === 'busy' ? { backgroundColor: C.visited }
-                        : level === 'shoulder' ? { backgroundColor: C.visited, opacity: 0.55 }
-                          : { backgroundColor: C.surfaceAlt },
-                      isNow && { borderWidth: 2, borderColor: T.accent, opacity: 1 },
-                      isNow && level === 'quiet' && { backgroundColor: 'transparent' },
-                    ]} />
+                    <View style={[styles.bar, { height: h, opacity: LEVEL_OPACITY[level] }]} />
+                    {/* This month: an outline over the bar, so its shade still shows. */}
+                    {isNow && <View style={[styles.barNow, { height: h, borderColor: T.accent }]} />}
                   </View>
                   <Text style={[styles.letter, isNow && { color: T.accent, fontWeight: '800' }]}>{LETTERS[i]}</Text>
                 </View>
@@ -140,7 +135,8 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', gap: 4 },
   barCol: { flex: 1, alignItems: 'center', gap: 6 },
   barSlot: { height: BAR_MAX, width: '100%', justifyContent: 'flex-end' },
-  bar: { width: '100%', borderRadius: 6 },
+  bar: { width: '100%', borderRadius: 6, backgroundColor: C.visited },
+  barNow: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 6, borderWidth: 2 },
   letter: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   nowLine: { fontSize: 14, color: C.inkSoft },
   source: { fontSize: 12, color: C.inkMute },
