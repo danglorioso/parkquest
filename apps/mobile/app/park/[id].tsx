@@ -216,9 +216,13 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, defaultOpen = true }: {
+  title: string; children: React.ReactNode;
+  /** Less-used sections start collapsed (Dan, Dec 5). */
+  defaultOpen?: boolean;
+}) {
   const C = useColors();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(defaultOpen);
   // LayoutAnimation.configureNext (tried first) only reliably animates the
   // chevron's own transform update — under the New Architecture / Fabric,
   // it's a well-known gap that LayoutAnimation doesn't animate layout shifts
@@ -229,7 +233,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   // measured height — that's a real Animated.timing on an actual layout
   // property, which always animates regardless of architecture.
   const [contentHeight, setContentHeight] = useState(0);
-  const anim = useRef(new Animated.Value(1)).current;
+  const anim = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
   const animating = useRef(false);
   // Mirrors animating.current into real state — needed because the clip
   // container's height style (below) has to CHOOSE, per render, between
@@ -2041,14 +2045,14 @@ export function ParkProfileScreen({
 
         {/* ── Topics ───────────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.topics && nps.topics.length > 0 ? (
-          <Section title="Topics">
+          <Section title="Topics" defaultOpen={false}>
             <ChipGrid items={nps.topics} muted />
           </Section>
         ) : null}
 
         {/* ── Operating hours ───────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.operatingHours && nps.operatingHours.length > 0 ? (
-          <Section title="Operating hours">
+          <Section title="Operating hours" defaultOpen={false}>
             {nps.operatingHours.map((h, hi) => (
               <View key={hi} style={[styles.hoursCard, hi < nps.operatingHours.length - 1 && { marginBottom: 10 }]}>
                 {nps.operatingHours.length > 1 && (
@@ -2147,7 +2151,7 @@ export function ParkProfileScreen({
 
         {/* ── Entrance fees ─────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.entranceFees && nps.entranceFees.length > 0 ? (
-          <Section title="Entrance fees">
+          <Section title="Entrance fees" defaultOpen={false}>
             {nps.entranceFees.map((fee, fi) => (
               <View key={fi} style={[styles.feeRow, fi < nps.entranceFees.length - 1 && { marginBottom: 12 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
@@ -2166,7 +2170,7 @@ export function ParkProfileScreen({
 
         {/* ── Directions ───────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.directionsInfo ? (
-          <Section title="Directions">
+          <Section title="Directions" defaultOpen={false}>
             <Text style={styles.bodyText}>{nps.directionsInfo}</Text>
             {nps.directionsUrl ? (
               <TouchableOpacity
@@ -2182,7 +2186,7 @@ export function ParkProfileScreen({
 
         {/* ── Contact ───────────────────────────────────────────────────────── */}
         {!npsLoaded ? null : (nps?.phone || nps?.email || nps?.url) ? (
-          <Section title="Contact">
+          <Section title="Contact" defaultOpen={false}>
             <View style={{ gap: 10 }}>
               {nps.phone ? (
                 <TouchableOpacity
