@@ -63,8 +63,9 @@ interface TripVisit {
   is_bucket_list: boolean;
   visited_date: string | null;
   visited_date_precision?: DatePrecision;
-  photos?: { url: string }[] | null;
-  cover_photo?: { url: string } | null;
+  /** Photo URLs (strings, as /api/visits returns them). */
+  photos?: string[] | null;
+  cover_photo?: string | null;
 }
 
 export function ExploreMore({ parks, visits }: { parks: ExplorePark[]; visits: TripVisit[] }) {
@@ -125,7 +126,8 @@ function RecentTrips({ trips, byCode }: { trips: TripVisit[]; byCode: Map<string
         {recent.map(v => {
           const park = byCode.get(v.park_code);
           const photoCount = v.photos?.length ?? 0;
-          const src = v.cover_photo?.url ?? v.photos?.[0]?.url ?? npsImage(park?.image_url ?? null);
+          // Your own photo first (the cover, else the first), then the park's.
+          const src = v.cover_photo ?? v.photos?.[0] ?? npsImage(park?.image_url ?? null);
           return (
             <TouchableOpacity
               key={v.id}
