@@ -3,10 +3,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 export type Palette = "forest" | "canyon" | "glacier" | "dusk";
+/** Light, Dark, or Automatic (follows the system), as in the app's Settings → Appearance. */
+export type ThemeMode = "light" | "dark" | "system";
 
 interface ThemeContextValue {
+  /** Whether dark is showing right now (for Automatic, what the system says). */
   dark: boolean;
   setDark: (v: boolean) => void;
+  mode: ThemeMode;
+  setMode: (m: ThemeMode) => void;
   palette: Palette;
   setPalette: (p: Palette) => void;
 }
@@ -14,9 +19,21 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue>({
   dark: false,
   setDark: () => {},
+  mode: "light",
+  setMode: () => {},
   palette: "forest",
   setPalette: () => {},
 });
+
+const systemDark = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+/** The saved mode. `pq-theme` since the v3 redesign; before that only `pq-dark` (1 / 0). */
+function savedMode(): ThemeMode {
+  const m = localStorage.getItem("pq-theme");
+  if (m === "light" || m === "dark" || m === "system") return m;
+  return localStorage.getItem("pq-dark") === "1" ? "dark" : "light";
+}
 
 export const useTheme = () => useContext(ThemeContext);
 
@@ -57,27 +74,48 @@ function applyPalette(p: Palette, dark: boolean) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [dark, setDarkState] = useState(false);
+  const [mode, setModeState] = useState<ThemeMode>("light");
   const [palette, setPaletteState] = useState<Palette>("forest");
 
   useEffect(() => {
     try {
-      const savedDark = localStorage.getItem("pq-dark") === "1";
-      const savedPalette = (localStorage.getItem("pq-palette") ?? "forest") as Palette;
-      setDarkState(savedDark);
-      setPaletteState(savedPalette);
+      const m = savedMode();
+      setModeState(m);
+      setDarkState(m === "dark" || (m === "system" && systemDark()));
+      setPaletteState((localStorage.getItem("pq-palette") ?? "forest") as Palette);
       // DOM is already set by the inline script in layout — just sync state
     } catch {
       /* ignore */
     }
   }, []);
 
-  const setDark = (v: boolean) => {
-    setDarkState(v);
-    try { localStorage.setItem("pq-dark", v ? "1" : "0"); } catch {}
-    applyDark(v);
+  // Automatic follows the system as it changes (e.g. at sunset).
+  useEffect(() => {
+    if (mode !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      setDarkState(mq.matches);
+      applyDark(mq.matches);
+      applyPalette(palette, mq.matches);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [mode, palette]);
+
+  const setMode = (m: ThemeMode) => {
+    const d = m === "dark" || (m === "system" && systemDark());
+    setModeState(m);
+    setDarkState(d);
+    try {
+      localStorage.setItem("pq-theme", m);
+      localStorage.setItem("pq-dark", d ? "1" : "0");
+    } catch {}
+    applyDark(d);
     // Palette primaries swap to their brightened dark variants
-    applyPalette(palette, v);
+    applyPalette(palette, d);
   };
+
+  const setDark = (v: boolean) => setMode(v ? "dark" : "light");
 
   const setPalette = (p: Palette) => {
     setPaletteState(p);
@@ -86,7 +124,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ThemeContext.Provider value={{ dark, setDark, palette, setPalette }}>
+    <ThemeContext.Provider value={{ dark, setDark, mode, setMode, palette, setPalette }}>
       {children}
     </ThemeContext.Provider>
   );
