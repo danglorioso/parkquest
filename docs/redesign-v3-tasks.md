@@ -251,7 +251,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Under Reduce Motion, both use fades only.
   - Checked in the simulator with made-up moments (one stamp with a badge, five past trips, the badge alone). Not yet after a real log, or the taps (Share, Done, the badge row).
 - [x] **24. Search and notifications**
-  - [x] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also puts an unread dot on the You tab (`NativeTabs` has `Badge`).
+  - [x] Search stays an overlay over the current page, opened from the tab bar's circle (`SearchButton` in `app/(tabs)/_layout.tsx`), not a page. Notifications as a native sheet with `SHEET.mediumLarge`. The design also put an unread dot on the You tab; Dan removed it in the device pass (Dec 4), since the You page has no bell. The bells on Explore and Feed carry the count.
     - Search keeps its overlay (and session 11's keyboard fixes). Notifications is `app/notifications.tsx` with `SHEET.mediumLarge`, which now also fills the sheet (`contentStyle: { bottom: 0 }`); the bell just opens it.
     - The You tab shows a dot while anything is unread (`useUnreadCount()` in `NotificationCenter.tsx`, shared with the bells). An empty badge text means no badge in react-native-screens, so it's a space.
   - [x] Search screen
