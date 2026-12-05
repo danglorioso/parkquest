@@ -18,6 +18,8 @@ import { cachedCollections, loadCollections } from '@/lib/collections';
 //   with this month outlined.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+// Each park's visitor counts, kept for the session: they change yearly.
+const visitationCache = new Map<string, ParkVisitation>();
 const LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const BAR_MAX = 56;
 const BAR_MIN = 6;
@@ -36,16 +38,18 @@ export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: 
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
-  const [visitation, setVisitation] = useState<ParkVisitation | null>(null);
+  const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${BASE}/api/parks/${parkCode}/visitation`)
-      .then(r => (r.ok ? r.json() as Promise<ParkVisitation> : null))
-      .then(v => { if (!cancelled) setVisitation(v); })
-      .catch(() => {});
+    if (!visitationCache.has(parkCode)) {
+      fetch(`${BASE}/api/parks/${parkCode}/visitation`)
+        .then(r => (r.ok ? r.json() as Promise<ParkVisitation> : null))
+        .then(v => { if (v) visitationCache.set(parkCode, v); if (!cancelled) setVisitation(v); })
+        .catch(() => {});
+    }
     if (!collections) loadCollections().then(c => { if (!cancelled && c) setCollections(c); });
     getTokenRef.current().then(tok => {
       if (tok) loadInterests(tok).then(s => { if (!cancelled) setInterests(activeInterests(s)); });

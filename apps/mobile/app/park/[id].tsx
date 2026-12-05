@@ -81,6 +81,8 @@ function linearToSrgb(v: number): number {
 // Hero photo url → a detailed blurhash of a tiny copy, for the session (see
 // headerLight).
 const heroHashCache = new Map<string, string>();
+// Each park's "who's visited", from this session (see visitors).
+const visitorsCache = new Map<string, ParkVisitorsSummary>();
 // The tiny copy of a hero photo the header reads its brightness from:
 // nps.gov resizes on request, so this is a few KB and quick to encode.
 // Any other host uses the photo itself.
@@ -683,7 +685,9 @@ export function ParkProfileScreen({
   // Flips true if the frozen title's one line can't fit the full park name —
   // it then re-renders with "National" abbreviated instead of an ellipsis.
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
-  const [visitors, setVisitors] = useState<ParkVisitorsSummary | null>(null);
+  // Seeded from this session's last look at the park, so reopening shows it
+  // straight away (Dan, Dec 5: it came in well after everything else).
+  const [visitors, setVisitors] = useState<ParkVisitorsSummary | null>(() => visitorsCache.get(id) ?? null);
   const [showFriendsSheet, setShowFriendsSheet] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const isOnline = useIsOnline();
@@ -761,13 +765,16 @@ export function ParkProfileScreen({
       // best-effort path to the SAME setters, so firing both is harmless.
       parkPromise.then(setPark).catch(() => {}).finally(() => setParkLoaded(true));
       npsPromise.then(setNps).catch(() => {}).finally(() => setNpsLoaded(true));
+      // Who's visited shows as soon as it lands too, not after all five.
+      const visitorsPromise = apiFetch<ParkVisitorsSummary>(`/api/parks/${id}/visitors`, tok);
+      visitorsPromise.then(v => { visitorsCache.set(id, v); setVisitors(v); }).catch(() => {});
 
       const [parkData, npsData, visitsData, postsData, visitorsData] = await Promise.allSettled([
         parkPromise,
         npsPromise,
         apiFetch<Visit[]>('/api/visits', tok),
         apiFetch<FeedPost[]>(`/api/feed?park=${id}`, tok),
-        apiFetch<ParkVisitorsSummary>(`/api/parks/${id}/visitors`, tok),
+        visitorsPromise,
       ]);
 
       // Live fetch succeeded for both — clear any previous "showing offline data"
@@ -815,7 +822,7 @@ export function ParkProfileScreen({
 
       // No offline fallback here by design (see the !isOnline branch above) —
       // just hide the mutuals section if this particular call didn't land.
-      setVisitors(visitorsData.status === 'fulfilled' ? visitorsData.value : null);
+      setVisitors(visitorsData.status === 'fulfilled' ? visitorsData.value : (visitorsCache.get(id) ?? null));
     } catch (e) {
       console.error('Park detail load failed:', e);
     } finally {

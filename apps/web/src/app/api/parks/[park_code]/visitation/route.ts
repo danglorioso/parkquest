@@ -59,7 +59,10 @@ export async function GET(
       months,
       years: years.map(([y]) => y).sort((a, b) => a - b),
     };
-    return NextResponse.json(body);
+    // Public and yearly, so Vercel's CDN can answer repeat requests at once.
+    return NextResponse.json(body, {
+      headers: { 'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800' },
+    });
   } catch (error) {
     console.error('Error fetching NPS visitation:', error);
     return NextResponse.json(empty(park_code));
