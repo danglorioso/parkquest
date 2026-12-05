@@ -72,9 +72,9 @@ const N_HUES = 4;
 const LINE_INTENSITY = 0.45;
 // How bright the passport's rainbow gets while the phone is tilting (see
 // waveInk below).
-const MOVING_INTENSITY = 0.55;
-const hueStops = (offsetDeg: number) =>
-  [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, 0.85, 0.62));
+const MOVING_INTENSITY = 0.9;
+const hueStops = (offsetDeg: number, vivid = false) =>
+  [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
 // One proven wave-hump shape, 400 units wide — tiled horizontally across
 // whatever span is needed, so density scales with the card's real measured
@@ -499,6 +499,8 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   ).current;
   // Unbounded hue phase, advanced by tilt deltas — see the listener below.
   const phaseRef = useRef(REST_PHASE);
+  // How lively the passport's shimmer is: raised by tilting, decays when still.
+  const energyRef = useRef(0);
   const prevRotRef = useRef<{ beta: number; gamma: number } | null>(null);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
@@ -537,19 +539,27 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         // Orientation flips (gamma's sign jump past vertical) read as huge
         // deltas — skip them so the colors don't leap a cycle in one frame.
         if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) return;
-        phaseRef.current += (db + dg) * PHASE_GAIN;
+        // The passport (waveInk) cycles hues twice as fast (Dan, Dec 5: make
+        // it obvious that tilting does something).
+        phaseRef.current += (db + dg) * PHASE_GAIN * (waveInk ? 2 : 1);
 
-        // Shimmer brightness tracks how fast you're tilting right now.
+        // Shimmer brightness tracks how fast you're tilting right now. On
+        // the passport it's far more sensitive, and it lingers: it jumps up
+        // with movement and fades out over about a second.
         const rateMag = clamp((Math.abs(db) + Math.abs(dg)) / 0.02, 0, 1);
+        if (waveInk) {
+          const sensitive = clamp((Math.abs(db) + Math.abs(dg)) / 0.006, 0, 1);
+          energyRef.current = Math.max(sensitive, energyRef.current * 0.9);
+        }
+        const energy = waveInk ? energyRef.current : rateMag;
         Animated.timing(glow, {
-          toValue: 0.10 + rateMag * 0.34, duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          toValue: 0.10 + energy * (waveInk ? 0.6 : 0.34), duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
         }).start();
 
         // Over the passport's solid gold line work (waveInk), the rainbow
-        // sits faint at rest, so it also brightens while you tilt and
-        // settles back when you stop (Dan, Dec 5: at rest-level only, the
-        // tilt barely showed). Without waveInk, constant as before.
-        const level = waveInk ? intensity + rateMag * (MOVING_INTENSITY - intensity) : intensity;
+        // sits faint at rest and brightens strongly while you tilt.
+        // Without waveInk, constant as before.
+        const level = waveInk ? intensity + energy * (MOVING_INTENSITY - intensity) : intensity;
         crossfadeWeights(phaseRef.current, N_HUES).forEach((wt, i) => {
           Animated.timing(hueGlows[i], {
             toValue: wt * level, duration: waveInk ? UPDATE_MS * 3 : UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
@@ -596,14 +606,14 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none">
         <Defs>
           <LinearGradient id={`hue${vi}`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={w} y2={0}>
-            {hueStops(vi * (360 / N_HUES)).map((color, si) => (
+            {hueStops(vi * (360 / N_HUES), !!waveInk).map((color, si) => (
               <Stop key={si} offset={si / 4} stopColor={color} />
             ))}
           </LinearGradient>
         </Defs>
         <G rotation={waveTurn} origin={[w / 2, h / 2]}>
           {layers.rowsA.map((d, i) => (
-            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.7 : 1} fill="none" />
+            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={1} fill="none" />
           ))}
         </G>
       </Svg>
