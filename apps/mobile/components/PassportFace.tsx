@@ -39,6 +39,10 @@ const CREAM = '#FFFCF2';
 const CREAM_SOFT = '#CDC4B1';
 const CREAM_MRZ = 'rgba(232,226,204,0.78)';
 const RULE = 'rgba(232,226,204,0.32)';
+/** The face's type colors, for things drawn beside it (the share image). */
+export const PASSPORT_INK = {
+  cream: '#FFFCF2', soft: '#CDC4B1', mrz: 'rgba(232,226,204,0.78)', gold: '#EFCB80',
+} as const;
 // Gold foil, peach at one end and pale gold at the other.
 const FOIL = ['#ECB6A2', '#E2AB55', '#EFCB80', '#F3DA9F'] as const;
 // The microprint band: the same foil, repeated so it ripples along the line.
@@ -111,6 +115,11 @@ export interface PassportFaceProps {
   onShare?: () => void;
   onStatsLayout?: (rect: PassportStatsRect) => void;
   onAvatarLayout?: (rect: PassportStatsRect) => void;
+  /** More of the passport between the ticks and the MRZ (the share image's
+      stamps and footer). */
+  extra?: ReactNode;
+  /** Fill the parent's height, with the MRZ at the bottom (the share image). */
+  fill?: boolean;
 }
 
 /** Up to two initials, "Cliff Hanger" → "CH". */
@@ -141,7 +150,7 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, onStatsLayout, onAvatarLayout,
+  onShare, onStatsLayout, onAvatarLayout, extra, fill,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
@@ -173,6 +182,7 @@ export function PassportFace({
     <View
       ref={rootViewRef}
       collapsable={false}
+      style={fill ? { flex: 1 } : undefined}
       onLayout={e => {
         const { x, y } = e.nativeEvent.layout;
         rootOffset.current = { x, y };
@@ -294,6 +304,8 @@ export function PassportFace({
         </Svg>
       </View>
 
+      {extra ? <View style={[st.extra, fill && { flex: 1 }]}>{extra}</View> : null}
+
       <DashedRule />
       <View style={st.mrz}>
         <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip">{mrzLine1}</Text>
@@ -337,6 +349,7 @@ const st = StyleSheet.create({
   statOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   // The slash's own side bearings differ, so these margins even the gaps.
   statSlash: { marginLeft: 1.5, marginRight: 2.5 },
+  extra: { paddingHorizontal: PAD_H, paddingBottom: 16 },
   mrz: { paddingHorizontal: PAD_H, paddingTop: 13, paddingBottom: 16 },
   mrzText: {
     fontFamily: 'JetBrainsMono_400Regular',

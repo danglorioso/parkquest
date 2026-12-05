@@ -17,7 +17,7 @@ import {
 } from '@/components/PassportExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
-import { useColors } from '@/lib/palette';
+import { PASSPORT_INK } from '@/components/PassportFace';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
@@ -28,7 +28,11 @@ import type { CustomStampGlyph } from '@parkquest/types';
 // it (profile page's passport card or the passport screen itself).
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-const GOLD = '#F0C550';
+// The passport's own colors (v3 redesign): a darker olive than the card's
+// cover, so the card stands out, and the card's cream type.
+const SCREEN_BG = '#1E2A1F';
+const INK = PASSPORT_INK.cream;
+const INK_SOFT = PASSPORT_INK.soft;
 
 interface Park {
   park_code: string;
@@ -65,7 +69,6 @@ function PassportShareInner() {
   const { user } = useUser();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const T = useColors();
 
   const [data, setData] = useState<PassportExportData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -245,7 +248,7 @@ function PassportShareInner() {
 
   return (
     <View
-      style={[st.screen, { backgroundColor: T.primaryDeep, paddingTop: insets.top }]}
+      style={[st.screen, { backgroundColor: SCREEN_BG, paddingTop: insets.top }]}
       onLayout={e => setScreenH(e.nativeEvent.layout.height)}
     >
       <StatusBar style="light" />
@@ -257,11 +260,11 @@ function PassportShareInner() {
           whitish disc no matter what's behind it). */}
       <View style={st.topBar} onLayout={e => setTopBarH(e.nativeEvent.layout.height)}>
         <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
-          <Ionicons name="close" size={22} color={GOLD} />
+          <Ionicons name="close" size={22} color={INK} />
         </GlassButton>
         <View style={{ alignItems: 'center' }}>
-          <Text style={st.title}>Your Passport</Text>
-          <Text style={st.subtitle}>View and Share</Text>
+          <Text style={st.title}>Your passport</Text>
+          <Text style={st.subtitle}>View and share</Text>
         </View>
         {/* Spacer balances the X so the title stays centered */}
         <View style={{ width: 44 }} />
@@ -297,14 +300,14 @@ function PassportShareInner() {
           </View>
         ) : failed ? (
           <View style={{ alignItems: 'center', gap: 12 }}>
-            <Ionicons name="cloud-offline-outline" size={32} color={GOLD} style={{ opacity: 0.7 }} />
-            <Text style={{ color: GOLD, fontSize: 14, fontWeight: '600', opacity: 0.8 }}>Failed to load</Text>
+            <Ionicons name="cloud-offline-outline" size={32} color={INK_SOFT} />
+            <Text style={{ color: INK_SOFT, fontSize: 14, fontWeight: '600' }}>Failed to load</Text>
             <TouchableOpacity onPress={load} style={st.retryBtn}>
-              <Text style={{ color: GOLD, fontWeight: '700', fontSize: 13 }}>Retry</Text>
+              <Text style={{ color: INK, fontWeight: '700', fontSize: 13 }}>Retry</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <ActivityIndicator color={GOLD} />
+          <ActivityIndicator color={INK_SOFT} />
         )}
       </View>
 
@@ -323,7 +326,7 @@ function PassportShareInner() {
           >
             <View style={st.destIcon}>
               <GlassIconBg onMedia borderRadius={16} fallbackColor="rgba(8,16,12,0.45)" />
-              <Ionicons name={d.icon} size={22} color={GOLD} />
+              <Ionicons name={d.icon} size={22} color={INK} />
             </View>
             <Text style={st.destLabel}>{d.label}</Text>
           </TouchableOpacity>
@@ -357,14 +360,13 @@ const st = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '800',
-    color: GOLD,
+    color: INK,
     letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 12,
     fontWeight: '600',
-    color: GOLD,
-    opacity: 0.6,
+    color: INK_SOFT,
     marginTop: 1,
   },
   previewZone: {
@@ -377,7 +379,7 @@ const st = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(201,169,74,0.4)',
+    borderColor: 'rgba(232,226,204,0.4)',
   },
   destRow: {
     flexDirection: 'row',
@@ -400,7 +402,6 @@ const st = StyleSheet.create({
   destLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: GOLD,
-    opacity: 0.8,
+    color: INK_SOFT,
   },
 });

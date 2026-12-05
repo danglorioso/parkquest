@@ -1,13 +1,18 @@
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { HolographicShine } from '@/components/HolographicShine';
+import {
+  PASSPORT_COVER, PASSPORT_INK, PASSPORT_LINES, PassportFace, passportSeal,
+} from '@/components/PassportFace';
 import { ParkStamp } from '@/components/ParkStamp';
 import { stampDateStr } from '@/lib/passport';
-import { useColors } from '@/lib/palette';
 import type { CustomStampGlyph } from '@parkquest/types';
 
 // The image version of the passport — what actually gets captured and
-// shared/saved from the pre-share screen. Rendered at a fixed design width
+// shared/saved from the pre-share screen. It is the passport card itself
+// (v3 redesign; Dan, Dec 4: match the new design): the same face, cover,
+// gold guilloche and seal, made taller for the first and latest stamps and a
+// parkquest.me footer above the MRZ. Rendered at a fixed design width
 // (EXPORT_W pt) so captureRef's device-pixel-ratio scaling yields a crisp
 // ~1080px-wide export on 3x devices. Two aspect variants: 'square' (4:5,
 // feed/messages) and 'story' (9:16, IG stories).
@@ -23,7 +28,8 @@ export const EXPORT_H: Record<ExportVariant, number> = {
   story:  640,
 };
 
-const GOLD = '#F0C550';
+// About where the seal sits on the card (behind Badges and the top right).
+const SEAL_CY = 150;
 
 export type ExportVariant = 'square' | 'story';
 
@@ -55,105 +61,31 @@ export interface PassportExportData {
 }
 
 export function PassportExportCard({ data, variant }: { data: PassportExportData; variant: ExportVariant }) {
-  const T = useColors();
   const story = variant === 'story';
   const H = EXPORT_H[variant];
+  const seal = useMemo(() => passportSeal(EXPORT_W, SEAL_CY), []);
 
-  // Mirrors the full passport screen's own stat row (NP VISITED / NPS
-  // AREAS / BADGES) — visitedCount also gets its own hero line below, but
-  // repeating it here as "NP" keeps this plate reading the same as the
-  // passport cover's.
-  const stats = [
-    { label: 'NP',       value: String(data.visitedCount),  sub: `/${data.totalParks}` },
-    { label: 'NP AREAS', value: String(data.areasVisited),  sub: `/${data.areasTotal}` },
-    { label: 'BADGES',   value: String(data.badgeCount) },
-  ];
+  // The band's line, as on the card.
+  const microprint = useMemo(() => {
+    const parts = [
+      (data.name || data.username || 'Explorer').toUpperCase(),
+      data.joinDate ? `JOINED ${data.joinDate.toUpperCase()}` : null,
+      data.firstStamp ? `FIRST STAMP ${shortPark(data.firstStamp.name).toUpperCase()}` : null,
+      `${data.visitedCount} OF ${data.totalParks || 64}`,
+      'PARKQUEST.ME',
+    ].filter(Boolean);
+    return `${parts.join(' ✦ ')} ✦ `.repeat(3);
+  }, [data]);
 
   const chips = [
-    ...(data.firstStamp  ? [{ label: 'FIRST STAMP',  s: data.firstStamp }]  : []),
-    ...(data.latestStamp ? [{ label: 'LATEST STAMP', s: data.latestStamp }] : []),
+    ...(data.firstStamp  ? [{ label: 'First stamp',  s: data.firstStamp }]  : []),
+    ...(data.latestStamp ? [{ label: 'Latest stamp', s: data.latestStamp }] : []),
   ];
 
-  return (
-    <View style={[st.card, { width: EXPORT_W, height: H, backgroundColor: T.primaryDeep }]}>
-      <HolographicShine
-        staticSize={{ w: EXPORT_W, h: H }}
-        lineIntensity={0.05}
-        wavesAboveSeal
-        staticShimmer
-      />
-
-      {/* Kicker — same edge-to-edge printed-document strip as the cover */}
-      <Text style={st.kicker} numberOfLines={1} ellipsizeMode="clip">
-        OFFICIAL RECORD OF VISITATION · AMERICA'S {data.totalParks} NATIONAL PARKS · PARKQUEST.ME
-      </Text>
-
-      {/* Identity */}
-      <View style={[st.identity, story && { marginTop: 26 }]}>
-        <View style={[st.avatar, { backgroundColor: T.primary }]}>
-          {data.avatarUrl ? (
-            // Slight overscale — some avatar sources inset their graphic from
-            // the image edges (see passport cover for the same trick).
-            <Image
-              source={{ uri: data.avatarUrl }}
-              style={{ width: '100%', height: '100%', transform: [{ scale: 1.15 }] }}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              {data.name ? (
-                <Text style={{ fontSize: 24, fontWeight: '900', color: GOLD }}>{data.name.slice(0, 2).toUpperCase()}</Text>
-              ) : (
-                <Ionicons name="person" size={24} color={GOLD} style={{ opacity: 0.5 }} />
-              )}
-            </View>
-          )}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={st.name} numberOfLines={1} adjustsFontSizeToFit>{data.name}</Text>
-          {data.username ? <Text style={st.handle}>@{data.username}</Text> : null}
-          {data.joinDate ? <Text style={st.joined}>Joined {data.joinDate}</Text> : null}
-        </View>
-      </View>
-
-      {/* Security-microprint band — document number + bearer name, not a
-          plain park-name list (matches the full passport screen's cover). */}
-      <Text style={st.watermark} numberOfLines={1} ellipsizeMode="clip">
-        {(`${data.passportNo} ✦ ${(data.username || data.name).toUpperCase()} ✦ NATIONAL PARK PASSPORT ✦ `).repeat(6)}
-      </Text>
-
-      {/* Hero line — the one number that matters most. Spells out "the 64
-          National Parks" (not just "parks"): shared outside the app, the
-          image has no passport screen around it to make clear this count
-          is the classic 64, not every NPS area (AREAS below covers those). */}
-      <View style={st.hero}>
-        <Text style={st.heroText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-          {data.visitedCount} of the {data.totalParks} National Parks stamped
-        </Text>
-        <View style={st.progressTrack}>
-          <View style={[st.progressFill, { width: `${data.totalParks > 0 ? (data.visitedCount / data.totalParks) * 100 : 0}%` as `${number}%` }]} />
-        </View>
-      </View>
-
-      {/* Secondary stats plate */}
-      <View style={st.statsPlate}>
-        <View style={st.statsRow}>
-          {stats.map((s, i) => (
-            <View key={s.label} style={[st.stat, i > 0 && st.statBorder]}>
-              <Text style={st.statLabel}>{s.label}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                <Text style={st.statVal}>{s.value}</Text>
-                {s.sub ? <Text style={st.statSub}>{s.sub}</Text> : null}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* First/latest stamps — story has room for full chips; square fits
-          them smaller. Rendered only when the user has stamps at all. */}
+  const extra = (
+    <>
       {chips.length > 0 && (
-        <View style={[st.chipRow, story && { marginTop: 18 }]}>
+        <View style={st.chipRow}>
           {chips.map(({ label, s }) => (
             <View key={label} style={st.chip}>
               <Text style={st.chipLabel}>{label}</Text>
@@ -162,209 +94,70 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
                 name={s.name}
                 states={s.states}
                 colorIdx={s.colorIdx}
-                size={story ? 96 : 82}
+                size={story ? 100 : 84}
                 idSuffix={`-export-${variant}`}
-                inkColor={GOLD}
+                inkColor={PASSPORT_INK.gold}
                 customGlyph={s.stamp_glyph}
               />
+              <Text style={st.chipName} numberOfLines={1}>{shortPark(s.name)}</Text>
               {s.visited_date ? <Text style={st.chipDate}>{stampDateStr(s.visited_date)}</Text> : null}
             </View>
           ))}
         </View>
       )}
-
-      {/* Bottom block pinned by the spacer above it */}
       <View style={{ flex: 1 }} />
+      {/* A plain brand line: people outside the app see this image. */}
       <View style={st.footer}>
         <Text style={st.corner}>NO · {data.passportNo}</Text>
-        {/* Explicit, legible brand mark — not just the faint kicker/microprint,
-            since this image gets viewed by people outside the app entirely. */}
         <Text style={st.brand}>parkquest.me</Text>
       </View>
-      <View style={st.mrzStrip}>
-        <Text style={st.mrzText} numberOfLines={1}>{data.mrzLine1}</Text>
-        <Text style={st.mrzText} numberOfLines={1}>{data.mrzLine2}</Text>
-      </View>
+    </>
+  );
+
+  return (
+    <View style={[st.card, { width: EXPORT_W, height: H }]}>
+      <HolographicShine
+        staticSize={{ w: EXPORT_W, h: H }}
+        seal={seal}
+        edgeLockup={false}
+        wavesAboveSeal
+        staticShimmer
+        {...PASSPORT_LINES}
+      />
+      <PassportFace
+        avatarUrl={data.avatarUrl}
+        name={data.name}
+        username={data.username || null}
+        microprint={microprint}
+        stats={[
+          { label: 'National Parks', value: String(data.visitedCount), of: String(data.totalParks || 64) },
+          { label: 'Park Areas', value: String(data.areasVisited) },
+          { label: 'Badges', value: String(data.badgeCount) },
+        ]}
+        ticksFilled={data.visitedCount}
+        mrzLine1={data.mrzLine1}
+        mrzLine2={data.mrzLine2}
+        extra={extra}
+        fill
+      />
     </View>
   );
 }
 
+// "Joshua Tree National Park" → "Joshua Tree".
+function shortPark(name: string) {
+  return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
+}
+
 const st = StyleSheet.create({
-  card: {
-    overflow: 'hidden',
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
-  },
-  kicker: {
-    marginHorizontal: -20,   // bleed edge-to-edge like the cover's strip
-    fontSize: 10,
-    fontWeight: '700',
-    color: GOLD,
-    letterSpacing: 1.8,
-    opacity: 0.45,
-  },
-  identity: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    marginTop: 22,
-  },
-  avatar: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    borderWidth: 2,
-    borderColor: GOLD + '66',
-    overflow: 'hidden',
-    flexShrink: 0,
-  },
-  name: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: GOLD,
-    letterSpacing: -0.5,
-    textShadowColor: 'rgba(0,0,0,0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  handle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(201,169,74,0.85)',
-    letterSpacing: 0.8,
-    marginTop: 3,
-  },
-  joined: {
-    fontSize: 12,
-    color: 'rgba(201,169,74,0.8)',
-    marginTop: 3,
-  },
-  watermark: {
-    marginHorizontal: -20,
-    marginTop: 18,
-    marginBottom: 18,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.6,
-    color: 'rgba(201,169,74,0.22)',
-  },
-  hero: {
-    gap: 8,
-    marginBottom: 16,
-  },
-  heroText: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: GOLD,
-    letterSpacing: -0.2,
-  },
-  statsPlate: {
-    backgroundColor: 'rgba(8,16,12,0.42)',
-    borderRadius: 14,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    paddingVertical: 14,
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statBorder: {
-    borderLeftWidth: 0.5,
-    borderLeftColor: 'rgba(201,169,74,0.3)',
-  },
-  statLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: 'rgba(201,169,74,0.8)',
-    letterSpacing: 1.2,
-  },
-  statVal: {
-    fontSize: 25,
-    fontWeight: '800',
-    color: GOLD,
-    letterSpacing: -0.3,
-    marginTop: 3,
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  statSub: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: GOLD,
-    opacity: 0.4,
-    letterSpacing: -0.2,
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: GOLD + '22',
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: 3,
-    backgroundColor: GOLD,
-    borderRadius: 2,
-    opacity: 0.9,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  chip: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6,
-  },
-  chipLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: GOLD,
-    opacity: 0.75,
-    letterSpacing: 1.5,
-  },
-  chipDate: {
-    fontSize: 10,
-    color: GOLD,
-    opacity: 0.65,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-  },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  corner: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: GOLD,
-    letterSpacing: 1.1,
-    opacity: 0.65,
-  },
-  brand: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: GOLD,
-    letterSpacing: 0.2,
-    opacity: 0.95,
-  },
-  mrzStrip: {
-    paddingTop: 10,
-    borderTopWidth: 0.5,
-    borderTopColor: 'rgba(201,169,74,0.15)',
-  },
-  mrzText: {
-    fontFamily: 'JetBrainsMono_400Regular',
-    fontSize: 8,
-    color: 'rgba(201,169,74,0.35)',
-    letterSpacing: 1.5,
-    lineHeight: 12,
-  },
+  card: { overflow: 'hidden', backgroundColor: PASSPORT_COVER },
+  chipRow: { flexDirection: 'row', gap: 10 },
+  chip: { flex: 1, alignItems: 'center', gap: 5 },
+  // Sentence case, like the design's other small labels off the document lines.
+  chipLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3, color: PASSPORT_INK.soft },
+  chipName: { fontSize: 13, fontWeight: '700', color: PASSPORT_INK.cream },
+  chipDate: { fontFamily: 'JetBrainsMono_400Regular', fontSize: 10, color: PASSPORT_INK.mrz },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  corner: { fontSize: 9, fontWeight: '700', letterSpacing: 1.2, color: PASSPORT_INK.soft },
+  brand: { fontSize: 14, fontWeight: '800', color: PASSPORT_INK.cream },
 });
