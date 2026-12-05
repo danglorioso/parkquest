@@ -78,6 +78,9 @@ function linearToSrgb(v: number): number {
   const c = Math.max(0, Math.min(1, v));
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
+// Hero photo url → its 4x3 blurhash, for the session (see headerLight).
+const heroHashCache = new Map<string, string>();
+
 function blurhashLumaAt(hash: string, x: number, y: number): number {
   const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
   const sizeFlag = B83.indexOf(hash[0]);
@@ -882,9 +885,14 @@ export function ParkProfileScreen({
   useEffect(() => {
     let cancelled = false;
     if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
-    ExpoImage.generateBlurhashAsync(heroImage, [4, 3])
+    // Encoding reads the whole photo, so each photo's hash is kept: the hero
+    // rotates every 5 seconds and comes back round to the same photos.
+    const cached = heroHashCache.get(heroImage);
+    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(heroImage, [4, 3]))
       .then(hash => {
-        if (cancelled || !hash) return;
+        if (!hash) return;
+        heroHashCache.set(heroImage, hash);
+        if (cancelled) return;
         const y = Math.min((headerTop + 22) / HERO_MAX, 1); // button centers
         const lightAt = (px: number) => blurhashLumaAt(hash, px / SW, y) > 0.6;
         setHeaderLight({
