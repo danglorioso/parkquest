@@ -392,8 +392,13 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Checked headless (Chrome over CDP) signed out, light and dark. The signed-in groups (Recently visited, bucket list, People, Visited tags) weren't seen in a browser.
   - [x] Landing meteors (varied, fade without stopping)
     - Six in `AuthHeroLayout.tsx` (`METEORS`), each with its own brightness, head, speed, streak and direction; constant speed, streak grows in, fades while moving; hidden under reduced motion.
-- [ ] **33. Explore and collections**
+- [x] **33. Explore and collections**
   - The collection page must live at `/collections/{slug}`: the app's share button already sends that link (`collectionUrl()`). Picked for you should rank the same way as the app's `apps/mobile/lib/picks.ts` (move it into `packages/types` so both use it).
+  - Shared in `packages/types` now (the app re-exports them): `pickParks` (`picks.ts`), the greeting rules (`greetingPick.ts`, with `platform: 'web'` for web-only lines and `{first_name}`), the line icon shapes (`lineIcons.ts`), Great in {month}'s `rankGreatNow` (`greatNow.ts`) and `MOST_VISITED`.
+  - Signed-in `/parks` is the v3 Explore (`components/explore/`): date and greeting, the Sixty-Four card (number left, 16×4 dots right, each dot opens its park), the interests check-in, Picked for you with "Based on … · Edit", the collections in a 4-column grid ("Near you" stays app-only), then All parks with search, a Filters dialog laid out like the app's sheet, and sort. Right rail: Great in {month}, Your recent trips, Trending in the community. Friends' plans wait for trips to exist.
+  - Interests dialog (`components/explore/InterestsDialog.tsx`), opened from Edit, the check-in and the account menu's new Interests row; saves on close like the app.
+  - `/collections/{slug}`: banner (photo, or ridgelines in the collection's colors), Collection label and icon, 44px name, description, progress card right of the title, All · To go · Stamped, the park card grid (`components/ParkCard.tsx`, shared with Explore). Public (middleware), so shared links open signed out.
+  - Checked in headless Chrome signed in as pqtest and signed out; no hydration errors. Not checked: saving interests and the check-in card (pqtest has no suggestions), and the context cards (just back / trip soon don't exist yet; in a park needs location, app only). Signed-out `/parks` keeps today's layout until session 39.
 - [ ] **34. Park page and map park panel**
   - [ ] Notifications (`Popover`), Map options (`Popover`)
 - [ ] **35. Passport and badges**
