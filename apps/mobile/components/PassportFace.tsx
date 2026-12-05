@@ -3,8 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 
 import { Ionicons } from '@expo/vector-icons';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, Line, LinearGradient as SvgGradient, Rect, Stop } from 'react-native-svg';
-import { useColors } from '@/lib/palette';
+import Svg, { Line, Rect } from 'react-native-svg';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 
@@ -17,15 +16,29 @@ import { GlassButton } from '@/components/GlassButton';
 // where its avatar, stats and share button are (the page floats its own tap
 // targets over them while the passport is closed).
 //
-// The foil here is a fixed holographic gradient. The motion-driven shimmer
-// is HolographicShine's, behind the card, and stays exactly as it is.
+// Colors are the design's (Dan, Dec 4: match it exactly): an olive cover,
+// warm cream type, and gold-to-peach foil. The motion-driven shimmer is
+// HolographicShine's, behind the card, and stays exactly as it is.
 
-const CREAM = '#FFFBF1';
-const CREAM_SOFT = 'rgba(255,251,241,0.6)';
-const CREAM_FAINT = 'rgba(255,251,241,0.5)';
-const RULE = 'rgba(255,251,241,0.16)';
-// The design's holographic foil, in order along its 115° gradient.
-const FOIL = ['#D89A3A', '#F6DDA8', '#A6DCC0', '#86BFD3', '#C1ABE8', '#F2AE9E', '#D89A3A'] as const;
+/** The passport cover's green (the design's, warmer than the app's primary). */
+export const PASSPORT_COVER = '#2F4430';
+const CREAM = '#FFFCF2';
+// Warm cream-beige for the small type, as in the design.
+const CREAM_SOFT = '#CDC4B1';
+const CREAM_MRZ = 'rgba(232,226,204,0.78)';
+const RULE = 'rgba(232,226,204,0.32)';
+// Gold foil, peach at one end and pale gold at the other.
+const FOIL = ['#ECB6A2', '#E2AB55', '#EFCB80', '#F3DA9F'] as const;
+// The microprint band: the same foil, repeated so it ripples along the line.
+const BAND_FOIL = ['#E2B29C', '#E3AC6C', '#E9C389', '#E2B29C', '#E3AC6C', '#E9C389', '#E2B29C'] as const;
+// Avatar ring: peach on the left, gold over the top, pale gold on the right.
+const RING = ['#EDB8A0', '#E4AC70', '#F4DDA7'] as const;
+const TICK_ON = '#EAB9B3';
+const TICK_OFF = 'rgba(255,251,241,0.13)';
+// Behind the initials when there's no photo, as in the design.
+const AVATAR_SAGE = '#7F9766';
+// The share button's glass is tinted sage, as in the design.
+const SHARE_TINT = '#6B8A61';
 
 const BAND_H = 30;
 const PAD_H = 18;
@@ -88,11 +101,17 @@ export interface PassportFaceProps {
   onAvatarLayout?: (rect: PassportStatsRect) => void;
 }
 
-/** Text filled with the holographic foil gradient. */
+/** Up to two initials, "Cliff Hanger" → "CH". */
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+/** Text filled with the gold foil gradient. */
 function FoilText({ style, children }: { style: TextStyle | TextStyle[]; children: ReactNode }) {
   return (
     <MaskedView maskElement={<Text style={style}>{children}</Text>}>
-      <LinearGradient colors={FOIL} start={{ x: 0, y: 0.2 }} end={{ x: 1, y: 0.8 }}>
+      <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
         <Text style={[style, { opacity: 0 }] as TextStyle[]}>{children}</Text>
       </LinearGradient>
     </MaskedView>
@@ -112,7 +131,6 @@ export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
   onShare, onStatsLayout, onAvatarLayout,
 }: PassportFaceProps) {
-  const T = useColors();
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
 
@@ -157,7 +175,7 @@ export function PassportFace({
           maskElement={<Text style={st.micro} numberOfLines={1}>{microprint}</Text>}
         >
           <LinearGradient
-            colors={[...FOIL, ...FOIL.slice(1), ...FOIL.slice(1), ...FOIL.slice(1)]}
+            colors={BAND_FOIL}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={StyleSheet.absoluteFill}
@@ -176,9 +194,9 @@ export function PassportFace({
             {/* Foil ring around the photo. Ring and photo hide separately
                 while the photo is lifted into the viewer (see useAvatarLift). */}
             <LinearGradient
-              colors={FOIL}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              colors={RING}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
               style={[st.avatarRing, avatarLift.ringHidden && st.hidden]}
             >
               <View
@@ -190,9 +208,9 @@ export function PassportFace({
                 {avatarUrl ? (
                   <Image source={{ uri: avatarUrl }} style={st.avatar} />
                 ) : (
-                  <View style={[st.avatar, st.avatarFallback, { backgroundColor: T.primary }]}>
+                  <View style={[st.avatar, st.avatarFallback]}>
                     {name ? (
-                      <Text style={st.avatarInitial}>{name[0].toUpperCase()}</Text>
+                      <Text style={st.avatarInitial}>{initials(name)}</Text>
                     ) : (
                       <Ionicons name="person" size={22} color="rgba(255,251,241,0.55)" />
                     )}
@@ -217,6 +235,8 @@ export function PassportFace({
               style={st.share}
               onPress={onShare}
               accessibilityLabel="Share passport"
+              tintColor={SHARE_TINT}
+              fallbackColor={SHARE_TINT}
               hitSlop={8} onMedia>
               <Ionicons name="share-outline" size={16} color={CREAM} />
             </GlassButton>
@@ -254,15 +274,10 @@ export function PassportFace({
           })}
         </View>
 
-        {/* 64 ticks, one per national park, foil for the ones stamped. */}
+        {/* 64 ticks, one per national park, peach for the ones stamped. */}
         <Svg width="100%" height={5} viewBox={`0 0 ${TICKS * 10} 10`} preserveAspectRatio="none">
-          <Defs>
-            <SvgGradient id="tickFoil" x1="0" y1="0" x2={TICKS * 10} y2="0" gradientUnits="userSpaceOnUse">
-              {FOIL.map((c, i) => <Stop key={i} offset={i / (FOIL.length - 1)} stopColor={c} />)}
-            </SvgGradient>
-          </Defs>
           {Array.from({ length: TICKS }, (_, i) => (
-            <Rect key={i} x={i * 10} y={0} width={8} height={10} fill={i < filled ? 'url(#tickFoil)' : 'rgba(255,251,241,0.13)'} />
+            <Rect key={i} x={i * 10} y={0} width={8} height={10} fill={i < filled ? TICK_ON : TICK_OFF} />
           ))}
         </Svg>
       </View>
@@ -280,18 +295,18 @@ const st = StyleSheet.create({
   band: { height: BAND_H, overflow: 'hidden', justifyContent: 'center' },
   // Wider than any card, and pulled left so the line starts mid-phrase.
   bandText: { width: 2400, height: 12, marginLeft: -150 },
-  micro: { fontSize: 8, fontWeight: '800', letterSpacing: 1.6, opacity: 0.9, color: '#000' },
+  micro: { fontSize: 9, fontWeight: '800', letterSpacing: 2, color: '#000' },
   rule: { alignSelf: 'stretch' },
   body: { paddingHorizontal: PAD_H, paddingTop: PAD_TOP, paddingBottom: 20, gap: 22 },
   holder: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarRing: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, padding: 2.5 },
   hidden: { opacity: 0 },
   avatar: { width: AVATAR - 5, height: AVATAR - 5, borderRadius: (AVATAR - 5) / 2, overflow: 'hidden' },
-  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { fontSize: 20, fontWeight: '900', color: '#F0C550' },
+  avatarFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: AVATAR_SAGE },
+  avatarInitial: { fontSize: 18, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
   holderText: { flex: 1, minWidth: 0, gap: 2 },
   // Document-style caps are kept on purpose on the passport.
-  label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color: CREAM_SOFT },
+  label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 1.1, color: CREAM_SOFT },
   name: {
     fontSize: 28, fontWeight: '800', letterSpacing: -0.8, lineHeight: 32, color: CREAM,
     textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 12,
@@ -303,9 +318,9 @@ const st = StyleSheet.create({
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
   stat: { gap: 2 },
-  statLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 1.2, color: CREAM_SOFT, textTransform: 'uppercase' },
+  statLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
-  statValue: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5, color: '#000' },
+  statValue: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, color: '#000' },
   // "/64": smaller and muted, with the same thin gap on both sides of the slash.
   statOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   // The slash's own side bearings differ, so these margins even the gaps.
@@ -313,6 +328,6 @@ const st = StyleSheet.create({
   mrz: { paddingHorizontal: PAD_H, paddingTop: 13, paddingBottom: 16 },
   mrzText: {
     fontFamily: 'JetBrainsMono_400Regular',
-    fontSize: 10, letterSpacing: 0.8, lineHeight: 14, color: CREAM_FAINT,
+    fontSize: 10, letterSpacing: 0.8, lineHeight: 14, color: CREAM_MRZ,
   },
 });

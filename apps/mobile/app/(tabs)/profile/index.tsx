@@ -9,7 +9,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
 import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
@@ -118,7 +118,7 @@ function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
   );
   return (
     <View
-      style={[styles.skelCard, { backgroundColor: T.primaryDeep }]}
+      style={[styles.skelCard, { backgroundColor: PASSPORT_COVER }]}
       onLayout={e => onLayout(e.nativeEvent.layout.height)}
     >
       {/* Same shape as PassportFace: band, holder row, three stats,

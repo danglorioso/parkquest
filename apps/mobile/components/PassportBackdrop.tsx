@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_COVER, PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
@@ -99,7 +99,7 @@ const PATTERN_W = Platform.OS === 'ios' && Platform.isPad ? SCREEN_H : WINDOW.wi
 /** Horizontal inset of the card block (and hole) from the screen edges on phones. */
 export const PASSPORT_CARD_INSET = 20;
 /** Corner radius of the hole the profile screen cuts. */
-export const PASSPORT_CARD_RADIUS = 24;
+export const PASSPORT_CARD_RADIUS = 18;
 /** Rendered width of the card block (and hole): the screen less the insets, 560pt at most. */
 export const PASSPORT_CARD_W = Math.min(WINDOW.width - PASSPORT_CARD_INSET * 2, 560);
 /** Where the card (and the hole) starts across a screen this wide: centered. */
@@ -114,9 +114,16 @@ const CARD_GAP_BELOW = 20;
 // it, not a rescaled version.
 const PATTERN_H = Math.round(SCREEN_H * 0.85);
 
-// The seal's inner radius on the card. Its outer frame ring (1.76×) spans
-// about the card's height.
-const SEAL_R = 80;
+// The seal, as in the design: its outer ring (1.76× this inner radius) about
+// a fifth of the card's width, centered 86% across and about half way down,
+// so it runs off the right edge behind Badges and the share button.
+const SEAL_R = Math.round(PASSPORT_CARD_W * 0.128);
+const SEAL_X = 0.86;
+// The design's line work: dense gold guilloche over a pale sage seal. The
+// tilt shimmer (HolographicShine) runs on the same lines, as before.
+const FINE_WAVES = { gap: 8.5, amp: 4, wavelength: 80 };
+const WAVE_INK = 'rgba(222,190,128,0.42)';
+const SEAL_INK = 'rgba(190,214,170,0.34)';
 
 const H_PAD = 16;
 const CELL_GAP = 10;
@@ -566,7 +573,7 @@ export function PassportBackdrop({
   // centered on the card's height. That's about 280pt; a constant rather than
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
   const seal = useMemo(() => ({
-    cx: passportCardLeft(winW) + PASSPORT_CARD_W - SEAL_R * 0.62,
+    cx: passportCardLeft(winW) + PASSPORT_CARD_W * SEAL_X,
     cy: blockTopRest + 140,
     r: SEAL_R,
   }), [blockTopRest, winW]);
@@ -583,7 +590,7 @@ export function PassportBackdrop({
           space" showing through above the dark cover for that instant.
           150px comfortably covers any pull the guard lets through. */}
       <View style={[StyleSheet.absoluteFillObject, { backgroundColor: paper }]}>
-        <View style={{ height: 150, backgroundColor: T.primaryDeep }} />
+        <View style={{ height: 150, backgroundColor: PASSPORT_COVER }} />
       </View>
 
       <Animated.ScrollView
@@ -604,13 +611,17 @@ export function PassportBackdrop({
         {/* Cover — ordinary scroll content, no pin, no collapsing height.
             It just scrolls away like anything else; the compact bar
             (below, outside this ScrollView) is what stays on screen. */}
-        <View style={[st.hero, { marginTop: -insets.top, backgroundColor: T.primaryDeep }]}>
+        <View style={[st.hero, { marginTop: -insets.top, backgroundColor: PASSPORT_COVER }]}>
           <View style={{ position: 'absolute', top: 0, left: 0, width: PATTERN_W, height: PATTERN_H }}>
             <HolographicShine
               staticSize={{ w: PATTERN_W, h: PATTERN_H }}
               seal={seal}
               edgeLockup={false}
               wavesAboveSeal
+              fineWaves={FINE_WAVES}
+              waveInk={WAVE_INK}
+              sealInk={SEAL_INK}
+              lineIntensity={0.09}
             />
           </View>
 
@@ -733,7 +744,7 @@ export function PassportBackdrop({
           not a collapsed version of the cover above. Only its own opacity
           is ever animated. */}
       <Animated.View
-        style={[st.compactBar, { paddingTop: insets.top, backgroundColor: T.primaryDeep, opacity: compactAnim }]}
+        style={[st.compactBar, { paddingTop: insets.top, backgroundColor: PASSPORT_COVER, opacity: compactAnim }]}
         pointerEvents={compactVisible ? 'auto' : 'none'}
       >
         <View style={st.compactIdRow}>

@@ -99,6 +99,27 @@ function waveRows(w: number, h: number, yStart: number, rowGap: number, amp: num
   return rows;
 }
 
+// The passport's fine guilloche (v3 redesign): dense, nearly level wave
+// lines, each a little out of phase with the next so neighbors drift
+// together and apart like engraved banknote line work.
+export type FineWaves = { gap: number; amp: number; wavelength: number };
+
+function fineWaveRows(w: number, h: number, { gap, amp, wavelength }: FineWaves): string[] {
+  const rows: string[] = [];
+  const step = wavelength / 10;
+  for (let i = 0, y = -gap; y < h + gap; i++, y += gap) {
+    const phase = i * 0.8 + Math.sin(i * 0.23) * 1.2;
+    const a = amp * (0.65 + 0.35 * Math.sin(i * 0.37));
+    let d = '';
+    for (let x = -step; x <= w + step; x += step) {
+      const yy = y + a * Math.sin((x / wavelength) * Math.PI * 2 + phase);
+      d += `${d ? ' L' : 'M'}${x.toFixed(1)} ${yy.toFixed(1)}`;
+    }
+    rows.push(d);
+  }
+  return rows;
+}
+
 // Flowing ribbon mesh — a bundle of near-parallel curves whose offsets flip
 // sign along the run (off·cos), so the bundle pinches and crosses itself
 // mid-sweep like the braided wave meshes on banknotes. It sweeps around the
@@ -323,8 +344,10 @@ export type SealPlacement = { cx: number; cy: number; r: number };
 // few frames of the overlay's own entrance animation, so it either had to
 // delay mounting this (leaving the cover a flash of plain green with no
 // pattern before popping in) or visibly stutter the animation's start.
-function buildLayers(w: number, h: number, placement?: SealPlacement) {
-  const rowsA = waveRows(w, h, -0.6 * h,           h / 9,   h * 0.11); // primary — shimmers
+function buildLayers(w: number, h: number, placement?: SealPlacement, fine?: FineWaves) {
+  const rowsA = fine
+    ? fineWaveRows(w, h, fine)
+    : waveRows(w, h, -0.6 * h,           h / 9,   h * 0.11); // primary — shimmers
   const rowsB = waveRows(w, h, -0.6 * h + h / 17,   h / 7.6, h * 0.08); // secondary — static crosshatch
   // Default: kept deliberately small — the seal + mandala is background
   // texture on a card full of real text; at h*0.42 with three bands it
@@ -362,11 +385,12 @@ function buildLayers(w: number, h: number, placement?: SealPlacement) {
 
 const layersCache = new Map<string, ReturnType<typeof buildLayers>>();
 
-function getCachedLayers(w: number, h: number, placement?: SealPlacement) {
-  const key = placement ? `${w}x${h}@${placement.cx},${placement.cy},${placement.r}` : `${w}x${h}`;
+function getCachedLayers(w: number, h: number, placement?: SealPlacement, fine?: FineWaves) {
+  const key = (placement ? `${w}x${h}@${placement.cx},${placement.cy},${placement.r}` : `${w}x${h}`)
+    + (fine ? `~${fine.gap},${fine.amp},${fine.wavelength}` : '');
   let cached = layersCache.get(key);
   if (!cached) {
-    cached = buildLayers(w, h, placement);
+    cached = buildLayers(w, h, placement, fine);
     layersCache.set(key, cached);
   }
   return cached;
@@ -413,7 +437,7 @@ function SealMark({ cx, cy, r, seal, stroke, strokeWidth = 1 }: {
 // Fabric prop-commit path on this RN/reanimated/svg version combo). Plain
 // RN Animated on a normal View only ever touches opacity, which is the
 // standard, safe path.
-export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer, seal, edgeLockup = true }: {
+export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer, seal, edgeLockup = true, fineWaves, waveInk, sealInk }: {
   /** Fixed px text size for the ParkQuest logo+wordmark lockup on the right
       edge. Defaults to scaling with container height — right for
       card-sized containers, oversized on the passport page's
@@ -452,6 +476,15 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   /** The ParkQuest logo lockup up the right edge. The You page's passport
       card turns it off, since its seal sits on that edge. */
   edgeLockup?: boolean;
+  /** The passport's dense, level guilloche in place of the wide tilted
+      sweeps (v3 redesign). The tilt shimmer runs on these lines the same way.
+      Pass a constant object: the geometry is cached by it. */
+  fineWaves?: FineWaves;
+  /** A solid color for the wave lines under the shimmer, so they read at
+      rest (the design's gold line work). Default: shimmer only. */
+  waveInk?: string;
+  /** The seal's resting color. Default: almost invisible until tilted. */
+  sealInk?: string;
 } = {}) {
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
   const size = staticSize ?? measured;
@@ -523,9 +556,11 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
 
   const sealCx = seal?.cx, sealCy = seal?.cy, sealR = seal?.r;
   const layers = useMemo(
-    () => (size ? getCachedLayers(w, h, sealCx != null && sealCy != null && sealR != null ? { cx: sealCx, cy: sealCy, r: sealR } : undefined) : null),
-    [size, w, h, sealCx, sealCy, sealR],
+    () => (size ? getCachedLayers(w, h, sealCx != null && sealCy != null && sealR != null ? { cx: sealCx, cy: sealCy, r: sealR } : undefined, fineWaves) : null),
+    [size, w, h, sealCx, sealCy, sealR, fineWaves],
   );
+  // Fine waves run level; the original sweeps keep their turn.
+  const waveTurn = fineWaves ? 0 : TILT_A;
 
   // Wave lines — always fully colorful (not faint-gold-then-shimmer like the
   // rest of the pattern). Four copies of the identical static geometry, each
@@ -536,7 +571,15 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   // behind every real text sibling outside this component either way, since
   // that's plain document order one level up (this whole component renders
   // as the cover's first child).
-  const waveLines = size && layers && Array.from({ length: N_HUES }).map((_, vi) => (
+  const waveLines = size && layers && [
+    waveInk ? (
+      <Svg key="ink" width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {layers.rowsA.map((d, i) => (
+          <Path key={i} d={d} stroke={waveInk} strokeWidth={0.7} fill="none" />
+        ))}
+      </Svg>
+    ) : null,
+    ...Array.from({ length: N_HUES }).map((_, vi) => (
     <Animated.View
       key={vi}
       pointerEvents="none"
@@ -550,14 +593,15 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
             ))}
           </LinearGradient>
         </Defs>
-        <G rotation={TILT_A} origin={[w / 2, h / 2]}>
+        <G rotation={waveTurn} origin={[w / 2, h / 2]}>
           {layers.rowsA.map((d, i) => (
-            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={1} fill="none" />
+            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.7 : 1} fill="none" />
           ))}
         </G>
       </Svg>
     </Animated.View>
-  ));
+    )),
+  ];
 
   const staticSvg = size && layers && (
           <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none">
@@ -592,15 +636,15 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                 muted sage/teal like the engraved-certificate reference, which
                 sits naturally against the dark green cover next to the gold. */}
             <G>
-              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke="rgba(201,169,74,0.007)" />
+              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke={sealInk ?? 'rgba(201,169,74,0.007)'} />
               {layers.rosetteCircles.map((c, i) => (
-                <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="rgba(142,196,166,0.009)" strokeWidth={0.5} fill="none" />
+                <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke={sealInk ?? 'rgba(142,196,166,0.009)'} strokeWidth={0.5} fill="none" />
               ))}
               {layers.webLines.map((l, i) => (
-                <Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="rgba(120,182,170,0.007)" strokeWidth={0.4} />
+                <Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={sealInk ?? 'rgba(120,182,170,0.007)'} strokeWidth={0.4} />
               ))}
               {layers.frameRings.map((r, i) => (
-                <Circle key={i} cx={layers.sealCx} cy={layers.sealCy} r={r} stroke="rgba(120,182,170,0.01)" strokeWidth={i === 0 ? 0.8 : 0.5} fill="none" />
+                <Circle key={i} cx={layers.sealCx} cy={layers.sealCy} r={r} stroke={sealInk ?? 'rgba(120,182,170,0.01)'} strokeWidth={i === 0 ? 0.8 : 0.5} fill="none" />
               ))}
             </G>
 
