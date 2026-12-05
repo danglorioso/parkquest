@@ -2095,6 +2095,7 @@ export function ParkProfileScreen({
         <ParkGuideCard
           parkCode={id}
           status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
+          tags={nps ? [...(nps.activities ?? []), ...(nps.topics ?? [])] : undefined}
         />
         {/* ── About ─────────────────────────────────────────────────────────── */}
         {/* Shows the section (spinner inside) as soon as we know it's

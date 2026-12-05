@@ -20,6 +20,7 @@ import {
   type InterestsState,
 } from '@/lib/interests';
 import { parkHook, pickParks } from '@/lib/picks';
+import { useParkTags } from '@/lib/parkTags';
 
 // Explore's middle (v3 redesign), between the top card and the park list:
 // the one-time interests check-in, Picked for you, and the Collections row.
@@ -223,13 +224,15 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
   );
 
   const active = activeInterests(interests);
+  // NPS tags for the newer interests (Camping, Climbing…).
+  const parkTags = useParkTags();
   const picks = useMemo(
     () => (collections && parks.length
-      ? pickParks({ parks, collections, interests: active, visited, bucket, now })
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: parkTags ?? undefined })
       : []),
     // `active` is rebuilt every render; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collections, parks, active.join(), visited, bucket, now],
+    [collections, parks, active.join(), visited, bucket, now, parkTags],
   );
 
   const showCheckIn = !!interests && interests.saved === null

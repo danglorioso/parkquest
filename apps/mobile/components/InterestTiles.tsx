@@ -1,51 +1,64 @@
 import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
-import { INTERESTS, type InterestId } from '@parkquest/types';
+import { INTERESTS, type Interest, type InterestId } from '@parkquest/types';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { STATIC as C, dyn } from '@/lib/palette';
 
-// The six interest tiles (v3 redesign), two to a row: shared by the Interests
+// The interest tiles (v3 redesign), two to a row: shared by the Interests
 // sheet and onboarding.
 export function InterestTiles({ picked, onToggle, style }: {
   picked: Set<InterestId>;
   onToggle: (id: InterestId) => void;
   style?: ViewStyle;
 }) {
+  const tile = (i: Interest) => {
+    const on = picked.has(i.id);
+    return (
+      <TouchableOpacity
+        key={i.id}
+        style={[styles.tile, on && styles.tileOn]}
+        onPress={() => onToggle(i.id)}
+        activeOpacity={0.8}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: on }}
+      >
+        <View style={[styles.tileIcon, on && { backgroundColor: C.visited }]}>
+          {isLineIconName(i.icon) && (
+            <LineIcon name={i.icon} size={21} color={on ? '#FFFBF1' : C.inkSoft} />
+          )}
+        </View>
+        <View>
+          <Text style={styles.tileLabel}>{i.label}</Text>
+          <Text style={styles.tileDesc}>{i.description}</Text>
+        </View>
+        <View style={[styles.check, on && styles.checkOn]}>
+          {on && <LineIcon name="check" size={13} strokeWidth={2.6} color="#FFFBF1" />}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  // Two to a row, built as rows so an odd last tile stays half width.
+  const rows: Interest[][] = [];
+  for (let k = 0; k < INTERESTS.length; k += 2) rows.push(INTERESTS.slice(k, k + 2));
+
   return (
     <View style={[styles.grid, style]}>
-      {INTERESTS.map(i => {
-        const on = picked.has(i.id);
-        return (
-          <TouchableOpacity
-            key={i.id}
-            style={[styles.tile, on && styles.tileOn]}
-            onPress={() => onToggle(i.id)}
-            activeOpacity={0.8}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-          >
-            <View style={[styles.tileIcon, on && { backgroundColor: C.visited }]}>
-              {isLineIconName(i.icon) && (
-                <LineIcon name={i.icon} size={21} color={on ? '#FFFBF1' : C.inkSoft} />
-              )}
-            </View>
-            <View>
-              <Text style={styles.tileLabel}>{i.label}</Text>
-              <Text style={styles.tileDesc}>{i.description}</Text>
-            </View>
-            <View style={[styles.check, on && styles.checkOn]}>
-              {on && <LineIcon name="check" size={13} strokeWidth={2.6} color="#FFFBF1" />}
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+      {rows.map(row => (
+        <View key={row[0].id} style={styles.row}>
+          {row.map(tile)}
+          {row.length === 1 && <View style={styles.spacer} />}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grid: { gap: 10 },
+  row: { flexDirection: 'row', gap: 10 },
+  spacer: { flex: 1 },
   tile: {
-    flexBasis: '45%', flexGrow: 1,
+    flex: 1,
     borderRadius: 18, padding: 14, gap: 12,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },

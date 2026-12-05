@@ -19,6 +19,18 @@ const INTEREST_ACTIVITIES: Record<InterestId, readonly string[]> = {
   ],
   drive: ['scenic driving'],
   quiet: [],
+  camp: ['camping', 'backcountry camping', 'car or front country camping', 'rv camping'],
+  history: ['living history', 'museum exhibits'],
+  rocks: ['caving', 'canyoneering'],
+  climb: ['climbing', 'rock climbing', 'mountain climbing', 'ice climbing', 'bouldering'],
+  snow: ['skiing', 'cross-country skiing', 'snowshoeing', 'snow play', 'snowmobiling'],
+  fish: ['fishing', 'fly fishing', 'freshwater fishing', 'saltwater fishing'],
+  bike: ['biking', 'road biking', 'mountain biking', 'cycling'],
+  birds: ['birdwatching', 'birding'],
+  horse: ['horseback riding', 'horse trekking'],
+  falls: [],
+  photo: ['photography'],
+  swim: ['swimming', 'freshwater swimming', 'saltwater swimming'],
 };
 
 const INTEREST_IDS = Object.keys(INTEREST_ACTIVITIES) as InterestId[];

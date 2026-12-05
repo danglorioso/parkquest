@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import {
-  INTEREST_COLLECTIONS, INTERESTS, busyLevel, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
+  INTERESTS, busyLevel, parkSuitsInterest, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
 } from '@parkquest/types';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { activeInterests, cachedInterests, loadInterests } from '@/lib/interests';
@@ -34,7 +34,11 @@ const LINES: Record<Status, string> = {
   notVisited: "Not stamped yet. Here's when it's busy, to help you pick a time.",
 };
 
-export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: Status }) {
+export function ParkGuideCard({ parkCode, status, tags }: {
+  parkCode: string; status: Status;
+  /** The park's NPS activity and topic names, for the newer interests. */
+  tags?: string[];
+}) {
   const T = useColors();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
@@ -64,14 +68,17 @@ export function ParkGuideCard({ parkCode, status }: { parkCode: string; status: 
 
   const match = useMemo(() => {
     if (!interests.length || !collections) return null;
-    const bySlug = new Map(collections.map(c => [c.slug, c.park_codes]));
-    const hits = interests.filter(id => bySlug.get(INTEREST_COLLECTIONS[id])?.includes(parkCode));
+    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
+    const tagSet = new Set((tags ?? []).map(t => t.toLowerCase()));
+    const hits = interests.filter(id => parkSuitsInterest(id, parkCode, bySlug, tagSet));
     if (!hits.length) return null;
     return {
       pct: Math.round((hits.length / interests.length) * 100),
       labels: hits.slice(0, 2).map(id => INTERESTS.find(i => i.id === id)?.label ?? id).join(', '),
     };
-  }, [interests, collections, parkCode]);
+    // `tags` is a new array on every render of the park page; its contents are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interests, collections, parkCode, tags?.join('|')]);
 
   const months = visitation?.months ?? null;
   const now = new Date().getMonth();

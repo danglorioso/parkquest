@@ -1,5 +1,5 @@
 import {
-  INTERESTS, INTEREST_COLLECTIONS, WINTER_COLLECTION, type Collection, type InterestId,
+  INTERESTS, WINTER_COLLECTION, parkSuitsInterest, type Collection, type InterestId,
 } from '@parkquest/types';
 
 // Picked for you (v3 redesign), worked out on the device. Parks have no
@@ -39,7 +39,7 @@ function hash(s: string) {
 }
 
 export function pickParks<P extends PickPark>({
-  parks, collections, interests, visited, bucket, now,
+  parks, collections, interests, visited, bucket, now, tags,
 }: {
   parks: P[];
   collections: Collection[];
@@ -47,6 +47,8 @@ export function pickParks<P extends PickPark>({
   visited: Set<string>;
   bucket: Set<string>;
   now: Date;
+  /** Each park's NPS activity and topic names, lowercase (the newer interests match on these). */
+  tags?: Map<string, Set<string>>;
 }): Pick<P>[] {
   const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
   const winter = bySlug.get(WINTER_COLLECTION);
@@ -54,7 +56,8 @@ export function pickParks<P extends PickPark>({
   const monthName = now.toLocaleDateString('en-US', { month: 'short' });
   const day = now.toDateString();
   const label = (id: InterestId) => INTERESTS.find(i => i.id === id)?.label ?? id;
-  const suits = (code: string, id: InterestId) => bySlug.get(INTEREST_COLLECTIONS[id])?.has(code) ?? false;
+  const suits = (code: string, id: InterestId) => parkSuitsInterest(id, code, bySlug, tags?.get(code));
+  const allIds = INTERESTS.map(i => i.id);
 
   const scored = parks
     .filter(p => p.is_national_park && !visited.has(p.park_code))
@@ -62,7 +65,7 @@ export function pickParks<P extends PickPark>({
       const hits = interests.filter(id => suits(p.park_code, id));
       const isWinter = winter?.has(p.park_code) ?? false;
       const inSeason = isWinter && winterNow;
-      const fits = (Object.keys(INTEREST_COLLECTIONS) as InterestId[]).filter(id => suits(p.park_code, id));
+      const fits = allIds.filter(id => suits(p.park_code, id));
       const score = interests.length
         ? hits.length * 10 + (inSeason ? 4 : 0) + (bucket.has(p.park_code) ? 3 : 0)
         : (inSeason ? 10 : 0) + fits.length * 2 + (bucket.has(p.park_code) ? 3 : 0);
