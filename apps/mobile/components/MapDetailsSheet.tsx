@@ -35,8 +35,8 @@ interface Props {
   labelFontMax: number;
 }
 
-// Each choice's icon and its color.
-const STATUS_ICONS: Record<string, { icon: keyof typeof Ionicons.glyphMap; color?: string }> = {
+// Each choice's icon and its color. Shared with Explore's filters sheet.
+export const STATUS_ICONS: Record<string, { icon: keyof typeof Ionicons.glyphMap; color?: string }> = {
   all:        { icon: 'map-outline' },
   visited:    { icon: 'checkmark-circle', color: C.visited as unknown as string },
   bucketList: { icon: 'bookmark', color: C.bucket as unknown as string },
@@ -44,24 +44,27 @@ const STATUS_ICONS: Record<string, { icon: keyof typeof Ionicons.glyphMap; color
 };
 const TYPE_ICONS = PARK_TYPE_ICONS;
 
-function Row({ icon, iconColor, label, count, checked, onPress, first, role }: {
-  icon: keyof typeof Ionicons.glyphMap; iconColor: string; label: string; count?: number;
-  checked: boolean; onPress: () => void; first: boolean; role: 'radio' | 'checkbox';
+/** One tall option row, Mail Filters style. Also used by Explore's filters
+ *  sheet (ParkFiltersSheet), so the two sheets match. No icon: the label
+ *  starts at the left edge. */
+export function OptionRow({ icon, iconColor, label, count, checked, onPress, first, role }: {
+  icon?: keyof typeof Ionicons.glyphMap; iconColor?: string; label: string; count?: number;
+  checked: boolean; onPress: () => void; first: boolean; role: 'radio' | 'checkbox' | 'button';
 }) {
   const T = useColors();
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
-      style={styles.row}
+      style={optionSheetStyles.row}
       accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { selected: checked } : { checked }}
+      accessibilityState={role === 'radio' ? { selected: checked } : role === 'checkbox' ? { checked } : undefined}
     >
-      <View style={styles.iconSlot}><Ionicons name={icon} size={21} color={iconColor} /></View>
-      <View style={[styles.rowBody, !first && styles.rowSep]}>
-        <Text style={styles.rowLabel} numberOfLines={1}>{label}</Text>
-        {count != null && <Text style={styles.count}>{count}</Text>}
-        <View style={styles.checkSlot}>
+      {icon && <View style={optionSheetStyles.iconSlot}><Ionicons name={icon} size={21} color={iconColor ?? (C.ink as unknown as string)} /></View>}
+      <View style={[optionSheetStyles.rowBody, !first && optionSheetStyles.rowSep]}>
+        <Text style={optionSheetStyles.rowLabel} numberOfLines={1}>{label}</Text>
+        {count != null && <Text style={optionSheetStyles.count}>{count}</Text>}
+        <View style={optionSheetStyles.checkSlot}>
           {checked && <Ionicons name="checkmark" size={21} color={T.primary} />}
         </View>
       </View>
@@ -87,13 +90,13 @@ export function MapDetailsSheet({
       allowSwipeDismissal
       onRequestClose={onClose}
     >
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View style={styles.headerSide} />
-          <Text style={styles.title}>Map options</Text>
-          <View style={styles.headerSide}>
+      <ScrollView style={optionSheetStyles.screen} contentContainerStyle={optionSheetStyles.content} showsVerticalScrollIndicator={false}>
+        <View style={optionSheetStyles.header}>
+          <View style={optionSheetStyles.headerSide} />
+          <Text style={optionSheetStyles.title}>Map options</Text>
+          <View style={optionSheetStyles.headerSide}>
             <GlassButton
-              style={styles.done}
+              style={optionSheetStyles.done}
               onPress={onClose}
               tintColor={T.primary}
               fallbackColor={T.primary}
@@ -104,13 +107,13 @@ export function MapDetailsSheet({
           </View>
         </View>
 
-        <View style={styles.group}>
-          <Text style={styles.groupLabel}>Show</Text>
-          <View style={styles.card}>
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Show</Text>
+          <View style={optionSheetStyles.card}>
             {statusOptions.map((s, i) => {
               const ic = STATUS_ICONS[s.key] ?? { icon: 'ellipse-outline' as const };
               return (
-                <Row
+                <OptionRow
                   key={s.key}
                   icon={ic.icon}
                   iconColor={ic.color ?? (C.ink as unknown as string)}
@@ -126,10 +129,10 @@ export function MapDetailsSheet({
           </View>
         </View>
 
-        <View style={styles.group}>
-          <Text style={styles.groupLabel}>Park types</Text>
-          <View style={styles.card}>
-            <Row
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Park types</Text>
+          <View style={optionSheetStyles.card}>
+            <OptionRow
               icon="layers-outline"
               iconColor={T.primary}
               label="All Park Areas"
@@ -140,7 +143,7 @@ export function MapDetailsSheet({
               role="checkbox"
             />
             {PARK_TYPES.map(t => (
-              <Row
+              <OptionRow
                 key={t.key}
                 icon={TYPE_ICONS[t.key] ?? 'location-outline'}
                 iconColor={T.primary}
@@ -155,21 +158,21 @@ export function MapDetailsSheet({
           </View>
         </View>
 
-        <View style={styles.group}>
-          <Text style={styles.groupLabel}>Labels</Text>
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <View style={styles.iconSlot}><Ionicons name="text-outline" size={20} color={T.primary} /></View>
-              <View style={styles.rowBody}>
-                <Text style={styles.rowLabel}>Show park names</Text>
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Labels</Text>
+          <View style={optionSheetStyles.card}>
+            <View style={optionSheetStyles.row}>
+              <View style={optionSheetStyles.iconSlot}><Ionicons name="text-outline" size={20} color={T.primary} /></View>
+              <View style={optionSheetStyles.rowBody}>
+                <Text style={optionSheetStyles.rowLabel}>Show park names</Text>
                 <Switch value={labelsEnabled} onValueChange={onLabelsEnabledChange} trackColor={{ true: T.primary }} />
               </View>
             </View>
-            <View style={[styles.row, { opacity: labelsEnabled ? 1 : 0.4 }]}>
-              <View style={styles.iconSlot}><Text style={styles.aSmall}>A</Text></View>
-              <View style={[styles.rowBody, styles.rowSep, styles.sliderBody]}>
+            <View style={[optionSheetStyles.row, { opacity: labelsEnabled ? 1 : 0.4 }]}>
+              <View style={optionSheetStyles.iconSlot}><Text style={optionSheetStyles.aSmall}>A</Text></View>
+              <View style={[optionSheetStyles.rowBody, optionSheetStyles.rowSep, optionSheetStyles.sliderBody]}>
                 <Slider
-                  style={styles.slider}
+                  style={optionSheetStyles.slider}
                   minimumValue={labelFontMin}
                   maximumValue={labelFontMax}
                   step={0.5}
@@ -179,7 +182,7 @@ export function MapDetailsSheet({
                   minimumTrackTintColor={T.primary}
                   accessibilityLabel="Label size"
                 />
-                <Text style={styles.aLarge}>A</Text>
+                <Text style={optionSheetStyles.aLarge}>A</Text>
               </View>
             </View>
           </View>
@@ -189,7 +192,7 @@ export function MapDetailsSheet({
   );
 }
 
-const styles = StyleSheet.create({
+export const optionSheetStyles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   content: { paddingTop: 16, paddingHorizontal: 16, paddingBottom: 40, gap: 26 },
   header: { flexDirection: 'row', alignItems: 'center' },

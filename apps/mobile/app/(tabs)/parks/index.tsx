@@ -15,7 +15,6 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
-import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
 import { fullStateName } from '@/lib/stateNames';
@@ -27,6 +26,7 @@ import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
 import { ExploreMore } from '@/components/ExploreMore';
+import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -369,7 +369,6 @@ function DesignationCarousel({
 
 // ── Filter panel ──────────────────────────────────────────────────────────────
 
-type FilterSection = 'status' | 'location' | 'activities' | 'topics';
 
 function Chip({
   label, active, dot, onPress,
@@ -445,42 +444,33 @@ const SORT_OPTIONS: Array<{ key: SortBy; label: string; icon: string }> = [
   { key: 'za',      label: 'Z to A',   icon: 'arrow.down' },
 ];
 
-function FilterPanel({
-  statusFilter, onStatusFilter,
+function FilterBar({
+  statusFilter, onStatusFilter, statusCounts,
   regionFilters, onRegionToggle, onClearRegions,
-  activityFilters, onActivityToggle, onClearActivities,
-  topicFilters, onTopicToggle, onClearTopics,
+  activityFilters, onActivityToggle,
+  topicFilters, onTopicToggle,
   allActivities, allTopics, filtersLoading,
   hasFilter, onReset,
   sortBy, onSortChange,
-  enabledParkTypes, parkTypeCounts, onShowOnlyParkType, onShowAllParkTypes,
+  enabledParkTypes, parkTypeCounts, onToggleParkType, onToggleAllParkTypes,
   showParkTypeMenu = true,
 }: {
   statusFilter: StatusFilter; onStatusFilter: (s: StatusFilter) => void;
+  statusCounts: Record<StatusFilter, number>;
   regionFilters: string[]; onRegionToggle: (r: string) => void; onClearRegions: () => void;
-  activityFilters: string[]; onActivityToggle: (a: string) => void; onClearActivities: () => void;
-  topicFilters: string[]; onTopicToggle: (t: string) => void; onClearTopics: () => void;
+  activityFilters: string[]; onActivityToggle: (a: string) => void;
+  topicFilters: string[]; onTopicToggle: (t: string) => void;
   allActivities: string[]; allTopics: string[]; filtersLoading: boolean;
   hasFilter: boolean; onReset: () => void;
   sortBy: SortBy; onSortChange: (s: SortBy) => void;
-  enabledParkTypes: Set<string>; parkTypeCounts: Record<string, number>; onShowOnlyParkType: (key: string) => void;
-  onShowAllParkTypes: () => void;
+  enabledParkTypes: Set<string>; parkTypeCounts: Record<string, number>;
+  onToggleParkType: (key: string) => void; onToggleAllParkTypes: () => void;
   showParkTypeMenu?: boolean;
 }) {
+  // Everything but sorting lives in a Map options–style sheet (Dan, Dec 5;
+  // it was an inline accordion of chips).
   const [open, setOpen] = useState(false);
-  const [renderPanel, setRenderPanel] = useState(false);
-  // True once the open animation finishes — releases the maxHeight clamp so
-  // accordion sections inside can expand/collapse freely without being capped
-  // by whatever height was measured at panel-open time.
-  const [settled, setSettled] = useState(false);
-  // Real measured content height, kept current via onLayout — the animation
-  // grows toward this instead of an arbitrary constant, so the panel (and the
-  // park cards below it in the list) glide open instead of snapping to size.
-  const [panelHeight, setPanelHeight] = useState(0);
-  const [section, setSection] = useState<FilterSection | null>(null);
   const { primary, accent } = useColors();
-  const panelAnim = useRef(new Animated.Value(0)).current;
-  const animatingPanel = useRef(false);
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
 
   const activeCount =
@@ -489,91 +479,45 @@ function FilterPanel({
     activityFilters.length +
     topicFilters.length;
 
-  const togglePanel = () => {
-    animatingPanel.current = true;
-    if (open) {
-      setSettled(false);
-      setOpen(false);
-      setSection(null);
-      Animated.timing(panelAnim, {
-        toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: false,
-      }).start(({ finished }) => { animatingPanel.current = false; if (finished) setRenderPanel(false); });
-    } else {
-      setRenderPanel(true);
-      setOpen(true);
-      panelAnim.setValue(0);
-      Animated.timing(panelAnim, {
-        toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false,
-      }).start(({ finished }) => { animatingPanel.current = false; if (finished) setSettled(true); });
-    }
-  };
-
-  const toggleSection = (s: FilterSection) => {
-    setSection(prev => (prev === s ? null : s));
-  };
-
-  // Switching tabs away should collapse the filters dropdown — snapped shut
-  // instantly (no animation) since the screen isn't visible, so it never
-  // resumes mid-expanded next time this tab is focused.
-  useFocusEffect(useCallback(() => {
-    return () => {
-      setOpen(false);
-      setSection(null);
-      setSettled(false);
-      setRenderPanel(false);
-      panelAnim.setValue(0);
-    };
-  }, [panelAnim]));
-
-  const statusLabel = STATUS_FILTERS.find(f => f.key === statusFilter)?.label ?? 'All';
-
-  const sections: Array<{
-    key: FilterSection;
-    title: string;
-    summary: string;
-    hasSelection: boolean;
-  }> = [
-    { key: 'status',     title: 'Status',     summary: statusLabel, hasSelection: statusFilter !== 'all' },
-    { key: 'location',   title: 'Location',   summary: regionFilters.length > 0 ? `${regionFilters.length} selected` : 'All regions', hasSelection: regionFilters.length > 0 },
-    { key: 'activities', title: 'Activities', summary: activityFilters.length > 0 ? `${activityFilters.length} selected` : 'Any', hasSelection: activityFilters.length > 0 },
-    { key: 'topics',     title: 'Topics',     summary: topicFilters.length > 0 ? `${topicFilters.length} selected` : 'Any', hasSelection: topicFilters.length > 0 },
-  ];
+  // Which park types are showing, on its own pill so it's never hidden away.
+  const typeLabel = enabledParkTypes.size === PARK_TYPES.length
+    ? 'All Park Areas'
+    : enabledParkTypes.size === 1
+      ? (PARK_TYPES.find(t => enabledParkTypes.has(t.key))?.label ?? '1 park type')
+      : `${enabledParkTypes.size} park types`;
 
   return (
     <View style={styles.filterWrap}>
-      {/* Toggle row */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <TouchableOpacity
-          style={[styles.filterToggle, (open || activeCount > 0) && [styles.filterToggleActive, { backgroundColor: primary, borderColor: primary }]]}
-          onPress={togglePanel}
+          style={[styles.filterToggle, activeCount > 0 && { backgroundColor: primary, borderColor: primary }]}
+          onPress={() => setOpen(true)}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : 'Filters'}
         >
-          <Ionicons
-            name="options-outline" size={15}
-            color={open || activeCount > 0 ? C.onPrimary : C.inkSoft}
-          />
-          <Text style={[styles.filterToggleText, (open || activeCount > 0) && { color: C.onPrimary }]}>
-            Filters
-          </Text>
+          <Ionicons name="options-outline" size={15} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
+          <Text style={[styles.filterToggleText, activeCount > 0 && { color: C.onPrimary }]}>Filters</Text>
           {activeCount > 0 && (
             <View style={styles.filterBadge}>
               <Text style={[styles.filterBadgeText, { color: primary }]}>{activeCount}</Text>
             </View>
           )}
-          <Ionicons
-            name={open ? 'chevron-up' : 'chevron-down'} size={13}
-            color={open || activeCount > 0 ? C.onPrimary : C.inkMute}
-          />
         </TouchableOpacity>
 
-        {hasFilter && (
-          <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
-            <Ionicons name="close-circle" size={14} color={accent} />
-            <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
+        {showParkTypeMenu && (
+          <TouchableOpacity
+            style={[styles.filterToggle, { flexShrink: 1 }]}
+            onPress={() => setOpen(true)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`Park types: ${typeLabel}`}
+          >
+            <Text style={styles.filterToggleText} numberOfLines={1}>{typeLabel}</Text>
+            <Ionicons name="chevron-down" size={13} color={C.inkMute} />
           </TouchableOpacity>
         )}
 
-        {/* Spacer pushes the sort control to the right edge */}
         <View style={{ flex: 1 }} />
 
         <MenuView
@@ -593,29 +537,13 @@ function FilterPanel({
         </MenuView>
       </View>
 
-      {/* Designation picker — same PARK_TYPES taxonomy as the map tab's (see
-          ParkTypeMenu for why this is a menu and not the chip row it used to
-          be). Hidden on a single-designation page (showParkTypeMenu=false) —
-          the carousel that led there already locked the type, so this would
-          just let the user unpick it. */}
-      {showParkTypeMenu && (
-        <View style={{ marginTop: 8 }}>
-          <ParkTypeMenu
-            enabled={enabledParkTypes}
-            counts={parkTypeCounts}
-            onSelectOnly={onShowOnlyParkType}
-            onSelectAll={onShowAllParkTypes}
-          />
-        </View>
-      )}
-
-      {/* Active filter chips — horizontally scrollable */}
+      {/* What's on, each removable here without opening the sheet. */}
       {activeCount > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginTop: 8 }}
-          contentContainerStyle={{ gap: 6, paddingHorizontal: 2 }}
+          contentContainerStyle={{ gap: 6, paddingHorizontal: 2, alignItems: 'center' }}
         >
           {statusFilter !== 'all' && (
             <ActiveChip
@@ -632,103 +560,39 @@ function FilterPanel({
           {topicFilters.map(t => (
             <ActiveChip key={t} label={t} onRemove={() => onTopicToggle(t)} />
           ))}
+          {hasFilter && (
+            <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
+              <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       )}
 
-      {/* Expanded panel — one accordion per filter category */}
-      {renderPanel && (
-        <Animated.View
-          style={[
-            styles.filterPanel,
-            {
-              opacity: panelAnim,
-              transform: [{ translateY: panelAnim.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
-              // panelHeight is 0 until the first onLayout pass — on the very first
-              // open there's nothing measured yet to animate toward, so skip the
-              // height clamp entirely rather than growing from a 1px sliver.
-              maxHeight: (settled || panelHeight === 0) ? undefined : panelAnim.interpolate({
-                inputRange: [0, 1], outputRange: [0, panelHeight],
-              }),
-            },
-          ]}
-        >
-        <View
-          onLayout={e => {
-            const h = e.nativeEvent.layout.height;
-            if (!animatingPanel.current && h > 0 && h !== panelHeight) setPanelHeight(h);
-          }}
-        >
-          {sections.map((s, i) => (
-            <View key={s.key} style={i > 0 ? { borderTopWidth: 0.5, borderTopColor: C.hairlineSoft } : null}>
-              <TouchableOpacity
-                style={styles.filterSectionHeader}
-                onPress={() => toggleSection(s.key)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.filterSectionTitle}>{s.title.toUpperCase()}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.filterSectionSummary, s.hasSelection && { color: primary, fontWeight: '700' }]}>
-                    {s.summary}
-                  </Text>
-                  <Ionicons
-                    name={section === s.key ? 'chevron-up' : 'chevron-down'}
-                    size={13} color={C.inkMute}
-                  />
-                </View>
-              </TouchableOpacity>
-
-              <Collapsible open={section === s.key}>
-                <View style={styles.filterChipsWrap}>
-                  {s.key === 'status' && STATUS_FILTERS.map(f => (
-                    <Chip
-                      key={f.key}
-                      label={f.label}
-                      dot={f.key !== 'all' ? f.color : undefined}
-                      active={statusFilter === f.key}
-                      onPress={() => onStatusFilter(f.key)}
-                    />
-                  ))}
-
-                  {s.key === 'location' && (
-                    <>
-                      <Chip label="All regions" active={regionFilters.length === 0} onPress={onClearRegions} />
-                      {REGIONS.map(r => (
-                        <Chip key={r.label} label={r.label} active={regionFilters.includes(r.label)} onPress={() => onRegionToggle(r.label)} />
-                      ))}
-                    </>
-                  )}
-
-                  {(s.key === 'activities' || s.key === 'topics') && (
-                    filtersLoading ? (
-                      <Text style={styles.filterLoadingText}>Loading…</Text>
-                    ) : (
-                      <>
-                        {(s.key === 'activities' ? allActivities : allTopics).map(item => (
-                          <Chip
-                            key={item}
-                            label={item}
-                            active={(s.key === 'activities' ? activityFilters : topicFilters).includes(item)}
-                            onPress={() => (s.key === 'activities' ? onActivityToggle : onTopicToggle)(item)}
-                          />
-                        ))}
-                        {(s.key === 'activities' ? activityFilters : topicFilters).length > 0 && (
-                          <TouchableOpacity
-                            onPress={s.key === 'activities' ? onClearActivities : onClearTopics}
-                            activeOpacity={0.7}
-                            style={styles.pillReset}
-                          >
-                            <Text style={[styles.pillResetText, { color: accent }]}>Clear</Text>
-                          </TouchableOpacity>
-                        )}
-                      </>
-                    )
-                  )}
-                </View>
-              </Collapsible>
-            </View>
-          ))}
-        </View>
-        </Animated.View>
+      {open && (
+        <ParkFiltersSheet
+          onClose={() => setOpen(false)}
+          statuses={STATUS_FILTERS.map(f => ({ key: f.key, label: f.key === 'all' ? 'All parks' : f.label, count: statusCounts[f.key] }))}
+          status={statusFilter}
+          onStatus={k => onStatusFilter(k as StatusFilter)}
+          showParkTypes={showParkTypeMenu}
+          enabledParkTypes={enabledParkTypes}
+          parkTypeCounts={parkTypeCounts}
+          onToggleParkType={onToggleParkType}
+          onToggleAllParkTypes={onToggleAllParkTypes}
+          regions={REGIONS.map(r => r.label)}
+          pickedRegions={regionFilters}
+          onToggleRegion={onRegionToggle}
+          onClearRegions={onClearRegions}
+          activities={allActivities}
+          pickedActivities={activityFilters}
+          onToggleActivity={onActivityToggle}
+          topics={allTopics}
+          pickedTopics={topicFilters}
+          onToggleTopic={onTopicToggle}
+          listsLoading={filtersLoading}
+          hasFilter={hasFilter}
+          onReset={onReset}
+        />
       )}
     </View>
   );
@@ -994,6 +858,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     [parks]
   );
 
+  // Each status's count within the park types showing, for the filters sheet.
+  const statusCounts = useMemo(() => {
+    const shown = parks.filter(p => PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p)));
+    const counts: Record<StatusFilter, number> = { all: shown.length, visited: 0, bucketList: 0, notVisited: 0 };
+    shown.forEach(p => { counts[parkStatus(p.park_code, visits)]++; });
+    return counts;
+  }, [parks, visits, enabledParkTypes]);
+
   const hasFilter = statusFilter !== 'all' || regionFilters.length > 0
     || activityFilters.length > 0 || topicFilters.length > 0;
 
@@ -1144,25 +1016,30 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       )}
 
       {/* Filters */}
-      <FilterPanel
-        statusFilter={statusFilter} onStatusFilter={setStatusFilter}
+      <FilterBar
+        statusFilter={statusFilter} onStatusFilter={setStatusFilter} statusCounts={statusCounts}
         regionFilters={regionFilters}
         onRegionToggle={r => setRegionFilters(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r])}
         onClearRegions={() => setRegionFilters([])}
         activityFilters={activityFilters}
         onActivityToggle={a => setActivityFilters(prev => prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a])}
-        onClearActivities={() => setActivityFilters([])}
         topicFilters={topicFilters}
         onTopicToggle={t => setTopicFilters(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])}
-        onClearTopics={() => setTopicFilters([])}
         allActivities={allActivities} allTopics={allTopics}
         filtersLoading={filtersLoading}
         hasFilter={hasFilter} onReset={handleReset}
         sortBy={sortBy} onSortChange={handleSortChange}
         enabledParkTypes={enabledParkTypes}
         parkTypeCounts={parkTypeCounts}
-        onShowOnlyParkType={key => setEnabledParkTypes(new Set([key]))}
-        onShowAllParkTypes={() => setEnabledParkTypes(new Set(PARK_TYPES.map(t => t.key)))}
+        onToggleParkType={key => setEnabledParkTypes(prev => {
+          const next = new Set(prev);
+          // At least one type always stays on, as on the map.
+          if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
+          return next;
+        })}
+        onToggleAllParkTypes={() => setEnabledParkTypes(prev => (prev.size === PARK_TYPES.length
+          ? new Set(DEFAULT_PARK_TYPES)
+          : new Set(PARK_TYPES.map(t => t.key))))}
         showParkTypeMenu={!onlyType}
       />
 
@@ -1392,44 +1269,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: C.inkMute,
     fontVariant: ['tabular-nums'],
-  },
-  filterPanel: {
-    marginTop: 8,
-    backgroundColor: C.surface,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  filterSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  filterSectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: C.inkMute,
-    letterSpacing: 1,
-  },
-  filterSectionSummary: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: C.inkMute,
-  },
-  filterChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    alignItems: 'center',
-  },
-  filterLoadingText: {
-    fontSize: 13,
-    color: C.inkMute,
   },
   pill: {
     flexDirection: 'row',
