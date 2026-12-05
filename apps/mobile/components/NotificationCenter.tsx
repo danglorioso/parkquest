@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, AppState, FlatList, Linking, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  ActivityIndicator, Animated, AppState, FlatList, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from '@/components/Avatar';
@@ -73,9 +76,19 @@ function shortPark(name: string) {
   return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
 }
 
-const DISMISS_THRESHOLD = -80;
-// Width of the exposed "Unread" action when the row is swiped open to the right.
-const UNREAD_ACTION_WIDTH = 96;
+// Swipe like Apple Mail (Dan, Dec 5): the row follows your finger, and on
+// release it snaps open to one button (Unread on the left, Delete on the
+// right) or closed. Swiping past FULL_SWIPE of the row does the action
+// itself, with a tap of haptics as you cross that point: right marks it
+// unread and springs back, left slides it away and deletes it. Runs on the
+// UI thread (gesture handler + Reanimated), so it tracks the finger exactly.
+// The colored panels move with the row's edge, so nothing shows through the
+// row's see-through card.
+const ACTION_W = 88;
+const FULL_SWIPE = 0.55;
+const SWIPE_SPRING = { damping: 24, stiffness: 280, mass: 0.8 };
+const UNREAD_BLUE = '#2F6FD6';
+const DELETE_RED = '#D9534F';
 
 function SwipeableRow({ children, onDismiss, onMarkUnread }: {
   children: React.ReactNode;
@@ -83,83 +96,94 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
   onMarkUnread: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const translateX = useRef(new Animated.Value(0)).current;
-  // Settled resting offset: 0 (closed) or UNREAD_ACTION_WIDTH (Unread button revealed).
-  // PanResponder gives dx relative to gesture start, so drags from an open row
-  // need this base to compute the absolute position.
-  const settled = useRef(0);
-  const [actionOpen, setActionOpen] = useState(false);
+  const [rowW, setRowW] = useState(0);
+  const [open, setOpen] = useState(false);
+  const tx = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const armed = useSharedValue(0);
+  const width = useSharedValue(0);
 
+  const buzz = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }, []);
   const close = useCallback(() => {
-    settled.current = 0;
-    setActionOpen(false);
-    Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
-  }, [translateX]);
+    tx.value = withSpring(0, SWIPE_SPRING);
+    setOpen(false);
+  }, [tx]);
+  const markUnread = useCallback(() => { onMarkUnread(); close(); }, [onMarkUnread, close]);
+  const remove = useCallback(() => {
+    tx.value = withTiming(-(width.value || 500), { duration: 200 }, done => { if (done) runOnJS(onDismiss)(); });
+  }, [tx, width, onDismiss]);
 
-  const panResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > Math.abs(dy) + 4,
-    // Once we own a horizontal drag, don't let the list scroll steal it mid-gesture.
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, { dx }) => {
-      const pos = settled.current + dx;
-      // Rubber-band past the unread button so the row can't fly off to the right.
-      translateX.setValue(pos > UNREAD_ACTION_WIDTH
-        ? UNREAD_ACTION_WIDTH + (pos - UNREAD_ACTION_WIDTH) / 4
-        : pos);
-    },
-    onPanResponderRelease: (_, { dx, vx }) => {
-      const pos = settled.current + dx;
-      if (pos < DISMISS_THRESHOLD || vx < -0.8) {
-        Animated.timing(translateX, { toValue: -500, duration: 200, useNativeDriver: true })
-          .start(onDismiss);
-      } else if (pos > UNREAD_ACTION_WIDTH / 2 || (pos > 0 && vx > 0.8)) {
-        settled.current = UNREAD_ACTION_WIDTH;
-        setActionOpen(true);
-        Animated.spring(translateX, { toValue: UNREAD_ACTION_WIDTH, useNativeDriver: true, bounciness: 4 }).start();
-      } else {
-        close();
+  const pan = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .onStart(() => { startX.value = tx.value; })
+    .onUpdate(e => {
+      const x = startX.value + e.translationX;
+      tx.value = x;
+      const full = width.value * FULL_SWIPE;
+      const a = x > full ? 1 : x < -full ? -1 : 0;
+      if (a !== armed.value) {
+        armed.value = a;
+        if (a !== 0) runOnJS(buzz)();
       }
-    },
-    // If something does take the responder away, snap shut so the row is never
-    // left stranded at a partial offset.
-    onPanResponderTerminate: () => close(),
-  })).current;
+    })
+    .onEnd(e => {
+      const x = tx.value;
+      const full = width.value * FULL_SWIPE;
+      armed.value = 0;
+      if (x > full) {
+        runOnJS(onMarkUnread)();
+        tx.value = withSpring(0, SWIPE_SPRING);
+        runOnJS(setOpen)(false);
+      } else if (x < -full) {
+        tx.value = withTiming(-width.value, { duration: 200 }, done => { if (done) runOnJS(onDismiss)(); });
+      } else if (x > ACTION_W / 2 || (x > 0 && e.velocityX > 600)) {
+        tx.value = withSpring(ACTION_W, SWIPE_SPRING);
+        runOnJS(setOpen)(true);
+      } else if (x < -ACTION_W / 2 || (x < 0 && e.velocityX < -600)) {
+        tx.value = withSpring(-ACTION_W, SWIPE_SPRING);
+        runOnJS(setOpen)(true);
+      } else {
+        tx.value = withSpring(0, SWIPE_SPRING);
+        runOnJS(setOpen)(false);
+      }
+    });
+
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
+  // Each panel's inner edge rides the row's edge.
+  const leftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, tx.value) - width.value }] }));
+  const rightStyle = useAnimatedStyle(() => ({ transform: [{ translateX: width.value + Math.min(0, tx.value) }] }));
 
   return (
-    <View style={styles.swipeWrap}>
-      {/* Underlay stays invisible until the row has actually moved — the row
-          above it is a TouchableOpacity, so its press-in dim would otherwise
-          flash the unread/delete buttons through on every plain tap. */}
-      <Animated.View
-        style={[
-          styles.swipeUnderlay,
-          { opacity: translateX.interpolate({ inputRange: [-8, 0, 8], outputRange: [1, 0, 1] }) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.unreadAction}
-          activeOpacity={0.85}
-          onPress={() => { onMarkUnread(); close(); }}
-        >
-          <View style={styles.unreadActionInner}>
-            <Ionicons name="mail-unread-outline" size={18} color="#fff" />
-            <Text style={styles.unreadActionText}>Unread</Text>
-          </View>
-        </TouchableOpacity>
-        <View style={styles.dismissAction}>
-          <View style={styles.dismissActionInner}>
-            <Ionicons name="trash-outline" size={18} color="#fff" />
-          </View>
-        </View>
-      </Animated.View>
-      <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
-        {children}
-        {actionOpen && (
-          // While the Unread button is exposed, a tap on the row closes it
-          // instead of navigating — matches mail-app swipe behavior.
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
-        )}
-      </Animated.View>
+    <View
+      style={styles.swipeWrap}
+      onLayout={e => { const w = e.nativeEvent.layout.width; width.value = w; setRowW(w); }}
+    >
+      {rowW > 0 && (
+        <>
+          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
+            <TouchableOpacity style={styles.swipeAction} onPress={markUnread} activeOpacity={0.8} accessibilityLabel="Mark unread">
+              <Ionicons name="mail-unread" size={20} color="#fff" />
+              <Text style={styles.swipeActionText}>Unread</Text>
+            </TouchableOpacity>
+          </Reanimated.View>
+          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
+            <TouchableOpacity style={styles.swipeAction} onPress={remove} activeOpacity={0.8} accessibilityLabel="Delete">
+              <Ionicons name="trash" size={20} color="#fff" />
+              <Text style={styles.swipeActionText}>Delete</Text>
+            </TouchableOpacity>
+          </Reanimated.View>
+        </>
+      )}
+      <GestureDetector gesture={pan}>
+        <Reanimated.View style={rowStyle}>
+          {children}
+          {open && (
+            // While a button shows, a tap on the row closes it, as in Mail.
+            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
+          )}
+        </Reanimated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -692,37 +716,9 @@ const makeStyles = (T: Colors) => StyleSheet.create({
 
   // Rows are inset, rounded cards on the glass, as in the design.
   swipeWrap: { overflow: 'hidden', marginHorizontal: 12, marginBottom: 4, borderRadius: 18 },
-  swipeUnderlay: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  // Wider than the exposed area so rubber-band overshoot never reveals a gap;
-  // the inner wrappers keep the icon/label centered within the exposed strip.
-  unreadAction: {
-    width: UNREAD_ACTION_WIDTH + 24,
-    backgroundColor: '#2563EB',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  unreadActionInner: {
-    width: UNREAD_ACTION_WIDTH,
-    alignItems: 'center',
-    gap: 2,
-  },
-  unreadActionText: {
-    fontSize: 11, fontWeight: '700', color: '#fff',
-  },
-  dismissAction: {
-    width: UNREAD_ACTION_WIDTH + 24,
-    backgroundColor: '#DC2626',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  dismissActionInner: {
-    width: UNREAD_ACTION_WIDTH,
-    alignItems: 'center',
-  },
+  swipePanel: { position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' },
+  swipeAction: { width: ACTION_W, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  swipeActionText: { fontSize: 12, fontWeight: '700', color: '#fff' },
 
   // Sheet header (v3 redesign): the title and ✕, then Mark all read on its
   // own line, then one line of filter chips. It floats over the list.
