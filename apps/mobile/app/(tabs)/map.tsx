@@ -795,6 +795,8 @@ export default function MapScreen() {
   const [parks, setParks]               = useState<ParkForMap[]>([]);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [selectedPark, setSelectedPark] = useState<ParkForMap | null>(null);
+  // A park's half sheet covers the map's lower half on iPhone (not iPad's side panel).
+  const sheetOverMap = !!selectedPark && !sidePanel;
   // The map controls ride up above the park's half sheet while one is open
   // (v3 redesign), and back down when it closes. The half sheet's top sits
   // at mid-screen (SHEET_PEEK in park/[id].tsx); at full height the sheet
@@ -1502,16 +1504,21 @@ export default function MapScreen() {
           transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -rightLift] }) }],
         }]}
       >
-        {offNorth && (
+        {/* While a park's half sheet is open on iPhone only Home stays: the
+            map above the sheet is small, and the rest crowded it (Dan, Dec 5). */}
+        {offNorth && !sheetOverMap && (
           <GlassButton style={styles.mapControlCircle} onPress={faceNorth} accessibilityLabel="Point the map north">
             <CompassNeedle heading={heading} />
           </GlassButton>
         )}
 
-        <GlassButton style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} accessibilityLabel="Map options">
-          <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
-        </GlassButton>
+        {!sheetOverMap && (
+          <GlassButton style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} accessibilityLabel="Map options">
+            <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
+          </GlassButton>
+        )}
 
+        {!sheetOverMap && (
         <View style={styles.zoomGroup}>
           {glassControls && GlassView
             ? <GlassView style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} glassEffectStyle="regular" />
@@ -1524,6 +1531,7 @@ export default function MapScreen() {
             <Ionicons name="remove" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
         </View>
+        )}
 
         <GlassButton style={styles.mapControlCircle} onPress={goHome} accessibilityLabel="Show the whole country">
           <Ionicons name="home-outline" size={17} color={CONTROL_INK} />
