@@ -1584,7 +1584,9 @@ export default function MapScreen() {
           to a different park while one's open remounts fresh (see
           handleSelectPark) rather than reusing stale internal state. */}
       {selectedPark && (
-        <View style={[styles.sheetWrap, sidePanel && styles.sheetWrapSide]} pointerEvents="box-none">
+        // iPad: a floating card below Apple's top tab bar, inset at the
+        // bottom too, so its pull pill stays visible (Dan, Dec 5).
+        <View style={[styles.sheetWrap, sidePanel && styles.sheetWrapSide, sidePanel && { top: topInset + 10, bottom: MAP_PANEL_INSET }]} pointerEvents="box-none">
           <ParkProfileScreen
             key={selectedPark.park_code}
             {...parkSheetProps(selectedPark)}

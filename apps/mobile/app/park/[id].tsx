@@ -523,7 +523,10 @@ export function ParkProfileScreen({
   // iPad at full width: the map's park sheet is the left column (v3 redesign).
   const barOnTop = useTabBarOnTop();
   const sidePanel = inSheet && barOnTop;
-  const headerTop = inSheet ? (sheetFull ? insets.top + barInset + 8 : 20) : insets.top + 8;
+  // iPad's side panel is a card that starts below Apple's top tab bar
+  // (map.tsx) with its pull pill always showing (Dan, Dec 5), so nothing in
+  // it makes room for the status bar or the tab bar.
+  const headerTop = sidePanel ? 22 : inSheet ? (sheetFull ? insets.top + barInset + 8 : 20) : insets.top + 8;
 
   const [park,         setPark]         = useState<Park | null>(() => hasSeed ? {
     park_code: id, name: seedName!, states: seedStates ?? '',
@@ -1252,7 +1255,7 @@ export function ParkProfileScreen({
   // JS-mirrored value needed for this piece.
   // In iPad's side column the full sheet's buttons sit below Apple's top tab
   // bar (the share button ran into it).
-  const headerBaseTop = insets.top + 8 + (sidePanel ? barInset : 0);
+  const headerBaseTop = sidePanel ? 22 : insets.top + 8;
   // 20 here matches headerTop's own peek-state constant above — keep them
   // in lockstep, this is just the continuously-animated version of it.
   const headerExtraTranslateY = inSheet
@@ -1266,7 +1269,7 @@ export function ParkProfileScreen({
   // bigger than this fade's own [0,40] window, so the pill is already
   // invisible well before it would need repositioning to clear the notch.
   const grabPillOpacity = sheetY.interpolate({
-    inputRange: [0, 40], outputRange: [0, 1], extrapolate: 'clamp',
+    inputRange: [0, 40], outputRange: [sidePanel ? 1 : 0, 1], extrapolate: 'clamp',
   });
 
   // At the half peek, the hero (unchanged, full HERO_MAX height per an
@@ -1506,7 +1509,7 @@ export function ParkProfileScreen({
   // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
   const heroBase = inSheet ? HERO_MAX : Math.round(Math.min(Math.max(winW * 0.62, HERO_MAX), 460));
-  const heroMax = heroBase + insets.top;
+  const heroMax = heroBase + (sidePanel ? 0 : insets.top);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
   // from headerTop instead of that flat constant so the collapsed banner
@@ -1657,8 +1660,11 @@ export function ParkProfileScreen({
           // eligible, same reasoning as headerBaseTop/headerExtraTranslateY
           // above, which is also exactly why this lives on its own node
           // instead of alongside the translateY above.
-          borderTopLeftRadius: sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
-          borderTopRightRadius: sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          borderTopLeftRadius: sidePanel ? 20 : sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          borderTopRightRadius: sidePanel ? 20 : sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          // The side panel is a floating card, rounded at the bottom too.
+          borderBottomLeftRadius: sidePanel ? 20 : 0,
+          borderBottomRightRadius: sidePanel ? 20 : 0,
           overflow: 'hidden',
         } : { flex: 1 }}
       >
@@ -2508,6 +2514,7 @@ export function ParkProfileScreen({
       <Animated.View
         style={{
           position: 'absolute', left: 16, top: headerBaseTop, zIndex: 10,
+          flexDirection: 'row', gap: 8,
           transform: [{ translateY: headerExtraTranslateY }],
         }}
       >
@@ -2535,6 +2542,20 @@ export function ParkProfileScreen({
             />
           )}
         </GlassButton>
+        {/* iPad's side panel: open the park's full page (Dan, Dec 5: there
+            was no clear way to it from the panel). */}
+        {sidePanel && (
+          <GlassButton
+            style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
+            onPress={() => router.push({
+              pathname: '/park/[id]',
+              params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
+            } as never)}
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)"
+            accessibilityLabel="Open full page">
+            <Ionicons name="expand" size={19} color={backInk} />
+          </GlassButton>
+        )}
       </Animated.View>
 
       {/* Expanded actions — full-size buttons shown over the cover photo.
@@ -2701,7 +2722,7 @@ export function ParkProfileScreen({
       <View
         // iPad's side column has no tab bar below it, so the bar sits at the
         // bottom as on the pushed page.
-        style={[styles.actionOverlay, { paddingBottom: inSheet && !sidePanel ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
+        style={[styles.actionOverlay, { paddingBottom: sidePanel ? 20 : inSheet ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
         onLayout={(e) => setBottomOverlayHeight(e.nativeEvent.layout.height)}
       >
         {/* Readability fade behind the glass pills — bg-toned alpha ramp
