@@ -973,7 +973,8 @@ const styles = StyleSheet.create({
     // section — pull up into it so the hint reads as the card's caption,
     // not the next section's header.
     marginTop: -HOLE_TOP_PAD + 8,
-    marginBottom: 18,
+    // The tabs' own 16pt top padding is the gap below (Dan, Dec 5: 34 was too much).
+    marginBottom: 0,
   },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
   expandHintText: { fontSize: 14, fontWeight: '700', color: C.inkMute },
