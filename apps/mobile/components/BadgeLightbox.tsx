@@ -36,7 +36,8 @@ const PATCH = 176;
 
 function rarity(pct: number | null | undefined) {
   if (pct == null) return null;
-  if (pct === 0) return 'No one has earned this yet';
+  // Nothing at all when no one has it yet (Dan, Dec 5).
+  if (pct === 0) return null;
   if (pct < 1) return 'Earned by fewer than 1% of members';
   return `Earned by ${Math.round(pct)}% of members`;
 }
