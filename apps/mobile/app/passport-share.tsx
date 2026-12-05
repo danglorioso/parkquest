@@ -10,15 +10,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sentry from '@sentry/react-native';
-import * as SMS from 'expo-sms';
 import {
-  EXPORT_H, EXPORT_W, PassportExportCard,
+  EXPORT_H, EXPORT_W, PassportExportCard, type ExportVariant,
   type ExportStamp, type PassportExportData,
 } from '@/components/PassportExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
 import { PASSPORT_INK } from '@/components/PassportFace';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
 
@@ -73,6 +72,8 @@ function PassportShareInner() {
   const [data, setData] = useState<PassportExportData | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Post (4:5) or Story (9:16); both were built, only Post could be picked.
+  const [variant, setVariant] = useState<ExportVariant>('square');
   const cardRef = useRef<View>(null);
   // Measured instead of guessed — a flat fudge-factor left a big gap of dead
   // green above/below the card on tall screens (previewZone centers its
@@ -176,8 +177,8 @@ function PassportShareInner() {
     // screen's own paddingTop, outside topBarH). screenH is measured with
     // that paddingTop included.
     const availH = (screenH || winH) - insets.top - topBarH - destRowH - 24;
-    return Math.min(availW / EXPORT_W, availH / EXPORT_H.square, 1);
-  }, [screenH, winH, insets.top, topBarH, destRowH]);
+    return Math.min(availW / EXPORT_W, availH / EXPORT_H[variant], 1);
+  }, [screenH, winH, insets.top, topBarH, destRowH, variant]);
 
   const capture = useCallback(async (): Promise<string | null> => {
     try {
@@ -194,20 +195,6 @@ function PassportShareInner() {
     setBusy(true);
     try { await fn(); } finally { setBusy(false); }
   }, [busy]);
-
-  const shareMessages = () => withBusy(async () => {
-    const uri = await capture();
-    if (!uri) return;
-    if (!(await SMS.isAvailableAsync())) {
-      // Simulators / iPads without Messages — fall back to the system sheet
-      await Share.share({ url: uri });
-      return;
-    }
-    // Image only, no pre-filled text
-    await SMS.sendSMSAsync([], '', {
-      attachments: { uri, mimeType: 'image/png', filename: FILENAME },
-    });
-  });
 
   const saveToPhotos = () => withBusy(async () => {
     const uri = await capture();
@@ -240,11 +227,6 @@ function PassportShareInner() {
     }
   });
 
-  const destinations = [
-    { label: 'Messages', icon: 'chatbubble' as const,          onPress: shareMessages },
-    { label: 'Photos',   icon: 'images' as const,              onPress: saveToPhotos },
-    { label: 'More',     icon: 'ellipsis-horizontal' as const, onPress: shareMore },
-  ];
 
   return (
     <View
@@ -253,19 +235,14 @@ function PassportShareInner() {
     >
       <StatusBar style="light" />
 
-      {/* Top bar: close / title / (spacer). The close button is the same
-          recipe as the passport cover's own: GrowTouchable + `onMedia` glass
-          (Apple's "clear" style, for buttons over a photo-like surface —
-          the "regular" material this had before renders as a frosted
-          whitish disc no matter what's behind it). */}
+      {/* Top bar: close / title / (spacer). The v3 redesign's share screen
+          (Dan, Dec 5: easier to use): one title, the preview, Post or Story,
+          then Share and Save to Photos as two clear buttons. */}
       <View style={st.topBar} onLayout={e => setTopBarH(e.nativeEvent.layout.height)}>
-        <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
+        <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close">
           <Ionicons name="close" size={22} color={INK} />
         </GlassButton>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={st.title}>Your passport</Text>
-          <Text style={st.subtitle}>View and share</Text>
-        </View>
+        <Text style={st.title}>Share your passport</Text>
         {/* Spacer balances the X so the title stays centered */}
         <View style={{ width: 44 }} />
       </View>
@@ -276,7 +253,7 @@ function PassportShareInner() {
           <View
             style={{
               width: EXPORT_W * scale,
-              height: EXPORT_H.square * scale,
+              height: EXPORT_H[variant] * scale,
               borderRadius: 18 * scale,
               overflow: 'hidden',
               shadowColor: '#000',
@@ -295,7 +272,7 @@ function PassportShareInner() {
                 transformOrigin: 'top left',
               }}
             >
-              <PassportExportCard data={data} variant="square" />
+              <PassportExportCard data={data} variant={variant} />
             </View>
           </View>
         ) : failed ? (
@@ -311,26 +288,44 @@ function PassportShareInner() {
         )}
       </View>
 
-      {/* Destinations */}
+      {/* Format, then the two actions */}
       <View
-        style={[st.destRow, { paddingBottom: insets.bottom + 18 }]}
+        style={[st.actions, { paddingBottom: insets.bottom + 16 }]}
         onLayout={e => setDestRowH(e.nativeEvent.layout.height)}
       >
-        {destinations.map(d => (
-          <TouchableOpacity
-            key={d.label}
-            onPress={d.onPress}
-            disabled={!data || busy}
-            activeOpacity={0.7}
-            style={[st.dest, (!data || busy) && { opacity: 0.4 }]}
-          >
-            <View style={st.destIcon}>
-              <GlassIconBg onMedia borderRadius={16} fallbackColor="rgba(8,16,12,0.45)" />
-              <Ionicons name={d.icon} size={22} color={INK} />
-            </View>
-            <Text style={st.destLabel}>{d.label}</Text>
-          </TouchableOpacity>
-        ))}
+        <View style={st.formatWrap}>
+          <GlassScrubTabs
+            size="small"
+            segments={[{ key: 'square', label: 'Post' }, { key: 'story', label: 'Story' }]}
+            active={variant}
+            onChange={setVariant}
+          />
+        </View>
+        <TouchableOpacity
+          onPress={shareMore}
+          disabled={!data || busy}
+          activeOpacity={0.85}
+          style={[st.primaryBtn, (!data || busy) && { opacity: 0.5 }]}
+          accessibilityLabel="Share"
+        >
+          {busy ? <ActivityIndicator color="#1B1A16" /> : (
+            <>
+              <Ionicons name="share-outline" size={19} color="#1B1A16" />
+              <Text style={st.primaryText}>Share…</Text>
+            </>
+          )}
+        </TouchableOpacity>
+        <GlassButton
+          onPress={saveToPhotos}
+          disabled={!data || busy}
+          style={[st.secondaryBtn, (!data || busy) && { opacity: 0.5 }]}
+          onMedia
+          fallbackColor="rgba(8,16,12,0.45)"
+          accessibilityLabel="Save to Photos"
+        >
+          <Ionicons name="download-outline" size={19} color={INK} />
+          <Text style={st.secondaryText}>Save to Photos</Text>
+        </GlassButton>
       </View>
     </View>
   );
@@ -358,16 +353,12 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontSize: 16,
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
     fontWeight: '800',
     color: INK,
     letterSpacing: -0.2,
-  },
-  subtitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: INK_SOFT,
-    marginTop: 1,
   },
   previewZone: {
     flex: 1,
@@ -381,27 +372,17 @@ const st = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(232,226,204,0.4)',
   },
-  destRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 36,
-    paddingTop: 12,
+  actions: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
+  formatWrap: { width: 200, alignSelf: 'center', marginBottom: 4 },
+  // The main action: a cream pill, the clearest thing on the olive screen.
+  primaryBtn: {
+    height: 52, borderRadius: 26, backgroundColor: '#FFFCF2',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  dest: {
-    alignItems: 'center',
-    gap: 6,
+  primaryText: { fontSize: 17, fontWeight: '800', color: '#1B1A16' },
+  secondaryBtn: {
+    height: 52, borderRadius: 26,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  destIcon: {
-    width: 54,
-    height: 54,
-    borderRadius: 16,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  destLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: INK_SOFT,
-  },
+  secondaryText: { fontSize: 16, fontWeight: '700', color: INK },
 });
