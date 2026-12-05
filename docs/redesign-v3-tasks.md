@@ -363,6 +363,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Log a visit has more room under its header; Add past trips starts with a search field.
     - Notifications: a Liquid Glass sheet with the design's rows (48pt avatars, solid type badges, unread cards with the green dot), chips and footer. The footer is laid out at the full sheet's height so it doesn't jump while the sheet grows; at half height it's below the screen's edge.
     - Friend requests: a dot on the Feed tab and a count on the feed's People button while requests are waiting (`lib/friendRequests.ts`); the You tab's unread dot is gone. People opens Friends inside the Feed tab (`app/(tabs)/feed/friends.tsx`), so back returns to the feed.
+    - Dec 5 batch:
+      - iPad: You, person and park pages keep a centered column but scroll from anywhere.
+      - Explore: keeps its place coming back from a collection (iOS's own tab scroll-to-top is off on Explore; a real second tap still scrolls up). A badge named in the greeting has a fine dotted underline that opens its popup.
+      - Park page: vertical drags over the hero photo scroll the page.
+      - Lightbox: plain counter, glass buttons, caption and a photo strip.
+      - You: bell beside the gear; the passport's stamp grid no longer shows through the tab bar; the holographic colors brighten while tilting.
+      - Notifications: the footer shows at both heights and fades while the sheet resizes; rows swipe like Mail.
+      - Badge sharing and "who's been here" are popups in the badge popup's style.
+      - Log a visit: room under Trip title, rating closer to its stars.
   - [ ] Liquid Glass, sheet physics, light and dark, Dynamic Island clearance
   - [ ] Walk `parkquest-interactions-to-keep.md` and `parkquest-gestures-inventory.md`
   - [ ] TestFlight internal build out
