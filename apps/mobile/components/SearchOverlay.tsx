@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Keyboard, LayoutAnimation, Modal, PanResponder,
-  Pressable, ScrollView, StyleSheet,
+  Animated, Keyboard, LayoutAnimation, Modal,
+  ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
   useWindowDimensions,
   type ColorValue,
@@ -63,17 +63,11 @@ const GROUP_MAX = 5;
 
 const MAX_LIST = 50;
 
-// The sheet ends just above the keyboard at a fixed height, so it doesn't
-// resize when the keyboard comes up or as results load. It opens at the last
-// keyboard height iOS reported; the first open uses an estimate, corrected
-// while the sheet is still sliding in.
+// The page fills the screen and the keyboard sits over its lower part; the
+// results get that much room at the bottom so the last ones scroll clear.
+// Starts from the last keyboard height iOS reported (an estimate the first
+// time), corrected as the keyboard comes up.
 let lastKeyboardHeight = 0;
-const KEYBOARD_GAP = 10;
-
-// A quick second tap on the search button lands on the backdrop. Ignore
-// backdrop taps this soon after opening, so a double tap doesn't open the
-// overlay and close it again at once.
-const BACKDROP_GUARD_MS = 600;
 
 function resolveParkStatus(code: string, visits: Visit[]): ParkStatus {
   const pv = visits.filter(v => v.park_code === code);
@@ -136,9 +130,6 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height: windowH } = useWindowDimensions();
-  const hiddenY = -windowH;
-  const hiddenYRef = useRef(hiddenY);
-  hiddenYRef.current = hiddenY;
 
   const [keyboardH, setKeyboardH] = useState(() => lastKeyboardHeight || Math.round(windowH * 0.4));
   const keyboardHRef = useRef(keyboardH);
@@ -158,16 +149,18 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const seq         = useRef(0);
   const inputRef    = useRef<TextInput>(null);
 
-  // ── Animation — slides DOWN from top ──────────────────────────────────────
-  // The keyboard is focused as soon as the modal shows (onShow), so it comes
-  // up while the sheet slides in rather than after.
-  const dragY = useRef(new Animated.Value(hiddenY)).current;
+  // ── Animation ─────────────────────────────────────────────────────────────
+  // A full-screen page over the app (Dan, Dec 5): it fades in with a small
+  // drop rather than sliding down, and the keyboard covers its lower part
+  // (results scroll under it). The keyboard is focused as soon as the modal
+  // shows (onShow), so it comes up while the page fades in.
+  const dragY = useRef(new Animated.Value(-12)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   const animateIn = useCallback(() => {
     Animated.parallel([
-      Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 3, speed: 14 }),
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 240, useNativeDriver: true }),
+      Animated.timing(dragY, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
     ]).start();
   }, [dragY, backdropOpacity]);
 
@@ -177,8 +170,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     closing.current = true;
     Keyboard.dismiss();
     Animated.parallel([
-      Animated.timing(dragY, { toValue: hiddenYRef.current, duration: 220, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
+      Animated.timing(dragY, { toValue: -12, duration: 180, useNativeDriver: true }),
+      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
     ]).start(() => {
       onClose();
     });
@@ -186,25 +179,11 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const dismissRef = useRef(dismiss);
   dismissRef.current = dismiss;
 
-  // Swipe UP to dismiss (dy negative = moving toward top)
-  const panResponder = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, { dy }) => dy < -6,
-    onPanResponderMove: (_, { dy }) => { if (dy < 0) dragY.setValue(dy); },
-    onPanResponderRelease: (_, { dy, vy }) => {
-      if (dy < -80 || vy < -0.8) {
-        dismissRef.current();
-      } else {
-        Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
-      }
-    },
-  })).current;
-
   useEffect(() => {
     if (visible) {
       closing.current = false;
       openedAt.current = Date.now();
-      dragY.setValue(hiddenYRef.current);
+      dragY.setValue(-12);
       backdropOpacity.setValue(0);
       animateIn();
     }
@@ -224,7 +203,12 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types.keyboard } });
       setKeyboardH(h);
     });
-    return () => sub.remove();
+    // Putting the keyboard away closes search too: the page is for typing.
+    // (Tapping a result closes first, so this just finds it closing.)
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      if (!closing.current && Date.now() - openedAt.current > 400) dismissRef.current();
+    });
+    return () => { sub.remove(); hide.remove(); };
   }, [visible]);
 
   // ── Data loading ───────────────────────────────────────────────────────────
@@ -359,18 +343,13 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       statusBarTranslucent
     >
       <View style={{ flex: 1, justifyContent: 'flex-start' }}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)', opacity: backdropOpacity }]} pointerEvents="none" />
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={() => { if (Date.now() - openedAt.current >= BACKDROP_GUARD_MS) close(); }}
-        />
-
         <Animated.View
           style={[
             styles.sheet,
             {
-              height: windowH - keyboardH - KEYBOARD_GAP,
+              height: windowH,
               paddingTop: insets.top + 6,
+              opacity: backdropOpacity,
               transform: [{ translateY: dragY }],
             },
           ]}
@@ -417,6 +396,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
           {/* Results */}
           <ScrollView
             style={styles.resultsScroll}
+            // Room to scroll the last results out from under the keyboard.
+            contentContainerStyle={{ paddingBottom: keyboardH }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -491,10 +472,6 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             <View style={{ height: 8 }} />
           </ScrollView>
 
-          {/* Drag handle at bottom — swipe up to dismiss */}
-          <View style={styles.dragHandle} {...panResponder.panHandlers}>
-            <View style={styles.dragIndicator} />
-          </View>
         </Animated.View>
       </View>
     </Modal>
@@ -502,27 +479,12 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
 }
 
 const styles = StyleSheet.create({
+  // The whole screen, in the page color.
   sheet: {
-    backgroundColor: C.surface,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
-    borderWidth: 0.5,
-    borderTopWidth: 0,
-    borderColor: C.hairline,
+    backgroundColor: C.bg,
     overflow: 'hidden',
   },
 
-  dragHandle: {
-    alignItems: 'center',
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
-  dragIndicator: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: dyn('rgba(27,26,22,0.15)', 'rgba(240,234,217,0.20)'),
-  },
 
   // The field and Cancel on one row (v3 redesign; there's no title row).
   searchWrap: {
