@@ -396,13 +396,18 @@ type PushStatus = 'granted' | 'denied' | 'undetermined';
 // This singleton ensures one fetch serves both instances.
 const _countSetters = new Set<React.Dispatch<React.SetStateAction<number>>>();
 let _cachedCount = 0;
+// How many of the unread are friend requests (for the Feed tab's count).
+const _frSetters = new Set<React.Dispatch<React.SetStateAction<number>>>();
+let _cachedFR = 0;
 let _getTokenFn: (() => Promise<string | null>) | null = null;
 let _appStateSub: ReturnType<typeof AppState.addEventListener> | null = null;
 let _notifSub: ReturnType<typeof Notifications.addNotificationReceivedListener> | null = null;
 
-function _broadcastCount(n: number) {
+function _broadcastCount(n: number, friendRequests = 0) {
   _cachedCount = n;
   _countSetters.forEach(s => s(n));
+  _cachedFR = friendRequests;
+  _frSetters.forEach(s => s(friendRequests));
 }
 
 async function _fetchCount(retriesLeft = 4) {
@@ -416,7 +421,7 @@ async function _fetchCount(retriesLeft = 4) {
       return;
     }
     const d = await getUnreadNotificationCount(tok);
-    _broadcastCount(d.unread_count ?? 0);
+    _broadcastCount(d.unread_count ?? 0, d.unread_friend_requests ?? 0);
   } catch { /* silent */ }
 }
 
@@ -452,6 +457,17 @@ export function useUnreadCount(): number {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return unreadCount;
+}
+
+/** How many unread notifications are friend requests (kept with the count above). */
+export function useUnreadFriendRequestCount(): number {
+  const [n, setN] = useState(_cachedFR);
+  useEffect(() => {
+    _frSetters.add(setN);
+    setN(_cachedFR);
+    return () => { _frSetters.delete(setN); };
+  }, []);
+  return n;
 }
 
 // The bell (v3 redesign): opens the Notifications sheet (app/notifications.tsx).

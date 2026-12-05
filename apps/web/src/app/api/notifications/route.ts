@@ -18,11 +18,17 @@ export async function GET(request: Request) {
     const limit = Math.min(Number(searchParams.get('limit') ?? '50'), 100);
 
     if (countOnly) {
+      // unread_friend_requests (v3 redesign): how many of the unread are
+      // friend requests, so the app's Feed tab count can add waiting
+      // requests without counting a new request twice.
       const [row] = await db
-        .select({ count: sql<number>`COUNT(*)::int` })
+        .select({
+          count: sql<number>`COUNT(*)::int`,
+          friendRequests: sql<number>`(COUNT(*) FILTER (WHERE ${notifications.type} = 'friend_request'))::int`,
+        })
         .from(notifications)
         .where(and(eq(notifications.recipient_id, userId), eq(notifications.read, false)));
-      return NextResponse.json({ unread_count: row?.count ?? 0 });
+      return NextResponse.json({ unread_count: row?.count ?? 0, unread_friend_requests: row?.friendRequests ?? 0 });
     }
 
     const rows = await db

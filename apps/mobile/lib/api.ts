@@ -475,7 +475,7 @@ export const getNotifications = (token: string, limit = 50) =>
   req<NotificationItem[]>(`/api/notifications?limit=${limit}`, token);
 
 export const getUnreadNotificationCount = (token: string) =>
-  req<{ unread_count: number }>('/api/notifications?count=true', token);
+  req<{ unread_count: number; unread_friend_requests?: number }>('/api/notifications?count=true', token);
 
 export const markNotificationsRead = (token: string, ids?: number[]) =>
   req('/api/notifications', token, {

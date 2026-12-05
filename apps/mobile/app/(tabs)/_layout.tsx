@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
 import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { usePendingRequestCount } from '../../lib/friendRequests';
-import { useUnreadCount } from '../../components/NotificationCenter';
+import { useUnreadCount, useUnreadFriendRequestCount } from '../../components/NotificationCenter';
 import { Animated, DeviceEventEmitter, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -148,6 +148,10 @@ export default function TabsLayout() {
   const { paletteId } = usePalette();
   const pendingRequests = usePendingRequestCount();
   const unreadNotifications = useUnreadCount();
+  const unreadRequestNotes = useUnreadFriendRequestCount();
+  // Unread notifications plus waiting friend requests, counting a request
+  // whose notification is still unread once (Dan, Dec 5: show a number).
+  const feedCount = unreadNotifications + pendingRequests - Math.min(unreadRequestNotes, pendingRequests);
   useTabTaps();
 
   return (
@@ -172,12 +176,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger name="feed" disableScrollToTop>
           <Label>Feed</Label>
           <Icon sf={{ default: 'newspaper', selected: 'newspaper.fill' }} />
-          {/* A dot while friend requests are waiting or notifications are
-              unread (Dan, Dec 4–5). Each has its own badge on the feed: the
-              count on People for requests, the count on the bell for
-              notifications. An empty badge text means no badge, so a space
-              draws an empty one: a dot. */}
-          <Badge hidden={pendingRequests === 0 && unreadNotifications === 0}>{' '}</Badge>
+          {/* How many things want you on the feed (Dan, Dec 4–5): unread
+              notifications and waiting friend requests. Each also has its own
+              badge there: the count on the bell, and on People. */}
+          <Badge hidden={feedCount <= 0}>{feedCount > 99 ? '99+' : String(Math.max(0, feedCount))}</Badge>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="profile">
           <Label>You</Label>
