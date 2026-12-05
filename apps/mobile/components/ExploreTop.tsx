@@ -11,6 +11,8 @@ import Svg, { Line } from 'react-native-svg';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
+import { StampLightbox } from '@/components/StampLightbox';
+import type { CustomStampGlyph } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -61,12 +63,14 @@ function miles(lat1: number, lng1: number, lat2: number, lng2: number) {
 
 // ── The Sixty-Four ────────────────────────────────────────────────────────────
 
-function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress }: {
+function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpenStamp }: {
   nationalParks: ExplorePark[];
   visited: Set<string>;
   bucket: Set<string>;
   areasLogged: number;
   onPress: () => void;
+  /** A stamped park's dot opens its stamp (Dan, Dec 5); the rest of the card opens You. */
+  onOpenStamp: (park: ExplorePark) => void;
 }) {
   const { width } = useWindowDimensions();
   const total = nationalParks.length || 64;
@@ -88,14 +92,21 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress }: {
         {nationalParks.slice(0, 64).map(p => {
           const v = visited.has(p.park_code);
           const bk = !v && bucket.has(p.park_code);
-          return (
-            <View
+          const dotStyle = [
+            { width: dot, height: dot, borderRadius: dot / 2 },
+            v ? { backgroundColor: C.visited } : { borderWidth: 1.2, borderColor: bk ? GOLD : C.hairline },
+          ];
+          return v ? (
+            <Pressable
               key={p.park_code}
-              style={[
-                { width: dot, height: dot, borderRadius: dot / 2 },
-                v ? { backgroundColor: C.visited } : { borderWidth: 1.2, borderColor: bk ? GOLD : C.hairline },
-              ]}
+              onPress={() => onOpenStamp(p)}
+              hitSlop={2}
+              style={({ pressed }) => [dotStyle, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${shortPark(p.name)} stamp`}
             />
+          ) : (
+            <View key={p.park_code} style={dotStyle} />
           );
         })}
       </View>
@@ -272,6 +283,8 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
   // That badge, for its popup from the greeting's link.
   const [nearBadge, setNearBadge] = useState<LightboxBadge | null>(null);
   const [badgeOpen, setBadgeOpen] = useState(false);
+  // A stamped park from The Sixty-Four, for its stamp popup.
+  const [stampPark, setStampPark] = useState<ExplorePark | null>(null);
   const [now] = useState(() => new Date());
   // Location only counts if it's already allowed. Then give it a moment to
   // arrive, so "Welcome to Zion" can win the greeting.
@@ -385,6 +398,33 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
         )}
       </View>
       {badgeOpen && nearBadge && <BadgeLightbox badge={nearBadge} onClose={() => setBadgeOpen(false)} />}
+      {stampPark && (
+        <StampLightbox
+          stamp={{
+            park_code: stampPark.park_code, name: stampPark.name, states: stampPark.states,
+            stamp_glyph: (stampPark as { stamp_glyph?: CustomStampGlyph | null }).stamp_glyph ?? null,
+          }}
+          // The full visit rows from /api/visits (ExploreVisit only names the fields used here).
+          visits={visits.filter(v => v.park_code === stampPark.park_code && !v.is_bucket_list && v.visited_date) as never}
+          onClose={() => setStampPark(null)}
+          onViewPark={() => {
+            const p = stampPark;
+            setStampPark(null);
+            router.push({
+              pathname: '/park/[id]',
+              params: { id: p.park_code, name: p.name, states: p.states, imageUrl: p.image_url ?? '' },
+            } as never);
+          }}
+          onLogVisit={() => {
+            const p = stampPark;
+            setStampPark(null);
+            router.push({
+              pathname: '/(modals)/log-visit',
+              params: { parkCode: p.park_code, parkName: p.name, parkStates: p.states },
+            } as never);
+          }}
+        />
+      )}
 
       {inPark ? (
         <View style={styles.cardWrap}><InPark park={inPark} stampedToday={stampedToday} /></View>
@@ -396,6 +436,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
             bucket={bucket}
             areasLogged={areasLogged}
             onPress={goYou}
+            onOpenStamp={setStampPark}
           />
         </View>
       )}
