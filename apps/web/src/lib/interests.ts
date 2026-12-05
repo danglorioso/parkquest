@@ -31,6 +31,7 @@ const INTEREST_ACTIVITIES: Record<InterestId, readonly string[]> = {
   falls: [],
   photo: ['photography'],
   swim: ['swimming', 'freshwater swimming', 'saltwater swimming'],
+  see: ['sightseeing', 'tours', 'guided tours', 'boat tour', 'bus/shuttle guided tour'],
 };
 
 const INTEREST_IDS = Object.keys(INTEREST_ACTIVITIES) as InterestId[];

@@ -46,7 +46,7 @@ export function InterestTiles({ picked, onToggle, style }: {
       {rows.map(row => (
         <View key={row[0].id} style={styles.row}>
           {row.map(tile)}
-          {row.length === 1 && <View style={styles.spacer} />}
+          {row.length === 1 && <View style={[styles.tile, styles.spacer]} />}
         </View>
       ))}
     </View>
@@ -56,7 +56,9 @@ export function InterestTiles({ picked, onToggle, style }: {
 const styles = StyleSheet.create({
   grid: { gap: 10 },
   row: { flexDirection: 'row', gap: 10 },
-  spacer: { flex: 1 },
+  // A blank tile: the same padding and border as a tile, or the odd one out
+  // gets a bigger share of the row.
+  spacer: { backgroundColor: 'transparent', borderColor: 'transparent' },
   tile: {
     flex: 1,
     borderRadius: 18, padding: 14, gap: 12,

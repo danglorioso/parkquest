@@ -1,7 +1,7 @@
 export type InterestId =
   | 'hike' | 'dark' | 'wildlife' | 'water' | 'drive' | 'quiet'
   // Added Dec 5, from the NPS activities and topics parks are tagged with.
-  | 'camp' | 'history' | 'rocks' | 'climb' | 'snow' | 'fish' | 'bike' | 'birds' | 'horse' | 'falls' | 'photo' | 'swim';
+  | 'camp' | 'history' | 'rocks' | 'climb' | 'snow' | 'fish' | 'bike' | 'birds' | 'horse' | 'falls' | 'photo' | 'swim' | 'see';
 
 export interface Interest {
   id: InterestId;
@@ -30,6 +30,7 @@ export const INTERESTS: readonly Interest[] = [
   { id: 'birds', label: 'Birding', icon: 'binoculars', description: 'Birdwatching and migrations' },
   { id: 'horse', label: 'Horseback', icon: 'horse', description: 'Trail rides and horse camps' },
   { id: 'falls', label: 'Waterfalls', icon: 'waterfall', description: 'Falls, cascades and rivers' },
+  { id: 'see', label: 'Sightseeing', icon: 'viewer', description: 'Viewpoints, landmarks and tours' },
   { id: 'photo', label: 'Photography', icon: 'camera', description: 'Big views and golden hour' },
   { id: 'swim', label: 'Swimming', icon: 'swim', description: 'Beaches, lakes and swimming holes' },
 ];
@@ -69,6 +70,7 @@ export const INTEREST_TAGS: Partial<Record<InterestId, readonly string[]>> = {
   horse: ['horseback riding', 'horse trekking'],
   falls: ['waterfalls'],
   photo: ['photography', 'scenic views'],
+  see: ['scenic views', 'boat tour', 'bus/shuttle guided tour'],
   swim: ['swimming', 'freshwater swimming', 'saltwater swimming'],
 };
 
