@@ -32,6 +32,9 @@ export function FriendsVisitedSheet({
   // fades: glass under a faded parent renders no material.
   const backdrop = useRef(new Animated.Value(0)).current;
   const grow = useRef(new Animated.Value(0)).current;
+  // Fades only on the way out (Dan, Dec 5: closing flashed as the card
+  // vanished at full opacity); by then the glass doesn't matter.
+  const cardFade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     Animated.parallel([
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }),
@@ -44,8 +47,9 @@ export function FriendsVisitedSheet({
     if (closing.current) return;
     closing.current = true;
     Animated.parallel([
-      Animated.timing(backdrop, { toValue: 0, duration: 160, useNativeDriver: true }),
-      Animated.timing(grow, { toValue: 0, duration: 160, useNativeDriver: true }),
+      Animated.timing(backdrop, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(cardFade, { toValue: 0, duration: 160, useNativeDriver: true }),
+      Animated.timing(grow, { toValue: 0.6, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
     ]).start(() => { onClose(); then?.(); });
   };
 
@@ -87,6 +91,7 @@ export function FriendsVisitedSheet({
         <Animated.View
           style={[styles.card, {
             maxHeight: height * 0.7,
+            opacity: cardFade,
             transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }],
           }]}
         >
