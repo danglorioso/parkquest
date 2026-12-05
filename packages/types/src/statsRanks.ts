@@ -28,3 +28,26 @@ export interface StatsRanks {
   /** Your stamp the fewest explorers share, only when five or fewer have it. */
   rarest: { park_code: string; name: string; explorers: number } | null;
 }
+
+// ── Great now (Explore's "Great in late November", v3 redesign) ──────────────
+// An interim stand-in for the per-park best-time score: this week's forecast
+// and this month's usual crowds, per national park. The app does the ranking.
+
+export interface GreatNowPark {
+  park_code: string;
+  /** Average forecast high and low this week, °F. */
+  high: number;
+  low: number;
+  /** Average chance of rain or snow this week, 0–100. */
+  rain: number;
+  /** Snow anywhere in the forecast. */
+  snow: boolean;
+  /** This month's usual visitors as a share of the park's busiest month, 0–1; null when NPS has no counts. */
+  crowd: number | null;
+}
+
+export interface GreatNow {
+  /** The month the crowd shares are for, 0–11. */
+  month: number;
+  parks: GreatNowPark[];
+}

@@ -5,11 +5,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import type { DatePrecision } from '@parkquest/types';
+import type { DatePrecision, GreatNow, GreatNowPark, InterestId } from '@parkquest/types';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
-import { fmtDate } from '@/lib/dates';
+import { MONTHS, fmtDate } from '@/lib/dates';
+import { activeInterests, cachedInterests, onInterestsChange } from '@/lib/interests';
+import { fullStateName } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -73,6 +75,7 @@ export function ExploreMore({ parks, visits }: { parks: ExplorePark[]; visits: T
   return (
     <View style={styles.wrap}>
       <RecentTrips trips={logged} byCode={byCode} />
+      <GreatNowSection byCode={byCode} />
       <Trending byCode={byCode} />
       {parkCount < FILL_UNTIL && <FillPassport />}
     </View>
@@ -151,6 +154,107 @@ function RecentTrips({ trips, byCode }: { trips: TripVisit[]; byCode: Map<string
           );
         })}
       </ScrollView>
+    </View>
+  );
+}
+
+// ── Great in early / mid / late {month} ───────────────────────────────────────
+// An interim stand-in for the real best-time score (backlog: "Best time to
+// visit"): this week's forecast plus how busy the month usually is, both
+// real. Parks with a comfortable week rank first. Crowds break ties: a busy
+// month means it's in season, unless you picked Fewer crowds, which flips it.
+// Snow counts against a park unless you picked Snow days.
+
+const GREAT_SHOWN = 4;
+let greatCache: GreatNow | null = null;
+
+function comfort(p: GreatNowPark) {
+  const h = p.high;
+  let c = h < 58 ? 1 - (58 - h) / 25 : h > 80 ? 1 - (h - 80) / 14 : 1;
+  if (p.rain > 50) c -= 0.2;
+  return Math.max(0, c);
+}
+
+function rankGreatNow(parks: GreatNowPark[], interests: InterestId[]) {
+  const quiet = interests.includes('quiet');
+  const snowFan = interests.includes('snow');
+  return parks
+    .map(p => {
+      const crowd = p.crowd ?? 0.5;
+      let score = comfort(p) * 0.7 + (quiet ? 1 - crowd : crowd) * 0.3;
+      if (p.snow) score += snowFan ? 0.15 : -0.3;
+      return { p, score };
+    })
+    .filter(x => comfort(x.p) >= 0.5 || (snowFan && x.p.snow))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, GREAT_SHOWN)
+    .map(x => x.p);
+}
+
+/** Busy / shoulder / quiet, the same words as the park page's crowd chart. */
+const seasonWord = (crowd: number | null) =>
+  crowd == null ? null : crowd >= 0.8 ? 'Busy season' : crowd >= 0.45 ? 'Shoulder season' : 'Quiet season';
+
+function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
+  const router = useRouter();
+  const { accent } = useColors();
+  const [data, setData] = useState<GreatNow | null>(greatCache);
+  const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
+
+  useEffect(() => onInterestsChange(() => setInterests(activeInterests(cachedInterests()))), []);
+  useEffect(() => {
+    if (greatCache) return;
+    let alive = true;
+    fetch(`${BASE}/api/parks/great-now`)
+      .then(r => (r.ok ? r.json() as Promise<GreatNow> : null))
+      .then(d => { if (d) { greatCache = d; if (alive) setData(d); } })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const picks = useMemo(
+    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests) : []),
+    [data, byCode, interests],
+  );
+  if (picks.length < 2) return null;
+
+  const now = new Date();
+  const part = now.getDate() <= 10 ? 'early' : now.getDate() <= 20 ? 'mid' : 'late';
+
+  return (
+    <View style={styles.section}>
+      <View style={styles.head}>
+        <Text style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
+        <Text style={styles.headNote}>This week</Text>
+      </View>
+      <View style={styles.greatCard}>
+        {picks.map((g, i) => {
+          const park = byCode.get(g.park_code)!;
+          const state = fullStateName(park.states.split(',')[0]?.trim());
+          const sub = [seasonWord(g.crowd), state].filter(Boolean).join(' · ');
+          return (
+            <TouchableOpacity
+              key={g.park_code}
+              style={[styles.greatRow, i > 0 && styles.greatSep]}
+              activeOpacity={0.7}
+              onPress={() => router.push(`/park/${g.park_code}` as never)}
+              accessibilityRole="button"
+              accessibilityLabel={`${shortPark(park.name)}, ${sub}, highs around ${g.high}, lows around ${g.low}`}
+            >
+              <View style={[styles.greatThumb, { backgroundColor: parkColor(g.park_code) }]}>
+                {park.image_url ? (
+                  <Image source={{ uri: npsImage(park.image_url) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+                ) : null}
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.greatName} numberOfLines={1}>{shortPark(park.name)}</Text>
+                <Text style={styles.greatSub} numberOfLines={1}>{sub}</Text>
+              </View>
+              <Text style={[styles.greatTemps, { color: accent }]}>{g.high}° / {g.low}°</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -278,6 +382,7 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: H_PAD, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   title: { flexShrink: 1, fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
   headLink: { fontSize: 15, fontWeight: '700', color: C.visited },
+  headNote: { fontSize: 15, color: C.inkMute },
   rail: { paddingHorizontal: H_PAD, gap: GAP, paddingBottom: 2 },
 
   trip: {
@@ -307,6 +412,17 @@ const styles = StyleSheet.create({
   trendCaption: { fontSize: 15, lineHeight: 21, color: C.inkSoft, minHeight: 42 },
   trendPark: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   trendParkName: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: C.visited },
+
+  greatCard: {
+    marginHorizontal: H_PAD, borderRadius: 20, overflow: 'hidden',
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  greatRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12 },
+  greatSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
+  greatThumb: { width: 56, height: 56, borderRadius: 14, overflow: 'hidden' },
+  greatName: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: C.ink },
+  greatSub: { fontSize: 14, color: C.inkMute, marginTop: 1 },
+  greatTemps: { fontSize: 16, fontWeight: '800' },
 
   fillWrap: { paddingHorizontal: H_PAD },
   fill: { borderRadius: 24, padding: 22, gap: 10, overflow: 'hidden' },
