@@ -807,6 +807,25 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [viewMode]);
 
+  // Coming back to Explore (from a collection, a park…) keeps your place
+  // (Dan, Dec 5: it came back at the top). Where you were is kept when you
+  // leave, and put back on return if the list came back anywhere else.
+  const scrollYRef = useRef(0);
+  const leftAtRef = useRef<number | null>(null);
+  useFocusEffect(useCallback(() => {
+    const y = leftAtRef.current;
+    if (y != null && y > 0) {
+      const restore = () => {
+        if (Math.abs(scrollYRef.current - y) > 4) flatListRef.current?.scrollToOffset({ offset: y, animated: false });
+      };
+      requestAnimationFrame(restore);
+      // Once more after the focus reload settles.
+      const t = setTimeout(restore, 350);
+      return () => { clearTimeout(t); leftAtRef.current = scrollYRef.current; };
+    }
+    return () => { leftAtRef.current = scrollYRef.current; };
+  }, []));
+
   const loadData = useCallback(async () => {
     const tok = await getToken();
     setError(false);
@@ -1204,6 +1223,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     <View style={styles.screen}>
       <FlatList
         ref={flatListRef}
+        onScroll={e => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={32}
         data={rows}
         keyExtractor={item => item.id}
         renderItem={({ item, index }) => {
