@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Animated, AppState, FlatList, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
@@ -84,6 +84,11 @@ function shortPark(name: string) {
 // UI thread (gesture handler + Reanimated), so it tracks the finger exactly.
 // The colored panels move with the row's edge, so nothing shows through the
 // row's see-through card.
+// True while a row is being swiped (and a moment after), so the row's own
+// taps ignore the touch that ended the swipe (Dan, Dec 5: a long swipe
+// opened the notification on release).
+const SwipeGuard = createContext<{ current: boolean } | null>(null);
+
 const ACTION_W = 88;
 const FULL_SWIPE = 0.55;
 const SWIPE_SPRING = { damping: 24, stiffness: 280, mass: 0.8 };
@@ -102,6 +107,17 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
   const startX = useSharedValue(0);
   const armed = useSharedValue(0);
   const width = useSharedValue(0);
+  const swiping = useRef(false);
+  const swipeEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startSwipe = useCallback(() => {
+    if (swipeEnd.current) clearTimeout(swipeEnd.current);
+    swiping.current = true;
+  }, []);
+  const endSwipe = useCallback(() => {
+    if (swipeEnd.current) clearTimeout(swipeEnd.current);
+    swipeEnd.current = setTimeout(() => { swiping.current = false; }, 350);
+  }, []);
+  useEffect(() => () => { if (swipeEnd.current) clearTimeout(swipeEnd.current); }, []);
 
   const buzz = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }, []);
   const close = useCallback(() => {
@@ -116,7 +132,8 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
   const pan = Gesture.Pan()
     .activeOffsetX([-12, 12])
     .failOffsetY([-10, 10])
-    .onStart(() => { startX.value = tx.value; })
+    .onStart(() => { startX.value = tx.value; runOnJS(startSwipe)(); })
+    .onFinalize(() => { runOnJS(endSwipe)(); })
     .onUpdate(e => {
       const x = startX.value + e.translationX;
       tx.value = x;
@@ -177,7 +194,7 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
       )}
       <GestureDetector gesture={pan}>
         <Reanimated.View style={rowStyle}>
-          {children}
+          <SwipeGuard.Provider value={swiping}>{children}</SwipeGuard.Provider>
           {open && (
             // While a button shows, a tap on the row closes it, as in Mail.
             <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
@@ -232,12 +249,15 @@ function NotificationRow({
           ? () => onNavigateToUser(String(n.actor_id))
           : undefined;
 
-  const goToActor = n.actor_id ? () => onNavigateToUser(String(n.actor_id)) : undefined;
+  // A swipe's last touch isn't a tap (see SwipeGuard).
+  const swipeGuard = useContext(SwipeGuard);
+  const tap = (fn?: () => void) => (fn ? () => { if (!swipeGuard?.current) fn(); } : undefined);
+  const goToActor = tap(n.actor_id ? () => onNavigateToUser(String(n.actor_id)) : undefined);
 
   return (
     <TouchableOpacity
       activeOpacity={handlePress ? 0.7 : 1}
-      onPress={handlePress}
+      onPress={tap(handlePress)}
       style={[styles.row, !n.read && styles.rowUnread]}
     >
 
