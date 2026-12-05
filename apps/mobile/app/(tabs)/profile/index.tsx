@@ -25,6 +25,7 @@ import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
+import { YOU_COLUMN } from '@/lib/responsive';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
 
@@ -193,6 +194,10 @@ export default function ProfileScreen() {
   // the card is centered and follows the live width when an iPad rotates.
   const { width: winW } = useWindowDimensions();
   const holeX = passportCardLeft(winW);
+  // The page itself fills the screen, so it scrolls and takes touches
+  // anywhere, but its content is a centered column on iPad (YOU_COLUMN; Dan,
+  // Dec 5), lined up with the card. The header sits on the column's edges.
+  const headerInset = Math.max(20, (winW - YOU_COLUMN) / 2 + 20);
   // Under the status bar, and on iPad under Apple's top tab bar.
   const topInset = useTopInset();
   const barOnTop = useTabBarOnTop();
@@ -493,7 +498,7 @@ export default function ProfileScreen() {
   // "Your passport / You" and the gear. Part of the page: it scrolls (and
   // zooms away with the frame when the passport opens).
   const pageHeader = (
-    <View style={[styles.pageHeader, { top: HEADER_TOP }]} pointerEvents="box-none">
+    <View style={[styles.pageHeader, { top: HEADER_TOP, left: headerInset, right: headerInset }]} pointerEvents="box-none">
       <View>
         <Text style={styles.pageEyebrow}>Your passport</Text>
         <Text style={styles.pageTitle}>You</Text>
@@ -777,6 +782,7 @@ export default function ProfileScreen() {
         {/* Everything below the card — plain opaque cream, continuing the
             frame (which already carries the gap under the hole); zooms with it. */}
         <View style={{ backgroundColor: C.bg, flexGrow: 1, paddingBottom: tabBarSpace + 16 }}>
+        <View style={styles.column}>
 
         {/* "Tap to expand" — a labeled rule the width of the card, sitting
             in the frame's gap just under it (negative marginTop pulls it up
@@ -874,6 +880,7 @@ export default function ProfileScreen() {
           {' '}· Track your national park adventures
         </Text>
         </View>
+        </View>
         </Animated.View>
       </Animated.ScrollView>
 
@@ -933,6 +940,8 @@ const styles = StyleSheet.create({
   outer: { flex: 1, backgroundColor: C.bg },
   topBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
   screen: { flex: 1, backgroundColor: C.bg },
+  // The content under the card: the You column on iPad, the width on phones.
+  column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center' },
 
   // Passport card — everything visual about it (pattern, avatar, name,
   // stats, MRZ, watermark) lives in PassportBackdrop; this screen only cuts
