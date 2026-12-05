@@ -1274,14 +1274,29 @@ export function ParkProfileScreen({
   // paging) still works everywhere else on the hero; this claims only
   // drags that start within the strip, which a deliberate edge-swipe does
   // and a swipe-to-change-photo essentially never does.
+  // In the map's sheet the swipe also pulls the sheet down with your finger
+  // (Dan, Dec 5: it just vanished on release), then slides it away from
+  // there, or springs it back if you didn't go far.
+  const edgeBase = useRef(0);
   const edgeSwipeBack = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, { dx, dy }) => dx > 10 && dx > Math.abs(dy) * 1.5,
+      onPanResponderGrant: () => {
+        if (inSheet) sheetY.stopAnimation(v => { edgeBase.current = v; });
+      },
+      onPanResponderMove: (_, { dx }) => {
+        if (inSheet) sheetY.setValue(Math.min(SH, edgeBase.current + Math.max(0, dx) * 1.1));
+      },
       onPanResponderRelease: (_, { dx, vx }) => {
-        if (dx > 60 || vx > 0.5) {
+        if (dx > 80 || vx > 0.5) {
           if (inSheet) dismissSheet(); else onDismiss?.();
+        } else if (inSheet) {
+          snapSheetTo(edgeBase.current < SHEET_PEEK / 2 ? 0 : SHEET_PEEK);
         }
+      },
+      onPanResponderTerminate: () => {
+        if (inSheet) snapSheetTo(edgeBase.current < SHEET_PEEK / 2 ? 0 : SHEET_PEEK);
       },
     })
   ).current;
