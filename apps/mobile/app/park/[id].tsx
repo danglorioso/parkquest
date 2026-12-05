@@ -3427,10 +3427,12 @@ const styles = StyleSheet.create({
   },
   // Info / Community page switcher outer margin — the track/indicator
   // styling itself lives in the shared GlassScrubTabs component.
+  // The same gap below as above, between the divider and the switcher
+  // (Dan, Dec 5).
   pageTabWrap: {
     marginHorizontal: 16,
     marginTop: 14,
-    marginBottom: 4,
+    marginBottom: 14,
   },
   // You / Everyone segmented control, inside the Community page tab —
   // standard iOS look, light track + a bordered "surface" pill for
