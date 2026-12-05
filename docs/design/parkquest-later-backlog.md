@@ -42,6 +42,8 @@ The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "
 
 **Partly started (Dec 4, 2026):** the park page's guide card shows real NPS crowd data now. `/api/parks/:code/visitation` averages IRMA recreation visits over the last three full years, and the card's "When people visit" chart shows busy / shoulder / quiet by month. This covers input 3 only. The scored BestTimeBar still waits for this algorithm.
 
+**Interim "Great in {month}" (Dec 5, 2026; owner approved as a stand-in):** Explore's "Great in early December" list ranks the 64 from two real inputs only: this week's National Weather Service forecast (comfort band 58–80°F, rain over 50% counts against, snow counts against unless the user picked Snow days) and this month's usual NPS crowds (a busy month means in season; Fewer crowds flips it). Labels say "Busy / Shoulder / Quiet season", never "Peak". Server: `/api/parks/great-now` (cached 3h); ranking: `rankGreatNow` in `apps/mobile/components/ExploreMore.tsx`. Replace both with the real `park_month_scores` once the curated table exists.
+
 ## Park guide card: "Top things to do" and "3-day starter plan"  (owner request, Dec 4, 2026)
 
 The design's guide card has two more parts after the match line and the monthly chart. They're left out for now because they need data per park:
@@ -58,6 +60,9 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Under the radar** ("Fewer than 1M visits"):
   - Check each park's yearly total in NPS's statistics service, and make sure all 12 months are there: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=THRO&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`
   - In 2025, all 12 were under 1M. The highest was Theodore Roosevelt, at 729,893.
+- **Most visited** ("The 10 busiest parks"):
+  - The top 10 national parks by recreation visits in the latest full year. 2025, published March 2026: Great Smoky Mountains, Zion, Yellowstone, Grand Canyon, Yosemite, Rocky Mountain, Acadia, Grand Teton, Olympic, Glacier.
+  - Pull every park's yearly total in one request: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=GRSM,ZION,...&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`. Your stats' "10 busiest" fun fact (`MOST_VISITED` in `app/(tabs)/profile/stats.tsx`) and Search's "Popular parks" use the same list.
 - **Dark Sky Parks** ("Certified dark skies"):
   - Compare it with NPS's list, where * means certified (last updated July 2025 when we checked), and its newer announcements: https://www.nps.gov/subjects/nightskies/stargaze.htm
   - Badlands was certified after that update, in July 2026. Dan confirmed that Chiricahua is still certified.
@@ -159,4 +164,10 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Why:** `NativeTabs` can't hide its bar, and react-native-screens 4.16 has no native sidebar (`UITabBarController`'s sidebar-adaptable mode). A custom sidebar would mean a second, JS tab navigator just for iPad.
 - **To consider later:** check newer react-native-screens / expo-router for the native sidebar mode, which would give Apple's own Liquid Glass sidebar.
 - **Also:** the iPad top bar shows the selected tab in system blue. It ignores `tintColor` and the selected label color (both tried). Setting the app window's tint in native code would fix it, but changes every system control's tint, so it waits for the sidebar work.
+
+## Scan photos for past trips  (owner decision, Dec 5, 2026: "wait on that", needs doing later)
+
+- **The design:** Explore's "Fill in your passport" card has a second button, **Scan photos**, next to "+ Add past trips". It's left off the card until this exists.
+- **The idea:** pick photos (or allow photo-library access), read each photo's location and date from its metadata, match the locations to parks (the 64 first, then Park Areas with boundaries or a radius), and open Add past trips with those parks ticked and their dates filled in, for the user to confirm.
+- **Needs:** photo-library permission and its Info.plist string (hand-applied, since app.json plugins don't reach the committed `ios/`), a way to match coordinates to parks (park boundaries, or a distance check like ExploreTop's "in a park" test), and handling for photos with no location.
 
