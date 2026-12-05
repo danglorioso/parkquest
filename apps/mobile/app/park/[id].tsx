@@ -24,7 +24,7 @@ import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
 import { liquidGlassAvailable } from '@/lib/glass';
-import { useFeedColumns } from '@/lib/responsive';
+import { MAP_PANEL_W, useFeedColumns } from '@/lib/responsive';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -78,8 +78,17 @@ function linearToSrgb(v: number): number {
   const c = Math.max(0, Math.min(1, v));
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
-// Hero photo url → its 4x3 blurhash, for the session (see headerLight).
+// Hero photo url → a detailed blurhash of a tiny copy, for the session (see
+// headerLight).
 const heroHashCache = new Map<string, string>();
+// The tiny copy of a hero photo the header reads its brightness from:
+// nps.gov resizes on request, so this is a few KB and quick to encode.
+// Any other host uses the photo itself.
+const inkSampleUrl = (url: string) =>
+  /[?&]width=\d+/.test(url) ? url.replace(/([?&]width=)\d+/, '$1200') : url;
+// The hero's height before the status bar: 320, or taller on wide screens.
+const heroBaseFor = (inSheet: boolean, winW: number) =>
+  inSheet ? HERO_MAX : Math.round(Math.min(Math.max(winW * 0.62, HERO_MAX), 460));
 
 function blurhashLumaAt(hash: string, x: number, y: number): number {
   const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
@@ -886,30 +895,54 @@ export function ParkProfileScreen({
   // three 44pt-plus-8-gap positions. Only meaningful where real Liquid
   // Glass renders; the fallback circle is a fixed dark fill, so light ink
   // stays correct there.
+  // Redone Dec 5 (Dan: often unreadable). It read a 4×3 blurhash of the full
+  // photo at a fixed 320pt height, ignoring the cover crop, so a bright sky
+  // corner blended with the rock beside it came out "dark". Now: a 7×5 hash
+  // of a tiny copy, each button's spot mapped through the real hero size and
+  // cover crop (from the photo's own size), averaged over the button's area,
+  // with a lower cutoff for dark ink.
   const [headerLight, setHeaderLight] = useState({ back: false, slot1: false, slot2: false, slot3: false });
+  const [heroNatural, setHeroNatural] = useState<{ url: string; w: number; h: number } | null>(null);
   useEffect(() => {
     let cancelled = false;
     if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
-    // Encoding reads the whole photo, so each photo's hash is kept: the hero
-    // rotates every 5 seconds and comes back round to the same photos.
-    const cached = heroHashCache.get(heroImage);
-    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(heroImage, [4, 3]))
+    const sampleUrl = inkSampleUrl(heroImage);
+    // Kept per photo: the hero rotates every 5 seconds through the same few.
+    const cached = heroHashCache.get(sampleUrl);
+    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(sampleUrl, [7, 5]))
       .then(hash => {
         if (!hash) return;
-        heroHashCache.set(heroImage, hash);
+        heroHashCache.set(sampleUrl, hash);
         if (cancelled) return;
-        const y = Math.min((headerTop + 22) / HERO_MAX, 1); // button centers
-        const lightAt = (px: number) => blurhashLumaAt(hash, px / SW, y) > 0.6;
+        // The hero box, and where the photo sits in it (cover, top-aligned).
+        const boxW = sidePanel ? MAP_PANEL_W : winW;
+        const boxH = heroBaseFor(inSheet, winW) + (sidePanel ? 0 : insets.top);
+        const nat = heroNatural?.url === heroImage ? heroNatural : { w: 3, h: 2 };
+        const scale = Math.max(boxW / nat.w, boxH / nat.h);
+        const dispW = nat.w * scale, dispH = nat.h * scale;
+        const offX = (dispW - boxW) / 2;
+        const cy = headerTop + 22; // button centers
+        // Average brightness over a button's area (44pt round).
+        const brightAt = (cx: number) => {
+          let sum = 0, n = 0;
+          for (const dx of [-14, 0, 14]) for (const dy of [-14, 0, 14]) {
+            const u = Math.min(Math.max((cx + dx + offX) / dispW, 0), 1);
+            const v = Math.min(Math.max((cy + dy) / dispH, 0), 1);
+            sum += blurhashLumaAt(hash, u, v); n++;
+          }
+          return sum / n > 0.52;
+        };
         setHeaderLight({
-          back:  lightAt(38),
-          slot1: lightAt(SW - 142),
-          slot2: lightAt(SW - 90),
-          slot3: lightAt(SW - 38),
+          back:  brightAt(38),
+          slot1: brightAt(boxW - 142),
+          slot2: brightAt(boxW - 90),
+          slot3: brightAt(boxW - 38),
         });
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [heroImage, insets.top]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroImage, heroNatural, insets.top, headerTop, winW, sidePanel]);
   const inkFor = (light: boolean) => light && liquidGlassAvailable ? '#26231C' : '#FFFBF1';
   const backInk = inkFor(headerLight.back);
   const slot1Ink = inkFor(headerLight.slot1);
@@ -1508,7 +1541,7 @@ export function ParkProfileScreen({
   // locked (see `barAnim` below), not tied 1:1 to the image's shrink.
   // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
-  const heroBase = inSheet ? HERO_MAX : Math.round(Math.min(Math.max(winW * 0.62, HERO_MAX), 460));
+  const heroBase = heroBaseFor(inSheet, winW);
   const heroMax = heroBase + (sidePanel ? 0 : insets.top);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
@@ -2370,7 +2403,11 @@ export function ParkProfileScreen({
                 // magnifies a screen-sized decode and reads as blur. Full-res
                 // decode keeps the overscroll zoom sharp.
                 allowDownscaling={false}
-                onLoad={() => { if (!heroLoaded) setHeroLoaded(true); }}
+                onLoad={e => {
+                  if (!heroLoaded) setHeroLoaded(true);
+                  // Its real size, for the header icons' colors (headerLight).
+                  setHeroNatural({ url: heroImage, w: e.source.width, h: e.source.height });
+                }}
               />
             </TouchableOpacity>
           )}
