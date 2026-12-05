@@ -27,9 +27,10 @@ export const PASSPORT_COVER = '#2F4430';
     Shared by the You page's cover and everyone else's card. */
 export const PASSPORT_LINES = {
   fineWaves: { gap: 8.5, amp: 4, wavelength: 80 },
-  waveInk: 'rgba(222,190,128,0.42)',
-  sealInk: 'rgba(190,214,170,0.34)',
-  lineIntensity: 0.09,
+  // Kept quiet so the type reads at full size (Dan, Dec 5).
+  waveInk: 'rgba(222,190,128,0.26)',
+  sealInk: 'rgba(190,214,170,0.28)',
+  lineIntensity: 0.06,
 } as const;
 /** The seal's place on a card this wide: its outer ring about a fifth of the
     width, centered 86% across, running off the right edge. */

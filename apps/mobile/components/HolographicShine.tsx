@@ -72,7 +72,7 @@ const N_HUES = 4;
 const LINE_INTENSITY = 0.45;
 // How bright the passport's rainbow gets while the phone is tilting (see
 // waveInk below).
-const MOVING_INTENSITY = 0.9;
+const MOVING_INTENSITY = 0.5;
 const hueStops = (offsetDeg: number, vivid = false) =>
   [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
@@ -553,7 +553,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         }
         const energy = waveInk ? energyRef.current : rateMag;
         Animated.timing(glow, {
-          toValue: 0.10 + energy * (waveInk ? 0.6 : 0.34), duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          toValue: 0.10 + energy * (waveInk ? 0.4 : 0.34), duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
         }).start();
 
         // Over the passport's solid gold line work (waveInk), the rainbow
@@ -613,7 +613,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         </Defs>
         <G rotation={waveTurn} origin={[w / 2, h / 2]}>
           {layers.rowsA.map((d, i) => (
-            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={1} fill="none" />
+            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.8 : 1} fill="none" />
           ))}
         </G>
       </Svg>
