@@ -22,6 +22,18 @@ import { GlassButton } from '@/components/GlassButton';
 
 /** The passport cover's green (the design's, warmer than the app's primary). */
 export const PASSPORT_COVER = '#2F4430';
+/** The design's line work behind the face, for HolographicShine: dense gold
+    guilloche over a pale sage seal, with the tilt shimmer kept faint at rest.
+    Shared by the You page's cover and everyone else's card. */
+export const PASSPORT_LINES = {
+  fineWaves: { gap: 8.5, amp: 4, wavelength: 80 },
+  waveInk: 'rgba(222,190,128,0.42)',
+  sealInk: 'rgba(190,214,170,0.34)',
+  lineIntensity: 0.09,
+} as const;
+/** The seal's place on a card this wide: its outer ring about a fifth of the
+    width, centered 86% across, running off the right edge. */
+export const passportSeal = (cardW: number, cy: number) => ({ cx: cardW * 0.86, cy, r: Math.round(cardW * 0.128) });
 const CREAM = '#FFFCF2';
 // Warm cream-beige for the small type, as in the design.
 const CREAM_SOFT = '#CDC4B1';

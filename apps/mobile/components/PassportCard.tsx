@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PassportFace } from '@/components/PassportFace';
+import { PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
-import { useColors } from '@/lib/palette';
 
 // The holographic passport card for any person (v3 redesign): the same
 // face, foil, seal, microprint and MRZ as the You page, on a card of its own.
@@ -29,17 +28,15 @@ const CARD_INSET = 16;
 // About the card's height, for the pattern and the seal (constants, so the
 // pattern isn't rebuilt when the card is laid out).
 const CARD_H = 290;
-const SEAL_R = 80;
 
 const monthYear = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
 
 export function PassportCard({ person, onShare }: { person: PassportPerson; onShare?: () => void }) {
-  const T = useColors();
   const { width } = useWindowDimensions();
   const cardW = Math.min(width - CARD_INSET * 2, 560);
 
-  const seal = useMemo(() => ({ cx: cardW - SEAL_R * 0.62, cy: CARD_H / 2 - 5, r: SEAL_R }), [cardW]);
+  const seal = useMemo(() => passportSeal(cardW, CARD_H * 0.5), [cardW]);
   const name = person.name || person.username || 'Explorer';
 
   const microprint = useMemo(() => {
@@ -62,12 +59,13 @@ export function PassportCard({ person, onShare }: { person: PassportPerson; onSh
   });
 
   return (
-    <View style={[styles.card, { width: cardW, backgroundColor: T.primaryDeep }]}>
+    <View style={[styles.card, { width: cardW, backgroundColor: PASSPORT_COVER }]}>
       <HolographicShine
         staticSize={{ w: cardW, h: CARD_H }}
         seal={seal}
         edgeLockup={false}
         wavesAboveSeal
+        {...PASSPORT_LINES}
       />
       <PassportFace
         avatarUrl={person.avatarUrl}
@@ -91,7 +89,7 @@ export function PassportCard({ person, onShare }: { person: PassportPerson; onSh
 const styles = StyleSheet.create({
   card: {
     alignSelf: 'center',
-    borderRadius: 24,
+    borderRadius: 18,
     overflow: 'hidden',
   },
 });

@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PASSPORT_COVER, PassportFace, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
@@ -114,16 +114,8 @@ const CARD_GAP_BELOW = 20;
 // it, not a rescaled version.
 const PATTERN_H = Math.round(SCREEN_H * 0.85);
 
-// The seal, as in the design: its outer ring (1.76× this inner radius) about
-// a fifth of the card's width, centered 86% across and about half way down,
-// so it runs off the right edge behind Badges and the share button.
-const SEAL_R = Math.round(PASSPORT_CARD_W * 0.128);
-const SEAL_X = 0.86;
-// The design's line work: dense gold guilloche over a pale sage seal. The
-// tilt shimmer (HolographicShine) runs on the same lines, as before.
-const FINE_WAVES = { gap: 8.5, amp: 4, wavelength: 80 };
-const WAVE_INK = 'rgba(222,190,128,0.42)';
-const SEAL_INK = 'rgba(190,214,170,0.34)';
+// The seal and line work are the design's (see PASSPORT_LINES and
+// passportSeal); the tilt shimmer runs on the same lines, as before.
 
 const H_PAD = 16;
 const CELL_GAP = 10;
@@ -572,11 +564,10 @@ export function PassportBackdrop({
   // The seal sits large and faint, partly off the card's right edge, and
   // centered on the card's height. That's about 280pt; a constant rather than
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
-  const seal = useMemo(() => ({
-    cx: passportCardLeft(winW) + PASSPORT_CARD_W * SEAL_X,
-    cy: blockTopRest + 140,
-    r: SEAL_R,
-  }), [blockTopRest, winW]);
+  const seal = useMemo(() => {
+    const s = passportSeal(PASSPORT_CARD_W, blockTopRest + 140);
+    return { ...s, cx: passportCardLeft(winW) + s.cx };
+  }, [blockTopRest, winW]);
 
   return (
     <Animated.View
@@ -618,10 +609,7 @@ export function PassportBackdrop({
               seal={seal}
               edgeLockup={false}
               wavesAboveSeal
-              fineWaves={FINE_WAVES}
-              waveInk={WAVE_INK}
-              sealInk={SEAL_INK}
-              lineIntensity={0.09}
+              {...PASSPORT_LINES}
             />
           </View>
 
