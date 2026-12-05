@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, useColorScheme, useWindowDimensions } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { CustomStampGlyph } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -150,6 +150,12 @@ export function YouTabs({
   // The You column's width on iPad.
   const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
   const [tab, setTab] = useState<YouTab>('stamps');
+  // Other screens can open a tab, e.g. Explore's "Journal" link: /profile with
+  // tab=journal and a fresh `at`, so asking twice still switches.
+  const { tab: askedTab, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
+  useEffect(() => {
+    if (askedTab === 'stamps' || askedTab === 'journal' || askedTab === 'badges') setTab(askedTab);
+  }, [askedTab, at]);
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);
   const entries = useMemo(

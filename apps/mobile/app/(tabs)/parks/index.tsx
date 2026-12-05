@@ -26,6 +26,7 @@ import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
+import { ExploreMore } from '@/components/ExploreMore';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -1064,6 +1065,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           onVisitsChanged={() => loadDataRef.current()}
         />
       )}
+      {!onlyType && <ExploreMore parks={parks} visits={visits} />}
 
       {/* Page header */}
       <View style={[styles.header, !onlyType && styles.listHeader]}>
