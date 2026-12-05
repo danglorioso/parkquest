@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Animated, Easing, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  Alert, Animated, Easing, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Line } from 'react-native-svg';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
@@ -199,6 +200,60 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
 
 // ── Explore top ───────────────────────────────────────────────────────────────
 
+// The greeting when it names a badge ("One more for State Hopper"): the name
+// has a fine dotted underline and opens the badge's popup, so it reads as a
+// badge (Dan, Dec 5). iOS's own dashed and dotted underlines scale with the
+// 31pt type into a few long dashes, so the dots are drawn here. The line is
+// sized to fit the width the same way as the plain greeting (down to 80%).
+function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, string]; onBadge: () => void }) {
+  const dark = useColorScheme() === 'dark';
+  const [naturalW, setNaturalW] = useState(0);
+  const [boxW, setBoxW] = useState(0);
+  const [badge, setBadge] = useState({ w: 0, h: 0 });
+  const scale = naturalW && boxW ? Math.max(0.8, Math.min(1, boxW / naturalW)) : 1;
+  const type = {
+    fontSize: 31 * scale, letterSpacing: -0.9 * scale, lineHeight: 35 * scale,
+  };
+  const DOT = 5 * scale;
+  return (
+    <View style={styles.greetingRow} onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
+      {/* The whole line at full size, unseen, to know how much to shrink it. */}
+      <View style={styles.greetingMeasure} pointerEvents="none">
+        <Text style={[styles.greeting, { marginTop: 0, alignSelf: 'flex-start' }]} onLayout={e => setNaturalW(e.nativeEvent.layout.width)}>
+          {parts.join('')}
+        </Text>
+      </View>
+      <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[0]}</Text>
+      <Pressable onPress={onBadge} accessibilityRole="link" accessibilityHint="Shows what this badge takes" hitSlop={6}>
+        <Text
+          style={[styles.greeting, type, { marginTop: 0 }]}
+          numberOfLines={1}
+          onLayout={e => setBadge({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        >
+          {parts[1]}
+        </Text>
+        {badge.w > 0 && (
+          <Svg
+            width={badge.w}
+            height={4}
+            style={{ position: 'absolute', left: 0, top: badge.h * 0.86 }}
+            pointerEvents="none"
+          >
+            <Line
+              x1={1.5} y1={2} x2={badge.w - 1.5} y2={2}
+              stroke={dark ? '#8E8676' : '#A39A88'}
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeDasharray={`0.1 ${DOT}`}
+            />
+          </Svg>
+        )}
+      </Pressable>
+      {parts[2] ? <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[2]}</Text> : null}
+    </View>
+  );
+}
+
 export function ExploreTop({ parks, visits, loaded, userLocation }: {
   parks: ExplorePark[];
   visits: ExploreVisit[];
@@ -321,25 +376,13 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
             </TouchableOpacity>
           </View>
         </View>
-        <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-          {greetingParts ? (
-            // A badge's name gets a dashed underline and opens its popup, so
-            // "State Hopper" reads as a badge (Dan, Dec 5).
-            <>
-              {greetingParts[0]}
-              <Text
-                style={styles.badgeLink}
-                onPress={() => setBadgeOpen(true)}
-                accessibilityRole="link"
-                accessibilityHint="Shows what this badge takes"
-                suppressHighlighting
-              >
-                {greetingParts[1]}
-              </Text>
-              {greetingParts[2]}
-            </>
-          ) : (greeting ?? ' ')}
-        </Text>
+        {greetingParts ? (
+          <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
+        ) : (
+          <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {greeting ?? ' '}
+          </Text>
+        )}
       </View>
       {badgeOpen && nearBadge && <BadgeLightbox badge={nearBadge} onClose={() => setBadgeOpen(false)} />}
 
@@ -368,9 +411,8 @@ const styles = StyleSheet.create({
   date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
-  badgeLink: {
-    textDecorationLine: 'underline', textDecorationStyle: 'dashed', textDecorationColor: C.inkMute,
-  },
+  greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },
+  greetingMeasure: { position: 'absolute', top: 0, left: 0, width: 2000, opacity: 0 },
   bell: {
     width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
