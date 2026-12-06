@@ -67,12 +67,18 @@ export function NextUp({ badges, onOpen, compact = false }: { badges: WebBadge[]
   );
 }
 
-export function BadgeGrid({ badges, onOpen, columns = 6 }: { badges: WebBadge[]; onOpen: (b: WebBadge) => void; columns?: number }) {
+export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
+  badges: WebBadge[];
+  onOpen: (b: WebBadge) => void;
+  columns?: number;
+  /** Replaces the line under the name (someone else's badges: "You have it too"). */
+  caption?: (b: WebBadge) => string | null;
+}) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: "22px 10px" }}>
       {sortBadges(badges).map(b => {
         const p = badgeProgress(b);
-        const sub = b.earned
+        const sub = caption ? caption(b) : b.earned
           ? b.earned_at ? new Date(b.earned_at).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Earned"
           : p ? `${p.have} / ${p.goal}` : null;
         return (

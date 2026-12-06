@@ -138,9 +138,9 @@ export default function NavBar() {
                                 Map
                             </Link>
                             <Link
-                                href={username ? `/profile/${username}` : '/visits'}
+                                href={username ? `/u/${username}` : '/visits'}
                                 className={`px-4 py-2 rounded-lg font-medium transition ${
-                                    username && pathname === `/profile/${username}`
+                                    username && pathname === `/u/${username}`
                                         ? 'font-semibold text-green-600 bg-green-50'
                                         : 'text-gray-600 hover:bg-gray-100'
                                 }`}
@@ -150,7 +150,7 @@ export default function NavBar() {
                             <Link
                                 href="/feed"
                                 className={`px-4 py-2 rounded-lg font-medium transition ${
-                                    pathname === '/feed' || (pathname.startsWith('/profile') && pathname !== `/profile/${username ?? ''}`)
+                                    pathname === '/feed' || ((pathname.startsWith('/profile') || pathname.startsWith('/u/')) && pathname !== `/u/${username ?? ''}`)
                                         ? 'font-semibold text-green-600 bg-green-50'
                                         : 'text-gray-600 hover:bg-gray-100'
                                 }`}
@@ -215,7 +215,7 @@ export default function NavBar() {
                                         {searchResults.users.map(user => (
                                             <button
                                                 key={user.username}
-                                                onClick={() => handleSelect(`/profile/${user.username}`)}
+                                                onClick={() => handleSelect(`/u/${user.username}`)}
                                                 className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition-colors text-left"
                                             >
                                                 {user.avatar_url ? (

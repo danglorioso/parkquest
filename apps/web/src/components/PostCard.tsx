@@ -834,7 +834,7 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
               <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <div style={{ display: "flex", gap: 9, alignItems: "center" }}>
                   {c.username
-                    ? <Link href={`/profile/${c.username}`} style={{ textDecoration: "none", flexShrink: 0 }}>{avatarEl}</Link>
+                    ? <Link href={`/u/${c.username}`} style={{ textDecoration: "none", flexShrink: 0 }}>{avatarEl}</Link>
                     : avatarEl}
                   <div style={{
                     flex: 1, minWidth: 0,
@@ -873,7 +873,7 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
                     ) : (
                       <>
                         {c.username
-                          ? <Link href={`/profile/${c.username}`} className="hover:underline" style={{ textDecoration: "none" }}>{nameEl}</Link>
+                          ? <Link href={`/u/${c.username}`} className="hover:underline" style={{ textDecoration: "none" }}>{nameEl}</Link>
                           : nameEl}
                         <span style={{ fontSize: 12.5, color: "var(--ink)", lineHeight: 1.45 }}>
                           {isExpanded || c.content.length <= COMMENT_PREVIEW_CHARS
@@ -1097,7 +1097,7 @@ function CompanionLink({ username, displayName, avatarUrl }: {
     <>
       <Link
         ref={ref}
-        href={`/profile/${username}`}
+        href={`/u/${username}`}
         onMouseEnter={() => {
           if (ref.current) {
             const r = ref.current.getBoundingClientRect();
@@ -1533,7 +1533,7 @@ export function PostCard({
         {isAnon ? (
           <Avatar url={null} name={anonName} size={40} />
         ) : (
-          <Link href={`/profile/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none", flexShrink: 0 }}>
+          <Link href={`/u/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none", flexShrink: 0 }}>
             <Avatar url={post.avatar_url} name={name} size={40} />
           </Link>
         )}
@@ -1543,7 +1543,7 @@ export function PostCard({
               {anonName}
             </div>
           ) : (
-            <Link href={`/profile/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none" }}>
+            <Link href={`/u/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 15, lineHeight: "20px", color: "var(--ink)" }}>
                 {name}
                 {post.author_is_admin && <AdminStar />}
@@ -1849,7 +1849,7 @@ export function PostCard({
               >
                 {c.username ? (
                   <Link
-                    href={`/profile/${c.username}`}
+                    href={`/u/${c.username}`}
                     onClick={e => e.stopPropagation()}
                     style={{ fontWeight: 700, color: "var(--ink)", textDecoration: "none" }}
                   >

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Image as ImageIcon, X } from "lucide-react";
+import { Check, Image as ImageIcon, Plus, X } from "lucide-react";
 import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
@@ -11,7 +11,9 @@ import { fullStateName } from "@/lib/stateNames";
 // (apps/mobile/components/StampLightbox.tsx): the stamp large, the park and
 // where it is, "Visited 3 times" (or "Not stamped yet" / "On your bucket
 // list"), each trip with its dates, stars, note and photos, then View park
-// page and Log a visit. Year-only dates read "2023".
+// page and Log a visit. Year-only dates read "2023". Someone else's stamp
+// (owner set): "{name} stamped this · Oct 2025", then "✓ You've been here
+// too" or "+ Add to bucket list", and View park page.
 
 export interface LightboxStamp {
   park_code: string;
@@ -49,15 +51,31 @@ export function fmtVisitDates(start: string | null, end?: string | null, precisi
   return `${s.toLocaleDateString("en-US", opt)} – ${e.toLocaleDateString("en-US", opt)}, ${s.getFullYear()}`;
 }
 
-export function StampLightbox({ stamp, visits, bucketListed, onClose, onLogVisit }: {
+export interface StampOwner {
+  /** Their first name. */
+  name: string;
+  stampedOn: string | null;
+  precision?: DatePrecision;
+  youveBeen: boolean;
+  bucketListed: boolean;
+  onToggleBucket: () => void;
+}
+
+export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onLogVisit }: {
   stamp: LightboxStamp | null;
+  /** Your visits to this park. Not used for someone else's stamp. */
   visits: LightboxVisit[];
   bucketListed: boolean;
+  owner?: StampOwner;
   onClose: () => void;
-  onLogVisit: (parkCode: string) => void;
+  onLogVisit?: (parkCode: string) => void;
 }) {
   const sorted = [...visits].sort((a, b) => (b.visited_date ?? "").localeCompare(a.visited_date ?? ""));
-  const stamped = sorted.length > 0;
+  const stamped = !!owner || sorted.length > 0;
+  const stampedOn = owner?.stampedOn
+    ? owner.precision === "year" ? String(new Date(owner.stampedOn).getUTCFullYear())
+      : new Date(owner.stampedOn).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
+    : null;
   const place = stamp ? stamp.states.split(",").map(s => fullStateName(s.trim())).join(" · ") : "";
 
   return (
@@ -76,13 +94,36 @@ export function StampLightbox({ stamp, visits, bucketListed, onClose, onLogVisit
             </div>
             <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>{stamp.name}</DialogTitle>
             <div style={{ textAlign: "center", fontSize: 14.5, color: "var(--ink-mute)" }}>{place}</div>
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 10, fontSize: 14.5, fontWeight: 700,
-              color: stamped ? "var(--visited)" : bucketListed ? "var(--bucket)" : "var(--ink-mute)" }}>
-              {stamped && <Check size={15} strokeWidth={2.6} />}
-              {stamped ? (sorted.length > 1 ? `Visited ${sorted.length} times` : "Visited once") : bucketListed ? "On your bucket list" : "Not stamped yet"}
-            </div>
+            {owner ? (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 10 }}>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink)" }}>
+                  {owner.name} stamped this{stampedOn ? ` · ${stampedOn}` : ""}
+                </div>
+                {owner.youveBeen ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 14.5, fontWeight: 700, color: "var(--visited)" }}>
+                    <Check size={15} strokeWidth={2.6} /> You&apos;ve been here too
+                  </div>
+                ) : (
+                  <button onClick={owner.onToggleBucket} style={{
+                    height: 38, padding: "0 16px", borderRadius: 19, cursor: "pointer", fontFamily: "inherit",
+                    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14.5, fontWeight: 700,
+                    border: "0.5px solid var(--hairline)", background: "var(--bg)",
+                    color: owner.bucketListed ? "var(--visited)" : "var(--ink)",
+                  }}>
+                    {owner.bucketListed ? <Check size={16} strokeWidth={2.6} /> : <Plus size={16} strokeWidth={2.4} />}
+                    {owner.bucketListed ? "On your bucket list" : "Add to bucket list"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 10, fontSize: 14.5, fontWeight: 700,
+                color: stamped ? "var(--visited)" : bucketListed ? "var(--bucket)" : "var(--ink-mute)" }}>
+                {stamped && <Check size={15} strokeWidth={2.6} />}
+                {stamped ? (sorted.length > 1 ? `Visited ${sorted.length} times` : "Visited once") : bucketListed ? "On your bucket list" : "Not stamped yet"}
+              </div>
+            )}
 
-            {stamped && (
+            {!owner && stamped && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
                 {sorted.map(v => {
                   const note = v.highlight?.trim() || v.notes?.trim() || null;
@@ -106,7 +147,9 @@ export function StampLightbox({ stamp, visits, bucketListed, onClose, onLogVisit
             )}
 
             <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
-              {stamped ? (
+              {owner || !onLogVisit ? (
+                <Link href={`/parks/${stamp.park_code}`} style={btn(true)}>View park page</Link>
+              ) : stamped ? (
                 <>
                   <Link href={`/parks/${stamp.park_code}`} style={btn(true)}>View park page</Link>
                   <button onClick={() => onLogVisit(stamp.park_code)} style={btn(false)}>Log another visit</button>

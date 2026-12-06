@@ -63,7 +63,7 @@ export function VisitorsRow({ parkCode }: { parkCode: string }) {
   const row = (p: Person) => (
     <Link
       key={p.clerk_user_id}
-      href={p.username ? `/profile/${p.username}` : "#"}
+      href={p.username ? `/u/${p.username}` : "#"}
       onClick={() => setOpen(false)}
       className="pq-visitor-row"
       style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 20px", textDecoration: "none" }}

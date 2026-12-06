@@ -226,11 +226,11 @@ export default function FriendsPage() {
       border: "0.5px solid var(--hairline)",
       borderRadius: 12,
     }}>
-      <Link href={`/profile/${username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
+      <Link href={`/u/${username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
         <Avatar url={avatarUrl} name={displayName || username} />
       </Link>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Link href={`/profile/${username}?from=/friends`} style={{ textDecoration: "none" }}>
+        <Link href={`/u/${username}?from=/friends`} style={{ textDecoration: "none" }}>
           {displayName && (
             <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {displayName}
@@ -349,11 +349,11 @@ export default function FriendsPage() {
                       display: "flex", alignItems: "center", gap: 12,
                       padding: "10px 14px", borderBottom: "0.5px solid var(--hairline-soft)",
                     }}>
-                      <Link href={`/profile/${u.username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
+                      <Link href={`/u/${u.username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
                         <Avatar url={u.avatar_url} name={name} size={36} />
                       </Link>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <Link href={`/profile/${u.username}?from=/friends`} style={{ textDecoration: "none" }}>
+                        <Link href={`/u/${u.username}?from=/friends`} style={{ textDecoration: "none" }}>
                           <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
                           <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-mute)" }}>@{u.username}</div>
                         </Link>
@@ -426,11 +426,11 @@ export default function FriendsPage() {
                       padding: "12px 16px", background: "var(--surface)",
                       border: "0.5px solid var(--hairline)", borderRadius: 12,
                     }}>
-                      <Link href={`/profile/${u.username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
+                      <Link href={`/u/${u.username}?from=/friends`} style={{ textDecoration: "none", flexShrink: 0 }}>
                         <Avatar url={u.avatar_url} name={name} />
                       </Link>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <Link href={`/profile/${u.username}?from=/friends`} style={{ textDecoration: "none" }}>
+                        <Link href={`/u/${u.username}?from=/friends`} style={{ textDecoration: "none" }}>
                           <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {name}
                           </div>

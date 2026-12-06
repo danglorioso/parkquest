@@ -258,7 +258,7 @@ export default function SettingsPage() {
                       }}
                     >
                       {u.username ? (
-                        <Link href={`/profile/${u.username}`} style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
+                        <Link href={`/u/${u.username}`} style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
                           <Avatar url={u.avatar_url} name={name} size={40} />
                           <span style={{ minWidth: 0 }}>
                             <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>{name}</span>

@@ -140,7 +140,7 @@ export function SearchPalette({
     if (onPickPark) onPickPark(code);
     else router.push(`/parks/${code}`);
   };
-  const openPerson = (username: string) => { close(); router.push(`/profile/${username}`); };
+  const openPerson = (username: string) => { close(); router.push(`/u/${username}`); };
 
   const parkRow = (p: Park, group: string) => {
     const status = signedIn ? statusOf.get(p.park_code) ?? null : null;

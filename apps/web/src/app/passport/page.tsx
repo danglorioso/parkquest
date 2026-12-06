@@ -7,7 +7,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
-import { PassportCard } from "@/components/passport/PassportCard";
+import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, fmtVisitDates, type LightboxStamp } from "@/components/passport/StampLightbox";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
@@ -134,35 +134,25 @@ export default function PassportPage() {
   const username = profile?.username ?? user?.username ?? null;
   const avatarUrl = profile?.avatar_url || user?.imageUrl || null;
 
-  // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦" (the app's).
+  // The band and MRZ lines (the app's), from the first stamp and the account.
+  const joinedAt = user?.createdAt ? new Date(user.createdAt).toISOString() : null;
   const microprint = useMemo(() => {
-    const sorted = [...logged].sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""));
-    const firstVisit = sorted[0];
-    const since = firstVisit
-      ? new Date(`${firstVisit.visited_date!.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" })
-      : user?.createdAt ? new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : null;
-    const firstPark = firstVisit ? allParks.find(p => p.park_code === firstVisit.park_code)?.name ?? firstVisit.park_code : null;
-    const parts = [
-      (name || username || "Explorer").toUpperCase(),
-      since ? `HOLDER SINCE ${since.toUpperCase()}` : null,
-      firstPark ? `FIRST STAMP ${shortName(firstPark).toUpperCase()}` : null,
-      `${stamped} OF ${nationalParks.length || 64}`,
-    ].filter(Boolean);
-    return `${parts.join(" ✦ ")} ✦ `.repeat(4);
-  }, [logged, allParks, name, username, user?.createdAt, stamped, nationalParks.length]);
-
-  const mrzLine1 = useMemo(() => {
-    const parts = (name ?? "Explorer").toUpperCase().replace(/[^A-Z ]/g, "").split(" ");
-    const surname = (parts[0] ?? "UNKNOWN").slice(0, 12);
-    const given = (parts.slice(1).join("<") || "EXPLORER").slice(0, 10);
-    return `P<USA<<${surname}<<${given}`.padEnd(44, "<").slice(0, 44);
-  }, [name]);
-  const mrzLine2 = useMemo(() => {
-    const uid = user?.id?.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(-7).padStart(7, "0") ?? "0000000";
-    const joined = user?.createdAt ? new Date(user.createdAt).toISOString().slice(2, 10).replace(/-/g, "") : "000000";
-    const uname = (username ?? "").toUpperCase().slice(0, 9).padEnd(9, "<");
-    return `${uid}<USA${joined}${String(stamped).padStart(3, "0")}${uname}`.padEnd(44, "<").slice(0, 44);
-  }, [user?.id, user?.createdAt, username, stamped]);
+    const firstVisit = [...logged].sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""))[0];
+    return passportMicroprint({
+      name: name || username || "Explorer",
+      firstVisit: firstVisit ? {
+        date: firstVisit.visited_date!,
+        parkName: allParks.find(p => p.park_code === firstVisit.park_code)?.name ?? firstVisit.park_code,
+      } : null,
+      joinedAt,
+      stamped,
+      total: nationalParks.length,
+    });
+  }, [logged, allParks, name, username, joinedAt, stamped, nationalParks.length]);
+  const [mrzLine1, mrzLine2] = useMemo(
+    () => passportMrz({ name, userId: user?.id, joinedAt, username, stamped }),
+    [name, user?.id, joinedAt, username, stamped],
+  );
 
   const openVisits = openStamp ? logged.filter(v => v.park_code === openStamp.park_code) : [];
 

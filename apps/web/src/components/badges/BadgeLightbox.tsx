@@ -10,7 +10,9 @@ import type { WebBadge } from "@/components/badges/BadgeGrid";
 // (apps/mobile/components/BadgeLightbox.tsx): a centered card with the patch
 // floating in a soft glow of its color, the name and what it's for. Earned:
 // the date and Share badge. Locked: "16 of 25" with a bar and "9 more to go".
-// Then what counts and how rare it is. No tier names.
+// Then what counts and how rare it is. No tier names. Someone else's badge
+// (owner set): "{name} earned this", then "You have this one too" or
+// "You're at 6 of 10".
 
 function rarity(pct: number | null | undefined) {
   if (pct == null || pct === 0) return null; // nothing when no one has it yet
@@ -18,8 +20,18 @@ function rarity(pct: number | null | undefined) {
   return `Earned by ${Math.round(pct)}% of members`;
 }
 
-export function BadgeLightbox({ badge, onClose, onShare }: {
+export interface BadgeOwner {
+  /** Their first name. */
+  name: string;
+  youHaveIt: boolean;
+  /** Your progress toward it, when you don't have it. */
+  yours?: { have: number; goal: number } | null;
+}
+
+export function BadgeLightbox({ badge, owner, onClose, onShare }: {
   badge: WebBadge | null;
+  /** Someone else's badge: theirs is earned; the lines below it are about you. */
+  owner?: BadgeOwner;
   onClose: () => void;
   onShare?: (b: WebBadge) => void;
 }) {
@@ -53,12 +65,25 @@ export function BadgeLightbox({ badge, onClose, onShare }: {
             <DialogDescription style={{ position: "relative", fontSize: 15.5, lineHeight: 1.5, color: "var(--ink-soft)", margin: 0 }}>
               {badge.description}
             </DialogDescription>
-            {badge.earned && (
+            {owner ? (
+              <div style={{ position: "relative", marginTop: 12 }}>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 14.5, fontWeight: 700, color: "var(--visited)" }}>
+                  <Check size={15} strokeWidth={2.6} /> {owner.name} earned this
+                </div>
+                {owner.youHaveIt ? (
+                  <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)", marginTop: 4 }}>You have this one too</div>
+                ) : owner.yours && owner.yours.goal > 0 ? (
+                  <div style={{ fontSize: 14, color: "var(--ink-soft)", marginTop: 4 }}>
+                    You&apos;re at {Math.min(owner.yours.have, owner.yours.goal)} of {owner.yours.goal}
+                  </div>
+                ) : null}
+              </div>
+            ) : badge.earned && (
               <div style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 12, fontSize: 14.5, fontWeight: 700, color: "var(--visited)" }}>
                 <Check size={15} strokeWidth={2.6} /> {earnedOn ? `Earned ${earnedOn}` : "Earned"}
               </div>
             )}
-            {!badge.earned && goal > 0 && (
+            {!owner && !badge.earned && goal > 0 && (
               <div style={{ marginTop: 16, textAlign: "left" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6 }}>
                   <b style={{ color: "var(--ink)" }}>{have} of {goal}</b>
@@ -79,7 +104,7 @@ export function BadgeLightbox({ badge, onClose, onShare }: {
                 {rare && <p style={{ fontSize: 13.5, color: "var(--ink-mute)", margin: counts.length ? "6px 0 0" : 0 }}>{rare}</p>}
               </div>
             )}
-            {badge.earned && onShare && (
+            {!owner && badge.earned && onShare && (
               <button
                 onClick={() => onShare(badge)}
                 style={{

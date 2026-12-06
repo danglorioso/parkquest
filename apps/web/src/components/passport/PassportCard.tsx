@@ -33,6 +33,48 @@ const PH = 420;
 
 export interface PassportCardStat { label: string; value: string; of?: string }
 
+const shortParkName = (n: string) => n.replace(/ National Park.*$/, "");
+const monthYear = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+
+/** The band's line, the app's: "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦", repeated. */
+export function passportMicroprint({ name, firstVisit, joinedAt, stamped, total }: {
+  name: string;
+  /** The holder's first stamp, if any: since when, and where. */
+  firstVisit: { date: string; parkName: string } | null;
+  joinedAt: string | null | undefined;
+  stamped: number;
+  total: number;
+}) {
+  const since = firstVisit ? monthYear(firstVisit.date) : joinedAt ? monthYear(joinedAt) : null;
+  const parts = [
+    name.toUpperCase(),
+    since ? `HOLDER SINCE ${since.toUpperCase()}` : null,
+    firstVisit ? `FIRST STAMP ${shortParkName(firstVisit.parkName).toUpperCase()}` : null,
+    `${stamped} OF ${total || 64}`,
+  ].filter(Boolean);
+  return `${parts.join(" ✦ ")} ✦ `.repeat(4);
+}
+
+/** The two MRZ lines: name, then id, joined date, stamps and handle. */
+export function passportMrz({ name, userId, joinedAt, username, stamped }: {
+  name: string | null;
+  userId: string | null | undefined;
+  joinedAt: string | null | undefined;
+  username: string | null;
+  stamped: number;
+}): [string, string] {
+  const parts = (name ?? "Explorer").toUpperCase().replace(/[^A-Z ]/g, "").split(" ");
+  const surname = (parts[0] ?? "UNKNOWN").slice(0, 12);
+  const given = (parts.slice(1).join("<") || "EXPLORER").slice(0, 10);
+  const line1 = `P<USA<<${surname}<<${given}`.padEnd(44, "<").slice(0, 44);
+  const uid = userId?.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(-7).padStart(7, "0") ?? "0000000";
+  const joined = joinedAt ? new Date(joinedAt).toISOString().slice(2, 10).replace(/-/g, "") : "000000";
+  const uname = (username ?? "").toUpperCase().slice(0, 9).padEnd(9, "<");
+  const line2 = `${uid}<USA${joined}${String(stamped).padStart(3, "0")}${uname}`.padEnd(44, "<").slice(0, 44);
+  return [line1, line2];
+}
+
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();

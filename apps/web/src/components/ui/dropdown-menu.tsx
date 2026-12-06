@@ -75,7 +75,7 @@ function DropdownMenuItem({
       data-variant={variant}
       className={cn(
         itemClass,
-        "data-[variant=destructive]:text-[#C04040] data-[variant=destructive]:[&_svg]:text-[#C04040]",
+        "data-[variant=destructive]:text-[#E5484D] data-[variant=destructive]:[&_svg]:text-[#E5484D]",
         className
       )}
       {...props}

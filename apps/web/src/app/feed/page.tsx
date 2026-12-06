@@ -206,11 +206,11 @@ function FeedRightRail({
                 : "Explorer";
               return (
                 <div key={u.clerk_user_id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <Link href={`/profile/${u.username}?from=/feed`} style={{ textDecoration: "none", flexShrink: 0 }}>
+                  <Link href={`/u/${u.username}?from=/feed`} style={{ textDecoration: "none", flexShrink: 0 }}>
                     <Avatar url={u.avatar_url} name={name} size={34} />
                   </Link>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <Link href={`/profile/${u.username}?from=/feed`} style={{ textDecoration: "none" }}>
+                    <Link href={`/u/${u.username}?from=/feed`} style={{ textDecoration: "none" }}>
                       <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ink)" }}>{name}</div>
                     </Link>
                     <div style={{ fontSize: 11, color: "var(--ink-mute)" }}>

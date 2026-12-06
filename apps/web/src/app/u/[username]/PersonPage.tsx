@@ -1,0 +1,642 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
+import { profileUrl, type CustomStampGlyph, type DatePrecision } from "@parkquest/types";
+import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
+import { StampLightbox, type LightboxStamp, type LightboxVisit } from "@/components/passport/StampLightbox";
+import { BadgeGrid, type WebBadge } from "@/components/badges/BadgeGrid";
+import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
+import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ToastProvider";
+import { npsSized, shortPark } from "@/components/explore/format";
+import { fullStateName } from "@/lib/stateNames";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+// Someone else's profile on the web, /u/{handle} (v3 redesign, session 36;
+// design doc: "Other profiles on iPad and web"), the app's person page
+// (apps/mobile/app/user/[id].tsx) laid out wide: Back, "@handle · Joined …",
+// the friend button and a ··· menu (Share passport · Report user · Block
+// user) across the top; their PassportCard (640px) with mutual friends under
+// it, "You and {name}" beside it; then Stamps · Journal · Badges, six across.
+// A private profile you're not friends with keeps the card and its totals;
+// the compare card and tabs give way to a lock card. Blocked: not found
+// (the server page checks before this renders, and the API returns 404).
+
+type FriendshipStatus = "none" | "pending_sent" | "pending_received" | "accepted";
+type Tab = "stamps" | "journal" | "badges";
+
+interface PersonBadge {
+  badge_id: string;
+  earned_at: string | null;
+  name: string;
+  emoji: string;
+  tier: string;
+  colors: { fill: string; light: string } | null;
+  level: WebBadge["level"];
+  color_family: WebBadge["color_family"];
+  icon: string | null;
+  description: string | null;
+}
+interface VisitedPark {
+  park_code: string;
+  name: string;
+  states: string;
+  stamp_glyph?: CustomStampGlyph | null;
+  is_national_park?: boolean | null;
+  image_url?: string | null;
+  visited_date: string | null;
+  visited_date_precision?: DatePrecision;
+}
+interface Person {
+  clerk_user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  created_at: string | null;
+  parks_visited: number;
+  parks_total: number;
+  areas_visited: number;
+  is_locked: boolean;
+  mutual_friends: number;
+  mutual_preview: { clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null }[];
+  friendship_status: FriendshipStatus;
+  badges: PersonBadge[];
+  visited_parks: VisitedPark[];
+}
+interface MyVisit extends LightboxVisit { park_code: string; is_bucket_list: boolean }
+interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null }
+
+const COLS = 6;
+
+function Face({ url, name, size }: { url: string | null; name: string; size: number }) {
+  const letters = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", display: "block" }} />
+  ) : (
+    <span style={{ width: size, height: size, borderRadius: "50%", background: "#7F9766", color: "#FFFBF1", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.38, fontWeight: 800 }}>
+      {letters}
+    </span>
+  );
+}
+
+/** "Maya R." from "Maya Rodriguez". */
+const shortName = (p: { display_name: string | null; username: string | null }) => {
+  const parts = (p.display_name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return `@${p.username ?? "someone"}`;
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+};
+
+export function PersonPage({ userId, username, isOwn }: { userId: string; username: string; isOwn: boolean }) {
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const [person, setPerson] = useState<Person | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [myVisits, setMyVisits] = useState<MyVisit[]>([]);
+  const [myBadges, setMyBadges] = useState<Map<string, WebBadge>>(new Map());
+  const [npIndex, setNpIndex] = useState<Map<string, number>>(new Map());
+  const [tab, setTab] = useState<Tab>("stamps");
+  const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [stampOpen, setStampOpen] = useState<Stamp | null>(null);
+  const [badgeOpen, setBadgeOpen] = useState<PersonBadge | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [res, postsRes, visitsRes, badgesRes, parksRes] = await Promise.all([
+        fetch(`/api/profile/${encodeURIComponent(userId)}`),
+        fetch(`/api/feed?author=${encodeURIComponent(userId)}&limit=20`),
+        fetch("/api/visits"),
+        fetch("/api/badges"),
+        fetch("/api/parks"),
+      ]);
+      if (res.status === 404) { setNotFound(true); return; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setPerson(await res.json());
+      if (postsRes.ok) setPosts(await postsRes.json());
+      if (visitsRes.ok) setMyVisits(await visitsRes.json());
+      if (badgesRes.ok) {
+        const { badges } = await badgesRes.json();
+        setMyBadges(new Map((badges ?? []).map((b: WebBadge) => [b.id, b])));
+      }
+      if (parksRes.ok) {
+        // Ink color = position among the national parks, as on /passport.
+        const parks: { park_code: string; is_national_park: boolean }[] = await parksRes.json();
+        setNpIndex(new Map(parks.filter(p => p.is_national_park).map((p, i) => [p.park_code, i])));
+      }
+    } catch {
+      setNotFound(true);
+    }
+  }, [userId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const name = person?.display_name ?? person?.username ?? username;
+  const first = name.split(/\s+/)[0] || name;
+
+  // Their National Park stamps, one per park from its first visit, newest first.
+  const stamps = useMemo((): Stamp[] => {
+    const byPark = new Map<string, VisitedPark>();
+    for (const v of person?.visited_parks ?? []) {
+      if (!v.visited_date || v.is_national_park === false) continue;
+      const cur = byPark.get(v.park_code);
+      if (!cur || v.visited_date.localeCompare(cur.visited_date ?? "") < 0) byPark.set(v.park_code, v);
+    }
+    return [...byPark.values()]
+      .map(v => ({
+        park_code: v.park_code, name: v.name, states: v.states, stamp_glyph: v.stamp_glyph ?? null,
+        colorIdx: npIndex.get(v.park_code) ?? 0, image_url: v.image_url ?? null,
+        visited_date: v.visited_date!, precision: v.visited_date_precision,
+      }))
+      .sort((a, b) => b.visited_date.localeCompare(a.visited_date));
+  }, [person, npIndex]);
+
+  const mineVisited = useMemo(() => new Set(
+    myVisits.filter(v => !v.is_bucket_list && v.visited_date && npIndex.has(v.park_code)).map(v => v.park_code),
+  ), [myVisits, npIndex]);
+  const isBucketed = useCallback((code: string) =>
+    bucketOverrides[code] ?? myVisits.some(v => v.park_code === code && v.is_bucket_list),
+  [bucketOverrides, myVisits]);
+
+  const shared = stamps.filter(s => mineVisited.has(s.park_code));
+  const theirsOnly = stamps.filter(s => !mineVisited.has(s.park_code));
+  const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
+
+  const toggleBucket = useCallback(async (s: Stamp) => {
+    const next = !isBucketed(s.park_code);
+    setBucketOverrides(o => ({ ...o, [s.park_code]: next }));
+    try {
+      const res = next
+        ? await fetch("/api/visits", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ park_code: s.park_code, is_bucket_list: true }),
+          })
+        // Only parks you haven't visited get here, so this removes just the bucket-list row.
+        : await fetch(`/api/visits?park_code=${encodeURIComponent(s.park_code)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast(next ? `${shortPark(s.name)} added to your bucket list` : "Removed from your bucket list");
+    } catch {
+      setBucketOverrides(o => ({ ...o, [s.park_code]: !next }));
+      toast("Could not update your bucket list", "error");
+    }
+  }, [isBucketed, toast]);
+
+  // ── Friend button ──────────────────────────────────────────────────────────
+
+  const runFriend = async (method: "POST" | "DELETE", next: FriendshipStatus, done?: string) => {
+    if (!person || friendBusy) return;
+    setFriendBusy(true);
+    try {
+      const res = method === "POST"
+        ? await fetch("/api/friends", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId: person.clerk_user_id }),
+          })
+        : await fetch(`/api/friends?userId=${encodeURIComponent(person.clerk_user_id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setPerson(p => (p ? { ...p, friendship_status: next } : p));
+      if (done) toast(done);
+      // Becoming friends can open a private passport.
+      if (next === "accepted" && person.is_locked) load();
+    } catch {
+      toast("Something went wrong. Please try again.", "error");
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const block = async () => {
+    if (!person) return;
+    try {
+      const res = await fetch("/api/blocks", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: person.clerk_user_id }),
+      });
+      if (!res.ok) throw new Error();
+      toast(`Blocked ${name}`);
+      router.push("/feed");
+    } catch {
+      toast("Could not block this user. Please try again.", "error");
+    }
+  };
+
+  const sharePassport = async () => {
+    if (!person) return;
+    const url = profileUrl(person.username);
+    try {
+      if (navigator.share) await navigator.share({ title: `${name}'s ParkQuest passport`, url });
+      else { await navigator.clipboard.writeText(url); toast("Link copied"); }
+    } catch { /* dismissed */ }
+  };
+
+  const goBack = () => {
+    if (window.history.length > 1) router.back();
+    else router.push("/feed");
+  };
+
+  const handleLike = async (postId: number, liked: boolean) => {
+    const flip = (on: boolean) => setPosts(list => list.map(p => p.id === postId
+      ? { ...p, liked_by_me: on, like_count: p.like_count + (on ? 1 : -1) } : p));
+    flip(!liked);
+    try {
+      const res = liked
+        ? await fetch(`/api/likes?postId=${postId}`, { method: "DELETE" })
+        : await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId }) });
+      if (!res.ok) throw new Error();
+    } catch {
+      flip(liked);
+    }
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  if (notFound) {
+    return (
+      <DesktopShell>
+        <div style={{ padding: "80px 32px", textAlign: "center" }}>
+          <div style={{ fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>This profile isn&apos;t available</div>
+          <p style={{ fontSize: 15, color: "var(--ink-mute)", margin: "6px 0 18px" }}>The link may be wrong, or the account may be gone.</p>
+          <Link href="/feed" style={{ fontSize: 15, fontWeight: 700, color: "var(--primary)" }}>Back to Feed</Link>
+        </div>
+      </DesktopShell>
+    );
+  }
+
+  const status = person?.friendship_status ?? "none";
+  const locked = !!person?.is_locked;
+  const joined = person?.created_at
+    ? `Joined ${new Date(person.created_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}`
+    : "";
+
+  const earnedCount = person?.badges.length ?? 0;
+  const [mrz1, mrz2] = passportMrz({ name, userId, joinedAt: person?.created_at, username: person?.username ?? username, stamped: person?.parks_visited ?? 0 });
+  const microprint = passportMicroprint({
+    name,
+    firstVisit: firstStamp ? { date: firstStamp.visited_date, parkName: firstStamp.name } : null,
+    joinedAt: person?.created_at,
+    stamped: person?.parks_visited ?? 0,
+    total: person?.parks_total ?? 64,
+  });
+
+  const theirBadges: WebBadge[] = (person?.badges ?? []).map(b => ({
+    id: b.badge_id, name: b.name, description: b.description, emoji: b.emoji, tier: b.tier, colors: b.colors,
+    level: b.level, color_family: b.color_family, icon: b.icon,
+    earned: true, earned_at: b.earned_at, progress_current: null, progress_target: null,
+  }));
+  const openMine = badgeOpen ? myBadges.get(badgeOpen.badge_id) : undefined;
+  const openBadge: WebBadge | null = badgeOpen ? {
+    ...theirBadges.find(b => b.id === badgeOpen.badge_id)!,
+    description: badgeOpen.description ?? openMine?.description ?? null,
+    what_counts: openMine?.what_counts,
+    earned_pct: openMine?.earned_pct,
+  } : null;
+
+  return (
+    <DesktopShell>
+      <div style={{ padding: "20px 32px 56px", maxWidth: 1120 }}>
+        {/* Back · @handle · Joined … · friend button · ··· */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, minHeight: 40 }}>
+          <button onClick={goBack} style={{
+            display: "inline-flex", alignItems: "center", gap: 2, height: 36, padding: "0 12px 0 6px", borderRadius: 18, cursor: "pointer",
+            fontFamily: "inherit", fontSize: 14.5, fontWeight: 600, color: "var(--ink)", background: "var(--surface)", border: "0.5px solid var(--hairline)",
+          }}>
+            <ChevronLeft size={18} strokeWidth={2.2} /> Back
+          </button>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <span style={{ fontWeight: 700, color: "var(--ink-soft)" }}>@{person?.username ?? username}</span>
+            {joined ? ` · ${joined}` : ""}
+          </div>
+          {person && !isOwn && (
+            status === "pending_received" ? (
+              <div style={{ display: "flex", gap: 8 }}>
+                <button disabled={friendBusy} onClick={() => runFriend("POST", "accepted", `You and ${first} are now friends`)} style={friendBtn("green")}>
+                  <Check size={17} strokeWidth={2.5} /> Accept
+                </button>
+                <button disabled={friendBusy} onClick={() => runFriend("DELETE", "none")} style={friendBtn("neutral")}>Decline</button>
+              </div>
+            ) : (
+              <button
+                disabled={friendBusy}
+                onClick={() => {
+                  if (status === "none") runFriend("POST", "pending_sent", `Friend request sent to ${first}`);
+                  else setConfirm(status === "pending_sent" ? "cancel" : "unfriend");
+                }}
+                style={friendBtn(status === "none" ? "green" : "neutral")}
+              >
+                {status === "none" ? <UserPlus size={17} strokeWidth={2.2} /> : <Check size={17} strokeWidth={2.5} />}
+                {status === "accepted" ? "Friends" : status === "pending_sent" ? "Requested" : "Add friend"}
+              </button>
+            )
+          )}
+          {person && (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label="More" style={{
+                width: 38, height: 38, borderRadius: 19, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                background: "var(--surface)", border: "0.5px solid var(--hairline)", color: "var(--ink)",
+              }}>
+                <MoreHorizontal size={19} strokeWidth={2.2} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[210px]">
+                <DropdownMenuItem onSelect={sharePassport}>
+                  <Share /> Share passport
+                </DropdownMenuItem>
+                {!isOwn && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" disabled={reported} onSelect={() => setReportOpen(true)}>
+                      <Flag /> {reported ? "Reported" : "Report user"}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("block")}>
+                      <UserX /> Block user
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+
+        <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640 }}>
+            {!person ? (
+              <div style={{ height: 360, borderRadius: 18, background: "#2F4430", opacity: 0.85 }} />
+            ) : (
+              <PassportCard
+                avatarUrl={person.avatar_url}
+                name={name}
+                username={person.username}
+                microprint={microprint}
+                stats={[
+                  { label: "National Parks", value: String(person.parks_visited), of: String(person.parks_total || 64) },
+                  { label: "Park Areas", value: String(person.areas_visited ?? 0) },
+                  { label: "Badges", value: String(earnedCount) },
+                ]}
+                ticksFilled={person.parks_visited}
+                mrzLine1={mrz1}
+                mrzLine2={mrz2}
+              />
+            )}
+            {/* Friends in common. Left out entirely when there are none. */}
+            {person && !isOwn && person.mutual_friends > 0 && person.mutual_preview.length > 0 && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
+                <div style={{ display: "flex" }}>
+                  {person.mutual_preview.slice(0, 3).map((m, i) => (
+                    <Link key={m.clerk_user_id} href={m.username ? `/u/${m.username}` : "#"} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", border: "2px solid var(--bg)", display: "block" }}>
+                      <Face url={m.avatar_url} name={m.display_name ?? m.username ?? "?"} size={26} />
+                    </Link>
+                  ))}
+                </div>
+                <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
+                  Friends with <b style={{ color: "var(--ink)" }}>{shortName(person.mutual_preview[0])}</b>
+                  {person.mutual_friends > 1 ? ` and ${person.mutual_friends - 1} other${person.mutual_friends > 2 ? "s" : ""}` : ""}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {person && !isOwn && (
+            <div style={{ flex: "1 1 280px", minWidth: 280, maxWidth: 440 }}>
+              {locked ? (
+                <div style={card}>
+                  <span style={{ width: 44, height: 44, borderRadius: 22, background: "var(--surface-alt)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ink-soft)" }}>
+                    <Lock size={20} strokeWidth={2.1} />
+                  </span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: "var(--ink)", marginTop: 12 }}>{first}&apos;s passport is private</div>
+                  <p style={{ fontSize: 14.5, lineHeight: 1.5, color: "var(--ink-soft)", margin: "4px 0 0" }}>
+                    Once you&apos;re friends you&apos;ll see their stamps, journal and badges.
+                  </p>
+                </div>
+              ) : (
+                <div style={card}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>You and {first}</div>
+                  <div style={{ display: "flex", marginTop: 12 }}>
+                    {[
+                      { n: mineVisited.size, label: "Your parks" },
+                      { n: shared.length, label: "In common", green: true },
+                      { n: person.parks_visited, label: `${first}'s parks` },
+                    ].map((c, i) => (
+                      <div key={c.label} style={{ flex: 1, minWidth: 0, textAlign: "center", borderLeft: i === 1 || i === 2 ? "0.5px solid var(--hairline)" : "none" }}>
+                        <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5, color: c.green ? "var(--visited)" : "var(--ink)" }}>{c.n}</div>
+                        <div style={{ fontSize: 13, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", padding: "0 4px" }}>{c.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {shared.length > 0 && (
+                    <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "center" }}>
+                      {shared.slice(0, 4).map(s => (
+                        <button key={s.park_code} onClick={() => setStampOpen(s)} title={s.name} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}>
+                          <ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={64} idSuffix="-shared" customGlyph={s.stamp_glyph} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {theirsOnly.length > 0 && (
+                    <div style={{ marginTop: 16, paddingTop: 14, borderTop: "0.5px solid var(--hairline)" }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink)" }}>
+                        {theirsOnly.length} {theirsOnly.length === 1 ? "park" : "parks"} {first}&apos;s been to that you haven&apos;t
+                      </div>
+                      <div style={{ fontSize: 13, color: "var(--ink-mute)", marginTop: 1 }}>Add one to your bucket list with +</div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 10, overflowX: "auto", paddingBottom: 2 }}>
+                        {theirsOnly.slice(0, 6).map(s => {
+                          const added = isBucketed(s.park_code);
+                          const img = npsSized(s.image_url, 400);
+                          return (
+                            <Link key={s.park_code} href={`/parks/${s.park_code}`} style={{
+                              position: "relative", flex: "0 0 112px", height: 140, borderRadius: 14, overflow: "hidden",
+                              background: "var(--surface-alt)", textDecoration: "none", display: "block",
+                            }}>
+                              {img && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={img} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                              )}
+                              <span style={{ position: "absolute", inset: 0, background: "linear-gradient(rgba(0,0,0,0) 45%, rgba(0,0,0,0.62))" }} />
+                              <button
+                                onClick={e => { e.preventDefault(); e.stopPropagation(); toggleBucket(s); }}
+                                aria-label={added ? `Remove ${s.name} from your bucket list` : `Add ${s.name} to your bucket list`}
+                                style={{
+                                  position: "absolute", top: 7, right: 7, width: 28, height: 28, borderRadius: 14, border: 0, cursor: "pointer",
+                                  background: added ? "#2F7A4A" : "rgba(18,17,14,0.55)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center",
+                                }}
+                              >
+                                {added ? <Check size={16} strokeWidth={2.6} /> : <Plus size={16} strokeWidth={2.6} />}
+                              </button>
+                              <span style={{ position: "absolute", left: 9, right: 9, bottom: 8, color: "#FFFFFF" }}>
+                                <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, lineHeight: 1.2 }}>{shortPark(s.name)}</span>
+                                <span style={{ display: "block", fontSize: 11.5, opacity: 0.85, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                  {fullStateName(s.states.split(",")[0].trim())}
+                                </span>
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {person && !locked && (
+          <>
+            <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "30px 0 20px" }}>
+              {(["stamps", "journal", "badges"] as Tab[]).map(t => {
+                const on = tab === t;
+                return (
+                  <button key={t} role="tab" aria-selected={on} onClick={() => setTab(t)} style={{
+                    height: 34, padding: "0 20px", borderRadius: 10, border: 0, cursor: "pointer", fontFamily: "inherit",
+                    fontSize: 14.5, fontWeight: on ? 700 : 600, color: on ? "var(--ink)" : "var(--ink-soft)",
+                    background: on ? "var(--surface)" : "transparent", boxShadow: on ? "0 1px 4px rgba(0,0,0,0.1)" : "none",
+                  }}>
+                    {t === "stamps" ? "Stamps" : t === "journal" ? "Journal" : "Badges"}
+                  </button>
+                );
+              })}
+            </div>
+
+            {tab === "stamps" && (stamps.length === 0 ? (
+              <p style={empty}>{first} hasn&apos;t stamped any National Parks yet.</p>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
+                {stamps.map(s => {
+                  const been = !isOwn && mineVisited.has(s.park_code);
+                  return (
+                    <button key={s.park_code} onClick={() => setStampOpen(s)} className="pq-person-stamp" style={{
+                      display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit",
+                    }}>
+                      <span><ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={92} idSuffix="-person" customGlyph={s.stamp_glyph} /></span>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", textAlign: "center", lineHeight: 1.25 }}>{shortPark(s.name)}</span>
+                      <span style={{ fontSize: 12.5, fontWeight: been ? 700 : 400, color: been ? "var(--visited)" : "var(--ink-mute)" }}>
+                        {been ? "You've been" : fullStateName(s.states.split(",")[0].trim())}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+
+            {tab === "journal" && (posts.length === 0 ? (
+              <p style={empty}>{first} hasn&apos;t shared any posts yet.</p>
+            ) : (
+              <div style={{ maxWidth: 620, display: "flex", flexDirection: "column", gap: 16 }}>
+                {posts.map(p => (
+                  <PostCard
+                    key={p.id}
+                    post={p}
+                    onLike={handleLike}
+                    from={`/u/${person.username}`}
+                    onDelete={id => setPosts(list => list.filter(x => x.id !== id))}
+                    onUserBlocked={() => router.push("/feed")}
+                  />
+                ))}
+              </div>
+            ))}
+
+            {tab === "badges" && (theirBadges.length === 0 ? (
+              <p style={empty}>{first} hasn&apos;t earned any badges yet.</p>
+            ) : (
+              <BadgeGrid
+                badges={theirBadges}
+                onOpen={b => setBadgeOpen(person.badges.find(x => x.badge_id === b.id) ?? null)}
+                caption={isOwn ? undefined : b => {
+                  const mine = myBadges.get(b.id);
+                  return mine ? (mine.earned ? "You have it too" : "You don't have this yet") : null;
+                }}
+              />
+            ))}
+          </>
+        )}
+      </div>
+      <style>{`.pq-person-stamp > span:first-child { transition: transform 160ms } .pq-person-stamp:hover > span:first-child { transform: translateY(-3px) rotate(-3deg) }`}</style>
+
+      <StampLightbox
+        stamp={stampOpen}
+        // Your own profile: your trips there, as on /passport.
+        visits={stampOpen && isOwn ? myVisits.filter(v => v.park_code === stampOpen.park_code && !v.is_bucket_list && v.visited_date) : []}
+        bucketListed={stampOpen ? isBucketed(stampOpen.park_code) : false}
+        owner={stampOpen && !isOwn ? {
+          name: first,
+          stampedOn: stampOpen.visited_date,
+          precision: stampOpen.precision,
+          youveBeen: mineVisited.has(stampOpen.park_code),
+          bucketListed: isBucketed(stampOpen.park_code),
+          onToggleBucket: () => toggleBucket(stampOpen),
+        } : undefined}
+        onClose={() => setStampOpen(null)}
+      />
+      <BadgeLightbox
+        badge={openBadge}
+        owner={openBadge && !isOwn ? {
+          name: first,
+          youHaveIt: !!openMine?.earned,
+          yours: openMine && openMine.progress_target
+            ? { have: openMine.progress_current ?? 0, goal: openMine.progress_target } : null,
+        } : undefined}
+        onClose={() => setBadgeOpen(null)}
+      />
+
+      {reportOpen && person && (
+        <ReportDialog
+          targetType="user"
+          targetId={person.clerk_user_id}
+          onClose={() => setReportOpen(false)}
+          onSubmitted={() => { setReported(true); toast("Report submitted. We'll review it."); }}
+        />
+      )}
+      <ConfirmDialog
+        open={confirm === "cancel"}
+        onOpenChange={o => { if (!o) setConfirm(null); }}
+        title="Cancel request"
+        body={`Cancel your friend request to ${name}?`}
+        cancelLabel="Keep"
+        confirmLabel="Cancel request"
+        destructive
+        onConfirm={() => runFriend("DELETE", "none")}
+      />
+      <ConfirmDialog
+        open={confirm === "unfriend"}
+        onOpenChange={o => { if (!o) setConfirm(null); }}
+        title={`Unfriend ${name}?`}
+        body="You'll stop seeing each other's friends-only posts. They won't be notified."
+        confirmLabel="Unfriend"
+        destructive
+        onConfirm={() => runFriend("DELETE", "none")}
+      />
+      <ConfirmDialog
+        open={confirm === "block"}
+        onOpenChange={o => { if (!o) setConfirm(null); }}
+        title={`Block ${name}?`}
+        body="They won't be able to see your posts or contact you, and you won't see theirs."
+        confirmLabel="Block"
+        destructive
+        onConfirm={block}
+      />
+    </DesktopShell>
+  );
+}
+
+const card: React.CSSProperties = {
+  background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: 18,
+};
+const empty: React.CSSProperties = { fontSize: 15, color: "var(--ink-mute)", margin: "8px 0" };
+const friendBtn = (tone: "green" | "neutral"): React.CSSProperties => ({
+  height: 38, padding: "0 16px", borderRadius: 19, cursor: "pointer", fontFamily: "inherit", fontSize: 14.5, fontWeight: 700,
+  display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap",
+  border: tone === "green" ? "none" : "0.5px solid var(--hairline)",
+  background: tone === "green" ? "var(--visited)" : "var(--surface)",
+  color: tone === "green" ? "#FFFFFF" : "var(--ink)",
+});

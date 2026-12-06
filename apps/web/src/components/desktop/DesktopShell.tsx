@@ -115,7 +115,7 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-[232px]">
         {user?.username && (
-          <DropdownMenuItem onSelect={() => router.push(`/profile/${user.username}`)}>
+          <DropdownMenuItem onSelect={() => router.push(`/u/${user.username}`)}>
             <UserCircle /> View profile
           </DropdownMenuItem>
         )}

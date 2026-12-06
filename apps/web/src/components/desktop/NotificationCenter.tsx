@@ -334,7 +334,7 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
 
   const handleNavigateToUser = (username: string) => {
     setOpen(false);
-    router.push(`/profile/${username}`);
+    router.push(`/u/${username}`);
   };
 
   const newCount = items.filter((n) => !n.read).length;
