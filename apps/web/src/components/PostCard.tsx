@@ -1,20 +1,28 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import { useId, useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
-  Heart, MessageCircle, Share2,
+  Heart, MessageCircle, Share,
   MoreHorizontal, MapPin, ChevronLeft, ChevronRight,
-  Award, Send, X, Maximize2,
-  Globe, Users, Lock, Bookmark,
+  Send, X, Maximize2,
+  Globe, Users, Lock, Bookmark, Plus, Check, Star,
+  Pencil, CalendarPlus, MessageSquareText, Trash2, UserPlus, UserCheck, UserX, Flag,
 } from "lucide-react";
 import Link from "next/link";
 import { parkGradient } from "@/lib/parkGradient";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { useToast } from "@/components/ToastProvider";
 import { AdminStar } from "@/components/AdminStar";
-import { postUrl } from "@parkquest/types";
+import { postUrl, type BadgeDesign, type CustomStampGlyph } from "@parkquest/types";
+import { BadgePatch } from "@/components/badges/BadgePatch";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { fullStateName } from "@/lib/stateNames";
+import { openLogVisit } from "@/lib/logVisit.client";
 
 // Deterministic 0-4 index into the stamp ink palette, hashed from park_code —
 // mirrors parkGradient's hash so a given park's stamp color stays stable
@@ -88,7 +96,7 @@ export interface FeedPost {
 
 // ── Badge lookup ──────────────────────────────────────────────────────────────
 
-interface BadgeDisplay {
+interface BadgeDisplay extends BadgeDesign {
   id: string;
   name: string;
   description: string;
@@ -576,52 +584,44 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
 }
 
 // ── BadgePostBody ─────────────────────────────────────────────────────────────
+// The same embroidered patch the passport and badge pages draw, at post size,
+// in a plain row: the name, then what it's for. No tier name (v3 redesign).
 
 function BadgePostBody({ badgeId }: { badgeId: string }) {
   const [badge, setBadge] = useState(() => BADGE_MAP.get(badgeId));
+  const [ready, setReady] = useState(() => BADGE_MAP.has(badgeId));
 
   // Static defs never carry admin edits (custom colors, renames), so always
   // refresh from the server defs and re-read.
   useEffect(() => {
     let active = true;
-    ensureBadgeDefs().then(() => { if (active) setBadge(BADGE_MAP.get(badgeId)); });
+    ensureBadgeDefs().then(() => { if (active) { setBadge(BADGE_MAP.get(badgeId)); setReady(true); } });
     return () => { active = false; };
   }, [badgeId]);
 
-  if (!badge) return null;
-  const colors = badge.colors ?? BADGE_TIER_COLORS[badge.tier] ?? BADGE_TIER_COLORS.bronze;
-
+  const row: React.CSSProperties = {
+    display: "flex", alignItems: "center", gap: 14, padding: 14, borderRadius: 14,
+    background: "var(--surface-alt)", border: "0.5px solid var(--hairline)",
+  };
   return (
-    <div style={{ padding: "0 18px 16px" }}>
-      <div style={{
-        borderRadius: 14, padding: "18px 20px",
-        background: `linear-gradient(140deg, ${colors.fill}1a 0%, ${colors.light}14 100%)`,
-        border: `0.5px solid ${colors.fill}40`,
-        display: "flex", alignItems: "center", gap: 18,
-      }}>
-        <div style={{
-          width: 64, height: 64, borderRadius: "50%", flexShrink: 0,
-          background: `linear-gradient(140deg, ${colors.light} 0%, ${colors.fill} 100%)`,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: 30, boxShadow: `0 6px 20px ${colors.fill}50`,
-        }}>
-          {badge.emoji}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{
-            fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "1.4px",
-            color: colors.fill, fontWeight: 700, marginBottom: 3, textTransform: "uppercase",
-          }}>
-            {badge.tier} badge
-          </div>
-          <div style={{ fontWeight: 800, fontSize: 18, color: "var(--ink)", letterSpacing: -0.3, lineHeight: 1.2 }}>
-            {badge.name}
-          </div>
-          <div style={{ fontSize: 12.5, color: "var(--ink-mute)", marginTop: 4, lineHeight: 1.45 }}>
-            {badge.description}
+    <div style={{ padding: "0 16px 14px" }}>
+      {!ready ? (
+        <div style={row}>
+          <div style={{ width: 56, height: 56, borderRadius: 28, background: "var(--hairline)" }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ width: "55%", height: 15, borderRadius: 5, background: "var(--hairline)", marginBottom: 8 }} />
+            <div style={{ width: 96, height: 11, borderRadius: 4, background: "var(--hairline)" }} />
           </div>
         </div>
-      </div>
+      ) : (
+        <div style={row}>
+          <BadgePatch emoji={badge?.emoji ?? "🏅"} tier={badge?.tier ?? "bronze"} design={badge} size={56} earned />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 16, lineHeight: "21px", letterSpacing: -0.2, color: "var(--ink)" }}>{badge?.name ?? badgeId}</div>
+            {badge?.description && <div style={{ fontSize: 13, lineHeight: "18px", color: "var(--ink-mute)", marginTop: 3 }}>{badge.description}</div>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -804,7 +804,7 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
   return (
     <div style={{ borderTop: "0.5px solid var(--hairline-soft)" }}>
       {rows.length > 0 && (
-        <div style={{ padding: "10px 18px 4px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ padding: "10px 16px 4px", display: "flex", flexDirection: "column", gap: 12 }}>
           {rows.map(c => {
             const cname = c.display_name ?? c.username ?? "Explorer";
             const initials = cname.split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -973,9 +973,9 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
         />
       )}
 
-      <div style={{ display: "flex", gap: 9, alignItems: "center", padding: "10px 18px 14px" }}>
+      <div style={{ display: "flex", gap: 9, alignItems: "center", padding: "10px 16px 14px" }}>
         <div style={{
-          width: 28, height: 28, borderRadius: "50%", flexShrink: 0, overflow: "hidden",
+          width: 34, height: 34, borderRadius: "50%", flexShrink: 0, overflow: "hidden",
           background: "var(--surface-alt)", display: "flex", alignItems: "center",
           justifyContent: "center", fontSize: 9, fontWeight: 700, color: "var(--ink-mute)",
           fontFamily: "var(--font-mono)",
@@ -985,9 +985,9 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
             : myInitials}
         </div>
         <div style={{
-          flex: 1, display: "flex", alignItems: "center",
-          background: "var(--surface-alt)", border: "0.5px solid var(--hairline)",
-          borderRadius: 20, paddingLeft: 13, paddingRight: 6, gap: 6,
+          flex: 1, display: "flex", alignItems: "center", height: 34,
+          background: "var(--surface-alt)",
+          borderRadius: 17, paddingLeft: 14, paddingRight: 4, gap: 6,
         }}>
           <input
             ref={inputRef}
@@ -1030,58 +1030,157 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
   );
 }
 
-// ── Visit metadata display ────────────────────────────────────────────────────
+// ── Visit stats and facts (v3 redesign, the app's components/VisitStats) ──────
+// The Strava-style strip under the picture (Visited · Rating · Crowd ·
+// Difficulty, each value over its sentence-case label), then the details
+// line ("Partly cloudy · Hiking, Photography · With Sam · Would go back")
+// and the notes. No chips or colored scale bars.
 
-function WxSvg({ children, size = 14, sw = 1.8 }: { children: React.ReactNode; size?: number; sw?: number }) {
+const WEATHER_LABELS: Record<string, string> = {
+  clear: "Clear skies", partly: "Partly cloudy", cloudy: "Overcast",
+  rain: "Rain", storm: "Storms", snow: "Snow", fog: "Fog", wind: "Windy",
+};
+const WOULD_RETURN_LABELS: Record<string, string> = {
+  yes: "Would go back", maybe: "Might go back", no: "Wouldn't go back",
+};
+const CROWD_LABELS = ["Empty", "Quiet", "Moderate", "Busy", "Packed"];
+const DIFF_LABELS  = ["Easy", "Light", "Moderate", "Hard", "Strenuous"];
+const STAR = "#C49A28";
+
+/** "Jun 12" this year, "Jun 12, 2024" otherwise; "June 2023" or "2023" when rough. */
+function stripDate(iso: string, precision: "day" | "month" | "year" = "day") {
+  if (precision !== "day") return visitDateLabel(iso, precision);
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+function stripItems(post: FeedPost) {
+  const r = post.visit_rating;
+  const crowd = post.visit_crowd ? CROWD_LABELS[Math.round(post.visit_crowd) - 1] ?? String(post.visit_crowd) : null;
+  const diff = post.visit_difficulty ? DIFF_LABELS[Math.round(post.visit_difficulty) - 1] ?? String(post.visit_difficulty) : null;
+  return [
+    ...(post.visit_date ? [{ value: stripDate(post.visit_date, post.visit_date_precision ?? "day"), label: "Visited" }] : []),
+    ...(r ? [{ value: r % 1 === 0 ? r.toFixed(0) : r.toFixed(1), label: "Rating", star: true }] : []),
+    ...(crowd ? [{ value: crowd, label: "Crowd" }] : []),
+    ...(diff ? [{ value: diff, label: "Difficulty" }] : []),
+  ] as { value: string; label: string; star?: boolean }[];
+}
+
+function VisitStatsStrip({ items }: { items: { value: string; label: string; star?: boolean }[] }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-      {children}
-    </svg>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: 16 }}>
+      {items.map((it, i) => {
+        // First flush left, last flush right, the rest centered. Difficulty
+        // centers over its own label even when last ("Strenuous" is wider).
+        const align = items.length === 1 || i === 0 ? "flex-start"
+          : i === items.length - 1 && it.label !== "Difficulty" ? "flex-end" : "center";
+        return (
+          <div key={it.label} style={{ display: "flex", flexDirection: "column", alignItems: align, gap: 1 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 3, height: 20, fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap" }}>
+              {it.star && <span style={{ color: STAR, fontSize: 13 }}>★</span>}
+              {it.value}
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-mute)" }}>{it.label}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
-const WEATHER_ICONS: Record<string, (size?: number) => React.ReactNode> = {
-  clear:  (s) => <WxSvg size={s}><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></WxSvg>,
-  partly: (s) => <WxSvg size={s}><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 3.4l-1 1"/><path d="M11 19h7a3.2 3.2 0 0 0 .3-6.38A4.7 4.7 0 0 0 10 12 3.3 3.3 0 0 0 11 19z"/></WxSvg>,
-  cloudy: (s) => <WxSvg size={s}><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.2 4.2 0 0 0 7 18z"/></WxSvg>,
-  rain:   (s) => <WxSvg size={s}><path d="M7 14h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 5.5 4.2 4.2 0 0 0 7 14z"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/></WxSvg>,
-  storm:  (s) => <WxSvg size={s}><path d="M7 13h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 4.5 4.2 4.2 0 0 0 7 13z"/><path d="M13 13l-3 5h3l-2 4"/></WxSvg>,
-  snow:   (s) => <WxSvg size={s}><path d="M12 2v20M2 12h20M4.5 4.5l15 15M19.5 4.5l-15 15"/></WxSvg>,
-  fog:    (s) => <WxSvg size={s}><path d="M5 9h12a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 .5"/><path d="M3 13h16M5 17h14M7 21h10"/></WxSvg>,
-  wind:   (s) => <WxSvg size={s}><path d="M3 8h11a3 3 0 1 0-3-3M3 16h14a3 3 0 1 1-3 3M3 12h9"/></WxSvg>,
-};
+function hasVisitFacts(post: FeedPost) {
+  return !!post.visit_weather?.length || !!post.visit_activities?.length
+    || (post.visit_companion_count ?? 0) > 0 || !!post.visit_companion_names?.length
+    || !!post.visit_would_return || !!post.visit_notes;
+}
 
-const WEATHER_LABELS: Record<string, string> = {
-  clear: "Clear", partly: "Partly", cloudy: "Cloudy",
-  rain: "Rain", storm: "Storms", snow: "Snow", fog: "Fog", wind: "Windy",
-};
-const CROWD_LABELS  = ["Empty", "Quiet", "Moderate", "Busy", "Packed"];
-const DIFF_LABELS   = ["Easy", "Light", "Moderate", "Hard", "Strenuous"];
-const WOULD_RETURN_LABELS: Record<string, string> = { yes: "Definitely", maybe: "Maybe", no: "Probably not" };
-// Low-to-high tier colors shared by the crowd/difficulty scale bars.
-const TIER_COLORS = ["#4C9A5B", "#8FB14E", "#D4A93F", "#D97F3D", "#C0483F"];
-
-function StarRating({ rating }: { rating: number }) {
-  return (
-    <span style={{ fontSize: 13, letterSpacing: 1.5, lineHeight: 1 }}>
-      {Array.from({ length: 5 }, (_, i) => {
-        const full = rating >= i + 1;
-        const half = !full && rating >= i + 0.5;
-        return (
-          <span key={i} style={{ position: "relative", display: "inline-block", width: 13 }}>
-            <span style={{ color: "var(--hairline)" }}>★</span>
-            {(full || half) && (
-              <span style={{
-                position: "absolute", left: 0, top: 0,
-                color: "#C49A28",
-                clipPath: half ? "inset(0 50% 0 0)" : undefined,
-              }}>★</span>
-            )}
+function VisitFacts({ post }: { post: FeedPost }) {
+  const parts: React.ReactNode[] = [];
+  if (post.visit_weather?.length) parts.push(post.visit_weather.map(w => WEATHER_LABELS[w] ?? w).join(", "));
+  if (post.visit_activities?.length) parts.push(post.visit_activities.map(a => a.charAt(0).toUpperCase() + a.slice(1)).join(", "));
+  const names = post.visit_companion_names;
+  const count = post.visit_companion_count ?? 0;
+  if (names && names.length > 0) {
+    // "With Sam", "With Sam and Alex", "With Sam, Alex and 2 others"
+    const shown = names.slice(0, 2);
+    const extra = names.length - shown.length;
+    parts.push(
+      <>
+        {"With "}
+        {shown.map((c, i) => (
+          <span key={c.username}>
+            {i > 0 ? (extra > 0 ? ", " : " and ") : ""}
+            <CompanionLink username={c.username} displayName={c.display_name} avatarUrl={c.avatar_url} />
           </span>
-        );
-      })}
-    </span>
+        ))}
+        {extra > 0 ? ` and ${extra} other${extra > 1 ? "s" : ""}` : ""}
+      </>,
+    );
+  } else if (count > 0) {
+    parts.push(`With ${count} ${count === 1 ? "other" : "others"}`);
+  }
+  if (post.visit_would_return) parts.push(WOULD_RETURN_LABELS[post.visit_would_return] ?? post.visit_would_return);
+
+  return (
+    <div style={{ padding: "0 16px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+      {parts.length > 0 && (
+        <div style={{ fontSize: 13.5, lineHeight: "20px", color: "var(--ink-soft)" }}>
+          {parts.map((p, i) => <span key={i}>{i > 0 ? "  ·  " : ""}{p}</span>)}
+        </div>
+      )}
+      {post.visit_notes && <div style={{ fontSize: 14, lineHeight: "21px", color: "var(--ink)" }}>{post.visit_notes}</div>}
+    </div>
+  );
+}
+
+// ── ParkHeroBanner — visit posts with no photos ───────────────────────────────
+// The park's own photo with its name and state(s); the date is in the strip.
+
+function ParkHeroBanner({ post, height = 180 }: { post: FeedPost; height?: number }) {
+  const [npsImageUrl, setNpsImageUrl] = useState<string | null>(null);
+  const imageUrl = post.park_image_url ?? npsImageUrl;
+
+  useEffect(() => {
+    if (post.park_image_url || !post.park_code) return;
+    fetch(`/api/parks/${post.park_code}/images`)
+      .then(r => r.json())
+      .then((d: { images?: { url: string }[] }) => {
+        const url = d.images?.[0]?.url ?? null;
+        if (url) setNpsImageUrl(url);
+      })
+      .catch(() => {});
+  }, [post.park_code, post.park_image_url]);
+
+  const inner = (
+    <div style={{
+      position: "relative", height, borderRadius: 14, overflow: "hidden",
+      background: imageUrl ? undefined : parkGradient(post.park_code ?? "xx"),
+    }}>
+      {imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imageUrl} alt={post.park_name ?? ""} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+      )}
+      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, transparent 25%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0.82) 100%)" }} />
+      <div style={{ position: "absolute", left: 14, right: 14, bottom: 14 }}>
+        <div style={{ fontWeight: 800, fontSize: 19, color: "#FFFBF1", letterSpacing: -0.3, lineHeight: "23px" }}>
+          {post.park_name ?? "National Park"}
+        </div>
+        {post.park_states && (
+          <div style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,251,241,0.72)", marginTop: 3 }}>
+            {post.park_states.split(",").map(s => fullStateName(s.trim())).join(" · ")}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{ padding: "0 16px" }}>
+      {post.park_code
+        ? <Link href={`/parks/${post.park_code}`} style={{ textDecoration: "none", display: "block" }}>{inner}</Link>
+        : inner}
+    </div>
   );
 }
 
@@ -1142,197 +1241,6 @@ function CompanionLink({ username, displayName, avatarUrl }: {
   );
 }
 
-function MetaChip({ children }: { children: React.ReactNode }) {
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center",
-      background: "var(--surface-alt)", border: "0.5px solid var(--hairline)",
-      borderRadius: 100, padding: "4px 10px",
-      fontSize: 11.5, fontWeight: 600, color: "var(--ink-soft)",
-      whiteSpace: "nowrap",
-    }}>
-      {children}
-    </span>
-  );
-}
-
-function TierScale({ label, value, labels }: { label: string; value: number; labels: string[] }) {
-  const color = TIER_COLORS[value - 1];
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span style={{
-        fontSize: 11, fontWeight: 700, color: "var(--ink-mute)",
-        textTransform: "uppercase", letterSpacing: "0.4px", width: 64, flexShrink: 0,
-      }}>
-        {label}
-      </span>
-      <div style={{ display: "flex", gap: 3, flex: 1 }}>
-        {labels.map((_, i) => (
-          <div key={i} style={{
-            flex: 1, height: 5, borderRadius: 3,
-            background: i < value ? color : "var(--hairline)",
-          }} />
-        ))}
-      </div>
-      <span style={{ fontSize: 12, fontWeight: 600, color, minWidth: 62, textAlign: "right" }}>
-        {labels[value - 1]}
-      </span>
-    </div>
-  );
-}
-
-function VisitMeta({ post, heroDate = false }: { post: FeedPost; heroDate?: boolean }) {
-  const hasAny = post.visit_date || post.visit_rating || (post.visit_activities?.length ?? 0) > 0
-    || (post.visit_weather?.length ?? 0) > 0
-    || (post.visit_companion_count ?? 0) > 0 || post.visit_highlight || post.visit_title
-    || post.visit_notes || post.visit_would_return;
-
-  if (!hasAny) return null;
-
-  const dateLabel = post.visit_date ? visitDateLabel(post.visit_date, post.visit_date_precision ?? "day") : null;
-
-  return (
-    <div style={{ padding: "0 18px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
-      {/* Title */}
-      {post.visit_title && (
-        <div style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)", letterSpacing: -0.2, lineHeight: "22px" }}>
-          {post.visit_title}
-        </div>
-      )}
-
-      {/* Highlight */}
-      {post.visit_highlight && (
-        <div style={{
-          borderLeft: "2px solid color-mix(in srgb, var(--primary) 40%, transparent)",
-          paddingLeft: 10, fontSize: 14, fontStyle: "italic", color: "var(--ink-soft)", lineHeight: "20px",
-        }}>
-          {post.visit_highlight}
-        </div>
-      )}
-
-      {/* Chips */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {post.visit_rating && (
-          <MetaChip>
-            <span style={{ color: "#C49A28", marginRight: 3, fontSize: 12 }}>★</span>
-            {post.visit_rating % 1 === 0 ? post.visit_rating.toFixed(0) : post.visit_rating.toFixed(1)}
-          </MetaChip>
-        )}
-        {dateLabel && !heroDate && (
-          <MetaChip>
-            <span style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.2px" }}>{dateLabel}</span>
-          </MetaChip>
-        )}
-        {post.visit_weather?.map(w => (
-          <MetaChip key={w}>
-            {WEATHER_ICONS[w]?.(13)}
-            <span style={{ marginLeft: 4 }}>{WEATHER_LABELS[w] ?? w}</span>
-          </MetaChip>
-        ))}
-        {post.visit_would_return ? (
-          <MetaChip>{WOULD_RETURN_LABELS[post.visit_would_return] ?? post.visit_would_return}</MetaChip>
-        ) : null}
-        {post.visit_activities?.map(a => (
-          <MetaChip key={a}>{a.charAt(0).toUpperCase() + a.slice(1)}</MetaChip>
-        ))}
-        {(post.visit_companion_count ?? 0) > 0 && (() => {
-          const names = post.visit_companion_names;
-          if (names && names.length > 0) {
-            const MAX = 2;
-            const shown = names.slice(0, MAX);
-            const extra = names.length - MAX;
-            return (
-              <MetaChip>
-                {"With "}
-                {shown.map((c, i) => (
-                  <span key={c.username}>
-                    {i > 0 && ", "}
-                    <CompanionLink username={c.username} displayName={c.display_name} avatarUrl={c.avatar_url} />
-                  </span>
-                ))}
-                {extra > 0 && `, +${extra} more`}
-              </MetaChip>
-            );
-          }
-          return (
-            <MetaChip>
-              +{post.visit_companion_count} {post.visit_companion_count === 1 ? "companion" : "companions"}
-            </MetaChip>
-          );
-        })()}
-      </div>
-
-      {/* Notes */}
-      {post.visit_notes && (
-        <div style={{ fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.45 }}>
-          <span style={{ fontWeight: 700, color: "var(--ink)" }}>Notes: </span>
-          {post.visit_notes}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── ParkHeroBanner — visit posts with no photos ───────────────────────────────
-
-function ParkHeroBanner({ post, height = 190 }: { post: FeedPost; height?: number }) {
-  const [npsImageUrl, setNpsImageUrl] = useState<string | null>(null);
-  const imageUrl = post.park_image_url ?? npsImageUrl;
-
-  useEffect(() => {
-    if (post.park_image_url || !post.park_code) return;
-    fetch(`/api/parks/${post.park_code}/images`)
-      .then(r => r.json())
-      .then((d: { images?: { url: string }[] }) => {
-        const url = d.images?.[0]?.url ?? null;
-        if (url) setNpsImageUrl(url);
-      })
-      .catch(() => {});
-  }, [post.park_code, post.park_image_url]);
-
-  const inner = (
-    <div style={{
-      position: "relative", height, borderRadius: 14, overflow: "hidden",
-      background: imageUrl ? undefined : parkGradient(post.park_code ?? "xx"),
-    }}>
-      {imageUrl && (
-        <img src={imageUrl} alt={post.park_name ?? ""} style={{
-          position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover",
-        }} />
-      )}
-      <div style={{
-        position: "absolute", inset: 0,
-        background: "linear-gradient(to bottom, transparent 25%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0.82) 100%)",
-      }} />
-      <div style={{ position: "absolute", left: 16, right: 16, bottom: 14 }}>
-        <div style={{
-          fontWeight: 800, fontSize: 19, color: "#FFFBF1",
-          letterSpacing: -0.3, lineHeight: 1.2,
-          textShadow: "0 1px 8px rgba(0,0,0,0.4)",
-        }}>
-          {post.park_name ?? "National Park"}
-        </div>
-        {post.visit_date && (
-          <div style={{
-            fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 600,
-            color: "rgba(255,251,241,0.85)", marginTop: 3, letterSpacing: "0.4px",
-          }}>
-            {visitDateLabel(post.visit_date, post.visit_date_precision ?? "day", true)}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <div style={{ padding: "0 18px 14px" }}>
-      {post.park_code
-        ? <Link href={`/parks/${post.park_code}`} style={{ textDecoration: "none", display: "block" }}>{inner}</Link>
-        : inner}
-    </div>
-  );
-}
-
 // ── Visibility icons ──────────────────────────────────────────────────────────
 
 const VIS_ICONS: Record<string, typeof Globe> = {
@@ -1343,6 +1251,17 @@ const VIS_ICONS: Record<string, typeof Globe> = {
 const VIS_ORDER = ["public", "friends", "private"] as const;
 
 // ── PostCard ──────────────────────────────────────────────────────────────────
+// The v3 redesign's feed card (design doc: Feed post card), the app's
+// components/PostCard.tsx: the park's stamp faint in the top-right corner; a
+// solid "★ First visit" band for a first National Park visit; who (avatar,
+// name, "@handle · when · Visited 2019") with the ··· menu; where (the park,
+// full width); the story (title, caption, highlight); the picture, inset 16px
+// like the text so the photo, the rating and the bucket-list action share one
+// right edge; the stat strip and the details line; then like, comment, share
+// and "+ Bucket list" / "On your list" / "✓ You've been". Under it the
+// newest comment, "View all N comments" when there's more than one, and
+// "Add a comment…" beside your 34px avatar. One left edge, no colored
+// borders, sentence-case labels.
 
 export function PostCard({
   post,
@@ -1354,7 +1273,7 @@ export function PostCard({
   canDelete = false,
   compact = false,
 }: {
-  post: FeedPost;
+  post: FeedPost & { park_stamp_glyph?: CustomStampGlyph | null };
   /** Shorter photo/hero frames so the text reads without scrolling past a full-height image (narrow sidebars). */
   compact?: boolean;
   onLike: (id: number, liked: boolean) => void;
@@ -1368,9 +1287,10 @@ export function PostCard({
 }) {
   const [showComments, setShowComments] = useState(false);
   const [commentDelta, setCommentDelta] = useState(0);
-  const [showMenu, setShowMenu] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [reported, setReported] = useState(false);
+  const [friendAdded, setFriendAdded] = useState(false);
+  const [confirm, setConfirm] = useState<"delete" | "block" | null>(null);
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(post.caption ?? "");
   const [currentCaption, setCurrentCaption] = useState<string | null>(post.caption ?? null);
@@ -1382,7 +1302,6 @@ export function PostCard({
   const [allComments, setAllComments] = useState<CommentRow[] | null>(null);
   const [bucketListed, setBucketListed] = useState(!!post.viewer_bucket_listed);
   const [bucketBusy, setBucketBusy] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const { user } = useUser();
   const { toast } = useToast();
   const isOwnPost = user?.id === post.clerk_user_id;
@@ -1398,6 +1317,13 @@ export function PostCard({
   const commentCount = post.comment_count + commentDelta;
   const isFirstVisit = !isBadgePost && !!post.visit_id && Number(post.visit_ordinal) === 1;
   const isNationalParkFirstVisit = isFirstVisit && !!post.is_national_park;
+  const showWatermark = !isBadgePost && !!post.park_code;
+  const showPark = !isBadgePost && !!post.park_name;
+  const bucketState: "been" | "bucket" | null =
+    !user || isBadgePost || !post.park_code || isOwnPost ? null : post.viewer_visited ? "been" : "bucket";
+  const strip = isBadgePost ? [] : stripItems(post);
+  const hasPicture = !isBadgePost && (hasPhotos || !!post.visit_id);
+  const profileHref = `/u/${post.username}${from ? `?from=${from}` : ""}`;
 
   async function handleToggleBucketList() {
     if (!post.park_code || bucketBusy) return;
@@ -1413,23 +1339,14 @@ export function PostCard({
           })
         : await fetch(`/api/visits?park_code=${post.park_code}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
-      toast(next ? "Added to bucket list" : "Removed from bucket list");
+      toast(next ? "Added to your bucket list" : "Removed from your bucket list");
     } catch {
       setBucketListed(!next);
-      toast("Could not update bucket list", "error");
+      toast("Could not update your bucket list", "error");
     } finally {
       setBucketBusy(false);
     }
   }
-
-  useEffect(() => {
-    if (!showMenu) return;
-    function handleClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMenu(false);
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [showMenu]);
 
   // Lists refetch on focus (e.g. after editing a visit) — keep the locally
   // edited caption/visibility in sync with the fresh server value
@@ -1451,18 +1368,16 @@ export function PostCard({
     return () => { active = false; };
   }, [post.id, post.comment_count, commentDelta]);
 
-  const previewComments = allComments?.slice(-2) ?? [];
+  // The newest comment only; "View all N comments" opens the rest.
+  const previewComments = allComments?.slice(-1) ?? [];
 
   async function handleDelete() {
-    if (!confirm("Delete this post?")) return;
-    await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) { toast("Could not delete this post", "error"); return; }
     onDelete?.(post.id);
-    setShowMenu(false);
   }
 
   async function handleBlock() {
-    setShowMenu(false);
-    if (!confirm(`Block ${name}?\n\nThey won't be able to see your posts or contact you, and you won't see theirs. This also flags them for review.`)) return;
     try {
       const res = await fetch("/api/blocks", {
         method: "POST",
@@ -1474,6 +1389,24 @@ export function PostCard({
       onUserBlocked?.(post.clerk_user_id);
     } catch {
       toast("Could not block this user. Please try again.", "error");
+    }
+  }
+
+  async function handleAddFriend() {
+    if (friendAdded) return;
+    setFriendAdded(true);
+    try {
+      const res = await fetch("/api/friends", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: post.clerk_user_id }),
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json().catch(() => ({}));
+      toast(data.status === "accepted" ? `You and ${name.split(/\s+/)[0]} are now friends` : `Friend request sent to ${name.split(/\s+/)[0]}`);
+    } catch {
+      setFriendAdded(false);
+      toast("Something went wrong. Please try again.", "error");
     }
   }
 
@@ -1518,312 +1451,322 @@ export function PostCard({
     setEditingCaption(false);
   }
 
+  const showStory = !!post.visit_title || editingCaption || !!currentCaption || (!isBadgePost && !!post.visit_highlight);
+  const myName = user?.fullName ?? user?.username ?? "You";
+
   return (
     <div style={{
-      background: "var(--surface)", borderRadius: 16,
-      border: isBadgePost
-        ? "1px solid color-mix(in srgb, var(--primary) 38%, transparent)"
-        : isNationalParkFirstVisit
-          ? "1px solid color-mix(in srgb, var(--accent) 38%, transparent)"
-          : "0.5px solid var(--hairline)",
-      overflow: "hidden",
+      position: "relative", background: "var(--surface)", borderRadius: 22,
+      border: "0.5px solid var(--hairline)", overflow: "hidden",
     }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 18px 12px" }}>
-        {isAnon ? (
-          <Avatar url={null} name={anonName} size={40} />
-        ) : (
-          <Link href={`/u/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none", flexShrink: 0 }}>
-            <Avatar url={post.avatar_url} name={name} size={40} />
-          </Link>
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
+      {/* The park's stamp, big and faint, tilted and cropped by the card's
+          top-right corner, behind everything else. One ink. */}
+      {showWatermark && (
+        <div aria-hidden style={{ position: "absolute", top: -30, right: -36, transform: "rotate(-14deg)", opacity: 0.1, color: "var(--ink)", pointerEvents: "none" }}>
+          <ParkStamp
+            parkCode={post.park_code ?? ""}
+            name={post.park_name ?? ""}
+            states={post.park_states ?? ""}
+            colorIdx={parkStampColorIdx(post.park_code ?? "xx")}
+            size={160}
+            rotated={false}
+            inkColor="currentColor"
+            customGlyph={post.park_stamp_glyph ?? null}
+            idSuffix={`-wm-${post.id}`}
+          />
+        </div>
+      )}
+
+      {/* First visit to a National Park: a solid band, so the watermark tucks under it. */}
+      {isNationalParkFirstVisit && (
+        <div style={{
+          position: "relative", display: "flex", alignItems: "center", gap: 6, padding: "8px 16px",
+          background: "color-mix(in srgb, var(--accent) 15%, var(--surface))", borderBottom: "0.5px solid var(--hairline)",
+          color: "var(--accent)", fontSize: 12.5, fontWeight: 700,
+        }}>
+          <Star size={12} strokeWidth={0} fill="currentColor" /> First visit
+        </div>
+      )}
+
+      <div style={{ position: "relative" }}>
+        {/* Who: avatar, then the name (menu at the row's end) over "@handle · when · visibility". */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px 12px" }}>
           {isAnon ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 15, lineHeight: "20px", color: "var(--ink-mute)" }}>
-              {anonName}
-            </div>
+            <Avatar url={null} name={anonName} size={40} />
           ) : (
-            <Link href={`/u/${post.username}${from ? `?from=${from}` : ""}`} style={{ textDecoration: "none" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 15, lineHeight: "20px", color: "var(--ink)" }}>
-                {name}
-                {post.author_is_admin && <AdminStar />}
-              </div>
+            <Link href={profileHref} style={{ textDecoration: "none", flexShrink: 0 }}>
+              <Avatar url={post.avatar_url} name={name} size={40} />
             </Link>
           )}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, lineHeight: "17px", color: "var(--ink-mute)", marginTop: 1 }}>
-            {isAnon ? (
-              <span>Sign up to see who posted</span>
-            ) : (
-              <>
-                <span>
-                  {post.username && <span>@{post.username} · </span>}
-                  {relTime(post.created_at)}
-                  {tripLine(post) && <span> · {tripLine(post)}</span>}
-                </span>
-                {visibility != null && (() => {
-                  const VisIcon = VIS_ICONS[visibility] ?? Globe;
-                  return <VisIcon size={11} strokeWidth={2} style={{ opacity: 0.75, flexShrink: 0 }} />;
-                })()}
-              </>
-            )}
-          </div>
-        </div>
-        {!isAnon && <div ref={menuRef} style={{ position: "relative" }}>
-          <button
-            onClick={() => setShowMenu(v => !v)}
-            style={{
-              background: "transparent", border: "none",
-              cursor: "pointer",
-              color: "var(--ink-mute)", padding: 6, borderRadius: 6,
-            }}
-          >
-            <MoreHorizontal size={16} strokeWidth={1.8} />
-          </button>
-          {showMenu && (
-            <div style={{
-              position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 100,
-              background: "var(--surface)", border: "0.5px solid var(--hairline)",
-              borderRadius: 10, boxShadow: "0 4px 16px rgba(0,0,0,0.12)",
-              minWidth: 150, overflow: "hidden",
-            }}>
-              {isOwnPost && post.visit_id && onEditVisit && (
-                <>
-                  <button
-                    onClick={() => { onEditVisit(post.visit_id!); setShowMenu(false); }}
-                    style={{
-                      display: "block", width: "100%", padding: "10px 14px",
-                      background: "transparent", border: "none", cursor: "pointer",
-                      fontSize: 14, color: "var(--ink)", textAlign: "left",
-                    }}
-                  >
-                    Edit visit
-                  </button>
-                  <div style={{ height: "0.5px", background: "var(--hairline)" }} />
-                </>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              {isAnon ? (
+                <span style={{ fontWeight: 700, fontSize: 15, lineHeight: "20px", color: "var(--ink-mute)" }}>{anonName}</span>
+              ) : (
+                <Link href={profileHref} className="hover:underline" style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, fontWeight: 700, fontSize: 15, lineHeight: "20px", color: "var(--ink)", textDecoration: "none" }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+                  {post.author_is_admin && <AdminStar />}
+                </Link>
               )}
-              {isOwnPost && (
-                <>
-                  <button
-                    onClick={() => { setEditingCaption(true); setCaptionDraft(currentCaption ?? ""); setVisDraft(visibility ?? "public"); setShowMenu(false); }}
-                    style={{
-                      display: "block", width: "100%", padding: "10px 14px",
-                      background: "transparent", border: "none", cursor: "pointer",
-                      fontSize: 14, color: "var(--ink)", textAlign: "left",
-                    }}
-                  >
-                    Edit caption
-                  </button>
-                  <div style={{ height: "0.5px", background: "var(--hairline)" }} />
-                </>
-              )}
-              {!isOwnPost && (
-                <>
-                  <button
-                    onClick={() => { setShowMenu(false); if (!reported) setShowReportDialog(true); }}
-                    disabled={reported}
-                    style={{
-                      display: "block", width: "100%", padding: "10px 14px",
-                      background: "transparent", border: "none",
-                      cursor: reported ? "default" : "pointer",
-                      fontSize: 14, color: reported ? "var(--ink-mute)" : "var(--liked)", textAlign: "left",
-                    }}
-                  >
-                    {reported ? "Reported" : "Report post"}
-                  </button>
-                  <div style={{ height: "0.5px", background: "var(--hairline)" }} />
-                  <button
-                    onClick={handleBlock}
-                    style={{
-                      display: "block", width: "100%", padding: "10px 14px",
-                      background: "transparent", border: "none", cursor: "pointer",
-                      fontSize: 14, color: "var(--liked)", textAlign: "left",
-                    }}
-                  >
-                    Block user
-                  </button>
-                  {canDelete && <div style={{ height: "0.5px", background: "var(--hairline)" }} />}
-                </>
-              )}
-              {(isOwnPost || canDelete) && (
-                <button
-                  onClick={handleDelete}
-                  style={{
-                    display: "block", width: "100%", padding: "10px 14px",
-                    background: "transparent", border: "none", cursor: "pointer",
-                    fontSize: 14, color: "var(--liked)", textAlign: "left",
-                  }}
-                >
-                  Delete post
-                </button>
+              <div style={{ flex: 1 }} />
+              {!isAnon && user && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger aria-label="Post options" className="pq-post-menu" style={{
+                    width: 32, height: 32, margin: "-6px -6px -6px 0", borderRadius: 16, border: "none", cursor: "pointer",
+                    display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", color: "var(--ink-soft)",
+                  }}>
+                    <MoreHorizontal size={18} strokeWidth={2} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-[210px]">
+                    {isOwnPost ? (
+                      <>
+                        {post.visit_id != null && onEditVisit && (
+                          <DropdownMenuItem onSelect={() => onEditVisit(post.visit_id!)}><Pencil /> Edit visit</DropdownMenuItem>
+                        )}
+                        {post.park_code && (
+                          <DropdownMenuItem onSelect={() => openLogVisit(post.park_code)}><CalendarPlus /> Log a visit here</DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onSelect={() => { setCaptionDraft(currentCaption ?? ""); setVisDraft(visibility ?? "public"); setEditingCaption(true); }}>
+                          <MessageSquareText /> Edit caption
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("delete")}><Trash2 /> Delete post</DropdownMenuItem>
+                      </>
+                    ) : (
+                      <>
+                        {post.park_code && (
+                          <DropdownMenuItem onSelect={() => openLogVisit(post.park_code)}><CalendarPlus /> Log a visit here</DropdownMenuItem>
+                        )}
+                        {!post.is_friend_post && (
+                          <DropdownMenuItem disabled={friendAdded} onSelect={handleAddFriend}>
+                            {friendAdded ? <UserCheck /> : <UserPlus />} {friendAdded ? "Friend request sent" : "Add friend"}
+                          </DropdownMenuItem>
+                        )}
+                        {(post.park_code || !post.is_friend_post) && <DropdownMenuSeparator />}
+                        <DropdownMenuItem variant="destructive" disabled={reported} onSelect={() => setShowReportDialog(true)}>
+                          <Flag /> {reported ? "Reported" : "Report post"}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("block")}><UserX /> Block user</DropdownMenuItem>
+                        {canDelete && (
+                          <DropdownMenuItem variant="destructive" onSelect={() => setConfirm("delete")}><Trash2 /> Delete post</DropdownMenuItem>
+                        )}
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
-          )}
-        </div>}
-      </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 13, lineHeight: "17px", color: "var(--ink-mute)", marginTop: 1 }}>
+              {isAnon ? (
+                <span>Sign up to see who posted</span>
+              ) : (
+                <>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {post.username ? `@${post.username} · ` : ""}
+                    {relTime(post.created_at)}
+                    {tripLine(post) ? ` · ${tripLine(post)}` : ""}
+                  </span>
+                  {visibility != null && (() => {
+                    const VisIcon = VIS_ICONS[visibility] ?? Globe;
+                    return <VisIcon size={11} strokeWidth={2} style={{ opacity: 0.75, flexShrink: 0 }} />;
+                  })()}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
 
-      {/* Where — full-width park line under the header, hidden on photoless
-          visit posts where the hero banner already carries it */}
-      {post.park_name && !isBadgePost && !(!hasPhotos && post.visit_id) && (
-        <div style={{ padding: "0 18px 12px", marginTop: -4, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-          <Link href={`/parks/${post.park_code}`} style={{ display: "flex", alignItems: "flex-start", gap: 5, textDecoration: "none", color: "var(--primary)", minWidth: 0 }}>
-            <MapPin size={14} strokeWidth={2.2} style={{ marginTop: 3, flexShrink: 0 }} />
-            <span style={{ fontSize: 15, fontWeight: 600, lineHeight: "20px", letterSpacing: -0.1 }}>{post.park_name}</span>
-          </Link>
-          {/* Already-visited parks can't be bucket-listed — POST /api/visits
-              would wipe the dated visit's visited_date */}
-          {!isOwnPost && !post.viewer_visited && (
+        {/* Where: the park on its own full-width line, wrapping before it truncates. */}
+        {showPark && (
+          <div style={{ padding: "0 16px 12px", marginTop: -4 }}>
+            <Link href={`/parks/${post.park_code}`} style={{ display: "inline-flex", alignItems: "flex-start", gap: 5, textDecoration: "none", color: "var(--primary)" }}>
+              <MapPin size={14} strokeWidth={2.2} style={{ marginTop: 3, flexShrink: 0 }} />
+              <span style={{ fontSize: 15, fontWeight: 600, lineHeight: "20px", letterSpacing: -0.1 }}>{post.park_name}</span>
+            </Link>
+          </div>
+        )}
+
+        {/* Story: the visit's title, the caption, the highlight as a pull quote. */}
+        {showStory && (
+          <div style={{ padding: "0 16px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+            {post.visit_title && (
+              <div style={{ fontSize: 17, fontWeight: 700, lineHeight: "22px", letterSpacing: -0.2, color: "var(--ink)" }}>{post.visit_title}</div>
+            )}
+            {editingCaption ? (
+              <div>
+                <textarea
+                  value={captionDraft}
+                  onChange={e => setCaptionDraft(e.target.value)}
+                  placeholder="Add a caption…"
+                  style={{
+                    width: "100%", minHeight: 80, padding: "8px 10px", borderRadius: 10, border: "0.5px solid var(--hairline)",
+                    fontSize: 15, color: "var(--ink)", resize: "vertical", fontFamily: "inherit", lineHeight: 1.5,
+                    background: "var(--surface)", boxSizing: "border-box",
+                  }}
+                />
+                <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
+                  <button onClick={handleSaveCaption} style={{ padding: "6px 14px", borderRadius: 8, background: "var(--primary)", color: "#FFFBF1", border: "none", cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit" }}>
+                    Save
+                  </button>
+                  <button onClick={() => { setEditingCaption(false); setCaptionDraft(currentCaption ?? ""); }} style={{ padding: "6px 14px", borderRadius: 8, background: "var(--surface-alt)", color: "var(--ink)", border: "0.5px solid var(--hairline)", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>
+                    Cancel
+                  </button>
+                  <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+                    {VIS_ORDER.map(v => {
+                      const active = visDraft === v;
+                      const VisIcon = VIS_ICONS[v];
+                      return (
+                        <button
+                          key={v}
+                          onClick={() => setVisDraft(v)}
+                          title={v.charAt(0).toUpperCase() + v.slice(1)}
+                          style={{
+                            width: 28, height: 28, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center",
+                            background: active ? "var(--surface-alt)" : "transparent",
+                            border: active ? "1px solid color-mix(in srgb, var(--primary) 25%, transparent)" : "1px solid transparent",
+                            cursor: "pointer", color: active ? "var(--primary)" : "var(--ink-mute)",
+                          }}
+                        >
+                          <VisIcon size={13} strokeWidth={2.2} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : currentCaption ? (
+              <div style={{ fontSize: 15, lineHeight: "22px", color: "var(--ink)", whiteSpace: "pre-wrap" }}>{currentCaption}</div>
+            ) : null}
+            {!isBadgePost && post.visit_highlight && (
+              <div style={{
+                borderLeft: "2px solid color-mix(in srgb, var(--primary) 40%, transparent)", paddingLeft: 10, marginTop: 2,
+                fontSize: 14, lineHeight: "20px", fontStyle: "italic", color: "var(--ink-soft)",
+              }}>
+                {post.visit_highlight}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Badge */}
+        {isBadgePost && post.badge_id && <BadgePostBody badgeId={post.badge_id} />}
+
+        {/* Picture: the photos, or the park's own image for a photo-less visit. */}
+        {!isBadgePost && !hasPhotos && post.visit_id && <ParkHeroBanner post={post} height={compact ? 130 : 180} />}
+        {/* Same 16px inset as the text: the photo, the rating and the bucket-list action end on one right edge. */}
+        {!isBadgePost && hasPhotos && (
+          <div style={{ margin: "0 16px", borderRadius: 16, overflow: "hidden" }}>
+            <PhotoCarousel photos={photos} parkCode={post.park_code} height={compact ? 200 : 440} />
+          </div>
+        )}
+
+        {/* The stat strip under the picture, then the details line and notes. */}
+        {strip.length > 0 ? <VisitStatsStrip items={strip} /> : hasPicture ? <div style={{ height: 14 }} /> : null}
+        {!isBadgePost && hasVisitFacts(post) && <VisitFacts post={post} />}
+
+        {/* Like, comment, share, then the bucket-list action on the right. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 20, padding: "6px 16px", borderTop: "0.5px solid var(--hairline-soft)" }}>
+          <LikesTooltip postId={post.id} likeCount={post.like_count} onLike={() => onLike(post.id, post.liked_by_me)}>
+            <button
+              aria-label={post.liked_by_me ? "Unlike" : "Like"}
+              style={{
+                display: "flex", alignItems: "center", gap: 4, padding: "6px 2px", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+                color: post.liked_by_me ? "var(--liked)" : "var(--ink-soft)",
+              }}
+            >
+              <Heart size={22} strokeWidth={2} fill={post.liked_by_me ? "var(--liked)" : "none"} style={{ color: "inherit", flexShrink: 0 }} />
+              {post.like_count > 0 && <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.3 }}>{post.like_count.toLocaleString()}</span>}
+            </button>
+          </LikesTooltip>
+          <button
+            onClick={() => setShowComments(v => !v)}
+            aria-label="Comments"
+            style={{
+              display: "flex", alignItems: "center", gap: 4, padding: "6px 2px", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+              color: showComments ? "var(--primary)" : "var(--ink-soft)",
+            }}
+          >
+            <MessageCircle size={20} strokeWidth={2} style={{ color: "inherit", flexShrink: 0 }} />
+            {commentCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.3 }}>{commentCount.toLocaleString()}</span>}
+          </button>
+          <button onClick={handleShare} aria-label="Share post" style={{ display: "flex", alignItems: "center", padding: "6px 2px", background: "none", border: "none", cursor: "pointer", color: "var(--ink-soft)" }}>
+            <Share size={20} strokeWidth={2} />
+          </button>
+          <div style={{ flex: 1 }} />
+          {bucketState === "been" ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 0", fontSize: 13, fontWeight: 700, color: "var(--ink-mute)" }}>
+              <Check size={14} strokeWidth={2.6} /> You&apos;ve been
+            </span>
+          ) : bucketState === "bucket" ? (
             <button
               onClick={handleToggleBucketList}
               disabled={bucketBusy}
-              title={bucketListed ? "Remove from bucket list" : "Add to bucket list"}
+              aria-label={bucketListed ? "On your bucket list. Remove" : "Add park to bucket list"}
               style={{
-                display: "flex", alignItems: "center", justifyContent: "center",
-                width: 24, height: 24, padding: 0, borderRadius: 6,
-                background: "transparent", border: "none",
-                cursor: bucketBusy ? "default" : "pointer",
-                opacity: bucketBusy ? 0.5 : 1, flexShrink: 0,
+                display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px 6px 10px", borderRadius: 100, border: "none",
+                cursor: bucketBusy ? "default" : "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700,
+                background: bucketListed ? "rgba(224,164,74,0.16)" : "var(--surface-alt)",
+                color: bucketListed ? "var(--bucket)" : "var(--ink)",
               }}
             >
-              <Bookmark
-                size={15} strokeWidth={2.2}
-                fill={bucketListed ? "var(--primary)" : "none"}
-                style={{ color: "var(--primary)" }}
-              />
+              {bucketListed ? <Bookmark size={14} strokeWidth={2.2} fill="currentColor" /> : <Plus size={14} strokeWidth={2.6} />}
+              {bucketListed ? "On your list" : "Bucket list"}
             </button>
-          )}
+          ) : null}
         </div>
-      )}
 
-      {/* Caption */}
-      {editingCaption ? (
-        <div style={{ padding: "0 18px 12px" }}>
-          <textarea
-            value={captionDraft}
-            onChange={e => setCaptionDraft(e.target.value)}
-            style={{
-              width: "100%", minHeight: 80, padding: "8px 10px",
-              borderRadius: 8, border: "0.5px solid var(--hairline)",
-              fontSize: 15, color: "var(--ink)", resize: "vertical",
-              fontFamily: "inherit", lineHeight: 1.5, background: "var(--surface)",
-              boxSizing: "border-box",
-            }}
-          />
-          <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
-            <button
-              onClick={handleSaveCaption}
-              style={{
-                padding: "6px 14px", borderRadius: 8,
-                background: "var(--primary)", color: "#fff",
-                border: "none", cursor: "pointer", fontSize: 13, fontWeight: 600,
-              }}
-            >
-              Save
-            </button>
-            <button
-              onClick={() => { setEditingCaption(false); setCaptionDraft(currentCaption ?? ""); }}
-              style={{
-                padding: "6px 14px", borderRadius: 8,
-                background: "var(--surface-alt)", color: "var(--ink)",
-                border: "0.5px solid var(--hairline)", cursor: "pointer", fontSize: 13,
-              }}
-            >
-              Cancel
-            </button>
-            <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
-              {VIS_ORDER.map(v => {
-                const active = visDraft === v;
-                const VisIcon = VIS_ICONS[v];
-                return (
-                  <button
-                    key={v}
-                    onClick={() => setVisDraft(v)}
-                    title={v.charAt(0).toUpperCase() + v.slice(1)}
-                    style={{
-                      width: 28, height: 28, borderRadius: 8,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      background: active ? "var(--surface-alt)" : "transparent",
-                      border: active
-                        ? "1px solid color-mix(in srgb, var(--primary) 25%, transparent)"
-                        : "1px solid transparent",
-                      cursor: "pointer",
-                      color: active ? "var(--primary)" : "var(--ink-mute)",
-                    }}
-                  >
-                    <VisIcon size={13} strokeWidth={2.2} />
-                  </button>
-                );
-              })}
-            </div>
+        {/* The newest comment, "View all N comments" under it when there's more than one, then Add a comment. */}
+        {!showComments && (commentCount > 0 || user) && (
+          <div style={{ padding: "4px 16px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+            {commentCount > 0 && previewComments.map(c => {
+              const cname = c.display_name ?? c.username ?? "Explorer";
+              const truncated = c.content.length > 100 ? `${c.content.slice(0, 100)}…` : c.content;
+              return (
+                <div
+                  key={c.id}
+                  onClick={() => setShowComments(true)}
+                  style={{ fontSize: 14, lineHeight: "19px", color: "var(--ink-soft)", cursor: "pointer", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+                >
+                  {c.username ? (
+                    <Link href={`/u/${c.username}`} onClick={e => e.stopPropagation()} className="hover:underline" style={{ fontWeight: 700, color: "var(--ink)", textDecoration: "none" }}>
+                      {cname}
+                    </Link>
+                  ) : (
+                    <span style={{ fontWeight: 700, color: "var(--ink)" }}>{cname}</span>
+                  )}
+                  {" "}{truncated}
+                </div>
+              );
+            })}
+            {commentCount > 1 && (
+              <button
+                onClick={() => setShowComments(true)}
+                style={{ alignSelf: "flex-start", marginTop: -2, background: "none", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 14, color: "var(--ink-mute)" }}
+              >
+                View all {commentCount} comments
+              </button>
+            )}
+            {user && (
+              <button
+                onClick={() => setShowComments(true)}
+                style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 2, background: "none", border: "none", padding: 0, cursor: "text", fontFamily: "inherit", textAlign: "left" }}
+              >
+                <Avatar url={user.imageUrl} name={myName} size={34} />
+                <span style={{ flex: 1, height: 34, borderRadius: 17, display: "flex", alignItems: "center", padding: "0 14px", background: "var(--surface-alt)", fontSize: 13, color: "var(--ink-mute)" }}>
+                  Add a comment…
+                </span>
+              </button>
+            )}
           </div>
-        </div>
-      ) : currentCaption ? (
-        <div style={{ padding: "0 18px 12px", fontSize: 15, color: "var(--ink)", lineHeight: "22px" }}>
-          {currentCaption}
-        </div>
-      ) : null}
+        )}
 
-      {/* Badge body */}
-      {isBadgePost && post.badge_id && <BadgePostBody badgeId={post.badge_id} />}
-
-      {/* Park hero banner — visit posts with no photos */}
-      {!isBadgePost && !hasPhotos && post.visit_id && <ParkHeroBanner post={post} height={compact ? 130 : 190} />}
-
-      {/* Visit metadata */}
-      {!isBadgePost && <VisitMeta post={post} heroDate={!hasPhotos && !!post.visit_id} />}
-
-      {/* Photo carousel */}
-      {!isBadgePost && hasPhotos && <PhotoCarousel photos={photos} parkCode={post.park_code} height={compact ? 200 : 480} />}
-
-      {/* Crowd / difficulty scales */}
-      {!isBadgePost && (post.visit_crowd || post.visit_difficulty) && (
-        <div style={{ padding: "10px 18px 2px", display: "flex", flexDirection: "column", gap: 8 }}>
-          {post.visit_crowd ? <TierScale label="Crowd" value={post.visit_crowd} labels={CROWD_LABELS} /> : null}
-          {post.visit_difficulty ? <TierScale label="Difficulty" value={post.visit_difficulty} labels={DIFF_LABELS} /> : null}
-        </div>
-      )}
-
-      {/* Action row — bare icons with counts, as in the app */}
-      <div style={{
-        display: "flex", alignItems: "center", gap: 28,
-        padding: "6px 18px", borderTop: "0.5px solid var(--hairline-soft)",
-      }}>
-        <LikesTooltip postId={post.id} likeCount={post.like_count} onLike={() => onLike(post.id, post.liked_by_me)}>
-          <button
-            style={{
-              display: "flex", alignItems: "center", gap: 4, padding: "6px 2px",
-              background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
-              color: post.liked_by_me ? "var(--liked)" : "var(--ink-soft)",
-            }}
-          >
-            <Heart size={22} strokeWidth={2} fill={post.liked_by_me ? "var(--liked)" : "none"} style={{ color: "inherit", flexShrink: 0 }} />
-            {post.like_count > 0 && <span style={{ fontSize: 13, fontWeight: 600 }}>{post.like_count.toLocaleString()}</span>}
-          </button>
-        </LikesTooltip>
-
-        <button
-          onClick={() => setShowComments(v => !v)}
-          style={{
-            display: "flex", alignItems: "center", gap: 4, padding: "6px 2px",
-            background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
-            color: showComments ? "var(--primary)" : "var(--ink-soft)",
-          }}
-        >
-          <MessageCircle size={20} strokeWidth={2} style={{ color: "inherit", flexShrink: 0 }} />
-          {commentCount > 0 && <span style={{ fontSize: 13, fontWeight: 600 }}>{commentCount.toLocaleString()}</span>}
-        </button>
-
-        <div style={{ flex: 1 }} />
-
-        <button
-          onClick={handleShare}
-          aria-label="Share post"
-          style={{
-            display: "flex", alignItems: "center", padding: "6px 2px",
-            background: "none", border: "none", cursor: "pointer", color: "var(--ink-soft)",
-          }}
-        >
-          <Share2 size={20} strokeWidth={2} />
-        </button>
+        {showComments && (
+          <CommentsPanel
+            postId={post.id}
+            initialRows={allComments}
+            onCountChange={delta => setCommentDelta(prev => prev + delta)}
+          />
+        )}
       </div>
 
       {showReportDialog && (
@@ -1831,63 +1774,27 @@ export function PostCard({
           targetType="post"
           targetId={post.id}
           onClose={() => setShowReportDialog(false)}
-          onSubmitted={() => { setReported(true); toast("Report submitted — we'll review this."); }}
+          onSubmitted={() => { setReported(true); toast("Report submitted. We'll review it."); }}
         />
       )}
-
-      {/* Comment preview — last two comments, tap to open the full panel */}
-      {!showComments && commentCount > 0 && previewComments.length > 0 && (
-        <div style={{ padding: "0 18px 12px", display: "flex", flexDirection: "column", gap: 5 }}>
-          {previewComments.map(c => {
-            const cname = c.display_name ?? c.username ?? "Explorer";
-            const truncated = c.content.length > 100 ? `${c.content.slice(0, 100)}…` : c.content;
-            return (
-              <div
-                key={c.id}
-                onClick={() => setShowComments(true)}
-                style={{ fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45, cursor: "pointer" }}
-              >
-                {c.username ? (
-                  <Link
-                    href={`/u/${c.username}`}
-                    onClick={e => e.stopPropagation()}
-                    style={{ fontWeight: 700, color: "var(--ink)", textDecoration: "none" }}
-                  >
-                    {cname}
-                  </Link>
-                ) : (
-                  <span style={{ fontWeight: 700, color: "var(--ink)" }}>{cname}</span>
-                )}
-                {" "}{truncated}
-              </div>
-            );
-          })}
-          {commentCount > previewComments.length && (
-            <button
-              onClick={() => setShowComments(true)}
-              style={{
-                background: "none", border: "none", cursor: "pointer", padding: 0,
-                fontSize: 12, fontWeight: 600, color: "var(--ink-mute)", textAlign: "left",
-              }}
-            >
-              View all {commentCount} comment{commentCount !== 1 ? "s" : ""}
-            </button>
-          )}
-        </div>
-      )}
-
-      {showComments && (
-        <CommentsPanel
-          postId={post.id}
-          initialRows={allComments}
-          onCountChange={delta => setCommentDelta(prev => prev + delta)}
-        />
-      )}
-
-      {/* Posted date */}
-      <div style={{ padding: "4px 18px 14px", fontSize: 11, color: "var(--ink-mute)", letterSpacing: "0.3px" }}>
-        {new Date(post.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }).toUpperCase()}
-      </div>
+      <ConfirmDialog
+        open={confirm === "delete"}
+        onOpenChange={o => { if (!o) setConfirm(null); }}
+        title="Delete post"
+        body="Are you sure you want to delete this post?"
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDelete}
+      />
+      <ConfirmDialog
+        open={confirm === "block"}
+        onOpenChange={o => { if (!o) setConfirm(null); }}
+        title={`Block ${name}?`}
+        body="They won't be able to see your posts or contact you, and you won't see theirs."
+        confirmLabel="Block"
+        destructive
+        onConfirm={handleBlock}
+      />
     </div>
   );
 }

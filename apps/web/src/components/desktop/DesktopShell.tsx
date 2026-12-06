@@ -17,6 +17,7 @@ import { NotificationCenter } from "@/components/desktop/NotificationCenter";
 import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt";
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { LogVisitModal } from "@/components/LogVisitModal";
+import { onOpenLogVisit } from "@/lib/logVisit.client";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
@@ -453,9 +454,13 @@ export function DesktopShell({
   const [editOpen, setEditOpen] = useState(false);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [logVisitOpen, setLogVisitOpen] = useState(false);
+  // A park picked for it (the post menu's "Log a visit here").
+  const [logVisitPark, setLogVisitPark] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleLogVisit = onLogVisit ?? (() => setLogVisitOpen(true));
+  const handleLogVisit = onLogVisit ?? (() => { setLogVisitPark(null); setLogVisitOpen(true); });
+
+  useEffect(() => onOpenLogVisit(code => { setLogVisitPark(code); setLogVisitOpen(true); }), []);
   const handleOpenSpotlight = onOpenSpotlightOverride ?? (() => setSpotlightOpen(true));
 
   useEffect(() => {
@@ -514,7 +519,12 @@ export function DesktopShell({
       />
       <SearchPalette open={spotlightOpen} onOpenChange={setSpotlightOpen} />
       <InterestsDialogHost />
-      <LogVisitModal open={logVisitOpen} onClose={() => setLogVisitOpen(false)} />
+      <LogVisitModal
+        key={logVisitPark ?? "any"}
+        open={logVisitOpen}
+        onClose={() => setLogVisitOpen(false)}
+        initialDraft={logVisitPark ? { parkCode: logVisitPark } : undefined}
+      />
 
       {/* Mobile-only: fixed top header + slide-in drawer */}
       <MobileHeader
