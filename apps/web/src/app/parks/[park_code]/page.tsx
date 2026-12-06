@@ -19,6 +19,8 @@ import { PostCard, type FeedPost } from "@/components/PostCard";
 import SignInModal from "@/components/SignInModal";
 import SignUpModal from "@/components/SignUpModal";
 import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
+import { ParkGuide } from "@/components/park/ParkGuide";
+import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
 
 const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
@@ -282,12 +284,10 @@ function CollapsibleSection({
           marginBottom: open ? 10 : 0, cursor: "pointer",
         }}
       >
-        <span style={{
-          fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "1.6px",
-          color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600,
-        }}>
-          {icon}
-          {label}
+        {/* v3 redesign: sentence-case section headers ("Operating hours"),
+            the labels passed in caps are cased here; no icons. */}
+        <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
+          {label.charAt(0).toUpperCase() + label.slice(1).toLowerCase()}
         </span>
         <ChevronDown
           size={13}
@@ -336,12 +336,10 @@ function StatTile({ label, value, unit, border, sm }: { label: string; value: st
     >
       <div
         style={{
-          fontFamily: "var(--font-mono)",
-          fontSize: 9,
-          letterSpacing: "1.4px",
+          // Sentence case (v3 redesign): "State", not "STATE".
+          fontSize: 13,
           color: "var(--ink-mute)",
           fontWeight: 600,
-          textTransform: "uppercase",
         }}
       >
         {label}
@@ -1124,6 +1122,21 @@ function ParkInfoContent({
         </div>
       )}
 
+      {/* Who's been here, then the guide: the match line (signed in, not
+          stamped) and when people visit (v3 redesign, session 34). */}
+      <div style={{ padding: "0 32px 20px" }}>
+        <VisitorsRow parkCode={park.park_code} />
+      </div>
+      <div style={{ padding: "0 32px 24px" }}>
+        <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
+          <ParkGuide
+            parkCode={park.park_code}
+            showMatch={!!isSignedIn && status !== "visited"}
+            tags={nps ? [...nps.activities, ...nps.topics] : undefined}
+          />
+        </div>
+      </div>
+
       {/* Quick actions */}
       <div style={{ padding: "0 32px 32px", display: "flex", gap: 10 }}>
         {isSignedIn ? (
@@ -1356,17 +1369,18 @@ function ParkInfoContent({
               .map((p) => [p.name.replace(" Night", "").replace(" night", ""), p]);
             const nightMap = new Map<string, Period>(nightEntries);
             return (
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(daytime.length, 7)}, 1fr)`, gap: 6, marginBottom: nps?.weatherInfo ? 12 : 0 }}>
+              // A strip that snaps day by day as it scrolls (design doc: Web → Park page).
+              <div style={{ display: "flex", gap: 8, overflowX: "auto", scrollSnapType: "x mandatory", paddingBottom: 4, marginBottom: nps?.weatherInfo ? 12 : 0 }}>
                 {daytime.slice(0, 7).map((period, i) => {
                   const night = nightMap.get(period.name);
                   const shortDay = dayLabel(period);
                   return (
-                    <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 10, padding: "10px 8px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                      <div style={{ fontFamily: "var(--font-mono)", fontSize: 9, fontWeight: 700, color: "var(--ink-mute)", letterSpacing: "0.8px", textTransform: "uppercase" }}>{shortDay}</div>
+                    <div key={i} style={{ flex: "0 0 112px", scrollSnapAlign: "start", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 14, padding: "12px 8px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-mute)" }}>{shortDay}</div>
                       <div style={{ fontSize: 30, lineHeight: 1 }}>{weatherEmoji(period.shortForecast)}</div>
                       <div style={{ fontWeight: 800, fontSize: 15, color: "var(--ink)", lineHeight: 1 }}>{period.temperature}°{period.temperatureUnit}</div>
                       {night && <div style={{ fontSize: 11, color: "var(--ink-mute)", fontWeight: 500 }}>{night.temperature}°</div>}
-                      <div style={{ fontSize: 10, color: "var(--ink-soft)", lineHeight: 1.3, marginTop: 2 }}>{period.shortForecast}</div>
+                      <div style={{ fontSize: 12, color: "var(--ink-soft)", lineHeight: 1.3, marginTop: 2 }}>{period.shortForecast}</div>
                     </div>
                   );
                 })}
@@ -1397,7 +1411,7 @@ function ParkInfoContent({
           <a href="https://www.weather.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
             National Weather Service (NWS)
           </a>
-          . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.
+          . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details with official sources before your visit.
         </p>
       </div>
 
