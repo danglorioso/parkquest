@@ -1457,7 +1457,7 @@ export function PostCard({
   return (
     <div style={{
       position: "relative", background: "var(--surface)", borderRadius: 22,
-      border: "0.5px solid var(--hairline)", overflow: "hidden",
+      border: "0.5px solid var(--hairline)", overflow: "hidden", textAlign: "left",
     }}>
       {/* The park's stamp, big and faint, tilted and cropped by the card's
           top-right corner, behind everything else. One ink. */}
