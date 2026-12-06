@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
-  Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy,
+  Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy, Check,
 } from "lucide-react";
 
 type NotificationType = "friend_request" | "friend_accepted" | "like" | "comment" | "post" | "visit_logged" | "badge_earned" | "system" | "recommendation";
@@ -48,6 +48,15 @@ const TYPE_CONFIG: Record<NotificationType, { icon: React.ElementType; bg: strin
   recommendation:  { icon: Sparkles,      bg: "#FEF3C7", color: "#D97706" },
 };
 
+// The app's filter chips (apps/mobile/components/NotificationCenter.tsx).
+type Filter = "all" | "friends" | "social" | "badges";
+const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[] = [
+  { key: "all", label: "All", types: null },
+  { key: "friends", label: "Friends", types: ["friend_request", "friend_accepted", "visit_logged", "post"] },
+  { key: "social", label: "Likes & comments", types: ["like", "comment"] },
+  { key: "badges", label: "Badges", types: ["badge_earned"] },
+];
+
 function notificationText(n: NotificationItem): string {
   const name = n.actor_display_name || n.actor_username || "Someone";
   switch (n.type) {
@@ -57,9 +66,7 @@ function notificationText(n: NotificationItem): string {
     case "comment":         return `${name} commented on your post`;
     case "post":            return n.park_name ? `${name} posted at ${n.park_name}` : `${name} shared a new post`;
     case "visit_logged":    return n.park_name ? `${name} visited ${n.park_name}` : `${name} logged a visit`;
-    case "badge_earned":    return n.metadata?.badge_emoji
-      ? `${n.metadata.badge_emoji} You earned the ${n.metadata.badge_name ?? "badge"} badge!`
-      : `You earned a new badge: ${n.metadata?.badge_name ?? "Unknown"}`;
+    case "badge_earned":    return `You earned the ${n.metadata?.badge_name ?? "new"} badge`;
     default:                return n.metadata?.message ?? "New notification";
   }
 }
@@ -71,8 +78,11 @@ function NotificationRow({
   onNavigateToBadge,
   onNavigateToPark,
   onNavigateToUser,
+  onRead,
 }: {
   n: NotificationItem;
+  /** Opening a row marks it read (v3 redesign: rows stay unread until then). */
+  onRead: () => void;
   responded: boolean;
   onRespond: (friendshipId: number, action: 'accept' | 'reject') => Promise<void>;
   onNavigateToBadge: (badgeId: string) => void;
@@ -88,34 +98,35 @@ function NotificationRow({
   // universal-link stub) — send like/comment/post to the actor's profile,
   // where the post is visible, and visit_logged to the park page when there's
   // no actor to fall back on.
-  const handleClick = badgeId
+  const go = badgeId
     ? () => onNavigateToBadge(badgeId)
     : n.actor_username
       ? () => onNavigateToUser(n.actor_username!)
       : n.type === "visit_logged" && n.park_code
         ? () => onNavigateToPark(n.park_code!)
         : undefined;
+  const handleClick = go ? () => { onRead(); go(); } : onRead;
 
   const avatarEl = n.actor_avatar_url ? (
     <img
       src={n.actor_avatar_url}
       alt={name}
-      style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+      style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
     />
   ) : n.actor_id ? (
     <div style={{
-      width: 36, height: 36, borderRadius: "50%", background: "var(--surface-alt)", flexShrink: 0,
+      width: 44, height: 44, borderRadius: "50%", background: "var(--primary)", flexShrink: 0,
       display: "flex", alignItems: "center", justifyContent: "center",
-      fontWeight: 700, fontSize: 13, color: "var(--ink-mute)", fontFamily: "var(--font-mono)",
+      fontWeight: 800, fontSize: 16, color: "#FFFBF1",
     }}>
       {name[0]?.toUpperCase()}
     </div>
   ) : (
     <div style={{
-      width: 36, height: 36, borderRadius: "50%", background: cfg.bg, flexShrink: 0,
+      width: 44, height: 44, borderRadius: "50%", background: cfg.color, flexShrink: 0,
       display: "flex", alignItems: "center", justifyContent: "center",
     }}>
-      <Icon style={{ width: 16, height: 16, color: cfg.color }} strokeWidth={2} />
+      <Icon style={{ width: 19, height: 19, color: "#fff" }} strokeWidth={2} />
     </div>
   );
 
@@ -129,10 +140,11 @@ function NotificationRow({
   return (
     <div
       onClick={handleClick}
+      className="pq-notif-row"
       style={{
-        display: "flex", gap: 10, padding: "10px 14px",
-        background: n.read ? "transparent" : "var(--surface-alt)",
-        cursor: handleClick ? "pointer" : "default",
+        display: "flex", gap: 12, padding: "11px 16px", alignItems: "flex-start",
+        background: n.read ? "transparent" : "color-mix(in srgb, var(--visited) 7%, transparent)",
+        cursor: "pointer",
       }}
     >
       <div style={{ position: "relative", flexShrink: 0, alignSelf: "flex-start" }}>
@@ -140,24 +152,20 @@ function NotificationRow({
         {n.actor_id && (
           <div style={{
             position: "absolute", bottom: -1, right: -1,
-            width: 16, height: 16, borderRadius: "50%",
-            background: cfg.bg, border: "1.5px solid var(--bg)",
+            width: 20, height: 20, borderRadius: "50%",
+            background: cfg.color, border: "2px solid var(--bg)",
             display: "flex", alignItems: "center", justifyContent: "center",
           }}>
-            <Icon style={{ width: 8, height: 8, color: cfg.color }} strokeWidth={2.5} />
+            <Icon style={{ width: 10, height: 10, color: "#fff" }} strokeWidth={2.6} />
           </div>
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
-          fontSize: 12.5, color: "var(--ink)", lineHeight: 1.35,
-          fontWeight: n.read ? 400 : 550,
+          fontSize: 14, color: "var(--ink)", lineHeight: 1.4,
         }}>
           {n.type === "badge_earned" ? (
-            <>
-              {n.metadata?.badge_emoji ? `${n.metadata.badge_emoji} ` : ""}
-              You earned the <span style={{ fontWeight: 700 }}>{n.metadata?.badge_name ?? "badge"}</span> badge!
-            </>
+            <>You earned the <span style={{ fontWeight: 700 }}>{n.metadata?.badge_name ?? "new"}</span> badge</>
           ) : (n.type === "post" || n.type === "visit_logged") && n.park_name ? (
             <>
               <span style={{ fontWeight: 700 }}>{name}</span>
@@ -188,7 +196,7 @@ function NotificationRow({
                 disabled={busy}
                 style={{
                   background: "var(--primary)", color: "#FFFBF1", border: "none",
-                  borderRadius: 7, padding: "4px 12px", fontSize: 11.5, fontWeight: 700,
+                  borderRadius: 9, padding: "6px 14px", fontSize: 13, fontWeight: 700,
                   cursor: busy ? "wait" : "pointer", opacity: busy ? 0.7 : 1,
                 }}
               >
@@ -199,7 +207,7 @@ function NotificationRow({
                 disabled={busy}
                 style={{
                   background: "var(--surface-alt)", color: "var(--ink)", border: "0.5px solid var(--hairline)",
-                  borderRadius: 7, padding: "4px 12px", fontSize: 11.5, fontWeight: 600,
+                  borderRadius: 9, padding: "6px 14px", fontSize: 13, fontWeight: 600,
                   cursor: busy ? "wait" : "pointer", opacity: busy ? 0.7 : 1,
                 }}
               >
@@ -209,10 +217,12 @@ function NotificationRow({
           )
         )}
 
-        <div style={{ fontSize: 11, color: "var(--ink-mute)", marginTop: 3 }}>
+        <div style={{ fontSize: 12.5, color: "var(--ink-mute)", marginTop: 3 }}>
           {timeAgo(n.created_at)}
         </div>
       </div>
+      {/* Unread until it's opened or Mark all read (as in the app). */}
+      {!n.read && <span aria-label="Unread" style={{ width: 9, height: 9, borderRadius: 5, background: "var(--visited)", flexShrink: 0, marginTop: 6 }} />}
     </div>
   );
 }
@@ -231,6 +241,7 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [respondedTo, setRespondedTo] = useState<Set<number>>(new Set());
+  const [filter, setFilter] = useState<Filter>("all");
   const [pushPermission, setPushPermission] = useState<NotificationPermission | null>(null);
 
   useEffect(() => {
@@ -279,22 +290,26 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
     fetch("/api/notifications")
       .then((r) => (r.ok ? r.json() : []))
       .then((data: NotificationItem[]) => {
+        // Opening no longer marks everything read (v3 redesign, as in the
+        // app): rows keep their dot until opened or Mark all read.
         setItems(data);
         setLoading(false);
-        if (data.some((n) => !n.read)) {
-          fetch("/api/notifications", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ all: true }),
-          })
-            .then(() => setUnreadCount(0))
-            .catch(() => {});
-        } else {
-          setUnreadCount(0);
-        }
+        setUnreadCount(data.filter((n) => !n.read).length);
       })
       .catch(() => setLoading(false));
   }, [open]);
+
+  const markRead = (ids: number[] | "all") => {
+    const unreadIds = new Set(items.filter(n => !n.read && (ids === "all" || ids.includes(n.id))).map(n => n.id));
+    if (!unreadIds.size) return;
+    setItems(prev => prev.map(n => (unreadIds.has(n.id) ? { ...n, read: true } : n)));
+    setUnreadCount(c => Math.max(0, c - unreadIds.size));
+    fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids === "all" ? { all: true } : { ids: [...unreadIds] }),
+    }).catch(() => {});
+  };
 
   const handleRespond = async (friendshipId: number, action: 'accept' | 'reject') => {
     const res = await fetch('/api/friends', {
@@ -324,6 +339,8 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
 
   const newCount = items.filter((n) => !n.read).length;
   const displayCount = open ? newCount : unreadCount;
+  const types = FILTERS.find(f => f.key === filter)?.types;
+  const shown = types ? items.filter(n => types.includes(n.type)) : items;
 
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
@@ -381,87 +398,96 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
           avoidCollisions
           collisionPadding={{ left: 12 }}
           style={{
-            width: 320,
-            background: "rgba(255,251,241,0.98)",
+            width: 380,
+            background: "color-mix(in srgb, var(--bg) 97%, transparent)",
             backdropFilter: "blur(24px) saturate(160%)",
             WebkitBackdropFilter: "blur(24px) saturate(160%)",
             border: "0.5px solid var(--hairline)",
-            borderRadius: 14,
+            borderRadius: 20,
             boxShadow: "0 12px 40px rgba(0,0,0,0.28)",
             zIndex: 9999,
             overflow: "hidden",
             outline: "none",
           }}
         >
-          {/* Header */}
-          <div style={{
-            padding: "12px 14px 10px",
-            borderBottom: "0.5px solid var(--hairline-soft)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>Activity</span>
-              {newCount > 0 && (
-                <span style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 9,
-                  fontWeight: 700,
-                  color: "var(--ink-mute)",
-                  background: "var(--surface-alt)",
-                  padding: "2px 6px",
-                  borderRadius: 4,
-                  letterSpacing: "0.4px",
+          {/* Header (as in the app): the title and close, Mark all read on
+              its own line, then one line of filter chips that never wraps. */}
+          <style>{`.pq-notif-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) !important }
+            .pq-notif-chips::-webkit-scrollbar { display: none }`}</style>
+          <div style={{ padding: "16px 16px 10px", borderBottom: "0.5px solid var(--hairline)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 800, fontSize: 20, letterSpacing: -0.4, color: "var(--ink)" }}>Notifications</span>
+              <PopoverPrimitive.Close asChild>
+                <button aria-label="Close" style={{
+                  width: 32, height: 32, borderRadius: 16, border: "0.5px solid var(--hairline)", cursor: "pointer",
+                  background: "var(--surface)", color: "var(--ink-soft)", display: "flex", alignItems: "center", justifyContent: "center",
                 }}>
-                  {newCount} new
-                </span>
-              )}
+                  <X style={{ width: 15, height: 15 }} strokeWidth={2.2} />
+                </button>
+              </PopoverPrimitive.Close>
             </div>
-            <PopoverPrimitive.Close asChild>
-              <button style={{
-                background: "transparent",
-                border: 0,
-                cursor: "pointer",
-                padding: 2,
-                borderRadius: 6,
-                color: "var(--ink-mute)",
-                display: "flex",
-                alignItems: "center",
-              }}>
-                <X style={{ width: 13, height: 13 }} strokeWidth={2} />
-              </button>
-            </PopoverPrimitive.Close>
+            <button
+              onClick={() => markRead("all")}
+              disabled={!newCount}
+              style={{
+                marginTop: 6, background: "none", border: 0, padding: 0, cursor: newCount ? "pointer" : "default",
+                display: "flex", alignItems: "center", gap: 5, fontSize: 14, fontWeight: 700, fontFamily: "inherit",
+                color: newCount ? "var(--primary)" : "var(--ink-mute)",
+              }}
+            >
+              <Check style={{ width: 16, height: 16 }} strokeWidth={2.4} /> Mark all read
+            </button>
+            <div className="pq-notif-chips" style={{ display: "flex", gap: 6, marginTop: 12, overflowX: "auto", scrollbarWidth: "none" }}>
+              {FILTERS.map(f => {
+                const on = filter === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    onClick={() => setFilter(f.key)}
+                    aria-pressed={on}
+                    style={{
+                      flexShrink: 0, whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit",
+                      fontSize: 13.5, fontWeight: 600, padding: "6px 12px", borderRadius: 999,
+                      border: `0.5px solid ${on ? "var(--primary)" : "var(--hairline)"}`,
+                      background: on ? "var(--primary)" : "var(--surface)", color: on ? "#FFFBF1" : "var(--ink-soft)",
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* List */}
-          <div style={{ maxHeight: 420, overflowY: "auto" }}>
+          <div style={{ maxHeight: 460, overflowY: "auto" }}>
             {loading ? (
               <div style={{ padding: "24px 14px", textAlign: "center", fontSize: 12.5, color: "var(--ink-mute)" }}>
                 Loading…
               </div>
-            ) : items.length === 0 ? (
-              <div style={{ padding: "28px 14px", textAlign: "center" }}>
-                <Bell style={{ width: 26, height: 26, color: "var(--ink-mute)", margin: "0 auto 10px" }} strokeWidth={1.5} />
-                <div style={{ fontSize: 13, color: "var(--ink)", fontWeight: 600, marginBottom: 4 }}>
-                  No notifications yet
+            ) : shown.length === 0 ? (
+              <div style={{ padding: "32px 16px", textAlign: "center" }}>
+                <Bell style={{ width: 28, height: 28, color: "var(--ink-mute)", margin: "0 auto 10px" }} strokeWidth={1.5} />
+                <div style={{ fontSize: 15, color: "var(--ink)", fontWeight: 700, marginBottom: 4 }}>
+                  {filter === "all" ? "All quiet here" : "Nothing here yet"}
                 </div>
-                <div style={{ fontSize: 12, color: "var(--ink-mute)" }}>
-                  Add friends and interact with posts to get started.
+                <div style={{ fontSize: 13.5, color: "var(--ink-mute)" }}>
+                  {filter === "all" ? "Add friends and log visits to get things going." : "Try another filter."}
                 </div>
               </div>
             ) : (
-              items.map((n, i) => (
+              shown.map((n, i) => (
                 <div key={n.id}>
                   {i > 0 && (
-                    <div style={{ height: "0.5px", background: "var(--hairline-soft)", margin: "0 14px" }} />
+                    <div style={{ height: "0.5px", background: "var(--hairline)", margin: "0 16px" }} />
                   )}
                   <NotificationRow
                     n={n}
                     responded={n.type === "friend_request" && n.metadata?.friendship_id != null
                       ? respondedTo.has(n.metadata.friendship_id)
                       : false}
-                    onRespond={handleRespond}
+                    onRespond={(fid, action) => { markRead([n.id]); return handleRespond(fid, action); }}
+                    onRead={() => markRead([n.id])}
                     onNavigateToBadge={handleNavigateToBadge}
                     onNavigateToPark={handleNavigateToPark}
                     onNavigateToUser={handleNavigateToUser}
@@ -472,19 +498,7 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
           </div>
 
           {/* Footer */}
-          <div style={{ borderTop: "0.5px solid var(--hairline-soft)", padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-            {items.length > 0 && (
-              <button
-                onClick={() => setOpen(false)}
-                style={{
-                  width: "100%", background: "transparent", border: 0, cursor: "pointer",
-                  fontSize: 12.5, fontWeight: 600, color: "var(--primary)",
-                  textAlign: "center", padding: "4px 0",
-                }}
-              >
-                See all activity
-              </button>
-            )}
+          <div style={{ borderTop: "0.5px solid var(--hairline)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
             {pushPermission !== null && pushPermission !== "granted" && (
               <div style={{
                 display: "flex", alignItems: "center", gap: 8,
@@ -496,15 +510,15 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
                 <BellOff style={{ width: 13, height: 13, color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {pushPermission === "denied" ? (
-                    <span style={{ fontSize: 11.5, color: "var(--ink-mute)", lineHeight: 1.3 }}>
-                      Browser notifications blocked — enable in your browser settings.
+                    <span style={{ fontSize: 13, color: "var(--ink-mute)", lineHeight: 1.35 }}>
+                      Browser notifications are blocked. Turn them on in your browser settings.
                     </span>
                   ) : (
                     <button
                       onClick={handleEnablePush}
                       style={{
                         background: "transparent", border: 0, padding: 0, cursor: "pointer",
-                        fontSize: 11.5, fontWeight: 600, color: "var(--primary)", textAlign: "left",
+                        fontSize: 13, fontWeight: 700, color: "var(--primary)", textAlign: "left", fontFamily: "inherit",
                       }}
                     >
                       Enable browser notifications
