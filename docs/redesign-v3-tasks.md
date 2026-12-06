@@ -407,15 +407,21 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - Map park panel (`MapRightPanel.tsx`, 400px): carousel, status chip, name, state and Full guide →; the match line and Best time ("When people visit", `components/park/ParkGuide.tsx`); About (4 lines, Read more); Activities (8, "+N more" expands); Entrance fees; Hours and directions (full NPS record); Your visits as expandable rows; footer Edit visit or Bucket list, Log a visit / Log another, →. Theme tokens, so it works in dark mode. "Top things to do" waits (backlog: park guide card).
   - Park page: the "Maya & Jon and 3 others have visited" row with up to 3 faces and "+N" (opens everyone), the guide card, a forecast strip that snaps, the app's disclaimer wording below a divider, and sentence-case section and stat labels. Its community post cards are still the old design (session 36).
   - Checked in headless Chrome signed in as pqtest. Not checked: the match line (pqtest has no interests), Mark all read and chip filtering with real unread data, and the phone-width bottom sheet.
-- [ ] **35. Passport and badges**
-  - [ ] Passport, badge lightbox, stamp lightbox
+- [x] **35. Passport and badges**
+  - [x] Passport, badge lightbox, stamp lightbox
+    - Passport (`app/passport/page.tsx`): "Your passport" over "You"; the app's card laid out landscape (`components/passport/PassportCard.tsx`: olive cover, gold guilloche waves, a faint sage seal off the right edge, the static microprint band, foil-ringed avatar, 32px cream name, foil National Parks / Park Areas / Badges, 64 ticks, MRZ). No tilt: the foil follows the pointer. Beside it only This year, Bucket list, Journal entries and Photos, plus Next up. The stamps below on paper pages open the stamp lightbox (`components/passport/StampLightbox.tsx`, unstamped ones too); its Log a visit opens the log dialog for that park. The old scrolling codes, route map, Lantern mode and the web `HolographicShine` are gone.
+    - Badges (`app/badges/page.tsx`): the app's patches six across, earned first then the closest to done, "N of M earned", Next up; the lightbox (`components/badges/BadgeLightbox.tsx`) as in the app, with Share badge on earned ones. No tier filter or tier names.
+    - Checked in headless Chrome signed in as pqtest.
   - Show year-only visit dates as "2023": the APIs return `visited_date_precision` / `visit_date_precision` ('day' | 'month' | 'year'). Same for the feed and profiles in session 36.
   - Posts of past trips: after the time, "Visited 2019" when a post came more than 30 days after its trip, as in the app's PostCard (session 26). The web can't share a stamp as a post yet; add it to the web log-visit editor too.
   - The web needs the patch too: port the geometry in `apps/mobile/components/BadgePatch.tsx` and the icons in `badgeIcons.ts` (or move both into `packages/types` so the apps share them).
+    - Done: `packages/types/src/badgePatch.ts` and `badgeIcons.ts`, drawn by the app's and the web's own `BadgePatch`.
+  - Year-only dates and "Visited 2019" are in: the passport stamps and lightbox, the web PostCard (`visitDateLabel`, `tripLine`) and the Journal page. Sharing a stamp as a post from the web log-visit editor moves to session 37, which rebuilds that editor.
 - [ ] **36. Feed and profiles**
   - [ ] Feed, post menu
   - [ ] `/u/{handle}` person page, private state
 - [ ] **37. Log a visit**
+  - From session 35: let the web editor share a stamp as a post (the app can since session 26).
   - [ ] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
 - [ ] **38. Friends and Settings full pages**
   - Settings → Privacy & moderation needs the same two new switches as the app (session 27): Suggest me to others and Show friends my activity (`privacy.suggest_me`, `privacy.show_activity`), plus Private profile's wording.
