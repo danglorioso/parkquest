@@ -6,7 +6,7 @@ import {
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import type { BadgeDesign } from '@parkquest/types';
+import { badgeRarity, type BadgeDesign } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C } from '@/lib/palette';
@@ -33,14 +33,6 @@ export interface LightboxBadge extends BadgeDesign {
 }
 
 const PATCH = 176;
-
-function rarity(pct: number | null | undefined) {
-  if (pct == null) return null;
-  // Nothing at all when no one has it yet (Dan, Dec 5).
-  if (pct === 0) return null;
-  if (pct < 1) return 'Earned by fewer than 1% of members';
-  return `Earned by ${Math.round(pct)}% of members`;
-}
 
 export interface BadgeOwner {
   /** First name, e.g. "Priya". */
@@ -104,7 +96,8 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
     ? new Date(badge.earned_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : null;
   const counts = badge.what_counts?.filter(Boolean) ?? [];
-  const rare = rarity(badge.earned_pct);
+  // Nothing at all when no one has it yet (Dan, Dec 5); nearest 5% (Dec 6).
+  const rare = badgeRarity(badge.earned_pct);
 
   // Animated views carry only transforms and opacity; palette colors sit on
   // plain views inside them (dynamic colors crash Animated styles).

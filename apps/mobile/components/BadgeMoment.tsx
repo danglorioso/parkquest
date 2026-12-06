@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import type { Badge } from '@parkquest/types';
+import { badgeRarity, type Badge } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 
 // The Badge earned moment (v3 redesign): a near-black screen with a soft glow
@@ -18,12 +18,6 @@ const AMBER = '#E8A13F';
 const PATCH = 230;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-function rarity(pct: number | null | undefined): string {
-  if (pct == null) return '';
-  if (pct < 1) return 'Earned by fewer than 1% of members';
-  return `Earned by ${pct % 1 === 0 ? pct : pct.toFixed(1)}% of members`;
-}
 
 export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
   badge: Badge;
@@ -117,7 +111,7 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
           <Text style={styles.kicker}>Badge earned</Text>
           <Text style={styles.name}>{badge.name}</Text>
           {!!badge.description && <Text style={styles.desc}>{badge.description}</Text>}
-          {!!rarity(badge.earned_pct) && <Text style={styles.rare}>{rarity(badge.earned_pct)}</Text>}
+          {!!badgeRarity(badge.earned_pct) && <Text style={styles.rare}>{badgeRarity(badge.earned_pct)}</Text>}
         </Animated.View>
 
         <View style={{ flex: 1 }} />

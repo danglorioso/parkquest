@@ -7,6 +7,7 @@ import { computeStats, conditionsMet, conditionsProgress, whatCounts } from '@/l
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
 import { getEnabledBadges } from '@/lib/badgeDefs';
 import { sendPushToUser } from '@/lib/push';
+import { roundBadgePct } from '@parkquest/types';
 
 export async function GET() {
   try {
@@ -97,9 +98,10 @@ export async function GET() {
         progress_current: p?.current ?? null,
         progress_target: p?.target ?? null,
         // v3 redesign lightbox: one sentence per condition, and the share of
-        // members holding the badge (0–100, one decimal).
+        // members holding the badge (0–100, nearest 5%, so it can't reveal
+        // how many members there are).
         what_counts: sentences,
-        earned_pct: members.n > 0 ? Math.round(((holders.get(b.badge_id) ?? 0) / members.n) * 1000) / 10 : null,
+        earned_pct: members.n > 0 ? roundBadgePct(((holders.get(b.badge_id) ?? 0) / members.n) * 100) : null,
       };
     });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Share2, X } from "lucide-react";
-import { badgeColor } from "@parkquest/types";
+import { badgeColor, badgeRarity } from "@parkquest/types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
@@ -13,12 +13,6 @@ import type { WebBadge } from "@/components/badges/BadgeGrid";
 // Then what counts and how rare it is. No tier names. Someone else's badge
 // (owner set): "{name} earned this", then "You have this one too" or
 // "You're at 6 of 10".
-
-function rarity(pct: number | null | undefined) {
-  if (pct == null || pct === 0) return null; // nothing when no one has it yet
-  if (pct < 1) return "Earned by fewer than 1% of members";
-  return `Earned by ${Math.round(pct)}% of members`;
-}
 
 export interface BadgeOwner {
   /** Their first name. */
@@ -39,7 +33,7 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
   const have = Math.min(badge?.progress_current ?? 0, goal);
   const color = badge ? badgeColor(badge) : "#4E9A6B";
   const counts = badge?.what_counts?.filter(Boolean) ?? [];
-  const rare = rarity(badge?.earned_pct);
+  const rare = badgeRarity(badge?.earned_pct);
   const earnedOn = badge?.earned_at
     ? new Date(badge.earned_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : null;
