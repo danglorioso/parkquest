@@ -338,7 +338,7 @@ Web carries every mobile decision above, laid out for desktop with shadcn/ui (Di
   - **Earned:** "✓ Earned Aug 17, 2018" plus a Share badge button.
   - **Locked:** "16 of 25" with a progress bar and "9 more to go".
   - **Someone else's badge:** "{name} earned this" plus "You have this one too" or "You're at 6 of 10".
-  - Every badge shows "What counts" (one sentence per metric) and rarity ("Earned by 6% of members"), computed from real data.
+  - Every badge shows "What counts" (one sentence per metric) and rarity ("Earned by 15% of members"), computed from real data and rounded to the nearest 5% so it can't hint at how many members there are (owner decision, Dec 6). Under 2.5%: "Earned by fewer than 5% of members". Nobody yet: no rarity line.
   - It closes on ✕, a backdrop tap or Esc. There are still no tier names.
 - **Stamp lightbox (all platforms):** tapping a stamp no longer jumps straight to the park page.
   - **Your stamp:** the stamp presses in, then shows the park name, the state and "Visited 2 times". Each visit is a card with a photo thumbnail, the date, a star rating, the journal note and the photo count. The buttons are **Log another visit** and **View park page →**.
