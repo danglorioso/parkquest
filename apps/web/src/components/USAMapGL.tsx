@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Home } from "lucide-react";
+import { Home, LocateFixed, Minus, Plus } from "lucide-react";
+import { MAP_BUTTON } from "@/components/desktop/MapControls";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -34,6 +35,13 @@ interface Props {
   flyToTarget?: { coords: [number, number]; rightPadding?: number } | null;
   labelsEnabled?: boolean;
   labelFontSize?: number;
+  /** Shown at the top of the right-hand stack, above zoom (the map's options button). */
+  extraControls?: React.ReactNode;
+  /** A locate button alone at the bottom left, with this beside it (the legend). */
+  showLocate?: boolean;
+  bottomLeft?: React.ReactNode;
+  /** Gap on the right for the controls (wider while the park panel is open). */
+  rightInset?: number;
 }
 
 const VISITED_COLOR = "#2F7A4A";
@@ -297,24 +305,6 @@ function buildLabelPillEl(
   return el;
 }
 
-const BTN: React.CSSProperties = {
-  width: 32,
-  height: 32,
-  borderRadius: 8,
-  border: `0.5px solid ${BORDER_COLOR}`,
-  background: "rgba(255,251,241,0.88)",
-  backdropFilter: "blur(8px)",
-  cursor: "pointer",
-  fontSize: 18,
-  fontWeight: 500,
-  color: "#4A4535",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  lineHeight: 1,
-  padding: 0,
-};
-
 export default function USAMapGL({
   parks = [],
   selectedParkCode,
@@ -327,11 +317,21 @@ export default function USAMapGL({
   flyToTarget,
   labelsEnabled = true,
   labelFontSize = 11.5,
+  extraControls,
+  showLocate = false,
+  bottomLeft,
+  rightInset = 16,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef       = useRef<maplibregl.Map | null>(null);
   const loadedRef    = useRef(false);
   const labelMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const youMarkerRef = useRef<maplibregl.Marker | null>(null);
+  // Who outranks whom when labels collide: the selected park, then the 64.
+  const parksRef = useRef(parks);
+  parksRef.current = parks;
+  const selectedRef = useRef(selectedParkCode);
+  selectedRef.current = selectedParkCode;
 
   // Keep callbacks/props stable for closures registered once at map init
   const onSelectRef  = useRef(onSelectPark);
@@ -344,13 +344,54 @@ export default function USAMapGL({
 
   // Show name pills only once zoomed in enough to have room for them (matches
   // the old GL text layer's minzoom gate) and only if labels are toggled on.
-  const updateLabelVisibility = () => {
+  // Collision detection (design doc: labels never overlap): labels are laid
+  // down in priority order, the selected park first, then National Parks, and
+  // any that would overlap one already shown are hidden. Run when the map
+  // settles, not on every frame of a zoom.
+  const updateLabelVisibility = (collide = true) => {
     const map = mapRef.current;
     if (!map) return;
     const visible = labelsEnabledRef.current && map.getZoom() >= LABEL_ZOOM_GATE;
-    for (const marker of labelMarkersRef.current.values()) {
-      marker.getElement().style.display = visible ? "" : "none";
+    const markers = [...labelMarkersRef.current.entries()];
+    if (!visible) {
+      for (const [, m] of markers) m.getElement().style.display = "none";
+      return;
     }
+    if (!collide) return;
+    const byCode = new Map(parksRef.current.map(p => [p.park_code, p]));
+    const rank = (code: string) =>
+      (code === selectedRef.current ? 2 : 0) + (byCode.get(code)?.is_national_park !== false ? 1 : 0);
+    for (const [, m] of markers) m.getElement().style.display = "";
+    const boxes = markers
+      .map(([code, m]) => ({ code, el: m.getElement(), r: m.getElement().getBoundingClientRect() }))
+      .sort((a, b) => rank(b.code) - rank(a.code));
+    const placed: DOMRect[] = [];
+    for (const b of boxes) {
+      const hit = placed.some(p => b.r.left < p.right + 2 && b.r.right > p.left - 2 && b.r.top < p.bottom + 1 && b.r.bottom > p.top - 1);
+      if (hit) b.el.style.display = "none";
+      else placed.push(b.r);
+    }
+  };
+
+  // Locate: fly to where you are and mark it.
+  const locate = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(pos => {
+      const map = mapRef.current;
+      if (!map) return;
+      const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+      if (!youMarkerRef.current) {
+        const el = document.createElement("div");
+        Object.assign(el.style, {
+          width: "16px", height: "16px", borderRadius: "50%", background: "#2F80ED",
+          border: "3px solid #fff", boxShadow: "0 0 0 6px rgba(47,128,237,0.22)",
+        });
+        youMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat(lngLat).addTo(map);
+      } else {
+        youMarkerRef.current.setLngLat(lngLat);
+      }
+      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 7), duration: 900, essential: true });
+    }, () => {}, { maximumAge: 300000, timeout: 10000 });
   };
 
   // Add/remove a pill marker per park, keyed by park_code.
@@ -388,7 +429,8 @@ export default function USAMapGL({
     for (const marker of labelMarkersRef.current.values()) {
       marker.getElement().style.fontSize = `${labelFontSize}px`;
     }
-  }, [labelFontSize]);
+    updateLabelVisibility();
+  }, [labelFontSize]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Initialize map once
   useEffect(() => {
@@ -427,7 +469,8 @@ export default function USAMapGL({
       map.on("mouseleave", "parks-dot", () => { map.getCanvas().style.cursor = ""; });
 
       syncLabelMarkers();
-      map.on("zoom", updateLabelVisibility);
+      map.on("zoom", () => updateLabelVisibility(false));
+      map.on("moveend", () => updateLabelVisibility());
     });
 
     mapRef.current = map;
@@ -487,20 +530,24 @@ export default function USAMapGL({
       {/* MapLibre canvas */}
       <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
 
-      {/* Zoom controls — bottom-right, matching D3 map style */}
+      {/* The right-hand stack (v3 redesign): the page's own controls (Map
+          options) on top, then zoom in, zoom out and home. */}
       {showControls && (
-        <div style={{ position: "absolute", right: 16, bottom: 16, display: "flex", flexDirection: "column", gap: 4, zIndex: 10 }}>
-          {([
-            { label: "+",    action: () => mapRef.current?.zoomIn() },
-            { label: "−",    action: () => mapRef.current?.zoomOut() },
-            { label: "home", action: () => mapRef.current?.flyTo({ center: [-98.5, 39.0], zoom: 3.6 }) },
-          ] as const).map(({ label, action }) => (
-            <button key={label} onClick={action} style={{ ...BTN, fontFamily: "var(--font-mono)", fontSize: 18 }}>
-              {label === "home"
-                ? <Home style={{ width: 14, height: 14, color: "#4A4535" }} strokeWidth={2} />
-                : label}
-            </button>
-          ))}
+        <div style={{ position: "absolute", right: rightInset, bottom: 16, display: "flex", flexDirection: "column", gap: 8, zIndex: 10, transition: "right 220ms cubic-bezier(.2,.7,.3,1)" }}>
+          {extraControls}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <button onClick={() => mapRef.current?.zoomIn()} style={MAP_BUTTON} aria-label="Zoom in"><Plus size={18} strokeWidth={2.2} /></button>
+            <button onClick={() => mapRef.current?.zoomOut()} style={MAP_BUTTON} aria-label="Zoom out"><Minus size={18} strokeWidth={2.2} /></button>
+            <button onClick={() => mapRef.current?.flyTo({ center: [-98.5, 39.0], zoom: 3.6 })} style={MAP_BUTTON} aria-label="Show the whole country"><Home size={17} strokeWidth={2} /></button>
+          </div>
+        </div>
+      )}
+
+      {/* Locate, alone at the bottom left, with the legend beside it. */}
+      {showLocate && (
+        <div style={{ position: "absolute", left: 16, bottom: 16, display: "flex", gap: 8, alignItems: "center", zIndex: 10 }}>
+          <button onClick={locate} style={MAP_BUTTON} aria-label="Show where I am"><LocateFixed size={18} strokeWidth={2} /></button>
+          {bottomLeft}
         </div>
       )}
 

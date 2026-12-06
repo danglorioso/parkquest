@@ -8,9 +8,10 @@ import dynamic from "next/dynamic";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { type FilterStatus } from "@/components/desktop/MapLeftPanel";
 import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
-import { MapSpotlight } from "@/components/desktop/MapSpotlight";
-import { MapLabelsControl, LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
-import { MapParkTypesControl, PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
+import { SearchPalette } from "@/components/SearchPalette";
+import { FindAParkButton, MapLegend, MapOptionsPopover, MapShowingMenu } from "@/components/desktop/MapControls";
+import { LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
+import { PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
 import { LogVisitModal } from "@/components/LogVisitModal";
 import type { VisitDraft } from "@/components/LogVisitModal";
 import type { NpsSummary } from "@/app/api/parks/nps-all/route";
@@ -303,7 +304,7 @@ function SignedInMap() {
   };
 
   // Map pins + status-filter counts respect the park-type filter; search
-  // (MapSpotlight, below) deliberately doesn't — you can still find and log
+  // (Find a park, below) deliberately doesn't — you can still find and log
   // a visit to any park regardless of what the map is currently showing.
   const visibleParks = parks.filter(p => PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p)));
   const parkTypeCounts: Record<string, number> = Object.fromEntries(
@@ -326,7 +327,6 @@ function SignedInMap() {
         {/* Full-bleed map area with absolute floating panels */}
         <div className="relative h-full w-full" style={{ background: "#E8E2D0" }}>
 
-          {/* SVG map */}
           <USAMap
             className="h-full w-full"
             parks={filteredParks}
@@ -336,94 +336,57 @@ function SignedInMap() {
             flyToTarget={flyToTarget}
             labelsEnabled={labelsEnabled}
             labelFontSize={labelFontSize}
+            showLocate
+            bottomLeft={<MapLegend />}
+            rightInset={selectedPark && !isMobile ? PANEL_SPACE + 12 : 16}
+            extraControls={
+              <MapOptionsPopover
+                statuses={[
+                  { key: "all", label: "All", count: visibleParks.length, dot: "var(--ink)" },
+                  { key: "visited", label: "Visited", count: visibleParks.filter(p => p.status === "visited").length, dot: "var(--visited)" },
+                  { key: "bucketList", label: "Bucket list", count: bucketListCount, dot: "var(--bucket)" },
+                  { key: "notVisited", label: "To go", count: visibleParks.filter(p => p.status === "notVisited").length, dot: "var(--unvisited)" },
+                ]}
+                status={filterStatus}
+                onStatus={k => { setFilterStatus(k as FilterStatus); deselectPark(); }}
+                labelsEnabled={labelsEnabled}
+                onLabelsEnabled={setLabelsEnabled}
+                labelSize={labelFontSize}
+                onLabelSize={setLabelFontSize}
+              />
+            }
           />
 
-          {/* Top-left — Filter + counts pill, and label settings */}
-          <div style={{ position: "absolute", top: 16, left: 16, zIndex: 20, display: "flex", alignItems: "flex-start", gap: 8 }}>
-          <div
-            style={{
-              background: "rgba(255,251,241,0.92)",
-              backdropFilter: "blur(24px) saturate(160%)",
-              WebkitBackdropFilter: "blur(24px) saturate(160%)",
-              border: "0.5px solid var(--hairline)",
-              borderRadius: 100,
-              padding: "6px 8px",
-              display: "flex",
-              alignItems: "center",
-              gap: 2,
-              fontFamily: "var(--font-mono)",
-              fontSize: 10.5,
-              letterSpacing: "0.6px",
-              fontWeight: 600,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-            }}
-          >
-            {[
-              { key: "all" as FilterStatus,        dot: "var(--ink)",       label: "ALL",     count: visibleParks.length },
-              { key: "visited" as FilterStatus,    dot: "var(--visited)",   label: "VISITED", count: visibleParks.filter(p => p.status === "visited").length },
-              { key: "bucketList" as FilterStatus, dot: "var(--bucket)",    label: "BUCKET",  count: bucketListCount },
-              { key: "notVisited" as FilterStatus, dot: "var(--unvisited)", label: "TO GO",   count: visibleParks.filter(p => p.status === "notVisited").length },
-            ].map((f, i, arr) => (
-              <React.Fragment key={f.key}>
-                <button
-                  onClick={() => { setFilterStatus(f.key); deselectPark(); }}
-                  style={{
-                    background: filterStatus === f.key ? "rgba(31,61,46,0.08)" : "transparent",
-                    border: 0,
-                    cursor: "pointer",
-                    borderRadius: 100,
-                    padding: "4px 10px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    color: filterStatus === f.key ? "var(--ink)" : "var(--ink-soft)",
-                    transition: "background 120ms",
-                  }}
-                >
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: f.dot, display: "inline-block", flexShrink: 0 }} />
-                  <b style={{ color: "var(--ink)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{f.count}</b>
-                  {f.label}
-                </button>
-                {i < arr.length - 1 && (
-                  <span style={{ width: 1, height: 12, background: "var(--hairline)", display: "inline-block", flexShrink: 0 }} />
-                )}
-              </React.Fragment>
-            ))}
+          {/* Top left: which designations are on the map, then Find a park
+              (the ⌘K palette, flying to the park it picks). One row, so the
+              two never collide with each other or the park panel. */}
+          <div style={{ position: "absolute", top: 16, left: 16, zIndex: 20, display: "flex", gap: 8, flexWrap: "wrap", maxWidth: selectedPark && !isMobile ? `calc(100% - ${PANEL_SPACE + 32}px)` : "calc(100% - 32px)" }}>
+            <MapShowingMenu
+              enabled={enabledParkTypes}
+              counts={parkTypeCounts}
+              onToggle={(key) => {
+                setEnabledParkTypes((prev) => {
+                  const next = new Set(prev);
+                  // At least one type always stays on, as in the app.
+                  if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
+                  return next;
+                });
+                deselectPark();
+              }}
+              onToggleAll={() => {
+                setEnabledParkTypes((prev) => (prev.size === PARK_TYPES.length ? new Set(DEFAULT_PARK_TYPES) : new Set(PARK_TYPES.map(t => t.key))));
+                deselectPark();
+              }}
+            />
+            <FindAParkButton onClick={() => setSpotOpen(true)} />
           </div>
-
-          <MapParkTypesControl
-            enabled={enabledParkTypes}
-            counts={parkTypeCounts}
-            onToggleType={(key) => {
-              setEnabledParkTypes((prev) => {
-                const next = new Set(prev);
-                if (next.has(key)) next.delete(key); else next.add(key);
-                return next;
-              });
-              deselectPark();
-            }}
-          />
-
-          <MapLabelsControl
-            labelsEnabled={labelsEnabled}
-            onLabelsEnabledChange={setLabelsEnabled}
-            labelFontSize={labelFontSize}
-            onLabelFontSizeChange={setLabelFontSize}
-          />
-          </div>
-
-          {/* Top-center — Spotlight search (pushed below filter pill on mobile) */}
-          <MapSpotlight
-            parks={parks}
+          <SearchPalette
             open={spotOpen}
-            topPx={isMobile ? 68 : 16}
-            onToggle={() => setSpotOpen((s) => !s)}
-            onClose={() => setSpotOpen(false)}
-            onPick={(code) => {
+            onOpenChange={setSpotOpen}
+            onPickPark={(code) => {
               const park = parks.find((p) => p.park_code === code);
               if (park) setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
               selectPark(code);
-              setSpotOpen(false);
             }}
           />
 
