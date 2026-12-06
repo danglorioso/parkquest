@@ -1,0 +1,188 @@
+"use client";
+
+import { useMemo, useRef } from "react";
+
+// The passport card on the web (v3 redesign, session 35; design doc: Web →
+// Passport page). The app's card (apps/mobile/components/PassportFace.tsx,
+// with HolographicShine's PASSPORT_LINES behind it) laid out landscape: an
+// olive cover, dense gold guilloche waves over a pale sage seal that runs
+// off the right edge, then the face: a static microprint band, the
+// foil-ringed avatar, the 32px cream name, foil stats for National Parks,
+// Park Areas and Badges, 64 ticks and the MRZ lines. No tilt on desktop:
+// the foil colors follow the pointer only. Document-style caps are kept on
+// purpose (design doc: the passport's exception to sentence case).
+
+const COVER = "#2F4430";
+const CREAM = "#FFFCF2";
+const CREAM_SOFT = "#CDC4B1";
+const CREAM_MRZ = "rgba(232,226,204,0.78)";
+const RULE = "rgba(232,226,204,0.32)";
+const FOIL = "linear-gradient(135deg, #ECB6A2, #E2AB55, #EFCB80, #F3DA9F)";
+const BAND_FOIL = "linear-gradient(90deg, #E2B29C, #E3AC6C, #E9C389, #E2B29C, #E3AC6C, #E9C389, #E2B29C)";
+const RING = "linear-gradient(90deg, #EDB8A0, #E4AC70, #F4DDA7)";
+const TICK_ON = "#EAB9B3";
+const TICK_OFF = "rgba(255,251,241,0.13)";
+const WAVE_INK = "rgba(222,190,128,0.26)";
+const SEAL_INK = "rgba(190,214,170,0.2)";
+const TICKS = 64;
+const STAT_FLEX = [1.25, 1, 0.7];
+
+// The pattern is drawn in a fixed box and scaled to cover the card.
+const PW = 760;
+const PH = 420;
+
+export interface PassportCardStat { label: string; value: string; of?: string }
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+/** Fine horizontal waves (the app's fineWaves: gap 8.5, amplitude 4, wavelength 80). */
+function wavePaths() {
+  const rows: string[] = [];
+  for (let y = 4; y < PH + 8; y += 8.5) {
+    let d = `M0 ${y.toFixed(1)}`;
+    for (let x = 0; x <= PW; x += 10) {
+      d += ` L${x} ${(y + 4 * Math.sin((x / 80) * Math.PI * 2 + y * 0.05)).toFixed(2)}`;
+    }
+    rows.push(d);
+  }
+  return rows;
+}
+
+/** A guilloche rosette: circles around the seal's center, plus its frame rings. */
+function sealShapes(cx: number, cy: number, r: number) {
+  const petals: { cx: number; cy: number; r: number }[] = [];
+  const N = 48;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    // Offset so the circles leave a small open center rather than meeting in a bright dot.
+    petals.push({ cx: cx + r * 0.6 * Math.cos(a), cy: cy + r * 0.6 * Math.sin(a), r: r * 0.42 });
+  }
+  return { petals, rings: [r * 1.06, r * 1.42, r * 1.5, r * 1.76] };
+}
+
+export function PassportCard({
+  avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
+}: {
+  avatarUrl: string | null;
+  name: string | null;
+  username: string | null;
+  /** The band's line, e.g. "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ …". */
+  microprint: string;
+  /** National Parks, Park Areas, Badges. */
+  stats: PassportCardStat[];
+  ticksFilled: number;
+  mrzLine1: string;
+  mrzLine2: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const waves = useMemo(wavePaths, []);
+  // Large and faint, partly off the right edge, clear of the stats (the landscape card is wider than the app's).
+  const seal = useMemo(() => sealShapes(PW * 0.95, PH * 0.5, PW * 0.15), []);
+  const filled = Math.max(0, Math.min(TICKS, ticksFilled));
+
+  // The foil follows the pointer: its gradient slides with where you are on the card.
+  const onMove = (e: React.MouseEvent) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--fx", `${((e.clientX - r.left) / r.width) * 100}%`);
+    el.style.setProperty("--fy", `${((e.clientY - r.top) / r.height) * 100}%`);
+  };
+
+  return (
+    <div
+      ref={ref}
+      onMouseMove={onMove}
+      className="pq-passport"
+      style={{
+        position: "relative", overflow: "hidden", borderRadius: 18, background: COVER, color: CREAM,
+        boxShadow: "0 18px 48px rgba(20,30,20,0.28), 0 2px 6px rgba(0,0,0,0.12)",
+      }}
+    >
+      <style>{`
+        .pq-passport { --fx: 30%; --fy: 30%; }
+        .pq-passport .pq-foil-text { background: ${FOIL}; background-size: 220% 220%; background-position: var(--fx) var(--fy); -webkit-background-clip: text; background-clip: text; color: transparent; transition: background-position 200ms ease-out; }
+        .pq-passport .pq-sheen { background: radial-gradient(circle at var(--fx) var(--fy), rgba(255,214,170,0.16), rgba(166,220,192,0.1) 30%, rgba(193,171,232,0.08) 48%, transparent 66%); transition: background 200ms ease-out; }
+      `}</style>
+
+      {/* The line work: gold waves, then the sage seal over them. */}
+      <svg aria-hidden viewBox={`0 0 ${PW} ${PH}`} preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+        <g fill="none" stroke={WAVE_INK} strokeWidth={0.7}>
+          {waves.map((d, i) => <path key={i} d={d} />)}
+        </g>
+        <g fill="none" stroke={SEAL_INK} strokeWidth={0.6}>
+          {seal.petals.map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={c.r} />)}
+          {seal.rings.map((r, i) => <circle key={`r${i}`} cx={PW * 0.95} cy={PH * 0.5} r={r} strokeWidth={i === 0 ? 1 : 0.6} />)}
+        </g>
+      </svg>
+      {/* The foil sheen, following the pointer. */}
+      <div aria-hidden className="pq-sheen" style={{ position: "absolute", inset: 0, mixBlendMode: "screen", pointerEvents: "none" }} />
+
+      <div style={{ position: "relative" }}>
+        {/* Microprint band: static, starts mid-phrase and runs off the right edge. */}
+        <div style={{ height: 34, overflow: "hidden", display: "flex", alignItems: "center" }}>
+          <span style={{
+            marginLeft: -150, whiteSpace: "nowrap", fontSize: 9, fontWeight: 800, letterSpacing: 2,
+            background: BAND_FOIL, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent",
+          }}>{microprint}</span>
+        </div>
+        <div style={{ borderTop: `1px dashed ${RULE}` }} />
+
+        <div style={{ padding: "26px 26px 24px", display: "flex", flexDirection: "column", gap: 24 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span style={{ width: 64, height: 64, borderRadius: 32, padding: 2.5, background: RING, flexShrink: 0 }}>
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt="" style={{ width: 59, height: 59, borderRadius: "50%", objectFit: "cover", display: "block" }} />
+              ) : (
+                <span style={{ width: 59, height: 59, borderRadius: "50%", background: "#7F9766", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 21, fontWeight: 800, color: CREAM }}>
+                  {initials(name ?? "Explorer")}
+                </span>
+              )}
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, color: CREAM_SOFT, whiteSpace: "nowrap", overflow: "hidden" }}>
+                PASSPORT · PASSEPORT · PASAPORTE
+              </div>
+              <div style={{
+                fontSize: 32, fontWeight: 800, letterSpacing: -0.9, lineHeight: 1.15, color: CREAM,
+                textShadow: "0 1px 12px rgba(0,0,0,0.25)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+              }}>
+                {name ?? "Explorer"}
+              </div>
+              {username && <div style={{ fontSize: 14.5, color: CREAM_SOFT }}>@{username}</div>}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 8 }}>
+            {stats.map((s, i) => (
+              <div key={s.label} style={{ flex: STAT_FLEX[i] ?? 1, minWidth: 0 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1.4, color: CREAM_SOFT, textTransform: "uppercase", whiteSpace: "nowrap" }}>{s.label}</div>
+                <div style={{ display: "flex", alignItems: "baseline" }}>
+                  <span className="pq-foil-text" style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.15 }}>{s.value}</span>
+                  {s.of && <span style={{ fontSize: 13, fontWeight: 600, color: CREAM_SOFT, marginLeft: 2 }}>/ {s.of}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* 64 ticks, one per national park, peach for the ones stamped. */}
+          <svg width="100%" height={6} viewBox={`0 0 ${TICKS * 10} 10`} preserveAspectRatio="none" aria-label={`${filled} of ${TICKS} national parks`}>
+            {Array.from({ length: TICKS }, (_, i) => (
+              <rect key={i} x={i * 10} y={0} width={8} height={10} fill={i < filled ? TICK_ON : TICK_OFF} />
+            ))}
+          </svg>
+        </div>
+
+        <div style={{ borderTop: `1px dashed ${RULE}` }} />
+        <div style={{ padding: "14px 26px 18px", fontFamily: "var(--font-mono), ui-monospace, monospace", fontSize: 12, letterSpacing: 1, lineHeight: "17px", color: CREAM_MRZ, whiteSpace: "nowrap", overflow: "hidden" }}>
+          <div>{mrzLine1}</div>
+          <div>{mrzLine2}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

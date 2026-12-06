@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import { Check, Image as ImageIcon, X } from "lucide-react";
+import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { fullStateName } from "@/lib/stateNames";
+
+// The stamp lightbox on the web (v3 redesign, session 35), the app's
+// (apps/mobile/components/StampLightbox.tsx): the stamp large, the park and
+// where it is, "Visited 3 times" (or "Not stamped yet" / "On your bucket
+// list"), each trip with its dates, stars, note and photos, then View park
+// page and Log a visit. Year-only dates read "2023".
+
+export interface LightboxStamp {
+  park_code: string;
+  name: string;
+  states: string;
+  colorIdx: number;
+  stamp_glyph?: CustomStampGlyph | null;
+}
+
+export interface LightboxVisit {
+  id: number;
+  visited_date: string | null;
+  end_date?: string | null;
+  visited_date_precision?: DatePrecision;
+  rating?: number | null;
+  highlight?: string | null;
+  notes?: string | null;
+  photos?: string[] | null;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Jun 27, 2026", "Jun 27 – 30, 2026", "June 2026" or "2023". */
+export function fmtVisitDates(start: string | null, end?: string | null, precision: DatePrecision = "day") {
+  if (!start) return "";
+  const s = new Date(start);
+  if (precision === "year") return String(s.getUTCFullYear());
+  if (precision === "month") return `${MONTHS[s.getUTCMonth()]} ${s.getUTCFullYear()}`;
+  const opt: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  if (!end) return s.toLocaleDateString("en-US", { ...opt, year: "numeric" });
+  const e = new Date(end);
+  if (s.getFullYear() !== e.getFullYear()) {
+    return `${s.toLocaleDateString("en-US", { ...opt, year: "numeric" })} – ${e.toLocaleDateString("en-US", { ...opt, year: "numeric" })}`;
+  }
+  return `${s.toLocaleDateString("en-US", opt)} – ${e.toLocaleDateString("en-US", opt)}, ${s.getFullYear()}`;
+}
+
+export function StampLightbox({ stamp, visits, bucketListed, onClose, onLogVisit }: {
+  stamp: LightboxStamp | null;
+  visits: LightboxVisit[];
+  bucketListed: boolean;
+  onClose: () => void;
+  onLogVisit: (parkCode: string) => void;
+}) {
+  const sorted = [...visits].sort((a, b) => (b.visited_date ?? "").localeCompare(a.visited_date ?? ""));
+  const stamped = sorted.length > 0;
+  const place = stamp ? stamp.states.split(",").map(s => fullStateName(s.trim())).join(" · ") : "";
+
+  return (
+    <Dialog open={!!stamp} onOpenChange={o => { if (!o) onClose(); }}>
+      <DialogContent showCloseButton={false} className="max-h-[88vh] overflow-y-auto rounded-[26px] border-[var(--hairline)] bg-[var(--surface)] p-0 sm:max-w-[440px]">
+        {stamp && (
+          <div style={{ position: "relative", padding: "28px 26px 22px" }}>
+            <button onClick={onClose} aria-label="Close" style={{
+              position: "absolute", top: 14, right: 14, width: 34, height: 34, borderRadius: 17, cursor: "pointer",
+              border: "0.5px solid var(--hairline)", background: "var(--bg)", color: "var(--ink-soft)", display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <X size={16} strokeWidth={2.2} />
+            </button>
+            <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.35, filter: stamped ? "none" : "grayscale(1)" }}>
+              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox" customGlyph={stamp.stamp_glyph} />
+            </div>
+            <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>{stamp.name}</DialogTitle>
+            <div style={{ textAlign: "center", fontSize: 14.5, color: "var(--ink-mute)" }}>{place}</div>
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 10, fontSize: 14.5, fontWeight: 700,
+              color: stamped ? "var(--visited)" : bucketListed ? "var(--bucket)" : "var(--ink-mute)" }}>
+              {stamped && <Check size={15} strokeWidth={2.6} />}
+              {stamped ? (sorted.length > 1 ? `Visited ${sorted.length} times` : "Visited once") : bucketListed ? "On your bucket list" : "Not stamped yet"}
+            </div>
+
+            {stamped && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
+                {sorted.map(v => {
+                  const note = v.highlight?.trim() || v.notes?.trim() || null;
+                  const n = v.photos?.length ?? 0;
+                  return (
+                    <div key={v.id} style={{ background: "var(--bg)", border: "0.5px solid var(--hairline)", borderRadius: 14, padding: "11px 13px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                        <span style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink)" }}>{fmtVisitDates(v.visited_date, v.end_date, v.visited_date_precision)}</span>
+                        {v.rating ? <span style={{ fontSize: 13.5, color: "var(--bucket)", letterSpacing: 1 }}>{"★".repeat(Math.round(v.rating))}</span> : null}
+                      </div>
+                      <div style={{ fontSize: 14, lineHeight: 1.45, color: note ? "var(--ink-soft)" : "var(--ink-mute)", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                        {note ?? "No journal notes for this trip yet."}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 6, fontSize: 13, color: "var(--ink-mute)" }}>
+                        <ImageIcon size={13} strokeWidth={2} /> {n === 0 ? "No photos" : n === 1 ? "1 photo" : `${n} photos`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              {stamped ? (
+                <>
+                  <Link href={`/parks/${stamp.park_code}`} style={btn(true)}>View park page</Link>
+                  <button onClick={() => onLogVisit(stamp.park_code)} style={btn(false)}>Log another visit</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => onLogVisit(stamp.park_code)} style={btn(true)}>Log a visit</button>
+                  <Link href={`/parks/${stamp.park_code}`} style={btn(false)}>View park page</Link>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const btn = (primary: boolean): React.CSSProperties => ({
+  flex: 1, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center",
+  fontSize: 14.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", textDecoration: "none",
+  background: primary ? "var(--primary)" : "var(--bg)", color: primary ? "#FFFBF1" : "var(--ink)",
+  border: primary ? "none" : "0.5px solid var(--hairline)",
+});
