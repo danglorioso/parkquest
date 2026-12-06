@@ -428,9 +428,18 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - The lightboxes have their someone-else variants: "{name} stamped this · Oct 2025" with "✓ You've been here too" or "+ Add to bucket list", and "{name} earned this" with "You have this one too" or "You're at 6 of 10".
     - Signed in, `/profile/{handle}` now redirects to `/u/{handle}` and every link in the signed-in web points at `/u/`. Signed out, `/u/{handle}` still goes to the old public profile at `/profile/{handle}` (session 39).
   - Checked in headless Chrome signed in as pqtest (light and dark) and signed out. Not checked: a real private profile (none exist; the lock card was forced in a temporary edit), and anything that writes: friend requests, Accept, Block, Report, bucket-list adds and Delete post.
-- [ ] **37. Log a visit**
+- [x] **37. Log a visit**
   - From session 35: let the web editor share a stamp as a post (the app can since session 26).
-  - [ ] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
+    - Done: editing a visit that has no post (a stamp from Add past trips or onboarding) shows Share as a post, as in the app; the button reads "Save and share".
+  - [x] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
+    - `components/LogVisitModal.tsx` is now the app's sheet as a fixed-size Dialog (640 wide, up to 860 tall): "Add past trips" / "Log one visit" under the header. The sidebar's Log a visit opens Add past trips (the app's +); a park, the post menu's Log a visit here, an edit or a draft opens Log one visit.
+    - Log one visit is one scrolling form (`components/log/fields.tsx`, `pickers.tsx`): Saved drafts (N), the park (the ⌘K palette in parks-only mode), Start and End dates in popovers (with "I only remember the month"), trip title, half-star rating, difficulty and crowd sliders, weather, would-return, photos (drag to reorder, the first is the cover), highlight, who came along, notes, activities, caption and who can see it. "Stamp my passport" / "Save changes" stays at the bottom.
+    - Add past trips (`components/log/PastTrips.tsx`): search every Park Area, Saved drafts, tick the National Parks you haven't logged, then a year each (this year back three, or Earlier / Exact date). Stamps them all with your default visibility and no posts, as in the app.
+    - Closing with picks asks Save as draft? / Discard / Keep editing (Discard changes? when editing) in an AlertDialog; an empty log closes without asking. Drafts stay on this browser, like the app's on the phone (`pq-visit-drafts`, `pq-past-trip-drafts`).
+    - Editing loads the whole visit from `/api/visits/{id}` (callers pass its id, or just the park). The map and park page used to pass a partial draft, so saving an edit there wiped the rating and other fields.
+    - Moments (`components/moments/`, shown by `MomentsHost` in `DesktopShell`): Stamped after logging (the stamp slams onto the passport page, the date types out, the 64-tick bar with the new tick in amber, "New badge" row) and Badge earned (glow, stitch ring, patch spinning in, rarity). They replace the "Visit logged" toast; the old unused web badge celebration is gone.
+    - Not on the web: GPX routes (the app's `lib/gpx.ts`), photo cropping, and server-side drafts (neither app uses `/api/drafts` yet).
+  - Checked in headless Chrome signed in as pqtest, light and dark: both modes, step 2's year chips and calendar, the park picker, the full form, the draft prompt, an edit (loaded fields, Share as a post), and the Stamped and Badge earned moments. Saving was checked with the visit and post requests stubbed in the page, so nothing was written; a real save hasn't been run.
 - [ ] **38. Friends and Settings full pages**
   - Settings → Privacy & moderation needs the same two new switches as the app (session 27): Suggest me to others and Show friends my activity (`privacy.suggest_me`, `privacy.show_activity`), plus Private profile's wording.
   - Settings → Notifications and Default map view use the same saved settings as the app (session 28): `notifications` and `map_view` in `/api/preferences`. The web map should open on `map_view.show` too.
