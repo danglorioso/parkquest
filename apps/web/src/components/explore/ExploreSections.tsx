@@ -12,6 +12,7 @@ import {
 } from "@/lib/interests.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { npsSized, shortPark } from "@/components/explore/format";
+import { cachedCollections, loadCollections } from "@/lib/collections.client";
 import { parkGradient } from "@/lib/parkGradient";
 import { fullStateName } from "@/lib/stateNames";
 
@@ -21,8 +22,6 @@ import { fullStateName } from "@/lib/stateNames";
 // Edit", and the collections in a 4-column grid. "Near you" stays app-only:
 // the web doesn't ask for your location on Explore.
 
-let collectionsCache: Collection[] | null = null;
-
 export function ExploreSections({ parks, visits, tags }: {
   parks: ExplorePark[];
   visits: ExploreVisit[];
@@ -31,22 +30,14 @@ export function ExploreSections({ parks, visits, tags }: {
 }) {
   const { toast } = useToast();
   const [interests, setInterests] = useState<InterestsState | null>(null);
-  const [collections, setCollections] = useState<Collection[] | null>(collectionsCache);
+  const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
 
   useEffect(() => {
     loadInterests().then(setInterests);
     return onInterestsChange(() => loadInterests().then(s => setInterests(s ? { ...s } : s)));
   }, []);
   useEffect(() => {
-    if (collectionsCache) return;
-    fetch("/api/collections")
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { collections?: Collection[] } | null) => {
-        if (!d?.collections) return;
-        collectionsCache = d.collections;
-        setCollections(d.collections);
-      })
-      .catch(() => {});
+    loadCollections().then(c => { if (c) setCollections(c); });
   }, []);
 
   const visited = useMemo(

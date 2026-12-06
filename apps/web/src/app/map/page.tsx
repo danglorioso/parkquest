@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { type FilterStatus } from "@/components/desktop/MapLeftPanel";
-import { MapRightPanel } from "@/components/desktop/MapRightPanel";
+import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
 import { MapSpotlight } from "@/components/desktop/MapSpotlight";
 import { MapLabelsControl, LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
 import { MapParkTypesControl, PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
@@ -234,7 +234,7 @@ function SignedInMap() {
     if (initialFlyDoneRef.current || parks.length === 0 || !initialParkCodeRef.current) return;
     const park = parks.find((p) => p.park_code === initialParkCodeRef.current);
     if (park) {
-      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: 376 });
+      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
       initialFlyDoneRef.current = true;
     }
   }, [parks]);
@@ -421,7 +421,7 @@ function SignedInMap() {
             onClose={() => setSpotOpen(false)}
             onPick={(code) => {
               const park = parks.find((p) => p.park_code === code);
-              if (park) setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: 376 });
+              if (park) setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
               selectPark(code);
               setSpotOpen(false);
             }}

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
-import { MapRightPanel } from "@/components/desktop/MapRightPanel";
+import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
 import type { MapPark } from "@/components/USAMapGL";
 
 const USAMap = dynamic(() => import("@/components/USAMapGL"), {
@@ -47,7 +47,7 @@ export function PublicMapView() {
         const initial = located.find((p) => p.park_code === initialCodeRef.current);
         if (initial) {
           setSelectedCode(initial.park_code);
-          setFlyToTarget({ coords: [parseFloat(initial.latitude!), parseFloat(initial.longitude!)], rightPadding: 376 });
+          setFlyToTarget({ coords: [parseFloat(initial.latitude!), parseFloat(initial.longitude!)], rightPadding: PANEL_SPACE });
         }
       })
       .catch(() => {});
