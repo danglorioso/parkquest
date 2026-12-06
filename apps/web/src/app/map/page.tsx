@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useUser } from "@clerk/nextjs";
+import type { MapShow, MapView } from "@parkquest/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -62,6 +63,8 @@ interface ParkForMap {
 }
 
 
+const SHOW_TO_FILTER: Record<MapShow, FilterStatus> = { all: "all", visited: "visited", bucket_list: "bucketList", to_go: "notVisited" };
+
 function SignedInMap() {
   const { isSignedIn, isLoaded } = useUser();
   const router = useRouter();
@@ -98,6 +101,24 @@ function SignedInMap() {
   const [spotOpen, setSpotOpen] = useState(false);
   const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+
+  // The map opens on your Default map view (Settings), the same saved
+  // setting the app uses: which parks to show and which park types.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    fetch("/api/preferences")
+      .then(r => (r.ok ? r.json() : null))
+      .then((p: { map_view?: MapView | null } | null) => {
+        const v = p?.map_view;
+        if (cancelled || !v) return;
+        setFilterStatus(SHOW_TO_FILTER[v.show] ?? "all");
+        const types = v.park_types.filter(k => PARK_TYPES.some(t => t.key === k));
+        if (types.length) setEnabledParkTypes(new Set(types));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isSignedIn]);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
