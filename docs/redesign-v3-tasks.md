@@ -417,9 +417,17 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - The web needs the patch too: port the geometry in `apps/mobile/components/BadgePatch.tsx` and the icons in `badgeIcons.ts` (or move both into `packages/types` so the apps share them).
     - Done: `packages/types/src/badgePatch.ts` and `badgeIcons.ts`, drawn by the app's and the web's own `BadgePatch`.
   - Year-only dates and "Visited 2019" are in: the passport stamps and lightbox, the web PostCard (`visitDateLabel`, `tripLine`) and the Journal page. Sharing a stamp as a post from the web log-visit editor moves to session 37, which rebuilds that editor.
-- [ ] **36. Feed and profiles**
-  - [ ] Feed, post menu
-  - [ ] `/u/{handle}` person page, private state
+- [x] **36. Feed and profiles**
+  - [x] Feed, post menu
+    - Post cards (`components/PostCard.tsx`, also on park pages, the Journal tab and `/p/`) are the app's v3 card: the park's stamp faint in the top-right corner, the solid "★ First visit" band, name over "@handle · when · Visited 2019", the park on its own line, title / caption / highlight, the picture inset 16px, the stat strip (Visited · Rating · Crowd · Difficulty) and the details line, then like · comment · share and "+ Bucket list" / "On your list" / "✓ You've been". Under it the newest comment, "View all N comments" when there's more than one, and "Add a comment…" beside a 34px avatar (the open thread's field is 34px too). Badge posts show the patch, no tier name. No colored borders, caps labels or crowd/difficulty bars.
+    - The ··· menu is a DropdownMenu: Log a visit here · Add friend (hidden for friends) | Report post · Block user, or for your own posts Edit visit · Log a visit here · Edit caption | Delete post. Block and Delete confirm in `components/ui/confirm-dialog.tsx`. "Log a visit here" opens the shell's log dialog for that park (`lib/logVisit.client.ts`).
+    - Feed page: "Friends and the community" over "Feed", All · Visits · Badges, skeleton cards while loading, "You're all caught up". The right rail is sentence case, and Your National Parks counts stamped National Parks of 64 (it counted every trip of every park area before).
+  - [x] `/u/{handle}` person page, private state
+    - `app/u/[username]/PersonPage.tsx`: Back, "@handle · Joined …", Add friend → Requested → Friends ✓ (Accept / Decline for a request to you; Cancel request and Unfriend confirm), ··· with Share passport · Report user · Block user. Their `PassportCard` (640px) with "Friends with Maya R. and 1 other" under it, "You and {name}" beside it (your parks · in common · their parks, up to 4 shared stamps, up to 6 of their parks you haven't been to with + for your bucket list). Then Stamps · Journal · Badges six across: "You've been" under shared stamps, their posts, "You have it too" / "You don't have this yet".
+    - Private and not friends: the card and its totals, then the lock card instead of the compare card and tabs. Blocked either way: not found (the server page checks before rendering).
+    - The lightboxes have their someone-else variants: "{name} stamped this · Oct 2025" with "✓ You've been here too" or "+ Add to bucket list", and "{name} earned this" with "You have this one too" or "You're at 6 of 10".
+    - Signed in, `/profile/{handle}` now redirects to `/u/{handle}` and every link in the signed-in web points at `/u/`. Signed out, `/u/{handle}` still goes to the old public profile at `/profile/{handle}` (session 39).
+  - Checked in headless Chrome signed in as pqtest (light and dark) and signed out. Not checked: a real private profile (none exist; the lock card was forced in a temporary edit), and anything that writes: friend requests, Accept, Block, Report, bucket-list adds and Delete post.
 - [ ] **37. Log a visit**
   - From session 35: let the web editor share a stamp as a post (the app can since session 26).
   - [ ] Fixed-size `Dialog`, `AlertDialog` draft prompt, moments
