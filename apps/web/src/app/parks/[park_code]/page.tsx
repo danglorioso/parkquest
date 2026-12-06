@@ -37,6 +37,7 @@ interface ParkData {
 }
 
 interface VisitData {
+  id: number;
   park_code: string;
   visited_date: string | null;
   is_bucket_list: boolean;
@@ -1491,18 +1492,9 @@ export default function ParkDetailPage({
     setLogVisitOpen(true);
   };
 
+  // The dialog loads the whole visit itself.
   const openEditVisit = (v: VisitData) => {
-    setLogVisitDraft({
-      parkCode: park_code,
-      dates: { start: v.visited_date ? new Date(v.visited_date) : null, end: null },
-      title: v.title ?? "",
-      notes: v.notes ?? "",
-      photos: Array.isArray(v.photos) ? v.photos : [],
-      cover: Array.isArray(v.photos) && v.photos.length > 0 ? v.photos[0] : null,
-      visibility: (v.visibility
-        ? v.visibility.charAt(0).toUpperCase() + v.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
+    setLogVisitDraft({ visitId: v.id, parkCode: park_code });
     setLogVisitEditMode(true);
     setLogVisitOpen(true);
   };
@@ -1516,29 +1508,8 @@ export default function ParkDetailPage({
 
   // Opens the edit modal for a visit referenced by a post (e.g. from the
   // community posts section), rather than one already in `visits`.
-  const openEditVisitById = async (visitId: number) => {
-    const res = await fetch(`/api/visits/${visitId}`);
-    if (!res.ok) return;
-    const v = await res.json();
-    setLogVisitDraft({
-      parkCode: v.park_code,
-      dates: { start: v.visited_date ? new Date(v.visited_date) : null, end: v.end_date ? new Date(v.end_date) : null },
-      rating: v.rating ?? 0,
-      crowd: v.crowd ?? 0,
-      difficulty: v.difficulty ?? 0,
-      weather: { conds: v.weather_conditions ?? [] },
-      activities: v.activities ?? [],
-      companions: v.companions ?? [],
-      wouldReturn: v.would_return ?? null,
-      highlight: v.highlight ?? "",
-      title: v.title ?? "",
-      notes: v.notes ?? "",
-      photos: v.photos ?? [],
-      cover: v.cover_photo ?? null,
-      visibility: (v.visibility
-        ? v.visibility.charAt(0).toUpperCase() + v.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
+  const openEditVisitById = (visitId: number) => {
+    setLogVisitDraft({ visitId });
     setLogVisitEditMode(true);
     setLogVisitOpen(true);
   };

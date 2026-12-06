@@ -624,29 +624,9 @@ export default function JournalPage() {
   const totalPhotos = useMemo(() => entries.reduce((n, e) => n + photos(e).length, 0), [entries]);
 
   // ── Open edit modal ──
+  // The dialog loads the whole visit itself.
   const openEdit = useCallback((entry: JournalEntry) => {
-    setLogVisitDraft({
-      parkCode: entry.park_code,
-      dates: {
-        start: entry.visited_date ? new Date(entry.visited_date) : null,
-        end:   entry.end_date    ? new Date(entry.end_date)    : null,
-      },
-      rating:             entry.rating     ?? 0,
-      crowd:              entry.crowd      ?? 0,
-      difficulty:         entry.difficulty ?? 0,
-      weather:            { conds: entry.weather_conditions ?? [] },
-      activities:         entry.activities  ?? [],
-      companions:         entry.companions  ?? [],
-      wouldReturn:        entry.would_return ?? null,
-      highlight:          entry.highlight   ?? "",
-      title:              entry.title       ?? "",
-      notes:              entry.notes       ?? "",
-      photos:             entry.photos      ?? [],
-      cover:              entry.cover_photo ?? null,
-      visibility: (entry.visibility
-        ? entry.visibility.charAt(0).toUpperCase() + entry.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
+    setLogVisitDraft({ visitId: entry.id, parkCode: entry.park_code });
     setLogVisitOpen(true);
     setSelected(null);
   }, []);

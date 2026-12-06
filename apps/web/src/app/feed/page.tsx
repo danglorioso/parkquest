@@ -358,30 +358,8 @@ export default function FeedPage() {
   const refreshFeed = () =>
     fetch("/api/feed").then(r => r.ok ? r.json() : []).then(setPosts).catch(() => {});
 
-  const handleEditVisit = async (visitId: number) => {
-    const r = await fetch(`/api/visits/${visitId}`);
-    if (!r.ok) return;
-    const v = await r.json();
-    setEditDraft({
-      parkCode:   v.park_code,
-      dates:      { start: v.visited_date ? new Date(v.visited_date) : null, end: v.end_date ? new Date(v.end_date) : null },
-      rating:     v.rating     ?? 0,
-      crowd:      v.crowd      ?? 0,
-      difficulty: v.difficulty ?? 0,
-      weather:    { conds: v.weather_conditions ?? [] },
-      activities: v.activities  ?? [],
-      companions: v.companions  ?? [],
-      wouldReturn: v.would_return ?? null,
-      highlight:  v.highlight  ?? "",
-      title:      v.title      ?? "",
-      notes:      v.notes      ?? "",
-      photos:     v.photos     ?? [],
-      cover:      v.cover_photo ?? null,
-      visibility: (v.visibility
-        ? v.visibility.charAt(0).toUpperCase() + v.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
-  };
+  // The dialog loads the whole visit itself.
+  const handleEditVisit = (visitId: number) => setEditDraft({ visitId });
 
   return (
     <>

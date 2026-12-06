@@ -60,11 +60,16 @@ export function SearchPalette({
   open,
   onOpenChange,
   onPickPark,
+  parksOnly = false,
+  title,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Instead of opening the park page (the map flies to the park). */
   onPickPark?: (parkCode: string) => void;
+  /** Parks only, no People (Log a visit's park picker). */
+  parksOnly?: boolean;
+  title?: string;
 }) {
   const router = useRouter();
   const [parks, setParks] = useState<Park[]>(parksCache ?? []);
@@ -75,6 +80,7 @@ export function SearchPalette({
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("all");
   const peopleReq = useRef(0);
+  const withPeople = signedIn && !parksOnly;
 
   // Parks once a session; your visits and friends each time it opens.
   useEffect(() => {
@@ -101,7 +107,7 @@ export function SearchPalette({
   useEffect(() => {
     const term = q.trim();
     const id = ++peopleReq.current;
-    if (!term || !signedIn) { setPeople([]); return; }
+    if (!term || !withPeople) { setPeople([]); return; }
     const t = setTimeout(() => {
       fetch(`/api/users?search=${encodeURIComponent(term)}&limit=8`)
         .then(r => (r.ok ? r.json() : []))
@@ -109,7 +115,7 @@ export function SearchPalette({
         .catch(() => {});
     }, 180);
     return () => clearTimeout(t);
-  }, [q, signedIn]);
+  }, [q, withPeople]);
 
   const statusOf = useMemo(() => {
     const m = new Map<string, Status>();
@@ -185,7 +191,7 @@ export function SearchPalette({
   );
 
   // What to show.
-  const scopes = signedIn ? SCOPES : SCOPES.filter(s => s.key !== "people");
+  const scopes = withPeople ? SCOPES : SCOPES.filter(s => s.key !== "people");
   let body: React.ReactNode;
   if (!matches) {
     const pick = (codes: string[]) => codes.map(c => byCode.get(c)).filter((p): p is Park => !!p);
@@ -205,10 +211,10 @@ export function SearchPalette({
         <>
           {recentParks.length > 0 && <CommandGroup heading="Recently visited">{recentParks.map(p => parkRow(p, "recent"))}</CommandGroup>}
           {bucketParks.length > 0 && <CommandGroup heading="On your bucket list">{bucketParks.map(p => parkRow(p, "bucket"))}</CommandGroup>}
-          {(scope === "all" || scope === "people") && friends.length > 0 && (
+          {withPeople && (scope === "all" || scope === "people") && friends.length > 0 && (
             <CommandGroup heading="People">{friends.map(u => personRow(u, "friends"))}</CommandGroup>
           )}
-          {!recentParks.length && !bucketParks.length && !(friends.length && (scope === "all" || scope === "people")) && (
+          {!recentParks.length && !bucketParks.length && !(withPeople && friends.length && (scope === "all" || scope === "people")) && (
             <CommandGroup heading="Popular parks">{filterScope(pick([...MOST_VISITED])).map(p => parkRow(p, "pop"))}</CommandGroup>
           )}
         </>
@@ -232,14 +238,14 @@ export function SearchPalette({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Search"
-      description={signedIn ? "Search parks and people" : "Search parks"}
+      title={title ?? "Search"}
+      description={withPeople ? "Search parks and people" : "Search parks"}
       commandProps={{ shouldFilter: false, loop: true }}
     >
       <CommandInput
         value={q}
         onValueChange={setQ}
-        placeholder={signedIn ? "Parks, states or people" : "Parks or states"}
+        placeholder={withPeople ? "Parks, states or people" : "Parks, states or monuments"}
       />
       <div style={{ display: "flex", gap: 6, padding: "10px 14px 2px", overflowX: "auto" }}>
         {scopes.map(s => {

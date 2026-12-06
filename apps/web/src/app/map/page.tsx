@@ -284,21 +284,9 @@ function SignedInMap() {
     }
   };
 
+  // The dialog finds the park's visit and loads all of it.
   const handleEditVisit = (park: ParkForMap) => {
-    setLogVisitDraft({
-      parkCode: park.park_code,
-      dates: {
-        start: park.visitedDate ? new Date(park.visitedDate) : null,
-        end: park.visitedEndDate ? new Date(park.visitedEndDate) : null,
-      },
-      title: park.title ?? "",
-      notes: park.notes ?? "",
-      photos: park.photos ?? [],
-      cover: park.photos?.[0] ?? null,
-      visibility: (park.visibility
-        ? park.visibility.charAt(0).toUpperCase() + park.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
+    setLogVisitDraft({ parkCode: park.park_code });
     setLogVisitEditMode(true);
     setLogVisitOpen(true);
   };

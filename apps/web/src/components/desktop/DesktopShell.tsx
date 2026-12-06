@@ -18,6 +18,7 @@ import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt"
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { LogVisitModal } from "@/components/LogVisitModal";
 import { onOpenLogVisit } from "@/lib/logVisit.client";
+import { MomentsHost } from "@/components/moments/MomentsHost";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
@@ -519,6 +520,7 @@ export function DesktopShell({
       />
       <SearchPalette open={spotlightOpen} onOpenChange={setSpotlightOpen} />
       <InterestsDialogHost />
+      <MomentsHost />
       <LogVisitModal
         key={logVisitPark ?? "any"}
         open={logVisitOpen}
