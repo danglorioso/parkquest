@@ -69,6 +69,8 @@ export interface FeedPost {
   viewer_bucket_listed?: boolean | null;
   // visit metadata (only present on visit posts)
   visit_date: string | null;
+  /** 'year' for a past trip logged with just a year ("2019"); see visitDateLabel. */
+  visit_date_precision?: "day" | "month" | "year";
   visit_rating: number | null;
   visit_activities: string[] | null;
   visit_weather: string[] | null;
@@ -122,6 +124,25 @@ export const BADGE_TIER_COLORS: Record<string, { fill: string; light: string }> 
 export { parkGradient };
 
 // ── Relative time ─────────────────────────────────────────────────────────────
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** A visit's date at its precision: "Jun 27, 2026", "June 2026" or "2026" (v3 redesign). */
+export function visitDateLabel(iso: string, precision: "day" | "month" | "year" = "day", long = false): string {
+  const d = new Date(iso);
+  if (precision === "year") return String(d.getUTCFullYear());
+  if (precision === "month") return `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return d.toLocaleDateString("en-US", { month: long ? "long" : "short", day: "numeric", year: "numeric" });
+}
+
+// A past trip posted later says when it was (the feed sorts by when it was
+// posted), as in the app's PostCard: "Visited 2019" after the time.
+const THROWBACK_MS = 30 * 86400000;
+export function tripLine(post: { created_at: string; visit_date: string | null; visit_date_precision?: "day" | "month" | "year" }): string | null {
+  if (!post.visit_date) return null;
+  if (new Date(post.created_at).getTime() - new Date(post.visit_date).getTime() <= THROWBACK_MS) return null;
+  return `Visited ${visitDateLabel(post.visit_date, post.visit_date_precision ?? "day")}`;
+}
 
 export function relTime(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -1168,9 +1189,7 @@ function VisitMeta({ post, heroDate = false }: { post: FeedPost; heroDate?: bool
 
   if (!hasAny) return null;
 
-  const dateLabel = post.visit_date
-    ? new Date(post.visit_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-    : null;
+  const dateLabel = post.visit_date ? visitDateLabel(post.visit_date, post.visit_date_precision ?? "day") : null;
 
   return (
     <div style={{ padding: "0 18px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1298,7 +1317,7 @@ function ParkHeroBanner({ post, height = 190 }: { post: FeedPost; height?: numbe
             fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 600,
             color: "rgba(255,251,241,0.85)", marginTop: 3, letterSpacing: "0.4px",
           }}>
-            {new Date(post.visit_date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+            {visitDateLabel(post.visit_date, post.visit_date_precision ?? "day", true)}
           </div>
         )}
       </div>
@@ -1539,6 +1558,7 @@ export function PostCard({
                 <span>
                   {post.username && <span>@{post.username} · </span>}
                   {relTime(post.created_at)}
+                  {tripLine(post) && <span> · {tripLine(post)}</span>}
                 </span>
                 {visibility != null && (() => {
                   const VisIcon = VIS_ICONS[visibility] ?? Globe;

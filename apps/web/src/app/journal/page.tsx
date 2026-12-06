@@ -19,6 +19,8 @@ interface JournalEntry {
   park_name: string | null;
   states: string | null;
   visited_date: string | null;
+  /** 'year' for a past trip logged with just a year: shown as "2023" (v3 redesign). */
+  visited_date_precision?: "day" | "month" | "year";
   end_date: string | null;
   is_bucket_list: boolean;
   rating: number | null;
@@ -71,14 +73,27 @@ function photos(entry: JournalEntry): string[] {
   return entry.photos ?? [];
 }
 
-function fmtDate(iso: string | null): string {
+/** A rough date at its precision: "2023" or "June 2023"; null for an exact day. */
+function roughDate(iso: string, precision?: "day" | "month" | "year"): string | null {
+  const d = new Date(iso);
+  if (precision === "year") return String(d.getUTCFullYear());
+  if (precision === "month") return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return null;
+}
+
+function fmtDate(iso: string | null, precision?: "day" | "month" | "year"): string {
   if (!iso) return "";
+  const rough = roughDate(iso, precision);
+  if (rough) return rough;
   const d = new Date(iso);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-function fmtRange(start: string | null, end: string | null): string {
+function fmtRange(start: string | null, end: string | null, precision?: "day" | "month" | "year"): string {
   if (!start) return "";
+  // A rough start date is shown on its own.
+  const rough = roughDate(start, precision);
+  if (rough) return rough;
   const s = new Date(start);
   if (!end) return `${MONTHS[s.getMonth()]} ${s.getDate()}, ${s.getFullYear()}`;
   const e = new Date(end);
@@ -206,10 +221,10 @@ function EntryCard({ entry, selected, onClick }: { entry: JournalEntry; selected
           </span>
         </div>
         <div style={{ fontWeight: 800, fontSize: 14, color: "var(--ink)", letterSpacing: -0.2, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {entry.title || fmtDate(entry.visited_date)}
+          {entry.title || fmtDate(entry.visited_date, entry.visited_date_precision)}
         </div>
         <div style={{ fontSize: 11.5, color: "var(--ink-mute)", display: "flex", alignItems: "center", gap: 6 }}>
-          {fmtRange(entry.visited_date, entry.end_date)}
+          {fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}
           {days > 1 && (
             <span style={{ ...mono, fontSize: 9, background: "var(--surface-alt)", borderRadius: 100, padding: "1px 6px", color: "var(--accent)", fontWeight: 700 }}>{days}D</span>
           )}
@@ -369,7 +384,7 @@ function EntryDetail({
           {/* Date + duration + visibility */}
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18, paddingBottom: 16, borderBottom: "0.5px solid var(--hairline-soft)" }}>
             <span style={{ fontSize: 13, color: "var(--ink-soft)", fontWeight: 600 }}>
-              {fmtRange(entry.visited_date, entry.end_date)}
+              {fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}
             </span>
             {days > 1 && (
               <span style={{ ...mono, fontSize: 10, background: "rgba(197,107,61,0.12)", color: "var(--accent)", borderRadius: 100, padding: "2px 7px", fontWeight: 700 }}>{days} DAYS</span>
