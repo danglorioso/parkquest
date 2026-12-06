@@ -14,6 +14,8 @@ export * from './picks';
 export * from './greetingPick';
 export * from './lineIcons';
 export * from './greatNow';
+export * from './badgePatch';
+export * from './badgeIcons';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 
