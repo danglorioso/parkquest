@@ -882,8 +882,8 @@ function ParkPosts({
           onClick={() => setOpen((v) => !v)}
           style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, cursor: "pointer" }}
         >
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "1.6px", color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600 }}>
-            COMMUNITY
+          <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
+            Community
           </span>
           <ChevronDown
             size={13}
@@ -892,14 +892,14 @@ function ParkPosts({
           />
         </button>
         {open && showTabs && (
-          <div style={{ display: "flex", gap: 4, background: "var(--surface-alt)", borderRadius: 8, padding: 3 }}>
+          <div style={{ display: "flex", gap: 2, background: "var(--surface-alt)", borderRadius: 11, padding: 3 }}>
             {(["community", "yours"] as const).map((key) => (
               <button
                 key={key}
                 onClick={() => setTab(key)}
                 style={{
-                  border: "none", borderRadius: 6, padding: "5px 12px", cursor: "pointer",
-                  fontSize: 12, fontWeight: 700,
+                  border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontFamily: "inherit",
+                  fontSize: 13.5, fontWeight: 700,
                   background: tab === key ? "var(--surface)" : "transparent",
                   color: tab === key ? "var(--ink)" : "var(--ink-mute)",
                   boxShadow: tab === key ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
@@ -915,7 +915,7 @@ function ParkPosts({
       {variant === "sidebar" && (
         <div style={{ flexShrink: 0, textAlign: "left", marginBottom: 14 }}>
           <div style={{ fontWeight: 800, fontSize: 24, color: "var(--ink)", letterSpacing: -0.5, lineHeight: 1.15 }}>Community</div>
-          <div style={{ fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "1.4px", color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600, marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 4 }}>
             {activeList.length} {activeList.length === 1 ? "post" : "posts"} about this park
           </div>
         </div>
