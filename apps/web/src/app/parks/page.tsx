@@ -143,14 +143,12 @@ function FilterSidebar({
     gap: 8,
   });
 
+  // Sentence case (v3 redesign).
   const sectionLabel: React.CSSProperties = {
     padding: "4px 10px 6px",
-    fontFamily: "var(--font-mono)",
-    fontSize: 8.5,
-    letterSpacing: "1.2px",
+    fontSize: 13,
     color: "var(--ink-mute)",
-    textTransform: "uppercase",
-    fontWeight: 700,
+    fontWeight: 600,
   };
 
   const hasActiveFilters = statusFilter !== "all" || stateFilter !== "all" || activityFilters.length > 0 || topicFilters.length > 0;
@@ -167,7 +165,7 @@ function FilterSidebar({
       }}
     >
       <div style={{ padding: "0 16px 10px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "1.6px", color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600 }}>
+        <span style={{ fontSize: 16, color: "var(--ink)", fontWeight: 800 }}>
           Filters
         </span>
         <button

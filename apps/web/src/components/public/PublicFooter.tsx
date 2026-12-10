@@ -115,8 +115,8 @@ export function PublicFooter({ bottomClearance = 0 }: {
           {COLUMNS.map((col) => (
             <nav key={col.title} aria-label={col.title}>
               <div style={{
-                fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "1.4px", fontWeight: 600,
-                color: "var(--ink-mute)", textTransform: "uppercase", marginBottom: 14,
+                fontSize: 13.5, fontWeight: 700,
+                color: "var(--ink-mute)", marginBottom: 12,
               }}>
                 {col.title}
               </div>
