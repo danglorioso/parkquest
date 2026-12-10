@@ -5,21 +5,22 @@ import { useSignUp } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import {
   AuthButton, AuthField, AuthHeader, clerkMsg, CodeBoxes, ErrorBox, GlassBack, OAuthButton, OrDivider,
-  PasswordMeter, TermsCheckbox, UsernameStatus, useUsernameCheck,
+  PasswordMeter, TermsCheckbox, useUsernameCheck,
 } from '@/components/AuthAtoms';
+import { dismissPendingSignUp, isUsernameTaken, OneLastThing } from '@/components/OneLastThing';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
 import { markOnboardingPending } from '@/lib/onboarding';
 import { showToast } from '@/lib/toast';
 
 // Create account (v3 redesign): Apple or Google side by side, or with email:
-// first and last name (optional), a username with a live "Available" check,
-// email, and a password with a strength meter. The Terms checkbox (with "I'm
-// at least 13") must be ticked. Then Verify: six code boxes and Resend.
-// Apple and Google go through the sign-in screen's flow, which also asks for
-// a username when the account is new.
+// Email → Password → Verify → One last thing → onboarding. Create account asks
+// only for the email, a password with a strength meter and the Terms checkbox
+// (with "I'm at least 13"). Verify: six code boxes and Resend. Then One last
+// thing: optional names and the username with its live check. Apple and Google
+// go through the sign-in screen's flow, which ends on the same step.
 
-type Step = 'create' | 'verify';
+type Step = 'create' | 'verify' | 'username';
 
 export default function SignUpScreen() {
   const router = useRouter();
@@ -37,10 +38,9 @@ export default function SignUpScreen() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const unameState = useUsernameCheck(username);
+  const check = useUsernameCheck(username, { first: firstName, last: lastName });
 
-  const canCreate = agreed && unameState !== 'taken' && unameState !== 'invalid'
-    && username.length >= 3 && /\S+@\S+\.\S+/.test(email.trim()) && password.length >= 8;
+  const canCreate = agreed && /\S+@\S+\.\S+/.test(email.trim()) && password.length >= 8;
 
   const oauth = (provider: 'apple' | 'google') =>
     router.replace({ pathname: '/(auth)/sign-in', params: { oauth: provider } } as never);
@@ -50,20 +50,15 @@ export default function SignUpScreen() {
     setError('');
     setBusy(true);
     try {
-      await signUp!.create({
-        emailAddress: email.trim(),
-        password,
-        username: username.toLowerCase(),
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-      });
+      // The username comes after Verify (One last thing).
+      await signUp!.create({ emailAddress: email.trim(), password });
       await signUp!.prepareEmailAddressVerification({ strategy: 'email_code' });
       setStep('verify');
     } catch (e) {
       const ce = e as { errors?: { code?: string; message?: string; longMessage?: string }[] };
       const first = ce?.errors?.[0];
       setError(first?.code === 'form_identifier_exists'
-        ? 'That email or username already has an account. Sign in instead.'
+        ? 'That email already has an account. Sign in instead.'
         : clerkMsg(e));
     } finally {
       setBusy(false);
@@ -83,19 +78,41 @@ export default function SignUpScreen() {
     setError('');
     setBusy(true);
     try {
-      let result = await signUp!.attemptEmailAddressVerification({ code: value });
-      if (result.status === 'missing_requirements') {
-        result = await signUp!.update({ username: username.toLowerCase() });
-      }
+      const result = await signUp!.attemptEmailAddressVerification({ code: value });
+      // Still needs the username: One last thing.
+      if (result.status === 'missing_requirements') { setStep('username'); return; }
       if (result.status === 'complete') await finish(result.createdSessionId);
       else setError('Verification incomplete. Please try again.');
     } catch (e) {
       const ce = e as { errors?: { code?: string }[] };
       if (ce?.errors?.[0]?.code === 'verification_already_verified' && signUp?.status === 'complete') {
         await finish(signUp.createdSessionId);
+      } else if (ce?.errors?.[0]?.code === 'verification_already_verified' && signUp?.status === 'missing_requirements') {
+        setStep('username');
       } else {
         setError(clerkMsg(e));
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enter = async () => {
+    if (!isLoaded || check.state !== 'available' || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      const result = await signUp!.update({
+        username: check.name,
+        firstName: firstName.trim() || undefined,
+        lastName: lastName.trim() || undefined,
+      });
+      if (result.status === 'complete') await finish(result.createdSessionId);
+      else setError('Could not finish creating your account. Please try again.');
+    } catch (e) {
+      // Taken since the check: show Taken with fresh suggestions.
+      if (isUsernameTaken(e)) check.retry();
+      else setError(clerkMsg(e));
     } finally {
       setBusy(false);
     }
@@ -109,6 +126,21 @@ export default function SignUpScreen() {
       setError(clerkMsg(e));
     }
   };
+
+  if (step === 'username') {
+    return (
+      <OneLastThing
+        firstName={firstName} lastName={lastName} onFirstName={setFirstName} onLastName={setLastName}
+        username={username} onUsername={setUsername} check={check}
+        error={error} busy={busy} onSubmit={enter}
+        // Leaving keeps the verified email: the next sign-in comes back here.
+        onBack={() => {
+          dismissPendingSignUp();
+          if (router.canGoBack()) router.back(); else router.replace('/(auth)/sign-in' as never);
+        }}
+      />
+    );
+  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.screen}>
@@ -125,21 +157,6 @@ export default function SignUpScreen() {
             <OAuthButton provider="google" compact onPress={() => oauth('google')} />
           </View>
           <OrDivider label="or with email" />
-          <View style={st.row}>
-            <View style={{ flex: 1 }}>
-              <AuthField label="First name" value={firstName} onChange={setFirstName} autoCapitalize="words" textContentType="givenName" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AuthField label="Last name" value={lastName} onChange={setLastName} autoCapitalize="words" textContentType="familyName" />
-            </View>
-          </View>
-          <AuthField
-            label="Username" prefix="@" value={username}
-            onChange={v => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            trailing={<UsernameStatus state={unameState} />}
-            textContentType="username"
-          />
-          {unameState === 'invalid' && <Text style={st.hint}>At least 3 characters: lowercase letters, numbers and underscores.</Text>}
           <AuthField label="Email" value={email} onChange={setEmail} keyboard="email-address" textContentType="emailAddress" />
           <AuthField label="Password" value={password} onChange={setPassword} secure textContentType="newPassword" />
           <PasswordMeter password={password} />

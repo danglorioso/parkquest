@@ -7,7 +7,9 @@ import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { sanitizeUsername } from '@parkquest/types';
 import { Avatar } from '@/components/Avatar';
+import { UsernameMessage, UsernameTrailing, usernameTone, useUsernameCheck } from '@/components/AuthAtoms';
 import { SettingsTop, settingsStyles } from '@/components/SettingsKit';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
@@ -52,6 +54,13 @@ export default function ProfileSettings() {
   const [usernameError, setUsernameError] = useState('');
   const original = useRef({ firstName: '', lastName: '', username: '', bio: '' });
   const bioRef = useRef<TextInput>(null);
+  // The live check (same as One last thing); your own username counts as available.
+  const check = useUsernameCheck(username, {
+    first: firstName, last: lastName, current: original.current.username,
+    getToken: () => getTokenRef.current(),
+  });
+  const usernameChanged = username !== original.current.username;
+  const tone = usernameChanged ? usernameTone(check.state) : undefined;
 
   useEffect(() => {
     if (!user) return;
@@ -123,6 +132,8 @@ export default function ProfileSettings() {
   const save = async (after?: () => void) => {
     if (!user) return;
     if (username.trim().length < 3) { setUsernameError('Usernames need at least 3 characters'); return; }
+    // The field already says why.
+    if (usernameChanged && (check.state === 'taken' || check.state === 'reserved')) return;
     setError('');
     setUsernameError('');
     setSaving(true);
@@ -154,7 +165,11 @@ export default function ProfileSettings() {
         }),
       });
       if (!res.ok) {
-        const msg: string = (await res.json().catch(() => ({}))).error ?? 'Could not save';
+        const body: { error?: string; reason?: string; suggestions?: string[] } = await res.json().catch(() => ({}));
+        // Someone took it since the check: Taken, with suggestions.
+        if (body.reason === 'taken') { check.markTaken(body.suggestions ?? []); return; }
+        if (body.reason === 'reserved') { check.retry(); return; }
+        const msg = body.error ?? 'Could not save';
         if (msg.toLowerCase().includes('username')) setUsernameError(msg); else setError(msg);
         return;
       }
@@ -234,16 +249,23 @@ export default function ProfileSettings() {
             </View>
 
             <Field label="Username" error={usernameError}>
-              <View style={styles.usernameBox}>
+              <View style={[styles.usernameBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? C.visited : '#C04040' }]}>
                 <Text style={styles.at}>@</Text>
                 <TextInput
                   style={styles.usernameInput}
                   value={username}
-                  onChangeText={v => { setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, '')); setUsernameError(''); }}
-                  maxLength={20} placeholder="username" placeholderTextColor={C.inkMute}
+                  // A pasted "@Dan.Hikes" becomes "danhikes".
+                  onChangeText={v => { setUsername(sanitizeUsername(v)); setUsernameError(''); }}
+                  placeholder="username" placeholderTextColor={C.inkMute}
                   autoCapitalize="none" autoCorrect={false} textContentType="username"
                 />
+                {usernameChanged ? <View style={styles.usernameTrail}><UsernameTrailing state={check.state} /></View> : null}
               </View>
+              {usernameChanged ? (
+                <View style={{ paddingHorizontal: 4 }}>
+                  <UsernameMessage check={check} onPick={v => { setUsername(v); setUsernameError(''); }} />
+                </View>
+              ) : null}
             </Field>
 
             <Field label="Bio">
@@ -300,6 +322,7 @@ const styles = StyleSheet.create({
   },
   at: { fontSize: 16, fontWeight: '600', color: C.inkMute },
   usernameInput: { flex: 1, paddingLeft: 2, paddingRight: 14, paddingVertical: 12, fontSize: 16, color: C.ink },
+  usernameTrail: { paddingRight: 14 },
   bio: { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 },
   count: { alignSelf: 'flex-end', fontSize: 12, color: C.inkMute, paddingHorizontal: 4 },
   error: { fontSize: 13, color: '#E5484D', paddingHorizontal: 4 },

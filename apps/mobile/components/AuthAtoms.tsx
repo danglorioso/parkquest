@@ -7,8 +7,13 @@ import { GlassButton } from '@/components/GlassButton';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
+import {
+  isReservedUsername, sanitizeUsername, USERNAME_MIN, type UsernameCheck,
+} from '@parkquest/types';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
+const GOOD = C.visited;
+const BAD = '#C04040';
 
 // Shared form atoms for the auth flow (sign-in landing, login, sign-up).
 // One source of truth so fields, buttons, and error boxes look identical
@@ -74,20 +79,27 @@ export function AppleIcon({ size = 16, color }: { size?: number; color?: string 
 /** A field with its label above (sentence case), and an optional Show toggle. */
 export function AuthField({
   label, value, onChange, secure = false, keyboard, autoFocus = false,
-  autoCapitalize = 'none', textContentType, placeholder, prefix, trailing, onSubmit,
+  autoCapitalize = 'none', textContentType, placeholder, prefix, trailing, onSubmit, tone, inputRef: outerRef,
 }: {
   label: string; value: string; onChange: (v: string) => void;
   secure?: boolean; keyboard?: TextInputProps['keyboardType']; autoFocus?: boolean;
   autoCapitalize?: TextInputProps['autoCapitalize']; textContentType?: TextInputProps['textContentType'];
   placeholder?: string; prefix?: string; trailing?: React.ReactNode; onSubmit?: () => void;
+  /** Green or red border (the username check). */
+  tone?: 'good' | 'bad';
+  inputRef?: React.RefObject<TextInput | null>;
 }) {
   const T = useColors();
-  const inputRef = useRef<TextInput>(null);
+  const ownRef = useRef<TextInput>(null);
+  const inputRef = outerRef ?? ownRef;
   const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       <Text style={st.authLabel}>{label}</Text>
-      <Pressable style={st.authBox} onPress={() => inputRef.current?.focus()}>
+      <Pressable
+        style={[st.authBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? GOOD : BAD }]}
+        onPress={() => inputRef.current?.focus()}
+      >
         {prefix ? <Text style={st.authPrefix}>{prefix}</Text> : null}
         <TextInput
           ref={inputRef}
@@ -251,49 +263,154 @@ export function PasswordMeter({ password }: { password: string }) {
   );
 }
 
-export type UsernameState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+export type UsernameState = 'idle' | 'checking' | 'available' | 'taken' | 'reserved' | 'invalid' | 'error';
 
-/** Live "Available" check for a username (GET /api/username-available), debounced. */
-export function useUsernameCheck(username: string): UsernameState {
-  const [state, setState] = useState<UsernameState>('idle');
-  useEffect(() => {
-    const u = username.trim().toLowerCase();
-    if (!u) { setState('idle'); return; }
-    if (!/^[a-z0-9_]{3,30}$/.test(u)) { setState('invalid'); return; }
-    setState('checking');
-    let active = true;
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch(`${WEB}/api/username-available?u=${encodeURIComponent(u)}`);
-        const body = res.ok ? await res.json() : null;
-        if (active) setState(body ? (body.available ? 'available' : 'taken') : 'idle');
-      } catch {
-        if (active) setState('idle');
-      }
-    }, 400);
-    return () => { active = false; clearTimeout(t); };
-  }, [username]);
-  return state;
+export interface UsernameCheckState {
+  state: UsernameState;
+  /** The (cleaned) name the state is about. */
+  name: string;
+  /** Free names to offer when this one is taken, already checked by the server. */
+  suggestions: string[];
+  retry: () => void;
+  /** A save found the name gone after all: show Taken with these. */
+  markTaken: (suggestions?: string[]) => void;
 }
 
-/** The status shown inside the username field. */
-export function UsernameStatus({ state }: { state: UsernameState }) {
+/**
+ * The live username check (GET /api/username/check), 400ms after the last
+ * keystroke. Under 3 characters nothing is sent, and only the latest answer
+ * counts. `current` is the account's own username, which always counts as
+ * available. `first`/`last` shape the suggestions. Pass `getToken` when signed
+ * in (Settings): the server then never calls your own name taken.
+ */
+export function useUsernameCheck(username: string, opts: {
+  first?: string; last?: string; current?: string | null; getToken?: () => Promise<string | null>;
+} = {}): UsernameCheckState {
+  const [result, setResult] = useState<{ state: UsernameState; name: string; suggestions: string[] }>(
+    { state: 'idle', name: '', suggestions: [] },
+  );
+  const [attempt, setAttempt] = useState(0);
+  // Read when the request goes out: names typed meanwhile shouldn't re-run
+  // the check, and getToken must never be a dependency (CLAUDE.md).
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const latest = useRef(0);
+
+  useEffect(() => {
+    const u = sanitizeUsername(username);
+    const id = ++latest.current;
+    const done = (state: UsernameState, suggestions: string[] = []) => setResult({ state, name: u, suggestions });
+    if (u.length < USERNAME_MIN) { done('idle'); return; }
+    const current = optsRef.current.current?.toLowerCase();
+    if (current && u === current) { done('available'); return; }
+    if (isReservedUsername(u)) { done('reserved'); return; }
+    done('checking');
+    const t = setTimeout(async () => {
+      try {
+        const { first, last, getToken } = optsRef.current;
+        const qs = new URLSearchParams({ u });
+        if (first?.trim()) qs.set('first', first.trim());
+        if (last?.trim()) qs.set('last', last.trim());
+        const tok = getToken ? await getToken().catch(() => null) : null;
+        const res = await fetch(`${WEB}/api/username/check?${qs}`, tok ? { headers: { Authorization: `Bearer ${tok}` } } : undefined);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as UsernameCheck;
+        if (id !== latest.current) return;
+        if (body.available) done('available');
+        else done(body.reason === 'reserved' ? 'reserved' : body.reason === 'invalid' ? 'invalid' : 'taken', body.suggestions ?? []);
+      } catch {
+        if (id === latest.current) done('error');
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [username, attempt]);
+
+  return {
+    ...result,
+    retry: () => setAttempt(n => n + 1),
+    markTaken: (suggestions = []) => setResult(r => ({ state: 'taken', name: r.name, suggestions })),
+  };
+}
+
+export function usernameTone(state: UsernameState): 'good' | 'bad' | undefined {
+  if (state === 'available') return 'good';
+  if (state === 'taken' || state === 'reserved') return 'bad';
+  return undefined;
+}
+
+/** Spinner, green check or red ✕ at the end of the username field. */
+export function UsernameTrailing({ state }: { state: UsernameState }) {
   if (state === 'checking') return <ActivityIndicator size="small" color={C.inkMute} />;
-  if (state === 'available') {
-    return (
-      <View style={st.unameRow}>
-        <Ionicons name="checkmark" size={15} color={C.visited} />
-        <Text style={[st.unameText, { color: C.visited }]}>Available</Text>
-      </View>
-    );
-  }
-  if (state === 'taken') return <Text style={[st.unameText, { color: '#C04040' }]}>Taken</Text>;
+  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessibilityLabel="Available" />;
+  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessibilityLabel="Not available" />;
   return null;
 }
 
+export const USERNAME_RULE = 'Lowercase letters, numbers and underscores. At least 3 characters.';
+
+/** The line under the username field: the rule, or what the check found. */
+export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; onPick: (name: string) => void }) {
+  const T = useColors();
+  const { state, name, suggestions, retry } = check;
+  if (state === 'available') return <Text style={[st.unameMsg, { color: GOOD }]}>@{name} is available</Text>;
+  if (state === 'reserved') return <Text style={[st.unameMsg, { color: BAD }]}>That username is reserved.</Text>;
+  if (state === 'taken') {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={[st.unameMsg, { color: BAD }]}>@{name} is taken.</Text>
+        {suggestions.length > 0 && (
+          <View style={st.suggestRow}>
+            {suggestions.map(s => (
+              <TouchableOpacity key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
+                <Text style={[st.suggestionText, { color: T.primary }]}>@{s}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  }
+  if (state === 'error') {
+    return (
+      <View style={st.unameRow}>
+        <Text style={st.unameMsg}>Couldn&apos;t check right now</Text>
+        <TouchableOpacity onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
+          <Text style={[st.unameMsg, { color: T.primary, fontWeight: '700' }]}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  return <Text style={[st.unameMsg, state === 'invalid' && { color: BAD }]}>{USERNAME_RULE}</Text>;
+}
+
+/** The username field for the auth flow: muted "@", the live check, suggestions. */
+export function UsernameField({ value, onChange, check, autoFocus = false, onSubmit }: {
+  value: string; onChange: (v: string) => void; check: UsernameCheckState; autoFocus?: boolean; onSubmit?: () => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <AuthField
+        label="Username" prefix="@" value={value}
+        // A pasted "@Dan.Hikes" becomes "danhikes".
+        onChange={v => onChange(sanitizeUsername(v))}
+        tone={usernameTone(check.state)}
+        trailing={<UsernameTrailing state={check.state} />}
+        textContentType="username" autoFocus={autoFocus} onSubmit={onSubmit}
+      />
+      <UsernameMessage check={check} onPick={onChange} />
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
-  unameRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  unameText: { fontSize: 13, fontWeight: '700' },
+  unameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  unameMsg: { fontSize: 13, lineHeight: 18, color: C.inkMute },
+  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestion: {
+    height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+  },
+  suggestionText: { fontSize: 14, fontWeight: '700' },
   authLabel: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
   authBox: {
     height: 52, borderRadius: 14, paddingHorizontal: 14,

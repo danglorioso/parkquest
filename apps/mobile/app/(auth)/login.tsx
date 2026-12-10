@@ -1,6 +1,6 @@
 import {
   KeyboardAvoidingView, Platform, ScrollView,
-  StyleSheet, Text, TouchableOpacity, View,
+  StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,6 +34,7 @@ export default function LoginScreen() {
   const [error,     setError]     = useState('');
 
   const mounted = useRef(true);
+  const fgPwRef = useRef<TextInput>(null);
   useEffect(() => () => { mounted.current = false; }, []);
 
   // Steps back within this screen (mfa/forgot_verify/forgot_email all lead
@@ -77,12 +78,13 @@ export default function LoginScreen() {
     finally { if (mounted.current) setBusy(false); }
   };
 
-  const handleMfa = async () => {
-    if (!isLoaded) return;
+  // Also runs on the sixth digit (typed, pasted or filled from Mail).
+  const handleMfa = async (code = mfaCode) => {
+    if (!isLoaded || code.length < 6 || busy) return;
     setError('');
     setBusy(true);
     try {
-      const result = await signIn!.attemptSecondFactor({ strategy: 'email_code', code: mfaCode });
+      const result = await signIn!.attemptSecondFactor({ strategy: 'email_code', code });
       if (!mounted.current) return;
       if (result.status === 'complete') {
         markLastAuthStrategy('password', email);
@@ -169,9 +171,9 @@ export default function LoginScreen() {
         </>}
 
         {step === 'mfa' && <>
-          <CodeBoxes value={mfaCode} onChange={setMfaCode} />
+          <CodeBoxes value={mfaCode} onChange={setMfaCode} onComplete={v => handleMfa(v)} />
           {error ? <ErrorBox msg={error} /> : null}
-          <AuthButton label="Verify" onPress={handleMfa} loading={busy} disabled={mfaCode.length < 6} />
+          <AuthButton label="Verify" onPress={() => handleMfa()} loading={busy} disabled={mfaCode.length < 6} />
         </>}
 
         {step === 'forgot_email' && <>
@@ -181,8 +183,9 @@ export default function LoginScreen() {
         </>}
 
         {step === 'forgot_verify' && <>
-          <CodeBoxes value={fgCode} onChange={setFgCode} />
-          <AuthField label="New password" value={fgPw} onChange={setFgPw} secure textContentType="newPassword" />
+          {/* The new password is on the same screen, so the sixth digit moves there instead of submitting. */}
+          <CodeBoxes value={fgCode} onChange={setFgCode} onComplete={() => fgPwRef.current?.focus()} />
+          <AuthField label="New password" value={fgPw} onChange={setFgPw} secure textContentType="newPassword" inputRef={fgPwRef} />
           <PasswordMeter password={fgPw} />
           {error ? <ErrorBox msg={error} /> : null}
           <AuthButton label="Reset password" onPress={handleForgotReset} loading={busy} disabled={fgCode.length < 6 || !fgPw} />

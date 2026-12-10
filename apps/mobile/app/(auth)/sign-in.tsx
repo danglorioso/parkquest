@@ -1,6 +1,5 @@
 import {
-  KeyboardAvoidingView, LayoutAnimation, Linking, Platform, ScrollView, StyleSheet, Text,
-  TouchableOpacity, View, useColorScheme,
+  LayoutAnimation, Linking, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,9 +8,11 @@ import { useOAuth, useSignUp, useUser } from '@clerk/clerk-expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
-  AuthButton, AuthField, AuthHeader, clerkMsg, ErrorBox, GlassBack, OAuthButton, OrDivider,
-  TermsCheckbox, UsernameStatus, useUsernameCheck,
+  AuthButton, clerkMsg, ErrorBox, OAuthButton, OrDivider, useUsernameCheck,
 } from '@/components/AuthAtoms';
+import {
+  dismissPendingSignUp, isUsernameTaken, OneLastThing, pendingSignUpDismissed,
+} from '@/components/OneLastThing';
 import { Avatar } from '@/components/Avatar';
 import { DuskScene } from '@/components/DuskScene';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -27,6 +28,8 @@ const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 // - Returning (an account was used on this phone before): "Welcome back", the
 //   last account with one-tap Continue, and Use another account.
 // - A new Apple or Google account still needs a username: "One last thing."
+//   So does a sign-up left there earlier (Apple, Google or a verified email):
+//   it comes back to the step here at the next sign-in.
 
 function TermsLine() {
   const T = useColors();
@@ -71,7 +74,7 @@ export default function LandingScreen() {
   const T = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
-  const { signUp, setActive } = useSignUp();
+  const { signUp, setActive, isLoaded: signUpLoaded } = useSignUp();
   const { startOAuthFlow: googleFlow } = useOAuth({ strategy: 'oauth_google' });
   const { startOAuthFlow: appleFlow  } = useOAuth({ strategy: 'oauth_apple' });
 
@@ -88,6 +91,8 @@ export default function LandingScreen() {
   const pendingOAuthSignUpRef = useRef<any>(null);
   const pendingSetActiveRef   = useRef<((params: any) => Promise<void>) | null>(null);
   const pendingOAuthProviderRef = useRef<'google' | 'apple' | null>(null);
+  // A sign-up resumed from email (its Terms were ticked on Create account).
+  const pendingEmailRef = useRef<string | null>(null);
 
   useEffect(() => {
     getLastAccount().then(setLastAccount);
@@ -135,8 +140,9 @@ export default function LandingScreen() {
         pendingOAuthSignUpRef.current = oauthSU;
         pendingSetActiveRef.current = (sa ?? setActive) as any;
         pendingOAuthProviderRef.current = provider;
-        // Apple/Google already supplied name via the identity token — use it
-        // instead of asking the user to type it again (App Review 4.8 / HIG).
+        pendingEmailRef.current = null;
+        // Apple/Google already supplied name via the identity token: filled
+        // in, so nobody types it again (App Review 4.8 / HIG).
         const su = oauthSU as any;
         setFirstName(su?.firstName ?? '');
         setLastName(su?.lastName ?? '');
@@ -154,9 +160,17 @@ export default function LandingScreen() {
     }
   };
 
+  const check = useUsernameCheck(username, { first: firstName, last: lastName });
+  const askTerms = pendingEmailRef.current === null;
+
+  const markStrategy = () => {
+    if (pendingEmailRef.current !== null) markLastAuthStrategy('password', pendingEmailRef.current);
+    else markLastAuthStrategy(pendingOAuthProviderRef.current ?? 'google');
+  };
+
   const handleUsername = async () => {
-    const uname = username.toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (uname.length < 3) return;
+    if (check.state !== 'available' || (askTerms && !agreedToTerms) || busy) return;
+    const uname = check.name;
     setError('');
     setBusy(true);
     // Apple/Google-supplied names are pre-filled and submitted as they are.
@@ -173,12 +187,12 @@ export default function LandingScreen() {
           setError('Could not finish sign-up. Please try again.');
           return;
         }
-        markLastAuthStrategy(pendingOAuthProviderRef.current ?? 'google');
+        markStrategy();
         // A new account: onboarding next (lib/onboarding.ts).
         markOnboardingPending();
         await sa!({ session: result.createdSessionId });
       } else if (user) {
-        markLastAuthStrategy(pendingOAuthProviderRef.current ?? 'google');
+        markStrategy();
         await user.update({ username: uname, ...nameFields });
       } else {
         setError('Account not ready yet. Please try again.');
@@ -186,13 +200,39 @@ export default function LandingScreen() {
       }
       router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
     } catch (e) {
-      setError(clerkMsg(e));
+      // Taken since the check: show Taken with fresh suggestions.
+      if (isUsernameTaken(e)) check.retry();
+      else setError(clerkMsg(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const unameState = useUsernameCheck(username);
+  // A sign-up left on One last thing (here or on Create account) comes back
+  // to it: Clerk keeps it on this device until it expires.
+  const resumeChecked = useRef(false);
+  useEffect(() => {
+    if (!signUpLoaded || !signUp || resumeChecked.current) return;
+    resumeChecked.current = true;
+    if (pendingSignUpDismissed() || signUp.status !== 'missing_requirements') return;
+    if (!signUp.missingFields.includes('username')) return;
+    const viaEmail = signUp.verifications.emailAddress.status === 'verified' && !!signUp.emailAddress;
+    const external = signUp.verifications.externalAccount;
+    const viaOAuth = external.status === 'verified';
+    if (!viaEmail && !viaOAuth) return;
+    pendingOAuthSignUpRef.current = signUp;
+    pendingSetActiveRef.current = setActive as any;
+    if (viaOAuth) {
+      pendingEmailRef.current = null;
+      pendingOAuthProviderRef.current = external.strategy === 'oauth_apple' ? 'apple' : 'google';
+    } else {
+      pendingEmailRef.current = signUp.emailAddress;
+    }
+    setFirstName(signUp.firstName ?? '');
+    setLastName(signUp.lastName ?? '');
+    setMode('username');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signUpLoaded, signUp?.id]);
 
   // Create account's Apple and Google buttons come here to run the same flow.
   const { oauth } = useLocalSearchParams<{ oauth?: 'apple' | 'google' }>();
@@ -207,37 +247,14 @@ export default function LandingScreen() {
 
   if (mode === 'username') {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
-        <ScrollView contentContainerStyle={[styles.form, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
-          <GlassBack onPress={() => { setMode('landing'); setError(''); }} />
-          <AuthHeader title="One last thing." sub="Choose a username for your profile. Lowercase letters, numbers and underscores." />
-          <AuthField
-            label="Username" prefix="@" value={username} autoFocus
-            onChange={v => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            trailing={<UsernameStatus state={unameState} />}
-            textContentType="username"
-          />
-          {/* Apple and Google already gave a name: don't ask again (App Review 4.8). */}
-          {!(firstName && lastName) && (
-            <View style={styles.nameRow}>
-              <View style={{ flex: 1 }}>
-                <AuthField label="First name" value={firstName} onChange={setFirstName} autoCapitalize="words" textContentType="givenName" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <AuthField label="Last name" value={lastName} onChange={setLastName} autoCapitalize="words" textContentType="familyName" />
-              </View>
-            </View>
-          )}
-          <TermsCheckbox checked={agreedToTerms} onToggle={() => setAgreedToTerms(v => !v)} />
-          {error ? <ErrorBox msg={error} /> : null}
-          <AuthButton
-            label="Enter ParkQuest"
-            onPress={handleUsername}
-            loading={busy}
-            disabled={username.length < 3 || !agreedToTerms || unameState === 'taken'}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <OneLastThing
+        firstName={firstName} lastName={lastName} onFirstName={setFirstName} onLastName={setLastName}
+        username={username} onUsername={setUsername} check={check}
+        terms={askTerms ? { checked: agreedToTerms, onToggle: () => setAgreedToTerms(v => !v) } : undefined}
+        error={error} busy={busy} onSubmit={handleUsername}
+        // Leaving keeps the sign-up: the next sign-in comes back here.
+        onBack={() => { dismissPendingSignUp(); setMode('landing'); setError(''); }}
+      />
     );
   }
 
@@ -317,6 +334,4 @@ const styles = StyleSheet.create({
   textBtnLabel: { fontSize: 15, fontWeight: '700' },
   createLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft, marginTop: 2 },
   terms: { textAlign: 'center', fontSize: 12.5, lineHeight: 18, color: C.inkMute },
-  form: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 480, alignSelf: 'center' },
-  nameRow: { flexDirection: 'row', gap: 10 },
 });
