@@ -1,7 +1,8 @@
 import { and, desc, eq, notInArray } from 'drizzle-orm';
 import { MAX_DRAFTS, type DraftKind, type SaveVisitDraft, type VisitDraftEntry } from '@parkquest/types';
 import { db } from '@/lib/db';
-import { visitDrafts } from '@/lib/db/schema';
+import { posts, visitDrafts, visits } from '@/lib/db/schema';
+import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 
 const KINDS: DraftKind[] = ['visit', 'past_trips'];
 // Far more than a full log with a GPX route, which is limited to about 500 points.
@@ -76,7 +77,24 @@ export async function getDrafts(userId: string): Promise<VisitDraftEntry[]> {
   return rows.map((row) => ({ ...row, saved_at: row.saved_at.toISOString() }));
 }
 
-/** Saves or replaces a draft, then removes any past the newest MAX_DRAFTS. */
+/**
+ * A draft that edits a visit or post can only point at the signed-in person's
+ * own (v3.1 §3.1.2). The visit and post routes check this again on save.
+ */
+export async function ownsEditTargets(userId: string, visitId: number | null, postId: number | null) {
+  const [visit, post] = await Promise.all([
+    visitId === null ? null : db.select({ id: visits.id }).from(visits)
+      .where(and(eq(visits.id, visitId), eq(visits.clerk_user_id, userId))).limit(1),
+    postId === null ? null : db.select({ id: posts.id }).from(posts)
+      .where(and(eq(posts.id, postId), eq(posts.clerk_user_id, userId))).limit(1),
+  ]);
+  return (visit === null || visit.length > 0) && (post === null || post.length > 0);
+}
+
+/**
+ * Saves or replaces a draft, then removes any past the newest MAX_DRAFTS.
+ * Returns the drafts it removed, so their photos can be deleted.
+ */
 export async function saveDraft(userId: string, id: string, draft: Required<SaveVisitDraft>) {
   const fields = { ...draft, saved_at: new Date() };
   const newest = db
@@ -87,15 +105,39 @@ export async function saveDraft(userId: string, id: string, draft: Required<Save
     .limit(MAX_DRAFTS);
 
   // A batch is one transaction, so either both steps save or neither does.
-  await db.batch([
+  const [, removed] = await db.batch([
     db
       .insert(visitDrafts)
       .values({ clerk_user_id: userId, id, ...fields })
       .onConflictDoUpdate({ target: [visitDrafts.clerk_user_id, visitDrafts.id], set: fields }),
     db
       .delete(visitDrafts)
-      .where(and(eq(visitDrafts.clerk_user_id, userId), notInArray(visitDrafts.id, newest))),
+      .where(and(eq(visitDrafts.clerk_user_id, userId), notInArray(visitDrafts.id, newest)))
+      .returning({ draft: visitDrafts.draft }),
   ]);
+  return removed;
+}
+
+/**
+ * Deletes the photos of drafts that were pushed out by a newer one. A photo
+ * still used by a visit, a post or another draft is kept: a draft that edits a
+ * visit lists the visit's own photos too.
+ */
+export async function deleteRemovedDraftPhotos(userId: string, removed: { draft: Record<string, unknown> }[]) {
+  const urls = removed.flatMap(({ draft }) => extractPhotoUrls(draft.photos));
+  if (urls.length === 0) return;
+
+  const [visitRows, postRows, draftRows] = await Promise.all([
+    db.select({ photos: visits.photos, cover: visits.cover_photo }).from(visits).where(eq(visits.clerk_user_id, userId)),
+    db.select({ photos: posts.photos }).from(posts).where(eq(posts.clerk_user_id, userId)),
+    db.select({ draft: visitDrafts.draft }).from(visitDrafts).where(eq(visitDrafts.clerk_user_id, userId)),
+  ]);
+  const inUse = new Set([
+    ...visitRows.flatMap((v) => [...extractPhotoUrls(v.photos), ...(v.cover ? [v.cover] : [])]),
+    ...postRows.flatMap((p) => extractPhotoUrls(p.photos)),
+    ...draftRows.flatMap((d) => extractPhotoUrls(d.draft.photos)),
+  ]);
+  await deleteR2PhotosForUser(urls.filter((url) => !inUse.has(url)), userId);
 }
 
 export async function deleteDraft(userId: string, id: string) {
