@@ -450,11 +450,22 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Edit profile is now just the profile and email; its sign-in, password and delete parts moved to Sign-in & security.
     - Not on the web yet: the app's 3-step email change with code boxes (Edit profile still sends Clerk's verification link), and the map's Home button going back to the saved view (the app does that).
   - Checked in headless Chrome signed in as pqtest: Friends (pqtest has no friends or requests, so suggestions and the empty list), every Settings page, and the map opening on a saved view (the preferences response was stubbed in the page). No switch was saved and nothing was connected, revoked or deleted.
-- [ ] **39. Public signed-out pages**
-  - [ ] Park, parks list, map, contact, terms, privacy
-  - [ ] Redaction checked against the API, not just the UI
+- [x] **39. Public signed-out pages**
+  - [x] Park, parks list, map, contact, terms, privacy
+    - Header (`components/public/PublicNav.tsx`): logo, the ⌘K palette (parks only signed out; it replaced the header's own search), Parks · Map · Get the app · Contact, a Sign in pill and an orange "Create free account". Any page can open its dialogs with `openAuth()` (`lib/authModal.client.ts`).
+    - The green sign-up banner (`components/public/SignUpBanner.tsx`) is in the page flow at the bottom of the parks list, park page and map, so it never covers content (it was fixed over the bottom before). Not on contact or the legal pages.
+    - Park page: "N ParkQuest members have visited. Sign up to see if your friends have." (no faces), Log a visit and Bucket list open Create account with "Free account needed", and the rail's Community shows the real total and "Sign up to see all N posts". Match %, the status stats and Your visits were already hidden.
+    - Parks list: "Every park, one place / Parks / 64 National Parks · 300+ Park Areas", no status, sentence-case filters. Map: every pin one color and "All parks · Sign up to color in your visits" instead of the legend.
+    - Contact (`app/support/page.tsx`): the same Formspree form and field names; the inquiry type as pills, sentence-case labels, a success state, and a rail with Quick answers, the Report/Block note and Get the app. Signed in it's in the app's shell.
+    - Terms and Privacy (`components/public/LegalLayout.tsx`): the public header, a sticky "On this page" list, sentence-case section titles without numbers, and Terms · Privacy · Contact at the bottom. The legal text is unchanged.
+  - [x] Redaction checked against the API, not just the UI
     - Show "Sign up to see all N posts" with `community_total` from `/api/parks/[park_code]/posts`
+      - Done (the API already returned it).
     - Once the new landing page replaces the old one, remove `/api/public/showcase`
+      - Not yet: `/` is still the old landing (`AuthHeroLayout` reads it). Session 40.
+    - Checked signed out against the dev server: park posts come back as "ParkQuest member" with no avatar, name, ID or date, text cut to 140 characters with names hidden, and one photo; visitors return only a count; feed, visits, friends, badges, preferences and other people's profiles by ID answer 401, and people search returns nothing.
+    - Dan to decide: signed out, `/u/{handle}` still goes to the old public profile, and `/api/users/{handle}` returns that person's recent posts with their name and dates (it's their own public page). Park pages redact the same posts.
+  - Checked in headless Chrome signed out: the parks list, Zion, the map, contact and Terms. Not checked: the Create account dialog from Log a visit, sending the contact form (it emails), and Contact inside the signed-in shell.
 - [ ] **40. Sign-in, create account, onboarding** (`Dialog`)
 - [ ] **41. Admin, part 1**
   - [ ] Admin shell: gold admin accent, sticky "Admin mode" bar, Exit admin
