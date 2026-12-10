@@ -109,8 +109,21 @@ export async function POST(request: Request) {
   const recipientIds = recipients.map(r => r.clerk_user_id);
 
   if (dryRun) {
+    // How many of them can get the push too (an app token or a web push
+    // subscription); everyone gets the in-app notification.
+    let pushCount = 0;
+    if (recipientIds.length > 0) {
+      const res = await db.execute(sql`
+        SELECT COUNT(DISTINCT u)::int AS n FROM (
+          SELECT clerk_user_id AS u FROM expo_push_tokens
+          UNION ALL SELECT clerk_user_id FROM push_subscriptions
+        ) t WHERE u IN ${recipientIds}
+      `);
+      pushCount = Number((res.rows[0] as { n: number }).n);
+    }
     return NextResponse.json({
       recipient_count: recipients.length,
+      push_count: pushCount,
       preview: recipients.slice(0, PREVIEW_LIMIT),
     });
   }
@@ -144,7 +157,8 @@ export async function GET() {
       metadata->>'title' AS title,
       metadata->>'audience_label' AS audience_label,
       MIN(created_at) AS sent_at,
-      COUNT(*)::int AS recipient_count
+      COUNT(*)::int AS recipient_count,
+      COUNT(*) FILTER (WHERE read)::int AS read_count
     FROM notifications
     WHERE type = 'system' AND actor_id IS NULL
     GROUP BY metadata->>'message', metadata->>'title', metadata->>'audience_label', date_trunc('minute', created_at)
@@ -153,6 +167,6 @@ export async function GET() {
   `);
 
   return NextResponse.json({
-    broadcasts: rows.rows as { message: string; title: string | null; audience_label: string | null; sent_at: string; recipient_count: number }[],
+    broadcasts: rows.rows as { message: string; title: string | null; audience_label: string | null; sent_at: string; recipient_count: number; read_count: number }[],
   });
 }
