@@ -1,79 +1,61 @@
-import { eq, desc, sql } from 'drizzle-orm';
-import { currentUser } from '@clerk/nextjs/server';
-import { db } from '@/lib/db';
-import { posts, userProfiles, parks, visits } from '@/lib/db/schema';
+import { redirect } from 'next/navigation';
+import { requireAdmin } from '@/lib/admin';
+import { parseAdminRange } from '@/lib/adminRange';
+import { POST_FILTERS, getAdminPosts, type PostFilter } from '@/lib/adminPosts';
+import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, dayLabel, fmt } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
-import { PostsFeed } from './PostsFeed';
-import type { FeedPost } from '@/components/PostCard';
+import { PostTile } from './PostTile';
 
-const PAGE_SIZE = 10;
+// v3 redesign admin Posts (session 42): the range's posts as a 4-column
+// photo grid, with Open and Delete on hover.
 
-export default async function AdminPostsPage({
-  searchParams,
-}: { searchParams: Promise<{ page?: string }> }) {
-  const params = await searchParams;
-  const page = Math.max(1, Number(params.page) || 1);
-  const offset = (page - 1) * PAGE_SIZE;
-  const admin = await currentUser();
+export const dynamic = 'force-dynamic';
 
-  const rows = await db
-    .select({
-      id: posts.id,
-      caption: posts.caption,
-      photos: posts.photos,
-      park_code: posts.park_code,
-      visit_id: posts.visit_id,
-      quoted_post_id: posts.quoted_post_id,
-      badge_id: posts.badge_id,
-      created_at: posts.created_at,
-      clerk_user_id: posts.clerk_user_id,
-      park_name: parks.name,
-      username: userProfiles.username,
-      display_name: userProfiles.display_name,
-      avatar_url: userProfiles.avatar_url,
-      like_count: sql<number>`(SELECT COUNT(*)::int FROM likes WHERE likes.post_id = ${posts.id})`,
-      comment_count: sql<number>`(SELECT COUNT(*)::int FROM comments WHERE comments.post_id = ${posts.id})`,
-      liked_by_me: sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${admin?.id ?? ''})`,
-      visit_date: visits.visited_date,
-      visit_rating: visits.rating,
-      visit_activities: visits.activities,
-      visit_weather: visits.weather_conditions,
-      visit_crowd: visits.crowd,
-      visit_difficulty: visits.difficulty,
-      visit_companion_count: sql<number>`COALESCE(jsonb_array_length(${visits.companions}), 0)`,
-      visit_companion_names: sql<Array<{ username: string; display_name: string | null; avatar_url: string | null }> | null>`(SELECT json_agg(json_build_object('username', up.username, 'display_name', up.display_name, 'avatar_url', up.avatar_url)) FROM user_profiles up WHERE up.clerk_user_id = ANY(SELECT jsonb_array_elements_text(${visits.companions})))`,
-      visit_highlight: visits.highlight,
-      visit_title: visits.title,
-    })
-    .from(posts)
-    .leftJoin(parks, eq(posts.park_code, parks.park_code))
-    .leftJoin(userProfiles, eq(posts.clerk_user_id, userProfiles.clerk_user_id))
-    .leftJoin(visits, eq(posts.visit_id, visits.id))
-    .orderBy(desc(posts.created_at))
-    .limit(PAGE_SIZE + 1)
-    .offset(offset);
-
-  const hasMore = rows.length > PAGE_SIZE;
-  const items: FeedPost[] = rows.slice(0, PAGE_SIZE).map(p => ({
-    ...p,
-    photos: Array.isArray(p.photos) ? p.photos.map(ph => ph.url) : null,
-    created_at: p.created_at ? p.created_at.toISOString() : new Date().toISOString(),
-    visit_date: p.visit_date ? p.visit_date.toISOString() : null,
-    quoted_post_id: p.quoted_post_id,
-    quoted_post: null,
-    is_friend_post: false,
-  }));
+export default async function AdminPostsPage({ searchParams }: { searchParams: Promise<{ range?: string; filter?: string; page?: string }> }) {
+  if (!(await requireAdmin())) redirect('/');
+  const sp = await searchParams;
+  const range = parseAdminRange(sp.range);
+  const filter: PostFilter = POST_FILTERS.some(f => f.key === sp.filter) ? (sp.filter as PostFilter) : 'all';
+  const page = Math.max(1, Number(sp.page) || 1);
+  const d = await getAdminPosts(range, filter, page);
+  const b = d.bounds;
+  const since = `Since ${dayLabel(b.start, true)}`;
+  const q = (f: PostFilter) => `?range=${range}${f === 'all' ? '' : `&filter=${f}`}`;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">Posts</h1>
-        <p className="mt-1 text-sm text-ink-mute">Most recent first.</p>
+    <>
+      <AdminPageHeader
+        title="Posts"
+        subtitle={<>Everything shared in {b.label.toLowerCase()}, newest first</>}
+        actions={<RangeControl value={range} basePath="/admin/posts" query={filter === 'all' ? '' : `&filter=${filter}`} />}
+      />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <StatStrip>
+          <StatTile label="Posts" value={fmt(d.tiles.posts.cur)} compare={<Comparison {...d.tiles.posts} priorLabel={b.priorLabel} fallback={since} />} />
+          <StatTile label="People posting" value={fmt(d.tiles.posters.cur)} compare={<Comparison {...d.tiles.posters} priorLabel={b.priorLabel} fallback={since} />} />
+          <StatTile label="Likes" value={fmt(d.tiles.likes.cur)} compare={<Comparison {...d.tiles.likes} priorLabel={b.priorLabel} fallback={since} />} />
+          <StatTile label="Comments" value={fmt(d.tiles.comments.cur)} compare={<Comparison {...d.tiles.comments} priorLabel={b.priorLabel} fallback={since} />} />
+          <StatTile label="Reported, open" value={fmt(d.openReported)} href={d.openReported ? '/admin/reports' : undefined}
+            compare={<div style={{ fontSize: 12.5, color: d.openReported ? 'var(--destructive)' : 'var(--ink-mute)', fontWeight: d.openReported ? 650 : 500 }}>{d.openReported ? 'Waiting in Reports' : 'All clear'}</div>} />
+        </StatStrip>
+
+        <Chips label="Filter" items={POST_FILTERS.map(f => ({ key: f.key, label: f.label, count: d.counts[f.key], href: `/admin/posts${q(f.key)}`, on: f.key === filter }))} />
+
+        <Panel>
+          {d.posts.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>No posts here in {b.label.toLowerCase()}.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-3 lg:grid-cols-4">
+              {d.posts.map(p => <PostTile key={p.id} post={p} />)}
+            </div>
+          )}
+          {(page > 1 || d.hasMore) && (
+            <div style={{ marginTop: 16 }}>
+              <Pagination page={page} hasMore={d.hasMore} basePath="/admin/posts" extraParams={q(filter).replace(/^\?/, '&')} />
+            </div>
+          )}
+        </Panel>
       </div>
-
-      <PostsFeed initialPosts={items} />
-
-      <Pagination page={page} hasMore={hasMore} basePath="/admin/posts" />
-    </div>
+    </>
   );
 }

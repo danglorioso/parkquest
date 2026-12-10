@@ -239,10 +239,11 @@ export async function getPerson(username: string): Promise<PersonDetail | null> 
         (SELECT COUNT(*)::int FROM blocks WHERE blocked_id = ${id}) AS blocked_by
     `),
     db.execute(sql`
-      SELECT po.id, po.photos->0->>'url' AS photo, po.caption, p.name AS park, ${ISO('po.created_at')} AS created_at,
+      SELECT po.id, COALESCE(NULLIF(po.photos->0->>'url', ''), CASE WHEN jsonb_typeof(po.photos->0) = 'string' THEN NULLIF(po.photos->>0, '') END, NULLIF(v.cover_photo, ''), v.photos->>0) AS photo,
+             COALESCE(NULLIF(po.caption, ''), NULLIF(v.highlight, '')) AS caption, p.name AS park, ${ISO('po.created_at')} AS created_at,
              (SELECT COUNT(*)::int FROM likes l WHERE l.post_id = po.id) AS likes,
              (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = po.id) AS comments
-      FROM posts po LEFT JOIN parks p ON p.park_code = po.park_code
+      FROM posts po LEFT JOIN parks p ON p.park_code = po.park_code LEFT JOIN visits v ON v.id = po.visit_id
       WHERE po.clerk_user_id = ${id}
       ORDER BY po.created_at DESC LIMIT 12
     `),
