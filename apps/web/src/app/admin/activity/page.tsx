@@ -82,7 +82,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
             unit={b.unit}
             noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
             average={b.unit === 'day' ? 7 : undefined}
-            idle={<>{fmt(total)} in {b.label.toLowerCase()} · {perUnit >= 10 ? Math.round(perUnit) : perUnit.toFixed(1)} a {b.unit} on average</>}
+            idle={<>{fmt(total)} in {b.label.toLowerCase()} · {perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a {b.unit} on average</>}
           />
         </Panel>
 
