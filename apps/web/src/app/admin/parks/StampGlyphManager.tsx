@@ -50,9 +50,9 @@ function parseGlyphSvg(text: string): CustomStampGlyph | string {
   return { viewBox, paths };
 }
 
-export default function StampGlyphManager() {
+export default function StampGlyphManager({ parkCode }: { /** Fixes the park (the per-park editor) and hides the picker. */ parkCode?: string } = {}) {
   const [parks, setParks] = useState<ParkRow[] | null>(null);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(parkCode ?? '');
   const [pendingGlyph, setPendingGlyph] = useState<CustomStampGlyph | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +124,7 @@ export default function StampGlyphManager() {
       subtitle="Upload a square SVG icon (a monument, landmark, or symbol from the park) to replace the center art on that park's passport stamp. Works best with solid/filled icons — only <path> elements are read, and outline-only icons won't render."
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        {!parkCode && (
         <select
           className={`${fieldClass} sm:max-w-xs`}
           value={selected}
@@ -136,6 +137,7 @@ export default function StampGlyphManager() {
             </option>
           ))}
         </select>
+        )}
 
         {selectedPark && (
           <div className="flex flex-1 flex-wrap items-start gap-6 rounded-xl border border-hairline p-4">

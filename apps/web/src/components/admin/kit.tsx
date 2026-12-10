@@ -303,3 +303,16 @@ export const REASON_LABEL: Record<string, string> = {
   spam: "Spam", harassment: "Harassment", inappropriate: "Inappropriate", impersonation: "Impersonation",
   misleading: "Misleading or fake", blocked: "Blocked by someone", other: "Other",
 };
+
+/** A 1–5 average as five dots ("crowd", "difficulty"). */
+export function Dots({ value, label }: { value: number | null; label: string }) {
+  if (value == null) return <span style={{ color: "var(--ink-mute)" }}>—</span>;
+  const filled = Math.round(value);
+  return (
+    <span title={`${label} ${value.toFixed(1)} of 5`} aria-label={`${label} ${value.toFixed(1)} of 5`} style={{ display: "inline-flex", gap: 3 }}>
+      {[1, 2, 3, 4, 5].map(i => (
+        <span key={i} style={{ width: 7, height: 7, borderRadius: 99, background: i <= filled ? "var(--ink-soft)" : "var(--surface-alt)", border: i <= filled ? "none" : "0.5px solid var(--hairline)" }} />
+      ))}
+    </span>
+  );
+}

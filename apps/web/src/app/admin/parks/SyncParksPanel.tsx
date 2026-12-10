@@ -20,10 +20,14 @@ function changeKey(c: Change) {
   return `${c.park_code}:${c.field}`;
 }
 
-export default function SyncParksPanel() {
-  const [changes, setChanges] = useState<Change[] | null>(null);
-  const [drift, setDrift] = useState<DesignationDrift[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+export default function SyncParksPanel({ initial, onApplied }: {
+  /** A check the caller already ran (the Parks page's NPS banner), so the panel opens with it. */
+  initial?: { changes: Change[]; drift: DesignationDrift[] };
+  onApplied?: () => void;
+} = {}) {
+  const [changes, setChanges] = useState<Change[] | null>(initial?.changes ?? null);
+  const [drift, setDrift] = useState<DesignationDrift[]>(initial?.drift ?? []);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set((initial?.changes ?? []).map(changeKey)));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -87,6 +91,7 @@ export default function SyncParksPanel() {
     setResult(body);
     setChanges(null);
     setSelected(new Set());
+    onApplied?.();
   };
 
   return (
