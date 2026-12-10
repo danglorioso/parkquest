@@ -224,3 +224,76 @@ export function listOf(items: string[]) {
   if (items.length <= 1) return items[0] ?? "";
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
+
+/** A round photo, or initials on the soft surface. */
+export function PersonAvatar({ url, name, size = 32 }: { url?: string | null; name?: string | null; size?: number }) {
+  const initials = (name ?? "?").split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  return (
+    <span
+      style={{
+        width: size, height: size, borderRadius: "50%", overflow: "hidden", flexShrink: 0, background: "var(--surface-alt)",
+        display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.36, fontWeight: 700, color: "var(--ink-mute)",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url ? <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials}
+    </span>
+  );
+}
+
+export type PillTone = "good" | "info" | "warn" | "bad" | "plain";
+
+const PILL: Record<PillTone, string> = {
+  good: "var(--status-good)", info: "var(--primary)", warn: "var(--status-warning)", bad: "var(--destructive)", plain: "var(--ink-mute)",
+};
+
+/** A small status pill ("Active", "Suspended"). */
+export function StatusPill({ tone, children }: { tone: PillTone; children: React.ReactNode }) {
+  const c = PILL[tone];
+  return (
+    <span
+      style={{
+        display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: 999, fontSize: 12, fontWeight: 650, whiteSpace: "nowrap",
+        color: c, background: `color-mix(in srgb, ${c} 12%, transparent)`,
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** A thin horizontal meter. */
+export function Meter({ value, max, color = "var(--primary)", width = "100%" }: { value: number; max: number; color?: string; width?: number | string }) {
+  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  return (
+    <span style={{ display: "block", width, height: 5, borderRadius: 99, background: "var(--surface-alt)", overflow: "hidden" }}>
+      <span style={{ display: "block", width: `${pct}%`, height: "100%", borderRadius: 99, background: color }} />
+    </span>
+  );
+}
+
+/** One bar split into parts, with a legend under it. Shades of one color, not a rainbow. */
+export function SplitBar({ parts, color = "var(--primary)" }: { parts: { label: string; value: number }[]; color?: string }) {
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  const shades = [100, 62, 34, 16];
+  const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0);
+  return (
+    <div>
+      <div style={{ display: "flex", height: 12, borderRadius: 99, overflow: "hidden", background: "var(--surface-alt)", gap: 2 }}>
+        {parts.map((p, i) => p.value > 0 && (
+          <span key={p.label} title={`${p.label} · ${fmt(p.value)}`} style={{ width: `${pct(p.value)}%`, background: `color-mix(in srgb, ${color} ${shades[i] ?? 10}%, var(--surface-alt))` }} />
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 22px", marginTop: 10 }}>
+        {parts.map((p, i) => (
+          <span key={p.label} style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13.5, color: "var(--ink-soft)" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, background: `color-mix(in srgb, ${color} ${shades[i] ?? 10}%, var(--surface-alt))` }} />
+            {p.label}
+            <b style={{ color: "var(--ink)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmt(p.value)}</b>
+            <span style={{ color: "var(--ink-mute)" }}>{total > 0 ? `${Math.round(pct(p.value))}%` : ""}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

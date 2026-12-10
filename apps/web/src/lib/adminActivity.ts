@@ -170,3 +170,28 @@ export async function getActivityExport(range: AdminRange, filterKey: string, ca
   `);
   return res.rows as Record<string, unknown>[];
 }
+
+/** One person's events, as the actor or on the receiving end, newest first. */
+export async function getPersonActivity(userId: string, limit = 80): Promise<ActivityEvent[]> {
+  const res = await db.execute(sql`
+    SELECT ev.type,
+           to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at,
+           to_char(${etDay('ev.at')}, 'YYYY-MM-DD') AS day,
+           au.username AS actor, tu.username AS target, p.name AS park, ev.park_code,
+           cb.name AS badge, ev.post_id, ev.detail,
+           (ev.type IN ('like', 'comment', 'friend_request', 'friends') AND EXISTS (
+             SELECT 1 FROM notifications n
+             WHERE n.actor_id = ev.actor_id AND n.recipient_id = ev.target_id
+               AND n.created_at BETWEEN ev.at - INTERVAL '2 minutes' AND ev.at + INTERVAL '2 minutes'
+           )) AS notified
+    FROM (${EVENTS}) ev
+    LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
+    LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
+    LEFT JOIN parks p ON p.park_code = ev.park_code
+    LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
+    WHERE ev.type <> 'broadcast' AND (ev.actor_id = ${userId} OR ev.target_id = ${userId})
+    ORDER BY ev.at DESC
+    LIMIT ${limit}
+  `);
+  return (res.rows as unknown as ActivityEvent[]).map(r => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified }));
+}

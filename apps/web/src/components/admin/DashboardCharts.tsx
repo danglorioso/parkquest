@@ -191,7 +191,12 @@ export function DayHourHeatmap({ cells }: { cells: { dow: number; hour: number; 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function YearCalendar({ days }: { days: { day: string; count: number }[] }) {
+export function YearCalendar({ days, noun = ["active member", "active members"], idle = "Members active each day, Eastern time" }: {
+  days: { day: string; count: number }[];
+  /** Singular and plural for a day's count. */
+  noun?: [string, string];
+  idle?: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const { months, max, stats } = useMemo(() => {
     const parsed = days.map((d, i) => {
@@ -244,8 +249,8 @@ export function YearCalendar({ days }: { days: { day: string; count: number }[] 
       </div>
       <div style={readout}>
         {h ? (
-          <><span style={{ color: "var(--ink)", fontWeight: 650 }}>{hw}, {dayLabel(h.day, true)}</span> · {h.count} active member{h.count === 1 ? "" : "s"}</>
-        ) : "Members active each day, Eastern time"}
+          <><span style={{ color: "var(--ink)", fontWeight: 650 }}>{hw}, {dayLabel(h.day, true)}</span> · {h.count} {h.count === 1 ? noun[0] : noun[1]}</>
+        ) : idle}
       </div>
       <div
         style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(132px, 1fr))", gap: "16px 18px" }}

@@ -1,160 +1,196 @@
 import Link from 'next/link';
-import { headers } from 'next/headers';
-import { Apple, Chrome, Mail } from 'lucide-react';
-import { Card } from '@/components/ui/card';
+import { redirect } from 'next/navigation';
+import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { requireAdmin } from '@/lib/admin';
+import { parseAdminRange } from '@/lib/adminRange';
+import { ACTIVE_DAYS, NEW_DAYS, STATUS, getAdminUsers, type AdminUser } from '@/lib/adminUsers';
+import {
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, SplitBar, StatusPill, PersonAvatar, Meter,
+  ago, dayLabel, fmt,
+} from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
-import { UserActionsMenu } from './UserActionsMenu';
 
-interface UserRow {
-  clerk_user_id: string;
-  username: string;
-  display_name: string | null;
-  created_at: string;
-  parks_visited: number;
-  post_count: number;
-  last_active: string | null;
-  last_signed_in_at: string | null;
-  email: string | null;
-  login_method: 'apple' | 'google' | 'email';
-  banned: boolean;
-  deleted: boolean;
+// v3 redesign admin Users (session 42): a sign-in split, status chips, and
+// a table where clicking a row opens the person (/admin/users/[username]).
+
+export const dynamic = 'force-dynamic';
+
+const PAGE_SIZE = 50;
+
+const FILTERS = ['all', 'new', 'active', 'dormant', 'private', 'suspended', 'deleted'] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABEL: Record<Filter, string> = {
+  all: 'All', new: 'New', active: 'Active', dormant: 'Dormant', private: 'Private', suspended: 'Suspended', deleted: 'Deleted',
+};
+
+const SORTS = ['joined', 'parks', 'posts', 'active'] as const;
+type Sort = (typeof SORTS)[number];
+
+function matches(u: AdminUser, f: Filter) {
+  if (f === 'all') return true;
+  if (f === 'private') return u.private;
+  return u.status === f;
 }
 
-const LOGIN_ICON = { apple: Apple, google: Chrome, email: Mail } as const;
+const SORT_FN: Record<Sort, (a: AdminUser, b: AdminUser) => number> = {
+  joined: (a, b) => b.created_at.localeCompare(a.created_at),
+  parks: (a, b) => b.national_parks + b.park_areas - (a.national_parks + a.park_areas) || b.created_at.localeCompare(a.created_at),
+  posts: (a, b) => b.posts - a.posts || b.created_at.localeCompare(a.created_at),
+  active: (a, b) => (b.last_active ?? '').localeCompare(a.last_active ?? ''),
+};
 
-async function getUsers(page: number, activeWindow: number | null) {
-  const h = await headers();
-  const proto = h.get('x-forwarded-proto') ?? 'http';
-  const host = h.get('host');
-  const qs = new URLSearchParams({ page: String(page) });
-  if (activeWindow) qs.set('active', String(activeWindow));
-  const res = await fetch(`${proto}://${host}/api/admin/users?${qs}`, {
-    headers: { cookie: h.get('cookie') ?? '' },
-    cache: 'no-store',
-  });
-  return res.json() as Promise<{ users: UserRow[]; has_more: boolean }>;
-}
+const SIGN_IN_LABEL = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
 
-export default async function AdminUsersPage({
-  searchParams,
-}: { searchParams: Promise<{ page?: string; active?: string }> }) {
-  const params = await searchParams;
-  const page = Math.max(1, Number(params.page) || 1);
-  const activeWindow = params.active ? Number(params.active) : null;
+const COLS = 'grid-cols-[1fr_auto] md:grid-cols-[minmax(0,1.6fr)_70px_96px_minmax(0,1fr)_56px_96px_92px]';
 
-  const { users, has_more: hasMore } = await getUsers(page, activeWindow);
+export default async function AdminUsersPage({ searchParams }: {
+  searchParams: Promise<{ range?: string; status?: string; sort?: string; q?: string; page?: string }>;
+}) {
+  if (!(await requireAdmin())) redirect('/');
+  const sp = await searchParams;
+  const range = parseAdminRange(sp.range);
+  const status: Filter = (FILTERS as readonly string[]).includes(sp.status ?? '') ? (sp.status as Filter) : 'all';
+  const sort: Sort = (SORTS as readonly string[]).includes(sp.sort ?? '') ? (sp.sort as Sort) : 'joined';
+  const q = (sp.q ?? '').trim().toLowerCase().replace(/^@/, '');
+  const page = Math.max(1, Number(sp.page) || 1);
+
+  const d = await getAdminUsers(range);
+  const b = d.bounds;
+  const all = d.users;
+  const count = (f: Filter) => all.filter(u => matches(u, f)).length;
+
+  const searched = q
+    ? all.filter(u => u.username.toLowerCase().includes(q) || (u.display_name ?? '').toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q))
+    : all;
+  const list = searched.filter(u => matches(u, status)).sort(SORT_FN[sort]);
+  const pageRows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const maxParks = Math.max(1, ...all.map(u => u.national_parks));
+
+  const params = (over: Record<string, string | undefined>) => {
+    const p = new URLSearchParams();
+    const merged = { range, status: status === 'all' ? undefined : status, sort: sort === 'joined' ? undefined : sort, q: sp.q?.trim() || undefined, ...over };
+    for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
+    const s = p.toString();
+    return s ? `?${s}` : '';
+  };
+
+  const signIns = { apple: 0, google: 0, email: 0 };
+  for (const u of all) if (u.sign_in) signIns[u.sign_in]++;
+  const noRecord = all.filter(u => !u.sign_in).length;
+
+  const SortHead = ({ k, children, align = 'left' }: { k: Sort; children: React.ReactNode; align?: 'left' | 'right' }) => (
+    <Link href={`/admin/users${params({ sort: k === 'joined' ? undefined : k, page: undefined })}`} scroll={false}
+      style={{ color: sort === k ? 'var(--ink)' : 'var(--ink-mute)', fontWeight: sort === k ? 700 : 600, textDecoration: 'none', textAlign: align }}>
+      {children}{sort === k ? ' ↓' : ''}
+    </Link>
+  );
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">
-          Users {activeWindow ? `— active in last ${activeWindow === 1 ? 'day' : `${activeWindow}d`}` : ''}
-        </h1>
-        <p className="mt-1 text-sm text-ink-mute">
-          {activeWindow ? (
-            <>
-              <Link href="/admin/users" className="font-semibold text-primary hover:underline">All users</Link>
-              {' · '}
-              <Link href="/admin/users?active=1" className={activeWindow === 1 ? 'font-semibold text-primary' : 'hover:underline'}>Today</Link>
-              {' · '}
-              <Link href="/admin/users?active=7" className={activeWindow === 7 ? 'font-semibold text-primary' : 'hover:underline'}>7d</Link>
-              {' · '}
-              <Link href="/admin/users?active=30" className={activeWindow === 30 ? 'font-semibold text-primary' : 'hover:underline'}>30d</Link>
-            </>
-          ) : (
-            <>
-              All users, most recent first ·{' '}
-              <Link href="/admin/users?active=1" className="font-semibold text-primary hover:underline">Today</Link>
-              {' · '}
-              <Link href="/admin/users?active=7" className="font-semibold text-primary hover:underline">7d</Link>
-              {' · '}
-              <Link href="/admin/users?active=30" className="font-semibold text-primary hover:underline">30d</Link>
-            </>
-          )}
-        </p>
-      </div>
-
-      <Card className="border-hairline p-0 shadow-[var(--shadow-card)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-hairline text-left text-xs font-bold uppercase tracking-wide text-ink-mute">
-                <th className="px-4 py-3">User</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Login</th>
-                <th className="px-4 py-3">Joined</th>
-                <th className="px-4 py-3">Parks</th>
-                <th className="px-4 py-3">Posts</th>
-                <th className="px-4 py-3">Last login</th>
-                {activeWindow && <th className="px-4 py-3">Last active</th>}
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {users.map(u => {
-                const LoginIcon = LOGIN_ICON[u.login_method];
-                return (
-                  <tr key={u.clerk_user_id} className={`border-b border-hairline-soft last:border-0 ${u.deleted ? 'opacity-45' : ''}`}>
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/u/${u.username}`}
-                        className={`font-semibold text-ink hover:text-primary ${u.deleted ? 'line-through' : ''}`}
-                        target="_blank"
-                      >
-                        {u.display_name ?? u.username}
-                      </Link>
-                      <div className="text-xs text-ink-mute">@{u.username}</div>
-                    </td>
-                    <td className="px-4 py-3 text-ink-soft">
-                      <div className="max-w-[160px] overflow-x-auto whitespace-nowrap">{u.email ?? '—'}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 text-ink-soft">
-                        <LoginIcon size={13} /> <span className="capitalize">{u.login_method}</span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-ink-soft">{new Date(u.created_at).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 text-ink-soft">{u.parks_visited}</td>
-                    <td className="px-4 py-3 text-ink-soft">{u.post_count}</td>
-                    <td className="px-4 py-3 text-ink-soft">
-                      {u.last_signed_in_at ? new Date(u.last_signed_in_at).toLocaleString() : '—'}
-                    </td>
-                    {activeWindow && (
-                      <td className="px-4 py-3 text-ink-soft">
-                        {u.last_active ? new Date(u.last_active).toLocaleString() : '—'}
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
-                      {u.deleted ? (
-                        <span className="rounded-full bg-surface-alt px-2 py-0.5 text-xs font-bold text-ink-mute">Deleted</span>
-                      ) : u.banned ? (
-                        <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-bold text-destructive">Banned</span>
-                      ) : (
-                        <span className="text-xs text-ink-mute">Active</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {/* No Clerk user left to ban */}
-                      {!u.deleted && <UserActionsMenu userId={u.clerk_user_id} username={u.username} banned={u.banned} />}
-                    </td>
-                  </tr>
-                );
-              })}
-              {users.length === 0 && (
-                <tr><td colSpan={activeWindow ? 10 : 9} className="px-4 py-8 text-center text-ink-mute">No users found.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <Pagination
-        page={page}
-        hasMore={hasMore}
-        basePath="/admin/users"
-        extraParams={activeWindow ? `&active=${activeWindow}` : ''}
+    <>
+      <AdminPageHeader
+        title="Users"
+        subtitle={<>{fmt(all.length)} members · New means joined in the last {NEW_DAYS} days, Dormant means nothing in {ACTIVE_DAYS} days</>}
+        actions={<RangeControl value={range} basePath="/admin/users" query={params({ range: undefined }).replace(/^\?/, '&')} />}
       />
-    </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <StatStrip>
+          <StatTile label="Members" value={fmt(all.length)}
+            compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={`Since ${dayLabel(b.start, true)}`} />} />
+          <StatTile label={`Active in ${b.label.toLowerCase()}`} value={fmt(d.active.cur)}
+            compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+          <StatTile label="New" value={fmt(count('new'))} href={`/admin/users${params({ status: 'new', page: undefined })}`}
+            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Joined in the last {NEW_DAYS} days</div>} />
+          <StatTile label="Dormant" value={fmt(count('dormant'))} href={`/admin/users${params({ status: 'dormant', page: undefined })}`}
+            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{all.length ? Math.round((count('dormant') / all.length) * 100) : 0}% of members</div>} />
+          <StatTile label="Private" value={fmt(count('private'))} href={`/admin/users${params({ status: 'private', page: undefined })}`}
+            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Private profiles</div>} />
+          <StatTile label="Suspended" value={fmt(count('suspended'))} href={`/admin/users${params({ status: 'suspended', page: undefined })}`}
+            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{d.clerk === 'ok' ? 'Banned in Clerk' : 'Unknown: no Clerk data'}</div>} />
+        </StatStrip>
+
+        <Panel title="How people sign in" sub={
+          d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails and suspensions are missing.'
+          : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails and suspensions are missing.'
+          : undefined}>
+          <SplitBar parts={[
+            { label: 'Apple', value: signIns.apple },
+            { label: 'Google', value: signIns.google },
+            { label: 'Email', value: signIns.email },
+            ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
+          ]} />
+        </Panel>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+          <Chips
+            label="Status"
+            items={FILTERS.filter(f => f !== 'deleted' || count('deleted') > 0).map(f => ({
+              key: f, label: FILTER_LABEL[f], count: count(f), on: f === status,
+              href: `/admin/users${params({ status: f === 'all' ? undefined : f, page: undefined })}`,
+            }))}
+          />
+          <form action="/admin/users" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px', height: 36, borderRadius: 10, border: '0.5px solid var(--hairline)', background: 'var(--surface)', minWidth: 220 }}>
+            <Search style={{ width: 15, height: 15, color: 'var(--ink-mute)' }} />
+            <input name="q" defaultValue={sp.q ?? ''} placeholder="Name, @handle or email" aria-label="Search people"
+              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, color: 'var(--ink)' }} />
+            <input type="hidden" name="range" value={range} />
+            {status !== 'all' && <input type="hidden" name="status" value={status} />}
+            {sort !== 'joined' && <input type="hidden" name="sort" value={sort} />}
+          </form>
+        </div>
+
+        <Panel style={{ padding: '6px 20px 14px' }}>
+          <div className={`grid ${COLS} gap-x-4`} style={{ fontSize: 12.5, padding: '10px 0', borderBottom: '0.5px solid var(--hairline)', color: 'var(--ink-mute)', fontWeight: 600 }}>
+            <span>Person</span>
+            <span className="hidden md:block">Sign-in</span>
+            <span className="hidden md:block"><SortHead k="joined">Joined</SortHead></span>
+            <span className="hidden md:block"><SortHead k="parks">National Parks</SortHead></span>
+            <span className="hidden md:block"><SortHead k="posts">Posts</SortHead></span>
+            <span className="hidden md:block"><SortHead k="active">Last active</SortHead></span>
+            <span style={{ textAlign: 'right' }}>Status</span>
+          </div>
+          {pageRows.length === 0 && (
+            <p style={{ margin: 0, padding: '22px 0 8px', fontSize: 14, color: 'var(--ink-mute)' }}>No one matches.</p>
+          )}
+          {pageRows.map(u => (
+            <Link
+              key={u.clerk_user_id}
+              href={`/admin/users/${encodeURIComponent(u.username)}`}
+              className={`pq-admin-row grid ${COLS} gap-x-4`}
+              style={{ alignItems: 'center', padding: '10px 0', borderBottom: '0.5px solid var(--hairline-soft)', textDecoration: 'none', color: 'inherit', opacity: u.deleted ? 0.5 : 1 }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
+                <PersonAvatar url={u.avatar_url} name={u.display_name ?? u.username} size={34} />
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 14, fontWeight: 650, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textDecoration: u.deleted ? 'line-through' : 'none' }}>
+                    {u.display_name ?? u.username}
+                    {u.is_admin && <ShieldCheck aria-label="Admin" style={{ width: 13, height: 13, color: 'var(--admin-gold)', flexShrink: 0 }} />}
+                    {u.private && <Lock aria-label="Private profile" style={{ width: 12, height: 12, color: 'var(--ink-mute)', flexShrink: 0 }} />}
+                  </span>
+                  <span style={{ display: 'block', fontSize: 12.5, color: 'var(--ink-mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    @{u.username}{u.email ? ` · ${u.email}` : ''}
+                  </span>
+                </span>
+              </span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)' }}>{u.sign_in ? SIGN_IN_LABEL[u.sign_in] : '—'}</span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== b.end.slice(0, 4))}</span>
+              <span className="hidden md:flex" style={{ alignItems: 'center', gap: 9, minWidth: 0 }}>
+                <span style={{ fontSize: 13, fontWeight: 650, color: 'var(--ink)', width: 22, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{u.national_parks}</span>
+                <Meter value={u.national_parks} max={maxParks} />
+                {u.park_areas > 0 && <span style={{ fontSize: 12, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>+{u.park_areas}</span>}
+              </span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', fontVariantNumeric: 'tabular-nums' }}>{u.posts}</span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{u.last_active ? ago(u.last_active) : 'Never'}</span>
+              <span style={{ textAlign: 'right' }}><StatusPill tone={STATUS[u.status].tone}>{STATUS[u.status].label}</StatusPill></span>
+            </Link>
+          ))}
+          {list.length > PAGE_SIZE && (
+            <div style={{ marginTop: 12 }}>
+              <Pagination page={page} hasMore={page * PAGE_SIZE < list.length} basePath="/admin/users" extraParams={params({ page: undefined }).replace(/^\?/, '&')} />
+            </div>
+          )}
+        </Panel>
+      </div>
+    </>
   );
 }

@@ -87,7 +87,7 @@ export function AdminSearch({ open, onOpenChange }: { open: boolean; onOpenChang
         {people.length > 0 && (
           <CommandGroup heading="People">
             {people.map(u => (
-              <CommandItem key={u.username} value={`person-${u.username}`} onSelect={() => go(`/u/${u.username}`)}>
+              <CommandItem key={u.username} value={`person-${u.username}`} onSelect={() => go(`/admin/users/${u.username}`)}>
                 {u.avatar_url ? (
                   <img src={u.avatar_url} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
                 ) : (
