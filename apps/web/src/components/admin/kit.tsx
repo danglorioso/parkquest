@@ -33,7 +33,7 @@ export function AdminPageHeader({ title, subtitle, actions }: { title: string; s
 }
 
 /** 7 days / 30 days / 90 days / All time. Drives every number on the page via ?range=. */
-export function RangeControl({ value, basePath }: { value: AdminRange; basePath: string }) {
+export function RangeControl({ value, basePath, query = "" }: { value: AdminRange; basePath: string; /** Other params to keep, "&type=posts". */ query?: string }) {
   return (
     <div role="group" aria-label="Date range" style={{ display: "inline-flex", padding: 3, borderRadius: 11, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)" }}>
       {ADMIN_RANGES.map(r => {
@@ -41,7 +41,7 @@ export function RangeControl({ value, basePath }: { value: AdminRange; basePath:
         return (
           <Link
             key={r.key}
-            href={`${basePath}?range=${r.key}`}
+            href={`${basePath}?range=${r.key}${query}`}
             scroll={false}
             aria-current={on ? "true" : undefined}
             style={{
@@ -156,4 +156,71 @@ export function Sparkline({ values, height = 34, color = "var(--primary)" }: { v
       <polyline points={line} fill="none" stroke={color} strokeWidth={1.6} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** A row of filter chips with counts. The selected one takes the admin gold. */
+export function Chips({ items, label }: { items: { key: string; label: string; count?: number; href: string; on: boolean }[]; label: string }) {
+  return (
+    <nav aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+      {items.map(c => (
+        <Link
+          key={c.key}
+          href={c.href}
+          scroll={false}
+          aria-current={c.on ? "true" : undefined}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 12px", borderRadius: 999, fontSize: 13.5,
+            fontWeight: c.on ? 700 : 550, textDecoration: "none", whiteSpace: "nowrap",
+            color: c.on ? "var(--admin-gold-ink)" : "var(--ink-soft)",
+            background: c.on ? "color-mix(in srgb, var(--admin-gold) 17%, transparent)" : "var(--surface)",
+            border: `0.5px solid ${c.on ? "color-mix(in srgb, var(--admin-gold) 55%, transparent)" : "var(--hairline)"}`,
+          }}
+        >
+          {c.label}
+          {c.count != null && <span style={{ fontWeight: 600, color: c.on ? "var(--admin-gold-ink)" : "var(--ink-mute)", fontVariantNumeric: "tabular-nums" }}>{fmt(c.count)}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** The 4–6 tile strip every admin section opens with. */
+export function StatStrip({ children }: { children: React.ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{children}</div>;
+}
+
+const ET_TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
+/** "3:41 pm" Eastern, from an ISO timestamp. */
+export function etTime(iso: string) {
+  return ET_TIME.format(new Date(iso)).replace(" AM", " am").replace(" PM", " pm");
+}
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Today", "Yesterday" or "Wed, Dec 9" for a YYYY-MM-DD day, given today's. */
+export function dayHeading(day: string, today: string) {
+  if (day === today) return "Today";
+  const [y, m, d] = day.split("-").map(Number);
+  const t = Date.UTC(y, m - 1, d);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const diff = Math.round((Date.UTC(ty, tm - 1, td) - t) / 86_400_000);
+  if (diff === 1) return "Yesterday";
+  return `${DOW[new Date(t).getUTCDay()]}, ${dayLabel(day, y !== ty)}`;
+}
+
+/** "3m ago", "5h ago", "4d ago", then "Dec 4". */
+export function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  const d = Math.floor(s / 86400);
+  return d < 30 ? `${d}d ago` : dayLabel(iso.slice(0, 10));
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listOf(items: string[]) {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }

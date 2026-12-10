@@ -1,0 +1,172 @@
+import { sql } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
+import type { AdminRange } from '@/lib/adminRange';
+
+// The v3 redesign's admin Activity log (session 42): every event in one
+// timeline, read straight from each table (there's no audit table). The
+// notifications that likes, comments and friend requests create aren't
+// events of their own: they show as "· notified" on the event they came
+// from. Broadcasts (system notifications) are one event per send.
+
+export type ActivityType =
+  | 'joined' | 'visit' | 'bucket' | 'post' | 'like' | 'comment' | 'badge'
+  | 'friend_request' | 'friends' | 'report' | 'broadcast';
+
+export const ACTIVITY_FILTERS: { key: string; label: string; types: ActivityType[] }[] = [
+  { key: 'all', label: 'All', types: [] },
+  { key: 'visits', label: 'Visits', types: ['visit', 'bucket'] },
+  { key: 'posts', label: 'Posts', types: ['post'] },
+  { key: 'likes', label: 'Likes', types: ['like'] },
+  { key: 'comments', label: 'Comments', types: ['comment'] },
+  { key: 'badges', label: 'Badges', types: ['badge'] },
+  { key: 'friends', label: 'Friends', types: ['friend_request', 'friends'] },
+  { key: 'joined', label: 'New members', types: ['joined'] },
+  { key: 'reports', label: 'Reports', types: ['report'] },
+  { key: 'broadcasts', label: 'Broadcasts', types: ['broadcast'] },
+];
+
+export interface ActivityEvent {
+  type: ActivityType;
+  /** ISO UTC. */
+  at: string;
+  /** YYYY-MM-DD, Eastern. */
+  day: string;
+  actor: string | null;
+  target: string | null;
+  park: string | null;
+  park_code: string | null;
+  badge: string | null;
+  post_id: number | null;
+  detail: string | null;
+  notified: boolean;
+}
+
+const EVENTS = sql`
+  SELECT 'joined' AS type, up.created_at AS at, up.clerk_user_id AS actor_id, NULL::varchar AS target_id,
+         NULL::varchar AS park_code, NULL::varchar AS badge_id, NULL::int AS post_id, NULL::text AS detail
+  FROM user_profiles up
+  UNION ALL
+  SELECT CASE WHEN v.is_bucket_list THEN 'bucket' ELSE 'visit' END, v.created_at, v.clerk_user_id, NULL, v.park_code, NULL, NULL, NULL
+  FROM visits v
+  UNION ALL
+  SELECT 'post', po.created_at, po.clerk_user_id, NULL, po.park_code, po.badge_id, po.id, LEFT(po.caption, 100)
+  FROM posts po
+  UNION ALL
+  SELECT 'like', l.created_at, l.user_id, po.clerk_user_id, po.park_code, NULL, po.id, NULL
+  FROM likes l JOIN posts po ON po.id = l.post_id
+  UNION ALL
+  SELECT 'comment', c.created_at, c.user_id, po.clerk_user_id, po.park_code, NULL, po.id, LEFT(c.content, 100)
+  FROM comments c JOIN posts po ON po.id = c.post_id
+  UNION ALL
+  SELECT 'badge', ub.earned_at, ub.clerk_user_id, NULL, NULL, ub.badge_id, NULL, NULL
+  FROM user_badges ub
+  UNION ALL
+  SELECT 'friend_request', f.created_at, f.requester_id, f.recipient_id, NULL, NULL, NULL, f.status
+  FROM friendships f
+  UNION ALL
+  SELECT 'friends', f.updated_at, f.recipient_id, f.requester_id, NULL, NULL, NULL, NULL
+  FROM friendships f WHERE f.status = 'accepted' AND f.updated_at > f.created_at
+  UNION ALL
+  SELECT 'report', r.created_at, r.reporter_id, NULL, NULL, NULL, NULL, r.target_type || ' · ' || r.reason
+  FROM reports r
+  UNION ALL
+  SELECT 'broadcast', MIN(n.created_at), MIN(n.actor_id), NULL, NULL, NULL, NULL,
+         COUNT(*)::text || '|' || COALESCE(n.metadata->>'title', '') || '|' || COALESCE(n.metadata->>'message', '')
+  FROM notifications n WHERE n.type = 'system'
+  GROUP BY date_trunc('minute', n.created_at), n.metadata->>'title', n.metadata->>'message'
+`;
+
+function typeFilter(types: ActivityType[]) {
+  if (!types.length) return sql`true`;
+  return sql`ev.type IN (${sql.join(types.map(t => sql`${t}`), sql`, `)})`;
+}
+
+export interface ActivityPage {
+  bounds: RangeBounds;
+  /** Per filter key, in the range and (null for all time) the period before it. */
+  counts: Record<string, number>;
+  prevCounts: Record<string, number> | null;
+  series: { bucket: string; count: number }[];
+  events: ActivityEvent[];
+  hasMore: boolean;
+}
+
+export async function getActivity(range: AdminRange, filterKey: string, page: number, pageSize = 120): Promise<ActivityPage> {
+  const bounds = await getRangeBounds(range);
+  const { start, end, prevStart, prevEnd, unit } = bounds;
+  const filter = ACTIVITY_FILTERS.find(f => f.key === filterKey) ?? ACTIVITY_FILTERS[0];
+  const inCur = sql`${etDay('ev.at')} BETWEEN ${start}::date AND ${end}::date`;
+  const step = sql.raw(unit === 'week' ? `'1 week'` : `'1 day'`);
+  const bucketOf = (e: ReturnType<typeof sql>) => (unit === 'week' ? sql`date_trunc('week', ${e})::date` : e);
+
+  const [countsRes, prevRes, seriesRes, rowsRes] = await Promise.all([
+    db.execute(sql`SELECT ev.type, COUNT(*)::int AS n FROM (${EVENTS}) ev WHERE ${inCur} GROUP BY ev.type`),
+    prevStart
+      ? db.execute(sql`SELECT ev.type, COUNT(*)::int AS n FROM (${EVENTS}) ev WHERE ${etDay('ev.at')} BETWEEN ${prevStart}::date AND ${prevEnd}::date GROUP BY ev.type`)
+      : Promise.resolve(null),
+    db.execute(sql`
+      WITH buckets AS (SELECT generate_series(${bucketOf(sql`${start}::date`)}, ${end}::date, INTERVAL ${step})::date AS b),
+      d AS (SELECT ${bucketOf(etDay('ev.at'))} AS b FROM (${EVENTS}) ev WHERE ${inCur} AND ${typeFilter(filter.types)})
+      SELECT to_char(buckets.b, 'YYYY-MM-DD') AS bucket, COUNT(d.b)::int AS count
+      FROM buckets LEFT JOIN d ON d.b = buckets.b GROUP BY buckets.b ORDER BY buckets.b
+    `),
+    db.execute(sql`
+      SELECT ev.type,
+             to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at,
+             to_char(${etDay('ev.at')}, 'YYYY-MM-DD') AS day,
+             au.username AS actor, tu.username AS target, p.name AS park, ev.park_code,
+             cb.name AS badge, ev.post_id, ev.detail,
+             (ev.type IN ('like', 'comment', 'friend_request', 'friends') AND EXISTS (
+               SELECT 1 FROM notifications n
+               WHERE n.actor_id = ev.actor_id AND n.recipient_id = ev.target_id
+                 AND n.created_at BETWEEN ev.at - INTERVAL '2 minutes' AND ev.at + INTERVAL '2 minutes'
+             )) AS notified
+      FROM (${EVENTS}) ev
+      LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
+      LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
+      LEFT JOIN parks p ON p.park_code = ev.park_code
+      LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
+      WHERE ${inCur} AND ${typeFilter(filter.types)}
+      ORDER BY ev.at DESC
+      LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
+    `),
+  ]);
+
+  const tally = (res: { rows: unknown[] }) => {
+    const byType = new Map((res.rows as { type: ActivityType; n: number }[]).map(r => [r.type, Number(r.n)]));
+    const out: Record<string, number> = {};
+    for (const f of ACTIVITY_FILTERS) {
+      out[f.key] = f.types.length ? f.types.reduce((a, t) => a + (byType.get(t) ?? 0), 0) : [...byType.values()].reduce((a, b) => a + b, 0);
+    }
+    return out;
+  };
+  const rows = rowsRes.rows as unknown as ActivityEvent[];
+  return {
+    bounds,
+    counts: tally(countsRes),
+    prevCounts: prevRes ? tally(prevRes) : null,
+    series: (seriesRes.rows as { bucket: string; count: number }[]).map(r => ({ bucket: r.bucket, count: Number(r.count) })),
+    events: rows.slice(0, pageSize).map(r => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified })),
+    hasMore: rows.length > pageSize,
+  };
+}
+
+/** Raw events for the CSV export (newest first, capped). */
+export async function getActivityExport(range: AdminRange, filterKey: string, cap = 10000) {
+  const { start, end } = await getRangeBounds(range);
+  const filter = ACTIVITY_FILTERS.find(f => f.key === filterKey) ?? ACTIVITY_FILTERS[0];
+  const res = await db.execute(sql`
+    SELECT to_char(ev.at AT TIME ZONE 'UTC' AT TIME ZONE 'America/New_York', 'YYYY-MM-DD HH24:MI:SS') AS time_eastern,
+           ev.type, au.username AS actor, tu.username AS target, p.name AS park, cb.name AS badge, ev.post_id, ev.detail
+    FROM (${EVENTS}) ev
+    LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
+    LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
+    LEFT JOIN parks p ON p.park_code = ev.park_code
+    LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
+    WHERE ${etDay('ev.at')} BETWEEN ${start}::date AND ${end}::date AND ${typeFilter(filter.types)}
+    ORDER BY ev.at DESC
+    LIMIT ${cap}
+  `);
+  return res.rows as Record<string, unknown>[];
+}

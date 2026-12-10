@@ -26,6 +26,7 @@ const css = `
   }
   .pq-admin-tile { transition: border-color 120ms, transform 120ms; }
   .pq-admin-tile:hover { border-color: color-mix(in srgb, var(--ink) 24%, transparent) !important; }
+  .pq-admin-person:hover { text-decoration: underline !important; }
   .pq-admin-exit:hover { background: color-mix(in srgb, var(--admin-gold) 22%, transparent) !important; }
 `;
 

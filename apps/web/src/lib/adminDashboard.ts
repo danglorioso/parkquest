@@ -14,7 +14,7 @@ export { parseAdminRange, type AdminRange } from '@/lib/adminRange';
 // builds its own day keys.
 
 const ET = 'America/New_York';
-const etDay = (col: string) => sql.raw(`(${col} AT TIME ZONE 'UTC' AT TIME ZONE '${ET}')::date`);
+export const etDay = (col: string) => sql.raw(`(${col} AT TIME ZONE 'UTC' AT TIME ZONE '${ET}')::date`);
 
 /** Today's date in Eastern time, as YYYY-MM-DD. */
 function etToday(): string {
@@ -84,10 +84,24 @@ export interface LatestEvent {
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const numOrNull = (v: unknown) => (v == null ? null : Number(v));
 
-export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboard> {
+export interface RangeBounds {
+  range: AdminRange;
+  label: string;
+  /** "prior 30 days"; null for all time. */
+  priorLabel: string | null;
+  start: string;
+  end: string;
+  prevStart: string | null;
+  prevEnd: string | null;
+  /** Earliest day either period can touch. */
+  since: string;
+  unit: 'day' | 'week';
+}
+
+/** The range's Eastern days, the period before it, and the chart bucket size. */
+export async function getRangeBounds(range: AdminRange): Promise<RangeBounds> {
   const def = ADMIN_RANGES.find(r => r.key === range)!;
   const end = etToday();
-
   let start: string;
   if (def.days) {
     start = addDays(end, -(def.days - 1));
@@ -95,14 +109,19 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
     const first = await db.execute(sql`SELECT to_char(MIN(${etDay('created_at')}), 'YYYY-MM-DD') AS d FROM user_profiles`);
     start = ((first.rows[0] as { d: string | null })?.d) ?? end;
   }
-  // The period of the same length just before this one.
   const prevEnd = def.days ? addDays(start, -1) : null;
   const prevStart = def.days ? addDays(start, -def.days) : null;
-  // Everything older than this can't land in either period.
-  const since = prevStart ?? start;
-  // A long all-time range reads better in weeks.
   const spanDays = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
-  const unit: 'day' | 'week' = spanDays > 120 ? 'week' : 'day';
+  return {
+    range, label: def.label, priorLabel: def.days ? `prior ${def.label}` : null,
+    start, end, prevStart, prevEnd, since: prevStart ?? start,
+    unit: spanDays > 120 ? 'week' : 'day',
+  };
+}
+
+export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboard> {
+  const def = ADMIN_RANGES.find(r => r.key === range)!;
+  const { start, end, prevStart, prevEnd, since, unit } = await getRangeBounds(range);
 
   const inCur = (col: string) => sql`${etDay(col)} BETWEEN ${start}::date AND ${end}::date`;
   const inPrev = (col: string) => prevStart
