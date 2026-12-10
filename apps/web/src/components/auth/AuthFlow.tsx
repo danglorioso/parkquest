@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useSignIn, useSignUp } from "@clerk/nextjs";
 import { Check, ChevronLeft, Eye, EyeOff } from "lucide-react";
 import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
+import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAccount";
 
 // Sign-in and create account on the web (v3 redesign, session 40), the same
 // steps as the app (design doc: Sign-in, all platforms):
@@ -23,17 +24,8 @@ import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
 
 export type AuthStep = "welcome" | "returning" | "email" | "trust" | "forgot" | "create" | "verify";
 
-interface LastAccount { name?: string | null; imageUrl?: string | null; method?: "apple" | "google" | "email"; identifier?: string | null }
-
-/** Kept in this browser after a sign-in, for the Returning step (DesktopShell writes it). */
-export const LAST_ACCOUNT_KEY = "pq_last_account";
-export const LAST_METHOD_KEY = "pq_last_method";
 /** Set when a new account finishes signing up: /onboarding shows once for it. */
 export const ONBOARDING_KEY = "pq_onboarding_pending";
-
-function readLastAccount(): LastAccount | null {
-  try { return JSON.parse(localStorage.getItem(LAST_ACCOUNT_KEY) ?? "null"); } catch { return null; }
-}
 
 const clerkMsg = (e: unknown, fallback = "Something went wrong. Try again.") => {
   const err = (e as { errors?: { code?: string; longMessage?: string; message?: string }[] })?.errors?.[0];

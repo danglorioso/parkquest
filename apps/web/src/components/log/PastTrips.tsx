@@ -10,6 +10,7 @@ import { getDefaultVisibility } from "@/lib/settings";
 import { npsSized, shortPark } from "@/components/explore/format";
 import { badgeOutcome, showMoment } from "@/lib/moments.client";
 import { MonthCalendar, fmtDay } from "@/components/log/fields";
+import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from "@/lib/drafts.client";
 
 // Add past trips on the web (v3 redesign, session 37), the other mode of the
 // Log a visit dialog, as in the app (apps/mobile/components/PastTrips.tsx):
@@ -23,9 +24,6 @@ import { MonthCalendar, fmtDay } from "@/components/log/fields";
 //
 // A hook, not a component: the dialog owns the header, the footer and the
 // close prompt, and fills them in from what this returns.
-
-const DRAFTS_KEY = "pq-past-trip-drafts";
-const MAX_DRAFTS = 5;
 
 export interface PastPark {
   park_code: string;
@@ -42,11 +40,13 @@ type PastDate = { kind: "year"; year: number } | { kind: "date"; date: string; e
 
 interface PastDraft { id: string; savedAt: string; picked: string[]; dates: Record<string, PastDate> }
 
+// Drafts belong to the signed-in account and are kept on the server, in one
+// list with Log one visit's and the app's (lib/drafts.client.ts, design v3.1 §3.1.2).
 function loadPastDrafts(): PastDraft[] {
-  try { return JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "[]"); } catch { return []; }
-}
-function writePastDrafts(list: PastDraft[]) {
-  try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(list.slice(0, MAX_DRAFTS))); } catch { /* full or blocked */ }
+  return getDrafts("past_trips").map(d => {
+    const data = d.draft as Partial<PastTripsDraftData>;
+    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {} };
+  });
 }
 
 export function draftAge(iso: string) {
@@ -83,6 +83,7 @@ export function usePastTrips({ open, parks, onDone }: {
     setStep(1); setPicked([]); setDates({}); setQuery(""); setCalendarFor(null);
     setDraftId(newId());
     setDrafts(loadPastDrafts());
+    syncDrafts();
     fetch("/api/visits")
       .then(r => (r.ok ? r.json() : []))
       .then((rows: { park_code: string; is_bucket_list: boolean; visited_date: string | null }[]) =>
@@ -121,12 +122,14 @@ export function usePastTrips({ open, parks, onDone }: {
 
   const saveDraft = useCallback(() => {
     if (!picked.length) return;
-    const entry: PastDraft = { id: draftId, savedAt: new Date().toISOString(), picked, dates };
-    writePastDrafts([entry, ...loadPastDrafts().filter(d => d.id !== entry.id)]);
+    storeDraft({
+      id: draftId, kind: "past_trips", park_name: null, edit_visit_id: null, edit_post_id: null,
+      draft: { picked, dates } satisfies PastTripsDraftData,
+    });
   }, [draftId, picked, dates]);
 
   const discardDraft = useCallback(() => {
-    writePastDrafts(loadPastDrafts().filter(d => d.id !== draftId));
+    deleteDraft(draftId);
   }, [draftId]);
 
   const restore = (d: PastDraft) => {
@@ -139,9 +142,8 @@ export function usePastTrips({ open, parks, onDone }: {
   };
 
   const removeDraft = (d: PastDraft) => {
-    const rest = drafts.filter(x => x.id !== d.id);
-    setDrafts(rest);
-    writePastDrafts(rest);
+    setDrafts(prev => prev.filter(x => x.id !== d.id));
+    deleteDraft(d.id);
   };
 
   const stamp = async () => {

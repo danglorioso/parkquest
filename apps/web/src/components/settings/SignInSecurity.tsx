@@ -8,6 +8,7 @@ import { useToast } from "@/components/ToastProvider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Group, Pill, Row, RowText } from "@/components/settings/kit";
+import { pauseDraftSync } from "@/lib/drafts.client";
 
 // Settings › Sign-in & security on the web (v3 redesign, session 38), the
 // app's app/settings/security.tsx: Ways to sign in (Apple, Google, Password:
@@ -135,12 +136,15 @@ export function SignInSecurity() {
   const deleteAccount = async () => {
     if (!user || deleteInput !== user.username) return;
     setDeleting(true);
+    // No draft may reach the server once the account is gone.
+    const resumeDrafts = pauseDraftSync();
     try {
       const res = await fetch("/api/account", { method: "DELETE" });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not delete your account");
       await signOut();
       router.replace("/");
     } catch (e) {
+      resumeDrafts();
       toast(clerkMsg(e), "error");
       setDeleting(false);
     }

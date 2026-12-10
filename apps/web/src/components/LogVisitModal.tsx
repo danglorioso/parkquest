@@ -17,6 +17,7 @@ import {
 } from "@/components/log/fields";
 import { ActivityPicker, ALL_ACTIVITIES, CompanionPicker, matchActivities } from "@/components/log/pickers";
 import { draftAge, primaryBtn, usePastTrips, type PastPark } from "@/components/log/PastTrips";
+import { deleteDraft as removeDraft, getDrafts, onDraftsChanged, saveDraft, syncDrafts, type CachedDraft, type VisitDraftData } from "@/lib/drafts.client";
 
 // Log a visit on the web (v3 redesign, session 37), the app's sheet
 // (apps/mobile/app/(modals)/log-visit.tsx) as a fixed-size Dialog:
@@ -66,6 +67,8 @@ export interface VisitDraft {
   postId?: number | null;
   /** Editing a visit with no post: share it as one when saving. */
   shareAsPost?: boolean;
+  /** From a draft saved in the app: its hike and companions' names, kept so saving here doesn't drop them. */
+  appOnly?: Pick<VisitDraftData, "hikeSource" | "distanceMeters" | "durationSeconds" | "elevationGainMeters" | "routePolyline" | "companionObjs">;
 }
 
 interface ParkData extends PastPark { image_url?: string | null }
@@ -79,10 +82,9 @@ interface VisitDetail {
   post_id?: number | null;
 }
 
-// ── Drafts (on this browser, like the app's on the phone) ────────────────────
-
-const DRAFT_KEY = "pq-visit-drafts";
-const MAX_DRAFTS = 5;
+// ── Drafts ───────────────────────────────────────────────────────────────────
+// Each account's own, kept on the server and shared with the app
+// (lib/drafts.client.ts, design v3.1 §3.1.2), as VisitDraftData.
 
 interface SavedDraft {
   id: string;
@@ -105,36 +107,57 @@ function hasContent(d: VisitDraft) {
     || d.rating || d.crowd || d.difficulty || d.weather.conds.length || d.wouldReturn || d.companions.length || d.dates.start);
 }
 
-function loadDrafts(): SavedDraft[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "[]") as SavedDraft[];
-    return parsed.map(sd => ({
-      ...sd,
-      draft: {
-        ...blankDraft(),
-        ...sd.draft,
-        dates: {
-          start: sd.draft.dates?.start ? new Date(sd.draft.dates.start as unknown as string) : null,
-          end: sd.draft.dates?.end ? new Date(sd.draft.dates.end as unknown as string) : null,
-        },
-      },
-    }));
-  } catch { return []; }
+const APP_ONLY = ["hikeSource", "distanceMeters", "durationSeconds", "elevationGainMeters", "routePolyline", "companionObjs"] as const;
+
+function draftToData(d: VisitDraft): VisitDraftData {
+  return {
+    ...d.appOnly,
+    parkCode: d.parkCode, startDate: d.dates.start?.toISOString() ?? null, endDate: d.dates.end?.toISOString() ?? null,
+    startDateExact: d.startExact !== false, endDateExact: d.endExact !== false, startYearOnly: !!d.yearOnly,
+    shareAsPost: d.shareAsPost, title: d.title, rating: d.rating, crowd: d.crowd, difficulty: d.difficulty,
+    weather: d.weather.conds, activities: d.activities, companions: d.companions,
+    wouldReturn: (d.wouldReturn ?? null) as VisitDraftData["wouldReturn"], highlight: d.highlight, notes: d.notes,
+    photos: d.photos, visibility: d.visibility, caption: d.caption,
+  };
 }
 
-function writeDrafts(list: SavedDraft[]) {
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(list)); } catch { /* full or blocked */ }
+function savedFromEntry(e: CachedDraft): SavedDraft {
+  const data = e.draft as VisitDraftData;
+  const blank = blankDraft();
+  const appOnly = Object.fromEntries(APP_ONLY.filter(k => data[k] != null).map(k => [k, data[k]]));
+  return {
+    id: e.id,
+    savedAt: e.saved_at,
+    parkName: e.park_name ?? undefined,
+    draft: {
+      ...blank,
+      parkCode: data.parkCode ?? "",
+      dates: { start: data.startDate ? new Date(data.startDate) : null, end: data.endDate ? new Date(data.endDate) : null },
+      startExact: data.startDateExact ?? true, endExact: data.endDateExact ?? true, yearOnly: !!data.startYearOnly,
+      title: data.title ?? "", rating: data.rating ?? 0, crowd: data.crowd ?? 0, difficulty: data.difficulty ?? 0,
+      weather: { conds: data.weather ?? [] }, activities: data.activities ?? [], companions: data.companions ?? [],
+      wouldReturn: data.wouldReturn ?? null, highlight: data.highlight ?? "", notes: data.notes ?? "",
+      photos: data.photos ?? [], cover: data.photos?.[0] ?? null, visibility: data.visibility ?? blank.visibility,
+      caption: data.caption ?? "", shareAsPost: data.shareAsPost,
+      ...(e.edit_visit_id != null ? { visitId: e.edit_visit_id, postId: e.edit_post_id } : {}),
+      ...(Object.keys(appOnly).length ? { appOnly } : {}),
+    },
+  };
 }
+
+const loadDrafts = (): SavedDraft[] => getDrafts("visit").map(savedFromEntry);
 
 function upsertDraft(d: VisitDraft, parkName: string | undefined, id: string) {
-  const all = [{ id, savedAt: new Date().toISOString(), parkName, draft: d }, ...loadDrafts().filter(s => s.id !== id)];
-  // The oldest drafts go, and their uploads with them.
-  deletePhotos(all.slice(MAX_DRAFTS).flatMap(s => s.draft.photos));
-  writeDrafts(all.slice(0, MAX_DRAFTS));
+  // Saving a sixth removes the oldest, and the server deletes its photos.
+  saveDraft({
+    id, kind: "visit", park_name: parkName ?? null,
+    edit_visit_id: d.visitId ?? null, edit_post_id: d.visitId != null ? d.postId ?? null : null,
+    draft: draftToData(d) as Record<string, unknown>,
+  });
 }
 
 function deleteDraft(id: string) {
-  writeDrafts(loadDrafts().filter(s => s.id !== id));
+  removeDraft(id);
 }
 
 // Best effort: a failed cleanup only leaves an unused file.
@@ -214,6 +237,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
     if (!open) return;
     setDraftId(`draft-${Date.now()}`);
     setSaved(loadDrafts());
+    syncDrafts();
     setPrompt(null);
     setDateOpen(null);
     setMode(editMode || initialDraft?.parkCode ? "one" : "past");
@@ -249,6 +273,12 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
     return () => { cancelled = true; };
   // Each open starts from the props it was opened with.
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // The list follows drafts from the server (the app, another tab) while open.
+  useEffect(() => {
+    if (!open) return;
+    return onDraftsChanged(() => setSaved(loadDrafts()));
   }, [open]);
 
   useEffect(() => {
@@ -301,19 +331,31 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
 
   const discard = () => {
     if (mode === "past") past.discardDraft();
-    else { dropNewPhotos(); if (!editing) deleteDraft(draftId); }
+    // A restored draft of an edit goes too, like in the app; editing a visit directly has no draft.
+    else { dropNewPhotos(); if (!editMode) deleteDraft(draftId); }
     close();
   };
 
   const restore = (sd: SavedDraft) => {
     setDraft({ ...blankDraft(), ...sd.draft });
     setDraftId(sd.id);
+    // A draft of an edit: the visit's own photos stay if it's discarded. Until
+    // they've loaded, every photo in the draft counts as the visit's.
+    const visitId = sd.draft.visitId;
+    originalPhotos.current = new Set(visitId != null ? sd.draft.photos : []);
+    if (visitId != null) {
+      fetch(`/api/visits/${visitId}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then((v: VisitDetail | null) => { if (v) originalPhotos.current = new Set(v.photos ?? []); })
+        .catch(() => {});
+    }
     scrollRef.current?.scrollTo({ top: 0 });
     toast("Draft restored");
   };
 
   const removeSaved = (sd: SavedDraft) => {
-    deletePhotos(sd.draft.photos);
+    // A draft of an edit lists the visit's own photos too: those stay.
+    if (sd.draft.visitId == null) deletePhotos(sd.draft.photos);
     deleteDraft(sd.id);
     setSaved(s => s.filter(x => x.id !== sd.id));
   };
@@ -341,6 +383,14 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
     photos: draft.photos.length ? draft.photos : null,
     cover_photo: draft.photos[0] ?? null,
     visibility: draft.visibility.toLowerCase(),
+    // A hike from a draft saved in the app.
+    ...(draft.appOnly?.hikeSource ? {
+      distance_meters: draft.appOnly.distanceMeters ?? null,
+      duration_seconds: draft.appOnly.durationSeconds ?? null,
+      elevation_gain_meters: draft.appOnly.elevationGainMeters ?? null,
+      route_polyline: draft.appOnly.routePolyline ?? null,
+      external_source: draft.appOnly.hikeSource,
+    } : {}),
   });
 
   const submit = async () => {

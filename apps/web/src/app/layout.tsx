@@ -4,6 +4,7 @@ import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { ClerkProvider } from "@clerk/nextjs";
 import OnboardingGuard from "../components/OnboardingGuard";
+import DraftsSession from "../components/DraftsSession";
 import { ThemeProvider } from "../components/ThemeProvider";
 import { ToastProvider } from "../components/ToastProvider";
 import 'leaflet/dist/leaflet.css';
@@ -64,6 +65,7 @@ export default function RootLayout({
           <ThemeProvider>
             <ToastProvider>
               <OnboardingGuard />
+              <DraftsSession />
               {children}
             </ToastProvider>
           </ThemeProvider>
