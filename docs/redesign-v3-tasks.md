@@ -509,7 +509,15 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
 
 - [ ] **44. Final pass**
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
+    - Compare the same screens on iPhone, iPad (`lib/responsive.ts`, `useTopInset`) and web: wording and labels, the order of sections, the empty, private and signed-out states, counts and colors. Fix what's clearly safe and list the rest with file and line.
+  - [ ] Look for anything cut off or covered in both apps, in light and dark: fixed widths or heights with hidden overflow, overlays sitting on content, long park and user names that neither truncate nor wrap, images without `object-fit`, and things hidden under fixed headers, footers or the iOS tab bar. Fix the safe web and JS ones; list native or risky ones for Dan instead of changing them.
+  - [ ] Write `docs/v3-launch-prep.md` for Dan, in plain English:
+    - The findings from the two checks above, fixed and still open, with file and line.
+    - Feature ideas worth adding before release, ranked by value to people against effort, each with why it helps and roughly what it touches. Build on what the app already does (passport stamps, the 64 National Parks and 300+ Park Areas, badges, journal, feed, friends, collections, map, best-time charts).
+    - A marketing plan: the pitch in one line, who it's for, launch timing (National Park Week or a fee-free day), App Store title, subtitle, keywords and promotional text, social posts that show off features, a press kit outline, invite ideas, and park and hiking communities to reach. No made-up stats or user numbers.
   - [ ] Reminder: App Store screenshots (from `parkquest-up-next.md`)
+    - Plan 8–10 shots in order, each with the screen and its state (which park, which data), a caption headline and subline, and light or dark. Sizes: 6.9" iPhone (1320×2868) and 13" iPad (2064×2752).
+    - Use a demo account with demo data: no real people's names, photos or posts. Optionally, storyboard a 15–30 second App Store preview video.
   - [ ] Dan: decide on Explore's "Just back" and "Trip soon" cards. They need trip detection and trips, which nothing in the plan builds yet.
   - [ ] Dan: decide on Picked for you's "N% match" pill (open question 3 in the sync spec). Today the cards show which of your interests a park suits instead, because parks have no tags or season data of their own: interests come from collection membership and "in season" only from Winter-ready. A real score and "Peak in Dec" / "Best Jun–Sep" need per-park data (the month score in `parkquest-later-backlog.md`).
   - [ ] Build "Find parks in your photos" for Add past trips (Dan, Dec 3: a session of its own). It reads photo locations on the phone only, needs photo library access and a new TestFlight build, and must stay fast on big libraries.
