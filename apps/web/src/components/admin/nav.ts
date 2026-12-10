@@ -1,11 +1,11 @@
 import {
-  LayoutDashboard, Activity, Trees, Image as ImageIcon, Users, Award, MapPin, Megaphone, Mail, Flag,
+  LayoutDashboard, Activity, Trees, Image as ImageIcon, Users, Award, MapPin, Megaphone, Mail, Flag, LayoutGrid,
 } from "lucide-react";
 
 // The admin sidebar's groups (v3 redesign, session 41). Shared by the sidebar
 // and the ⌘K palette's "Go to" list.
 
-export type AdminCountKey = "parks" | "posts" | "users" | "badges" | "visits" | "reports";
+export type AdminCountKey = "parks" | "posts" | "users" | "badges" | "collections" | "visits" | "reports";
 
 export interface AdminNavItem {
   href: string;
@@ -30,6 +30,7 @@ export const ADMIN_NAV: { heading: string | null; items: AdminNavItem[] }[] = [
       { href: "/admin/posts", label: "Posts", icon: ImageIcon, count: "posts" },
       { href: "/admin/users", label: "Users", icon: Users, count: "users" },
       { href: "/admin/badges", label: "Badges", icon: Award, count: "badges" },
+      { href: "/admin/collections", label: "Collections", icon: LayoutGrid, count: "collections" },
       { href: "/admin/visits", label: "Visits", icon: MapPin, count: "visits" },
     ],
   },

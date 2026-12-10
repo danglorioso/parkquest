@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       (SELECT COUNT(*)::int FROM posts) AS posts,
       (SELECT COUNT(*)::int FROM user_profiles) AS users,
       (SELECT COUNT(*)::int FROM custom_badges) AS badges,
+      (SELECT COUNT(*)::int FROM collections) AS collections,
       (SELECT COUNT(*)::int FROM visits WHERE is_bucket_list = false AND visited_date IS NOT NULL) AS visits,
       (SELECT COUNT(*)::int FROM reports WHERE status = 'open') AS reports
   `);
