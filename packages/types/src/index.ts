@@ -5,6 +5,7 @@ export * from './interests';
 export * from './collections';
 export * from './preferences';
 export * from './drafts';
+export * from './username';
 export * from './greetings';
 export * from './people';
 export * from './links';
