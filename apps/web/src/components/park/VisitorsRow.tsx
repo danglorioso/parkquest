@@ -1,5 +1,6 @@
 "use client";
 
+import { openAuth } from "@/lib/authModal.client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -41,7 +42,7 @@ function Face({ p, size, ring }: { p: Person; size: number; ring?: boolean }) {
     );
 }
 
-export function VisitorsRow({ parkCode }: { parkCode: string }) {
+export function VisitorsRow({ parkCode, signedOut = false }: { parkCode: string; signedOut?: boolean }) {
   const [data, setData] = useState<Visitors | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -57,6 +58,17 @@ export function VisitorsRow({ parkCode }: { parkCode: string }) {
   const people = [...friends, ...others];
   const total = Math.max(data.visitor_count ?? 0, people.length);
   if (!total) return null;
+  // Signed out: the count only, no faces or names (v3 redesign, session 39).
+  if (signedOut) {
+    return (
+      <p style={{ fontSize: 15, lineHeight: "21px", color: "var(--ink-soft)", margin: 0 }}>
+        {total === 1 ? "1 ParkQuest member has" : `${total} ParkQuest members have`} visited.{" "}
+        <button type="button" onClick={() => openAuth("signup")} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 700, color: "var(--primary)" }}>
+          Sign up
+        </button>{" "}to see if your friends have.
+      </p>
+    );
+  }
   const faces = people.slice(0, 3);
   const extra = total - faces.length;
 

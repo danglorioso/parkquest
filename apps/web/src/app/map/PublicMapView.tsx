@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
+import { PublicNav } from "@/components/public/PublicNav";
+import { SignUpBanner } from "@/components/public/SignUpBanner";
+import { openAuth } from "@/lib/authModal.client";
 import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
 import type { MapPark } from "@/components/USAMapGL";
 
@@ -73,10 +74,10 @@ export function PublicMapView() {
   const selected = parks.find((p) => p.park_code === selectedCode) ?? null;
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+    <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: "var(--bg)" }}>
       <PublicNav active="map" redirectTo="/map" />
 
-      <div style={{ position: "relative", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, background: "#CECDBC", overflow: "hidden" }}>
+      <div style={{ position: "relative", flex: 1, minHeight: 0, background: "#CECDBC", overflow: "hidden" }}>
         <USAMap
           className="h-full w-full"
           parks={mapParks}
@@ -85,6 +86,15 @@ export function PublicMapView() {
           onDeselect={deselect}
           flyToTarget={flyToTarget}
         />
+        {/* No personal status signed out: every pin is one color (v3 redesign, session 39). */}
+        <button type="button" onClick={() => openAuth("signup")} style={{
+          position: "absolute", left: 16, bottom: 16, zIndex: 5, display: "flex", alignItems: "center", gap: 8, height: 36, padding: "0 14px",
+          borderRadius: 18, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 600, color: "var(--ink)",
+          background: "color-mix(in srgb, var(--surface) 92%, transparent)", border: "0.5px solid var(--hairline)", boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
+        }}>
+          <span style={{ width: 9, height: 9, borderRadius: 5, background: "var(--unvisited, #9A968C)" }} />
+          All parks · <span style={{ color: "var(--primary)", fontWeight: 700 }}>Sign up to color in your visits</span>
+        </button>
         {selected && (
           <MapRightPanel
             key={selected.park_code}
@@ -102,40 +112,7 @@ export function PublicMapView() {
         )}
       </div>
 
-      {/* Hidden while a park is open — the panel has its own sign-in prompt,
-          and this fixed bar would cover the panel's buttons. */}
-      {!selected && (
-        <div style={{
-          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-          background: "var(--primary)", padding: "16px 24px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16,
-        }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: "#FFFBF1" }}>
-              Log your visits on the map
-            </div>
-            <div style={{ fontSize: 12.5, color: "rgba(255,251,241,0.75)", marginTop: 2 }}>
-              Track every national park you&apos;ve been to and earn badges along the way.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            <Link href="/sign-in?redirect=%2Fmap" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "rgba(255,251,241,0.15)", border: "1px solid rgba(255,251,241,0.35)",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600,
-                color: "#FFFBF1", cursor: "pointer",
-              }}>Sign in</button>
-            </Link>
-            <Link href="/sign-up" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "#FFFBF1", border: "none",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 700,
-                color: "var(--primary)", cursor: "pointer",
-              }}>Create free account</button>
-            </Link>
-          </div>
-        </div>
-      )}
+      <SignUpBanner title="Log your visits on the map" sub="Track every national park you've been to and earn badges along the way." />
     </div>
   );
 }

@@ -12,7 +12,9 @@ import { LightboxModal, type LightboxImage } from "@/components/LightboxModal";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { useNationalParkCount } from "@/lib/useNationalParkCount";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
-import { PublicFooter, FIXED_BANNER_CLEARANCE } from "@/components/public/PublicFooter";
+import { PublicFooter } from "@/components/public/PublicFooter";
+import { SignUpBanner } from "@/components/public/SignUpBanner";
+import { openAuth } from "@/lib/authModal.client";
 import { DesktopButton } from "@/components/desktop/DesktopButton";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { PostCard, type FeedPost } from "@/components/PostCard";
@@ -813,7 +815,7 @@ function ParkPosts({
   variant?: "column" | "sidebar";
   onHasPosts?: (has: boolean) => void;
 }) {
-  const [data, setData] = useState<{ yours: FeedPost[]; community: FeedPost[] } | null>(null);
+  const [data, setData] = useState<{ yours: FeedPost[]; community: FeedPost[]; community_total?: number } | null>(null);
   const [tab, setTab] = useState<"community" | "yours">("community");
   const [open, setOpen] = useState(true);
 
@@ -917,7 +919,7 @@ function ParkPosts({
         <div style={{ flexShrink: 0, textAlign: "left", marginBottom: 14 }}>
           <div style={{ fontWeight: 800, fontSize: 24, color: "var(--ink)", letterSpacing: -0.5, lineHeight: 1.15 }}>Community</div>
           <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 4 }}>
-            {activeList.length} {activeList.length === 1 ? "post" : "posts"} about this park
+            {(() => { const n = Math.max(data.community_total ?? 0, activeList.length); return `${n} ${n === 1 ? "post" : "posts"} about this park`; })()}
           </div>
         </div>
       )}
@@ -928,7 +930,7 @@ function ParkPosts({
         </div>
       ) : (
         <div style={variant === "sidebar"
-          ? { display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: FIXED_BANNER_CLEARANCE }
+          ? { display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
           : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
           {activeList.map((post) => (
             <PostCard
@@ -941,6 +943,14 @@ function ParkPosts({
               compact={variant === "sidebar"}
             />
           ))}
+          {!isSignedIn && (data.community_total ?? 0) > activeList.length && (
+            <button type="button" onClick={() => openAuth("signup")} style={{
+              height: 44, borderRadius: 14, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14.5, fontWeight: 700,
+              background: "var(--primary)", color: "#FFFBF1", flexShrink: 0,
+            }}>
+              Sign up to see all {data.community_total} posts
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -1126,7 +1136,7 @@ function ParkInfoContent({
       {/* Who's been here, then the guide: the match line (signed in, not
           stamped) and when people visit (v3 redesign, session 34). */}
       <div style={{ padding: "0 32px 20px" }}>
-        <VisitorsRow parkCode={park.park_code} />
+        <VisitorsRow parkCode={park.park_code} signedOut={!isSignedIn} />
       </div>
       <div style={{ padding: "0 32px 24px" }}>
         <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
@@ -1166,9 +1176,10 @@ function ParkInfoContent({
             </Link>
             <Link href="/sign-in" onClick={(e) => { e.preventDefault(); onAuthRequired?.(); }} style={{ textDecoration: "none" }}>
               <DesktopButton>
-                <Bookmark size={14} strokeWidth={2} /> Add to bucket list
+                <Bookmark size={14} strokeWidth={2} /> Bucket list
               </DesktopButton>
             </Link>
+            <span style={{ alignSelf: "center", fontSize: 13.5, color: "var(--ink-mute)" }}>Free account needed</span>
           </>
         )}
       </div>
@@ -1551,7 +1562,7 @@ export default function ParkDetailPage({
     onLogVisit: openLogVisit,
     onEditVisit: openEditVisitById,
     status,
-    onAuthRequired: () => setAuthModal("signin"),
+    onAuthRequired: () => setAuthModal("signup"),
   };
 
   // Public layout for unauthenticated users
@@ -1561,7 +1572,10 @@ export default function ParkDetailPage({
         <PublicNav active="parks" redirectTo={`/parks/${park_code}`} />
 
         <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
-          <ParkInfoContent {...sharedInfoProps} showCommunity={false} footer={<PublicFooter bottomClearance={FIXED_BANNER_CLEARANCE} />} />
+          <ParkInfoContent {...sharedInfoProps} showCommunity={false} footer={<>
+            <SignUpBanner title={`Track your visit to ${park.name}`} sub={`Log visits, earn badges, and explore all ${parkCount} national parks on ParkQuest.`} />
+            <PublicFooter />
+          </>} />
           <SignUpPanel
             parkName={park.name}
             parkCode={park.park_code}
@@ -1570,38 +1584,6 @@ export default function ParkDetailPage({
             onSignIn={() => setAuthModal("signin")}
             onSignUp={() => setAuthModal("signup")}
           />
-        </div>
-
-        {/* Sticky sign-up banner */}
-        <div style={{
-          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-          background: "var(--primary)", padding: "16px 24px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16,
-        }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: "#FFFBF1" }}>
-              Track your visit to {park.name}
-            </div>
-            <div style={{ fontSize: 12.5, color: "rgba(255,251,241,0.75)", marginTop: 2 }}>
-              Log visits, earn badges, and explore all {parkCount} national parks on ParkQuest.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            <Link href={`/sign-in?redirect=${encodeURIComponent(`/parks/${park_code}`)}`} onClick={(e) => { e.preventDefault(); setAuthModal("signin"); }} style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "rgba(255,251,241,0.15)", border: "1px solid rgba(255,251,241,0.35)",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600,
-                color: "#FFFBF1", cursor: "pointer",
-              }}>Sign in</button>
-            </Link>
-            <Link href="/sign-up" onClick={(e) => { e.preventDefault(); setAuthModal("signup"); }} style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "#FFFBF1", border: "none",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 700,
-                color: "var(--primary)", cursor: "pointer",
-              }}>Create free account</button>
-            </Link>
-          </div>
         </div>
 
         <SignInModal

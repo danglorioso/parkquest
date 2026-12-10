@@ -31,7 +31,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "Explore",
     links: [
       { label: "All parks", href: "/parks" },
-      { label: "Park map", href: "/map", gated: true },
+      { label: "Park map", href: "/map" },
       { label: "Passport", href: "/passport", gated: true },
       { label: "Badges", href: "/badges", gated: true },
       { label: "Friends feed", href: "/feed", gated: true },
@@ -53,7 +53,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Home", href: "/" },
       { label: "Get the iPhone app", href: APP_STORE_URL, external: true },
-      { label: "Support", href: "/support" },
+      { label: "Contact", href: "/support" },
     ],
   },
   {

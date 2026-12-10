@@ -3,7 +3,6 @@
 import { useEffect, useState, useMemo, Suspense } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { Search, X, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ExploreHeader, SixtyFourCard } from "@/components/explore/ExploreTop";
@@ -12,7 +11,8 @@ import { ExploreRail } from "@/components/explore/ExploreRail";
 import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
 import { ParkCard, CardSkeleton } from "@/components/ParkCard";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
-import { PublicFooter, FIXED_BANNER_CLEARANCE } from "@/components/public/PublicFooter";
+import { PublicFooter } from "@/components/public/PublicFooter";
+import { SignUpBanner } from "@/components/public/SignUpBanner";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -557,10 +557,12 @@ function ParksPageContent() {
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
             <div style={{ padding: "28px 32px", paddingBottom: 48 }}>
-              {/* Header */}
+              {/* Header: no personal status anywhere when signed out (v3 redesign, session 39). */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ fontWeight: 900, fontSize: 30, color: "var(--ink)", letterSpacing: -0.8 }}>
-                  Explore the Parks
+                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
+                <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 2px" }}>Parks</h1>
+                <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
+                  {parks.filter(p => p.is_national_park).length || 64} National Parks · {parks.length ? `${Math.floor(parks.length / 100) * 100}+` : "300+"} Park Areas
                 </div>
               </div>
 
@@ -585,41 +587,11 @@ function ParksPageContent() {
 
               {parkGrid}
             </div>
-            <PublicFooter bottomClearance={FIXED_BANNER_CLEARANCE} />
+            <SignUpBanner title="Track your national park adventures" sub="Log visits, earn badges, and see which parks your friends have been to." />
+            <PublicFooter />
           </div>
         </div>
 
-        {/* Sticky sign-up banner */}
-        <div style={{
-          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-          background: "var(--primary)", padding: "16px 24px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16,
-        }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: "#FFFBF1" }}>
-              Track your national park adventures
-            </div>
-            <div style={{ fontSize: 12.5, color: "rgba(255,251,241,0.75)", marginTop: 2 }}>
-              Log visits, earn badges, and connect with friends who love the outdoors.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            <Link href="/sign-in?redirect=/parks" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "rgba(255,251,241,0.15)", border: "1px solid rgba(255,251,241,0.35)",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600,
-                color: "#FFFBF1", cursor: "pointer",
-              }}>Sign in</button>
-            </Link>
-            <Link href="/sign-up" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "#FFFBF1", border: "none",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 700,
-                color: "var(--primary)", cursor: "pointer",
-              }}>Create free account</button>
-            </Link>
-          </div>
-        </div>
       </div>
     );
   }
