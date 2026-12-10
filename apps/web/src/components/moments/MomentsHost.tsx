@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BadgeShareModal } from "@/components/BadgeShareModal";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
-import { onMoment, type StampedData } from "@/lib/moments.client";
+import { onMoment, showMoment, takeQueuedMoment, type StampedData } from "@/lib/moments.client";
 import { StampedMoment } from "@/components/moments/StampedMoment";
 import { BadgeMoment } from "@/components/moments/BadgeMoment";
 
@@ -21,6 +21,12 @@ export function MomentsHost() {
   const [badgeIdx, setBadgeIdx] = useState<number | null>(null);
   const [sharing, setSharing] = useState<WebBadge | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // One queued by the page before (onboarding's badges), once the page is up.
+  useEffect(() => {
+    const m = takeQueuedMoment();
+    if (m) setTimeout(() => showMoment(m), 900);
+  }, []);
 
   useEffect(() => {
     const off = onMoment(m => {

@@ -39,6 +39,22 @@ export function showMoment(m: Moment) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: m }));
 }
 
+const QUEUED = "pq_queued_moment";
+
+/** For a moment that should play on the next page (onboarding → Explore). */
+export function queueMoment(m: Moment) {
+  try { sessionStorage.setItem(QUEUED, JSON.stringify(m)); } catch { /* blocked */ }
+}
+
+/** The queued moment, once. */
+export function takeQueuedMoment(): Moment | null {
+  try {
+    const raw = sessionStorage.getItem(QUEUED);
+    sessionStorage.removeItem(QUEUED);
+    return raw ? (JSON.parse(raw) as Moment) : null;
+  } catch { return null; }
+}
+
 export function onMoment(cb: (m: Moment) => void) {
   const h = (e: Event) => cb((e as CustomEvent<Moment>).detail);
   window.addEventListener(EVENT, h);
