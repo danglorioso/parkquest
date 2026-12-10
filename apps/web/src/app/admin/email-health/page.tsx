@@ -1,153 +1,126 @@
-'use client';
+import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { getEmailHealth, type CheckTone, type EmailLogRow } from '@/lib/adminEmail';
+import { AdminPageHeader, Panel, StatTile, StatStrip, StatusPill, dayHeading, etTime, fmt, type PillTone } from '@/components/admin/kit';
+import { EmailActions } from './EmailActions';
 
-import { useEffect, useState } from 'react';
-import { Mail, CheckCircle2, XCircle, AlertTriangle, RefreshCw } from 'lucide-react';
-import { Card } from '@/components/ui/card';
+// v3 redesign admin Email (session 43): a pass list of what has to be right
+// for ParkQuest's emails to land, the delivery numbers of the recent emails,
+// and Resend's log of them. Run checks re-reads; Send me a test is the only
+// thing here that sends.
 
-interface DomainStatus { name: string; status: string; region: string }
-interface Health {
-  configured: boolean;
-  apiKeyValid: boolean;
-  domains: DomainStatus[];
-  error?: string;
+export const dynamic = 'force-dynamic';
+
+const ICON: Record<CheckTone, { Icon: typeof CheckCircle2; color: string }> = {
+  good: { Icon: CheckCircle2, color: 'var(--status-good)' },
+  warn: { Icon: AlertTriangle, color: 'var(--status-warning)' },
+  bad: { Icon: XCircle, color: 'var(--destructive)' },
+};
+
+const STATUS: Record<string, { tone: PillTone; label: string }> = {
+  delivered: { tone: 'good', label: 'Delivered' },
+  opened: { tone: 'good', label: 'Opened' },
+  clicked: { tone: 'good', label: 'Clicked' },
+  sent: { tone: 'info', label: 'Sent' },
+  queued: { tone: 'info', label: 'Queued' },
+  scheduled: { tone: 'info', label: 'Scheduled' },
+  delivery_delayed: { tone: 'warn', label: 'Delayed' },
+  bounced: { tone: 'bad', label: 'Bounced' },
+  complained: { tone: 'bad', label: 'Marked spam' },
+  failed: { tone: 'bad', label: 'Failed' },
+  suppressed: { tone: 'bad', label: 'Suppressed' },
+  canceled: { tone: 'plain', label: 'Canceled' },
+};
+
+const etDayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(iso));
+
+function byDay(rows: EmailLogRow[]) {
+  const days: { day: string; rows: EmailLogRow[] }[] = [];
+  for (const r of rows) {
+    const day = etDayOf(r.at);
+    const last = days[days.length - 1];
+    if (last?.day === day) last.rows.push(r); else days.push({ day, rows: [r] });
+  }
+  return days;
 }
 
-const btnBase =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-
-const DOMAIN_OK = new Set(['verified']);
-
-function StatusRow({ ok, label, detail }: { ok: boolean; label: string; detail?: string }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      {ok ? <CheckCircle2 size={16} className="shrink-0 text-primary" /> : <XCircle size={16} className="shrink-0 text-destructive" />}
-      <span className="text-sm font-semibold text-ink">{label}</span>
-      {detail && <span className="text-sm text-ink-mute">— {detail}</span>}
-    </div>
-  );
-}
-
-export default function EmailHealthPage() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendResult, setSendResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  const loadHealth = () => {
-    setLoading(true);
-    fetch('/api/admin/email-health')
-      .then(r => r.json())
-      .then(setHealth)
-      .catch(() => setHealth({ configured: false, apiKeyValid: false, domains: [], error: 'Request failed' }))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { loadHealth(); }, []);
-
-  const sendTest = async () => {
-    if (sending) return;
-    setSending(true);
-    setSendResult(null);
-    try {
-      const res = await fetch('/api/admin/email-health', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) {
-        setSendResult({ ok: false, message: data.error ?? 'Send failed' });
-        return;
-      }
-      setSendResult({ ok: true, message: `Sent to ${data.to} (id ${data.id}). Check your inbox — and spam folder.` });
-    } catch {
-      setSendResult({ ok: false, message: 'Request failed' });
-    } finally {
-      setSending(false);
-    }
-  };
+export default async function EmailPage() {
+  const h = await getEmailHealth();
+  const today = etDayOf(new Date().toISOString());
+  const c = h.counts;
+  const pct = (n: number) => (c.total ? `${Math.round((n / c.total) * 100)}%` : '—');
+  const passing = h.checks.filter(x => x.tone === 'good').length;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">Email health</h1>
-        <p className="mt-1 text-sm text-ink-mute">
-          Verify Resend is configured correctly and can actually deliver — report alerts and new-user
-          alerts go out silently, so a failure here explains why you never see them.
-        </p>
-      </div>
+    <>
+      <AdminPageHeader title="Email" subtitle="Whether ParkQuest’s emails are reaching people" actions={<EmailActions canSend={h.configured} />} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {h.configured && !h.logError && (
+          <StatStrip>
+            <StatTile label="Recent emails" value={fmt(c.total)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>The last {fmt(c.total)} Resend kept</div>} />
+            <StatTile label="Delivered" value={pct(c.delivered)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(c.delivered)} of {fmt(c.total)}</div>} />
+            <StatTile label="Opened" value={fmt(c.opened)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Only if open tracking is on</div>} />
+            <StatTile label="Bounced" value={fmt(c.bounced)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{pct(c.bounced)}</div>} />
+            <StatTile label="Marked spam" value={fmt(c.complained)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{pct(c.complained)}</div>} />
+            <StatTile label="Failed or waiting" value={fmt(c.failed + c.pending)} compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(c.failed)} failed · {fmt(c.pending)} waiting</div>} />
+          </StatStrip>
+        )}
 
-      <Card className="gap-4 border-hairline p-5 shadow-[var(--shadow-card)]">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink-mute">Status</h2>
-          <button
-            type="button"
-            onClick={loadHealth}
-            disabled={loading}
-            className={`${btnBase} border-hairline bg-surface text-ink-soft hover:bg-surface-alt`}
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
-          </button>
-        </div>
-
-        {health === null ? (
-          <p className="text-sm text-ink-mute">Checking…</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <StatusRow ok={health.configured} label="RESEND_API_KEY is set" />
-            <StatusRow
-              ok={health.apiKeyValid}
-              label="API key works"
-              detail={!health.apiKeyValid ? health.error : undefined}
-            />
-
-            {health.apiKeyValid && (
-              <div className="flex flex-col gap-2 rounded-lg border border-hairline bg-surface-alt p-3.5">
-                <p className="text-xs font-bold uppercase tracking-wide text-ink-mute">Sending domains</p>
-                {health.domains.length === 0 ? (
-                  <p className="flex items-center gap-2 text-sm text-destructive">
-                    <AlertTriangle size={14} /> No domains on this Resend account — every send will fail.
-                  </p>
-                ) : (
-                  health.domains.map(d => {
-                    const ok = DOMAIN_OK.has(d.status);
-                    return (
-                      <div key={d.name} className="flex items-center justify-between gap-2 text-sm">
-                        <span className="text-ink">{d.name} <span className="text-ink-mute">({d.region})</span></span>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${ok ? 'bg-primary/15 text-primary' : 'bg-destructive/15 text-destructive'}`}>
-                          {d.status}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <Panel title="Checks" sub={`${passing} of ${h.checks.length} passing`}>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {h.checks.map((x, i) => {
+                const { Icon, color } = ICON[x.tone];
+                return (
+                  <div key={x.id} style={{ display: 'flex', gap: 10, padding: '10px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none' }}>
+                    <Icon style={{ width: 18, height: 18, color, flexShrink: 0, marginTop: 1 }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{x.label}</div>
+                      {(x.detail || x.at) && (
+                        <div style={{ fontSize: 13, color: 'var(--ink-mute)', overflowWrap: 'anywhere' }}>
+                          {x.detail}{x.detail && x.at ? ' · ' : ''}{x.at ? `${dayHeading(etDayOf(x.at), today)}, ${etTime(x.at)}` : ''}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {!h.configured && (
+              <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--ink-mute)' }}>
+                Local servers run without the key on purpose. On parkquest.me it’s set in Vercel.
+              </p>
             )}
-          </div>
-        )}
-      </Card>
+          </Panel>
 
-      <Card className="gap-4 border-hairline p-5 shadow-[var(--shadow-card)]">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink-mute">Send yourself a test email</h2>
-        <p className="text-sm text-ink-mute">
-          Sends a real email through Resend, from the same sender used for admin alerts, to the address
-          on your Clerk account. If this doesn't land, the automated alerts aren't landing either.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={sendTest}
-            disabled={sending || health?.apiKeyValid === false}
-            className={`${btnBase} border-primary bg-primary text-primary-foreground`}
-          >
-            <Mail size={14} /> {sending ? 'Sending…' : 'Send test email to myself'}
-          </button>
+          <Panel title="Recent emails" sub={h.configured ? 'From Resend’s log, newest first. Sign-in codes come from Clerk and aren’t here.' : undefined}>
+            {!h.configured ? <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Needs the email key.</p>
+              : h.logError ? <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Resend didn’t return the log: {h.logError}</p>
+              : h.emails.length === 0 ? <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing sent yet.</p>
+              : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {byDay(h.emails).map(d => (
+                    <div key={d.day}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-mute)', padding: '4px 0' }}>{dayHeading(d.day, today)}</div>
+                      {d.rows.map((r, i) => {
+                        const s = STATUS[r.status] ?? { tone: 'plain' as PillTone, label: r.status };
+                        return (
+                          <div key={r.id} className="grid grid-cols-[1fr_auto] gap-x-3 md:grid-cols-[64px_minmax(0,1fr)_auto]" style={{ alignItems: 'baseline', padding: '8px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none' }}>
+                            <span className="hidden md:block" style={{ fontSize: 12.5, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>{etTime(r.at)}</span>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 14, color: 'var(--ink)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject}</div>
+                              <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.kind} · {r.to}</div>
+                            </div>
+                            <StatusPill tone={s.tone}>{s.label}</StatusPill>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+          </Panel>
         </div>
-
-        {sendResult && (
-          <p className={`flex items-center gap-2 text-sm font-semibold ${sendResult.ok ? 'text-primary' : 'text-destructive'}`}>
-            {sendResult.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-            {sendResult.message}
-          </p>
-        )}
-      </Card>
-    </div>
+      </div>
+    </>
   );
 }

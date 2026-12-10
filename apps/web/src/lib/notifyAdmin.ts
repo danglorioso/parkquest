@@ -14,7 +14,7 @@ interface AdminAlert {
 // channel for these alerts. Never route signup/report alerts through the
 // in-app notifications table or a push broadcast; both of those reach
 // regular users.
-const REPORTS_EMAIL = 'support@parkquest.me';
+export const REPORTS_EMAIL = 'support@parkquest.me';
 
 export async function notifyAdmin(alert: AdminAlert) {
   const apiKey = process.env.RESEND_API_KEY;
