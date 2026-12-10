@@ -16,7 +16,7 @@ export default function OnboardingUsernamePage() {
   useEffect(() => {
     if (!isLoaded) return;
     // Already authenticated and has username — send to feed
-    if (user?.username) { router.replace("/feed"); return; }
+    if (user?.username) { router.replace("/parks"); return; }
     // No auth state at all and no ongoing sign-up — send home
     if (!user && !isMissingRequirements) { router.replace("/"); }
   }, [isLoaded, user, isMissingRequirements, router]);

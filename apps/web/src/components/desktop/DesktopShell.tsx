@@ -18,6 +18,7 @@ import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt"
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { LogVisitModal } from "@/components/LogVisitModal";
 import { onOpenLogVisit } from "@/lib/logVisit.client";
+import { LAST_ACCOUNT_KEY, LAST_METHOD_KEY } from "@/components/auth/AuthFlow";
 import { MomentsHost } from "@/components/moments/MomentsHost";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import {
@@ -462,6 +463,18 @@ export function DesktopShell({
   const handleLogVisit = onLogVisit ?? (() => { setLogVisitPark(null); setLogVisitOpen(true); });
 
   useEffect(() => onOpenLogVisit(code => { setLogVisitPark(code); setLogVisitOpen(true); }), []);
+
+  // Remembered for the sign-in screen's "Welcome back" card (AuthFlow).
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const method = localStorage.getItem(LAST_METHOD_KEY) as "apple" | "google" | "email" | null;
+      localStorage.setItem(LAST_ACCOUNT_KEY, JSON.stringify({
+        name: user.fullName || user.username, imageUrl: user.imageUrl, method: method ?? "email",
+        identifier: user.username ?? user.primaryEmailAddress?.emailAddress ?? null,
+      }));
+    } catch { /* storage blocked */ }
+  }, [user]);
   const handleOpenSpotlight = onOpenSpotlightOverride ?? (() => setSpotlightOpen(true));
 
   useEffect(() => {
