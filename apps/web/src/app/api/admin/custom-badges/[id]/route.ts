@@ -31,7 +31,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     .set({
       name: parsed.name,
       description: parsed.description,
-      emoji: parsed.emoji,
+      emoji: parsed.emoji ?? badge.emoji,
+      ...parsed.design,
       tier: parsed.tier,
       colors: parsed.colors,
       conditions: parsed.conditions,

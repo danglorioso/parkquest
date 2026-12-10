@@ -1,4 +1,4 @@
-import type { BadgeColors, BadgeCondition, BadgeConditionType, BadgeParkScope, BadgeTier } from '@parkquest/types';
+import type { BadgeColorFamily, BadgeColors, BadgeCondition, BadgeConditionType, BadgeLevel, BadgeParkScope, BadgeTier } from '@parkquest/types';
 
 const TIERS: BadgeTier[] = ['bronze', 'silver', 'gold', 'platinum', 'legendary'];
 
@@ -15,10 +15,26 @@ function validateScope(raw: unknown): BadgeParkScope | undefined {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
+const FAMILIES: BadgeColorFamily[] = ['forest', 'canyon', 'glacier', 'gold', 'ember', 'legend'];
+const ICON_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * The v3 redesign's patch fields. Each is only present when the request sent
+ * it, so a client that doesn't know about them (the app's older admin) leaves
+ * them as they are.
+ */
+export interface BadgeDesignInput {
+  level?: BadgeLevel | null;
+  color_family?: BadgeColorFamily | null;
+  icon?: string | null;
+}
+
 export interface BadgeInput {
   name: string;
   description: string;
-  emoji: string;
+  /** Undefined when the request didn't send one (the v3 editor picks an icon instead). */
+  emoji: string | undefined;
+  design: BadgeDesignInput;
   tier: BadgeTier;
   colors: BadgeColors | null;
   conditions: BadgeCondition[];
@@ -88,7 +104,25 @@ export function validateBadge(body: unknown): BadgeInput | string {
   if (!description) return 'Description is required';
 
   const emoji = typeof b.emoji === 'string' ? b.emoji.trim() : '';
-  if (!emoji || emoji.length > 20) return 'Emoji is required';
+  if (emoji.length > 20) return 'Emoji is too long';
+  if (!emoji && (typeof b.icon !== 'string' || !b.icon)) return 'Pick an icon (or an emoji)';
+
+  const design: BadgeDesignInput = {};
+  if ('level' in b) {
+    if (b.level === null) design.level = null;
+    else if (b.level === 1 || b.level === 2 || b.level === 3) design.level = b.level;
+    else return 'Level must be 1, 2 or 3';
+  }
+  if ('color_family' in b) {
+    if (b.color_family === null) design.color_family = null;
+    else if (FAMILIES.includes(b.color_family as BadgeColorFamily)) design.color_family = b.color_family as BadgeColorFamily;
+    else return `Color family must be one of: ${FAMILIES.join(', ')}`;
+  }
+  if ('icon' in b) {
+    if (b.icon === null || b.icon === '') design.icon = null;
+    else if (typeof b.icon === 'string' && ICON_NAME.test(b.icon)) design.icon = b.icon;
+    else return 'Invalid icon name';
+  }
 
   const tier = b.tier as BadgeTier;
   if (!TIERS.includes(tier)) return `Tier must be one of: ${TIERS.join(', ')}`;
@@ -99,7 +133,7 @@ export function validateBadge(body: unknown): BadgeInput | string {
   const conditions = validateConditions(b.conditions);
   if (typeof conditions === 'string') return conditions;
 
-  return { name, description, emoji, tier, colors, conditions, enabled: b.enabled !== false };
+  return { name, description, emoji: emoji || undefined, design, tier, colors, conditions, enabled: b.enabled !== false };
 }
 
 /** 'Weekend Warrior' -> 'weekend_warrior' */
