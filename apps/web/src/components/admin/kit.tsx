@@ -297,3 +297,9 @@ export function SplitBar({ parts, color = "var(--primary)" }: { parts: { label: 
     </div>
   );
 }
+
+/** How a report's reason reads. */
+export const REASON_LABEL: Record<string, string> = {
+  spam: "Spam", harassment: "Harassment", inappropriate: "Inappropriate", impersonation: "Impersonation",
+  misleading: "Misleading or fake", blocked: "Blocked by someone", other: "Other",
+};
