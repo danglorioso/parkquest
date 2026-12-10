@@ -62,22 +62,22 @@ export function LandingSections({ npCount = 64, areaCount = 300, badgeCount = 22
             </div>
           </Feature>
           <Feature title="Bring your friends" body="See where your friends have been, cheer on their trips, and plan the next one together.">
-            <div style={{ height: 120, borderRadius: 14, background: "var(--surface-alt)", display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
+            <div style={{ height: 120, borderRadius: 14, background: "var(--surface-alt)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10 }}>
               <span style={{ display: "flex" }}>
                 {["#C56B3D", "#2D4F66", "#4E8264", "#8B5DBF"].map((c, i) => (
-                  <span key={c} style={{ width: 46, height: 46, borderRadius: 23, marginLeft: i ? -12 : 0, background: c, border: "3px solid var(--surface-alt)", color: "#FFFBF1", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16 }}>
+                  <span key={c} style={{ width: 44, height: 44, borderRadius: 22, marginLeft: i ? -12 : 0, background: c, border: "3px solid var(--surface-alt)", color: "#FFFBF1", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15 }}>
                     {"MJAS"[i]}
                   </span>
                 ))}
               </span>
-              <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-soft)", maxWidth: 120 }}>Maya &amp; Jon were at Zion last week</span>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink-soft)" }}>Maya &amp; Jon were at Zion last week</span>
             </div>
           </Feature>
           <Feature title="Badges worth earning" body="Embroidered patches for streaks, seasons, regions and the big milestones.">
             <div style={{ height: 120, borderRadius: 14, background: "var(--surface-alt)", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
               {families.map((f, i) => (
                 <span key={f} style={{ transform: `rotate(${[-8, 4, -3][i]}deg)` }}>
-                  <BadgePatch emoji="🏅" tier="gold" design={{ color_family: f as BadgeColorFamily, level: ([1, 2, 3] as const)[i], icon: (["peak", "sunrise", "compass"] as const)[i] }} size={74} earned />
+                  <BadgePatch emoji="🏅" tier="gold" design={{ color_family: f as BadgeColorFamily, level: ([1, 2, 3] as const)[i], icon: (["peak", "sunrise", "compass"] as const)[i] }} size={62} earned />
                 </span>
               ))}
             </div>
