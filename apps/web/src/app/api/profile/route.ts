@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles } from '@/lib/db/schema';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { touchActivity } from '@/lib/activity';
+import { checkUsername } from '@/lib/usernameCheck';
 
 export async function GET() {
   try {
@@ -87,13 +88,18 @@ export async function PUT(request: Request) {
           { status: 429 }
         );
       }
-      const taken = await db
-        .select({ clerk_user_id: userProfiles.clerk_user_id })
-        .from(userProfiles)
-        .where(eq(userProfiles.username, username))
-        .limit(1);
-      if (taken.length > 0 && taken[0].clerk_user_id !== userId) {
-        return NextResponse.json({ error: 'Username already taken' }, { status: 409 });
+      // The same check as GET /api/username/check, again at save time: someone
+      // may have taken the name since. `reason` and `suggestions` let the v3
+      // screens show the Taken state; older apps read `error`.
+      const check = await checkUsername(username, { userId });
+      if (check.reason === 'reserved') {
+        return NextResponse.json({ error: 'That username is reserved.', reason: 'reserved' }, { status: 400 });
+      }
+      if (check.reason === 'taken') {
+        return NextResponse.json(
+          { error: 'Username already taken', reason: 'taken', suggestions: check.suggestions ?? [] },
+          { status: 409 }
+        );
       }
     }
 
