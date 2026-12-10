@@ -511,6 +511,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Both platforms against `parkquest-design-details.md` and `parkquest-interactions-to-keep.md`
     - Compare the same screens on iPhone, iPad (`lib/responsive.ts`, `useTopInset`) and web: wording and labels, the order of sections, the empty, private and signed-out states, counts and colors. Fix what's clearly safe and list the rest with file and line.
   - [ ] Look for anything cut off or covered in both apps, in light and dark: fixed widths or heights with hidden overflow, overlays sitting on content, long park and user names that neither truncate nor wrap, images without `object-fit`, and things hidden under fixed headers, footers or the iOS tab bar. Fix the safe web and JS ones; list native or risky ones for Dan instead of changing them.
+    - The Dec 10 checks already found the items in session 51. Leave those to session 51 and look for anything else.
   - [ ] Write `docs/v3-launch-prep.md` for Dan, in plain English:
     - The findings from the two checks above, fixed and still open, with file and line.
     - Feature ideas worth adding before release, ranked by value to people against effort, each with why it helps and roughly what it touches. Build on what the app already does (passport stamps, the 64 National Parks and 300+ Park Areas, badges, journal, feed, friends, collections, map, best-time charts).
@@ -523,6 +524,95 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Build "Find parks in your photos" for Add past trips (Dan, Dec 3: a session of its own). It reads photo locations on the phone only, needs photo library access and a new TestFlight build, and must stay fast on big libraries.
   - [ ] Build "What's new" for app updates (Dan, Dec 3). After an update, the first launch shows that version's new features once, then never again. New accounts get onboarding (session 26) instead, so they skip it. The features for each version live in the code next to the version number, and a version with nothing listed shows nothing. 3.0.0 is the first: existing users update straight into the v3 redesign and have no other introduction to it, since the old walkthrough was removed in session 26.
   - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
+- [ ] **46. Design v3.1 and visit drafts per account** (privacy fix)
+  - [ ] Add `docs/design/parkquest-design-v3.1.md` to the Sources of truth list at the top of this file. Where it disagrees with the v3 design, v3.1 wins. Dan copies the file and its mock images from the claude.ai Project first.
+  - [ ] Visit drafts belong to the account, not the device (v3.1 §3.1.2). Today both apps keep drafts under one shared key with no owner (`pq-visit-drafts`: AsyncStorage in `apps/mobile/lib/drafts.ts:6`, localStorage in `apps/web/src/components/LogVisitModal.tsx:84`), so whoever signs in next on that phone or browser sees the last person's drafts and can restore them, photos included.
+    - Move both apps onto the server drafts from session 5 (`/api/drafts`, `visit_drafts`, one row per draft owned by the user, 5 per account). Neither app calls `/api/drafts` yet. "Saved drafts (N)" and the tab-bar dot count only the signed-in account's drafts.
+    - Keep any copy on the device as a cache for the signed-in account only, under a key with the user ID (`pq-visit-drafts:{userId}`). Signing out and deleting the account clear it.
+    - Old drafts under the shared key: on the first launch after the update, give them to the signed-in account only if it's the account the device remembers as last signed in (`lastAccount`). Otherwise delete them.
+    - Discarding or clearing a draft deletes the photos it uploaded (`/api/upload/delete`).
+    - A draft that edits a visit (`editVisitId`) can only save to the signed-in person's own visit. `PATCH /api/visits/[id]` already checks the owner; check the posts `PATCH` does too.
+  - [ ] Test on iPhone and web: account A saves a draft and signs out, account B signs in: no drafts, no dot, nothing to restore. A signs back in: the draft is there, on the other platform too.
+  - Dan to decide: v3.1 also suggested a quick separate fix on `main` for the live 2.0.5. With launch two weeks out, this session fixes it in the redesign only.
+- [ ] **47. Create account order and the username check** (server, iPhone and iPad)
+  - [ ] Server (on `groundwork`, then merged into `redesign-v3`): `GET /api/username/check?u=` returns `{ available, reason?: 'taken' | 'reserved' | 'invalid', suggestions? }` (v3.1 §3.1.4).
+    - Signed in only, about 30 requests a minute per user, case-insensitive. Checks both ParkQuest profiles and Clerk, and says only whether a name is free, never who has it.
+    - Reserved: `admin`, `parkquest`, `support`, `help`, `nps`, `root`, `settings`, `api` and the app's own page paths (`parks`, `map`, `feed`, `u`, `p`, …).
+    - Taken: up to 3 suggestions built from their name or the attempt, each already checked.
+    - Saving a username checks again and fails cleanly if someone took it in between, so the screen shows Taken with suggestions instead of a generic error.
+    - Keep today's `/api/username-available` (public, Clerk only, `^[a-z0-9_]{3,30}$`) for 2.0.5. Keep the 30-character limit; v3.1 says 20 but defers to the server's.
+  - [ ] iPhone and iPad order: Email → Password → Verify → **One last thing** → onboarding. Today `(auth)/sign-up.tsx` asks first name, last name and username on Create account, before the code.
+    - Create account keeps only email, password (Show, strength meter) and the Terms / "I'm at least 13" checkbox.
+    - "One last thing." / "Choose a username for your explorer profile.": First name and Last name (optional) side by side, the username with a muted "@" in front and the rule line "Lowercase letters, numbers and underscores. At least 3 characters.", and **Enter ParkQuest →**, off until the name is confirmed available.
+    - Apple and Google sign-ups land on this step whenever the account has no username, with the names filled in when Apple or Google share them. Anyone who quits here comes back to it at the next sign-in.
+  - [ ] The username field: lowercases and drops other characters as they're typed (a pasted "@Dan.Hikes" becomes `danhikes`), checks 400ms after the last keystroke with a small spinner, and only the latest answer counts. Under 3 characters: nothing is sent. Available: green check, green border, "@dan_hikes is available". Taken: red ✕, red border, "@dan is taken." and the suggestions to tap. Reserved: "That username is reserved." Failed: "Couldn't check right now" with Retry. A prefilled name is checked on load.
+  - [ ] Settings → Profile uses the same field and check, with your current username counting as available.
+  - [ ] Code entry (v3.1 §3.1.3): the iOS boxes already use one field with `oneTimeCode` (`components/AuthAtoms.tsx:219`). Confirm Verify, the sign-in code, Forgot password, the email change and Delete account (`ConfirmIdentity.tsx`) all use it and submit on the sixth digit.
+- [ ] **48. Create account order and code boxes on the web**
+  - [ ] Same order as session 47 in `components/auth/AuthFlow.tsx`: Create account asks first name, last name and username today (lines 17–19 and 314). Move them to the One last thing step after Verify, with the same check, states and wording. `AuthHeroLayout` already has a One last thing step for Apple and Google (`forcedMode === "username"`): use the same one for email sign-ups.
+  - [ ] Code boxes: the web draws six separate inputs with `autocomplete="one-time-code"` on the first one only (`AuthFlow.tsx:453`), which Safari doesn't autofill reliably. Make it one real field laid invisibly over the six boxes: `autocomplete="one-time-code"`, `inputmode="numeric"`, `pattern="[0-9]*"`, `maxlength="6"`, `name="code"`, never a password type, and outside any password form.
+    - Pasted text with spaces or dashes keeps the digits. It submits on the sixth digit; Verify stays as a fallback, off until six digits.
+    - A wrong code shakes the row, turns the borders red, shows "That code didn't work. Check the latest email.", clears and focuses the first box. An expired code says so and offers Resend.
+    - Under the boxes: "Didn't get it? Resend in 0:42", then "Resend code", and "Use a different email". Label: "Verification code, 6 digits".
+  - [ ] Edit profile's username uses the new check.
+  - Check in headless Chrome: Create account through the new step with the check's states (Available, Taken with suggestions, Reserved). A real sign-up isn't needed.
+- [ ] **49. Posts: crowd and trail meters, and your private posts**
+  - [ ] Post card meters, iPhone, iPad and web (v3.1 §3.1.1, mock `parkquest-v3.1-post-meters.png`). Today the strip under the photo shows Crowd and Difficulty as words (web `components/PostCard.tsx:1034`–`1066`, app `components/PostCard.tsx:1469`).
+    - Order in the card: header → park link → photo → Date + Visited / ★ Rating row → caption → chips → meters → actions → comment preview.
+    - Caption: the visit title, 17, weight 800. Chips: one row, weather first, then activities, no rating chip, scrolling sideways.
+    - Meters: one compact row: "Crowds" + 5 gold dots + the label, then "Trail" + 5 green dots + the label. Dots 7 wide, 3 apart; 13px; label muted, weight 600; value in the meter's color, weight 700; about 22 between the two. If they don't fit, the second wraps under the first. Never full-width bars, never all caps. Keep today's labels (`CROWD_LABELS`) and stored values.
+    - Show only what was logged: no crowd, no crowd meter; neither, no row. Same for caption, weather and activities.
+    - Remove the all-caps footer date if it's still there; the header already has the time.
+    - Signed out, the meters may show; the name and text redaction stays.
+  - [ ] Log one visit already asks "How crowded was it?" on both (`(modals)/log-visit.tsx:1667`, `LogVisitModal.tsx:517`). Check crowd uses gold and trail uses the visited green, both start empty and clear on a second tap, and Add past trips asks neither.
+  - [ ] Your own private posts (v3.1 §3.1.5): they show in your own feed (Everyone and Friends, every filter they match), your Journal, the park page's Community → You and the stamp lightbox, and nowhere else for anyone else.
+    - Header: "@dan · 2d · 🔒 Only you". Friends posts get the friends icon and "Friends"; public posts keep the globe.
+    - On a private post, hide Share and the like and comment rows. The ··· menu keeps Edit visit, Change visibility (Public / Friends / Only you) and Delete. A post made public later joins feeds by its original date, with no notifications.
+    - First find why one would be missing today: the feed API returns your own posts whatever their visibility, so check whether private visits make a post at all and whether a client filter drops them. Fix it there and leave the server's filter for everyone else alone.
+    - Add a test: A's private post shows in A's feed, and never in B's feed, B's view of A's profile, or the signed-out API.
+  - Optional: the same compact meters under the note in the stamp lightbox and visit rows.
+- [ ] **50. Passport corners and app icon**
+  - [ ] Passport card: radius 24 on all four corners, and every layer inside clipped to it (v3.1 §3.1.10): the foil and shimmer, guilloche lines, seal, microprint band, dashed dividers and MRZ band. Applies to You, someone else's profile and onboarding.
+    - iOS: an outer view for the shadow and an inner view with `borderRadius: 24` and `overflow: 'hidden'` holding every layer, the `HolographicShine.tsx` foil included. `PASSPORT_CARD_RADIUS` is 18 today (`components/PassportBackdrop.tsx:102`).
+    - Web: `components/passport/PassportCard.tsx:143` uses 18 with `overflow: hidden`. Make it 24 and add `clip-path: inset(0 round 24px)` and `isolation: isolate`, since Safari lets masked and transformed children past `overflow` alone.
+    - The share button and avatar stay circles; dividers and the microprint run edge to edge and are cut by the curve.
+    - Check all four corners zoomed in, light and dark, on iPhone and in Safari and Chrome, with the foil moving.
+  - [ ] App icon with more padding (v3.1 §3.1.8): replace the app icon with `parkquest-icon-v3.1-1024.png` (the content scaled to 0.924 around the center, so the ring spans about 80% of the width). Dan adds the file from the claude.ai Project. The launch-screen emblem and the in-app logo don't change. Check it on the home screen from the next TestFlight build.
+- [ ] **51. Fixes from the Dec 10 checks** (signed-out web on phones, wording)
+  - [ ] Signed-out park page on phones: the sign-up panel opens by default at 340–480px and can't shrink (`app/parks/[park_code]/page.tsx:1459`, panel at 693–717), squeezing the page. Below md, start it closed or put it under the content.
+  - [ ] Signed-out parks list on phones: the 220px filter column (`app/parks/page.tsx:156`) leaves about 90px for the list. Below md, open the filters from a button instead.
+  - [ ] `100vh` with hidden overflow lets Safari's toolbar cover the bottom: `app/map/PublicMapView.tsx:77`, `app/parks/page.tsx:553`, `app/parks/[park_code]/page.tsx:1574`, `components/AuthHeroLayout.tsx:715`. Use `100dvh` like the rest of the app.
+  - [ ] Parks in more than one state show only the first one listed: Yellowstone reads "Idaho" (`app/parks/[park_code]/page.tsx:1042`, app `components/ExploreTop.tsx:197`). Dan to pick: every state ("Wyoming, Montana and Idaho") or the main one.
+  - [ ] Long @usernames don't shorten: `components/park/VisitorsRow.tsx:86`, `components/desktop/FindFriendsDialog.tsx:204`, `components/SearchPalette.tsx:188`. One line with an ellipsis.
+  - [ ] Wording: "Log visit" → "Log a visit" on the web park page journal (`app/parks/[park_code]/page.tsx:545`); "National parks" → "National Parks" next to "Park Areas" (app `app/(tabs)/profile/stats.tsx:41`).
+  - [ ] Park page sections are in a different order: web Hours, Directions, Location, Fees; app Operating hours, Location, Entrance fees, Directions. The stat row has Photos on the web and Distance in the app. Pick one order and use it on both.
+  - [ ] Dan to decide (open since session 39): signed out, `/u/[username]` sends people to the older `/profile/[username]` (`app/u/[username]/page.tsx:22`). If it stays, that page needs v3's rules: no Bucket list or Friends counts (lines 1300–1304), "Park Areas" instead of "NPS areas", and the lock card for private profiles.
+  - [ ] Dan to decide: nothing links to the web `/planner` page. Leave it unlinked or remove it.
+  - Check in headless Chrome signed out at 390px wide: a park page, the parks list and the map, and a long-username row.
+- [ ] **52. Share cards and search**
+  - [ ] Default title and description still say "Track Your National Park Adventures" and "explore the beauty of national parks across the country" (`app/layout.tsx:26`–`40`). Suggested: "ParkQuest: Chase all 64 National Parks" and "Stamp a passport for every park you visit, earn badges, and see where your friends have been." The web app description in `app/manifest.ts:7` gets the same.
+  - [ ] Redraw the default share image (`app/opengraph-image.tsx`): it's a 🏞️ emoji over the old tagline. Use the v3 icon and "Chase all 64. Leave your mark." in the v3 colors, and fix its alt text.
+  - [ ] Park pages set only a title (`app/parks/[park_code]/layout.tsx`), so a shared park link shows the generic card. Add a description (the park's designation and state) and its photo as the image. Post links already do this well (`app/p/[id]/page.tsx:34`).
+  - [ ] Profiles (`app/u/[username]/layout.tsx`, `app/profile/[username]/layout.tsx`) set only a title. A description like "23 of 64 National Parks" is fine for public profiles; private profiles show the name only. The passport share image stays in "Later".
+  - [ ] The sitemap lists only home, privacy, terms and support (`app/sitemap.ts:4`). Add `/parks`, `/map`, every park page and the collections shown on Explore. No profiles.
+  - Already right: `robots.ts`, the Smart App Banner (`app/layout.tsx:45`) and the universal links for `/u` and `/p`.
+  - Check on the preview by reading each page's tags: home, a park, a profile, a post, and `/sitemap.xml`.
+- [ ] **53. Version 2.1.0**
+  - [ ] The release is 2.1.0, not 3.0.0 (Dan, Dec 10). The App Store only needs it above 2.0.5. Change `apps/mobile/app.json:5` to `"2.1.0"` and `MARKETING_VERSION` in `apps/mobile/ios/ParkQuest.xcodeproj/project.pbxproj:401` and `:438`. The build number keeps counting up from the last TestFlight upload (58 in `app.json:20`).
+  - [ ] What's new (session 44) lists its features under 2.1.0.
+  - [ ] In this file: "the app ships as 3.0.0" at the top, "3.0.0 is the first" in session 44, and "Before 3.0.0" and "Once most people have 3.0.0" in session 45 become 2.1.0. Keep "v3 redesign", `redesign-v3` and `pre-redesign-v3`.
+  - [ ] Search both apps for any other "3.0" a person could see. Settings reads the version from the build (`components/SettingsKit.tsx:25`).
+  - Push one TestFlight build and check Settings shows 2.1.0.
+- [ ] **54. Launch screen sun arc** (iPhone and iPad; can move to 2.1.1)
+  - [ ] Replace the Sunrise dip in `components/LoadingScreen.tsx` (lines 68–130, `SUN_DIP`, `SUN_MS`) with the sun travelling a circle inside the emblem (v3.1 §3.1.9, video `parkquest-v3.1-splash-sun-arc.mp4`).
+    - Path in the emblem's 0–100 units: center (5, 68), radius 72.8, counterclockwise from home at (66.5, 29). The sun is clipped inside the inner ring and behind the peaks, meadow and river.
+    - 3.2s loop: hold 0.3s, set 1.0s easing in, out of view 0.4s, rise 1.5s easing out. The glow stays radius 16 and goes from 80% to 100% bright with height.
+    - Light on the mountains: four overlay copies of the face shapes, their opacity from the formulas in §3.1.9 minus their value at home, blended smoothly while the sun is out of view.
+    - On the UI thread with Reanimated (a shared value and a worklet path), holding 60fps (120 on ProMotion).
+  - [ ] Unchanged: the static launch image (frame one), the exit (starts right away from wherever the sun is), and Reduce Motion (the sun stays home and the screen cross-fades). In its own commit, so it can be reverted.
+- [ ] **55. Lake ripples and landing seal** (can move to 2.1.1)
+  - [ ] Wavy, moving sun reflection (v3.1 §3.1.7) on the iPhone and iPad sign-in hero: replace the seven straight lines in `components/DuskScene.tsx:165`–`169` with a `LakeReflection` component: paths generated once from a fixed seed (rows, column, lengths, wave shape, colors and the 6 outer ripples per §3.1.7). Each drifts 1.5–4.5px over 3.4–7s with a random negative delay, on Reanimated's native driver, and stays still under Reduce Motion. Own commit: `restyle: wavy moving sun reflection on the landing lake`.
+  - [ ] Dan to decide on the web: §3.1.6 and §3.1.7 assume the design's night scene (viewBox 960×880, sun at 610, 395, a lake), but the web hero today is the green topo scene with flat ridges and no lake (`components/AuthHeroLayout.tsx:711`). Either build that scene first, then the ripples and the `LandingSeal` (own commit: `restyle: add passport seal behind the landing sun`), or leave both for a later version. Don't add the rejected microprint band or code lines.
 - [ ] **45. Launch week** (Dan-led; Claude writes the steps and checks each one)
   - [ ] **Before the backend merge:** update dependencies on a `chore/deps` branch from the latest `main`, like session 0b. GitHub's Dependabot showed 17 alerts on `main` on Dec 2 (6 high, 11 moderate). Dan decides whether it goes live before launch.
   - [ ] **About a week before:** merge `groundwork` into `main` (backend only: new endpoints, data and tokens; the live web and app look the same). Check parkquest.me and the live app (2.0.5) still work.
