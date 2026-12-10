@@ -7,6 +7,7 @@ import {
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
 import type { MapShow, UserPreferences } from '@parkquest/types';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { PALETTES, STATIC as C, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
@@ -20,8 +21,9 @@ import { agoText } from '@/lib/dates';
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-const MODES: { mode: ThemeMode; label: string }[] = [
-  { mode: 'light', label: 'Light' }, { mode: 'dark', label: 'Dark' }, { mode: 'system', label: 'Automatic' },
+// Apple's segmented control, like the other switchers in the app.
+const MODES: { key: ThemeMode; label: string }[] = [
+  { key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }, { key: 'system', label: 'Automatic' },
 ];
 
 export default function SettingsHub() {
@@ -83,23 +85,7 @@ export default function SettingsHub() {
         <View style={settingsStyles.body}>
           <SettingsGroup title="Appearance">
             <View style={styles.appearance}>
-              <View style={styles.segTrack}>
-                {MODES.map(m => {
-                  const on = themeMode === m.mode;
-                  return (
-                    <TouchableOpacity
-                      key={m.mode}
-                      onPress={() => setThemeMode(m.mode)}
-                      style={[styles.seg, on && styles.segOn]}
-                      activeOpacity={0.7}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                    >
-                      <Text style={[styles.segText, on && { color: C.ink }]}>{m.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              <GlassScrubTabs segments={MODES} active={themeMode} onChange={setThemeMode} />
               <View style={styles.themes}>
                 {PALETTES.map(p => {
                   const on = p.id === paletteId;
@@ -172,10 +158,6 @@ export default function SettingsHub() {
 
 const styles = StyleSheet.create({
   appearance: { padding: 12, gap: 10 },
-  segTrack: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: C.surfaceAlt },
-  seg: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 9 },
-  segOn: { backgroundColor: C.surface, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },
-  segText: { fontSize: 13, fontWeight: '700', color: C.inkSoft },
   themes: { flexDirection: 'row', gap: 8 },
   theme: {
     flex: 1, alignItems: 'center', gap: 6, paddingVertical: 8, borderRadius: 12,
