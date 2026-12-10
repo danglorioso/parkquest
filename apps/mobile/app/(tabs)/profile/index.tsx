@@ -26,6 +26,7 @@ import { EXPAND_TAB_BAR, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/l
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { YOU_COLUMN } from '@/lib/responsive';
+import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
 
@@ -431,6 +432,8 @@ export default function ProfileScreen() {
       {
         text: 'Sign out', style: 'destructive',
         onPress: async () => {
+          // Unsent drafts reach the server first: signing out deletes this device's copy.
+          await flushDrafts();
           await signOut();
           router.replace('/(auth)/sign-in' as never);
         },

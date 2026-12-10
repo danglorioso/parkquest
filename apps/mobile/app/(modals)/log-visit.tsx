@@ -28,7 +28,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { MonthYearWheel } from '@/components/MonthYearWheel';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { showToast } from '@/lib/toast';
-import { loadRawDrafts, upsertRawDraft, deleteRawDraft, type SavedDraft as SharedSavedDraft } from '@/lib/drafts';
+import { getDrafts, saveDraft, deleteDraft as removeDraft, onDraftsChanged, syncDrafts, type VisitDraftData } from '@/lib/drafts';
 import { PostCard, type FeedPost } from '@/components/PostCard';
 import { parkColor } from '@/lib/parkColors';
 import { relTime } from '@/lib/dates';
@@ -158,29 +158,55 @@ function makeBlank(): Draft {
 
 // ── Draft persistence ─────────────────────────────────────────────────────────
 
-type SavedDraft = SharedSavedDraft<Draft>;
+// A draft as this screen lists it. Drafts belong to the signed-in account and
+// are kept on the server (lib/drafts.ts, design v3.1 §3.1.2), in a format the
+// web shares (VisitDraftData).
+interface SavedDraft {
+  id: string;
+  savedAt: string; // ISO
+  parkName?: string;
+  // Set when this draft was saved while editing an existing visit (e.g. a
+  // failed save mid-edit), so restoring it later updates that visit instead
+  // of creating a brand-new one.
+  editVisitId?: number;
+  editPostId?: number | null;
+  draft: Draft;
+}
 
 function draftHasContent(d: Draft): boolean {
   return !!(d.parkCode || d.title || d.notes || d.highlight ||
     d.activities.length || d.photos.length || d.rating || d.startDate);
 }
 
+function draftFromData(data: VisitDraftData): Draft {
+  return {
+    ...makeBlank(),
+    ...(data as Partial<Draft>),
+    startDate: data.startDate ? new Date(data.startDate) : null,
+    endDate:   data.endDate   ? new Date(data.endDate)   : null,
+    // Drafts saved before the exact-day feature shipped won't have these
+    // keys at all — undefined must default to true (exact), not be treated
+    // as false, or resuming an old draft silently reopens the date picker
+    // in month/year mode and drops the day.
+    startDateExact: data.startDateExact ?? true,
+    endDateExact:   data.endDateExact   ?? true,
+    // Drafts from the web have no names and pictures for companions: the
+    // resume fetches them (see resumeDraft).
+    companionObjs: (data.companionObjs as CompanionUser[] | undefined) ?? [],
+  };
+}
+
+// JSON turns the dates into ISO strings.
+const draftToData = (d: Draft): VisitDraftData => JSON.parse(JSON.stringify(d));
+
 async function loadDrafts(): Promise<SavedDraft[]> {
-  const parsed = await loadRawDrafts<Draft>();
-  // Rehydrate date objects
-  return parsed.map(sd => ({
-    ...sd,
-    draft: {
-      ...sd.draft,
-      startDate: sd.draft.startDate ? new Date(sd.draft.startDate as unknown as string) : null,
-      endDate:   sd.draft.endDate   ? new Date(sd.draft.endDate   as unknown as string) : null,
-      // Drafts saved before the exact-day feature shipped won't have these
-      // keys at all — undefined must default to true (exact), not be treated
-      // as false, or resuming an old draft silently reopens the date picker
-      // in month/year mode and drops the day.
-      startDateExact: sd.draft.startDateExact ?? true,
-      endDateExact:   sd.draft.endDateExact   ?? true,
-    },
+  return (await getDrafts('visit')).map(sd => ({
+    id: sd.id,
+    savedAt: sd.saved_at,
+    parkName: sd.park_name ?? undefined,
+    editVisitId: sd.edit_visit_id ?? undefined,
+    editPostId: sd.edit_post_id,
+    draft: draftFromData(sd.draft as VisitDraftData),
   }));
 }
 
@@ -188,11 +214,15 @@ async function upsertDraft(
   d: Draft, parkName: string | undefined, id: string,
   editVisitId?: number, editPostId?: number | null,
 ): Promise<void> {
-  await upsertRawDraft<Draft>({ id, savedAt: new Date().toISOString(), parkName, editVisitId, editPostId, draft: d });
+  await saveDraft({
+    id, kind: 'visit', park_name: parkName ?? null,
+    edit_visit_id: editVisitId ?? null, edit_post_id: editPostId ?? null,
+    draft: draftToData(d) as Record<string, unknown>,
+  });
 }
 
 async function deleteDraft(id: string): Promise<void> {
-  await deleteRawDraft(id);
+  await removeDraft(id);
 }
 
 function draftAge(iso: string): string {
@@ -2070,9 +2100,13 @@ export default function LogVisitModal() {
     });
   }, [navigation, blockSwipe]);
 
+  // The list follows saves here, and drafts from the server (another device
+  // or the web) as they arrive.
   useEffect(() => {
     if (isEdit) return;
     loadDrafts().then(setSavedDrafts);
+    syncDrafts();
+    return onDraftsChanged(() => { loadDrafts().then(setSavedDrafts); });
   }, [isEdit]);
 
   // Seed a fresh visit's visibility from the user's saved default (Privacy &
@@ -2188,6 +2222,16 @@ export default function LogVisitModal() {
     const doSwitch = () => {
       setDraftState(sd.draft);
       draftId.current = sd.id;
+      // A draft from the web has companions but not their names and pictures.
+      const ids = sd.draft.companions;
+      if (ids.length && !sd.draft.companionObjs.length) {
+        getFreshToken().then(tok => {
+          if (!tok) return;
+          apiFetch<CompanionUser[]>(`/api/users?ids=${ids.join(',')}`, tok)
+            .then(objs => setDraftState(prev => (prev.companions === ids ? { ...prev, companionObjs: objs } : prev)))
+            .catch(() => {});
+        });
+      }
       // The banner list filters out the active id, so the restored row
       // disappears on its own while any remaining drafts stay reachable.
       if (sd.editVisitId != null) {

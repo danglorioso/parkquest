@@ -10,6 +10,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
+import { flushDrafts, pauseDraftSync } from '@/lib/drafts';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import type { MapShow } from '@parkquest/types';
 
@@ -197,6 +198,8 @@ export function useSignOut() {
     {
       text: 'Sign out', style: 'destructive',
       onPress: async () => {
+        // Unsent drafts reach the server first: signing out deletes this device's copy.
+        await flushDrafts();
         await signOut();
         router.replace('/(auth)/sign-in' as never);
       },
@@ -217,6 +220,8 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
   const confirm = async () => {
     if (input !== 'DELETE') return;
     setBusy(true);
+    // No draft may reach the server once the account is gone.
+    const resumeDrafts = pauseDraftSync();
     try {
       const tok = await getToken();
       if (!tok) throw new Error('Not authenticated');
@@ -227,6 +232,7 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
       await signOut();
       router.replace('/(auth)/sign-in' as never);
     } catch {
+      resumeDrafts();
       Alert.alert('Could not delete your account', 'Please try again.');
     } finally {
       setBusy(false);

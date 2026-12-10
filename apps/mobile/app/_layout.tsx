@@ -28,7 +28,8 @@ import { ImageLightboxHost } from '../lib/imageLightbox';
 import { AvatarViewerHost } from '../lib/avatarViewer';
 import { useAuthBootstrapReady } from '../lib/network';
 import { useLandingReady } from '../lib/landingReady';
-import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+import { getLastAccount, syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+import { endDraftsSession, startDraftsSession } from '../lib/drafts';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
@@ -85,6 +86,15 @@ function AuthSync() {
   const pushRequested = useRef(false);
   // Settings › Offline data › Update automatically: weekly, on Wi-Fi.
   useOfflineAutoUpdate(!!isSignedIn, getToken);
+  // Never in a dependency array (see CLAUDE.md).
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  // Log drafts are the signed-in account's own (lib/drafts.ts). Signing out
+  // forgets them on this device.
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) endDraftsSession();
+  }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
     if (!isLoaded || (segments as string[]).length === 0) return;
@@ -107,14 +117,21 @@ function AuthSync() {
       : user.verifiedExternalAccounts?.some(a => a.provider === 'google')
       ? 'google'
       : 'password';
-    syncLastAccountProfile({
-      userId: user.id,
-      name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || null,
-      username: user.username ?? null,
-      email: user.primaryEmailAddress?.emailAddress ?? null,
-      avatarUrl: user.imageUrl ?? null,
-      fallbackStrategy,
-    });
+    // Drafts first: they need the account this device remembered before this
+    // sign-in, to decide who gets drafts saved before the v3 redesign.
+    const userId = user.id;
+    (async () => {
+      const last = await getLastAccount();
+      await startDraftsSession(userId, () => getTokenRef.current(), last?.userId ?? null);
+      syncLastAccountProfile({
+        userId: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || null,
+        username: user.username ?? null,
+        email: user.primaryEmailAddress?.emailAddress ?? null,
+        avatarUrl: user.imageUrl ?? null,
+        fallbackStrategy,
+      });
+    })();
   }, [isSignedIn, user?.id]);
 
   useEffect(() => {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +12,7 @@ import { fullStateName } from '@/lib/stateNames';
 import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
+import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
 import type { CustomStampGlyph } from '@parkquest/types';
 
 // Add past trips (v3 redesign), the other mode of the Log a visit sheet:
@@ -28,8 +28,6 @@ import type { CustomStampGlyph } from '@parkquest/types';
 // bottom buttons and the date sheet, and fills them in from what this returns.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-const DRAFTS_KEY = 'pq-past-trip-drafts';
-const MAX_DRAFTS = 5;
 const GRID_GAP = 8;
 
 export interface PastPark {
@@ -52,15 +50,13 @@ interface PastDraft {
   dates: Record<string, PastDate>;
 }
 
+// Drafts belong to the signed-in account and are kept on the server, in one
+// list with Log one visit's (lib/drafts.ts, design v3.1 §3.1.2).
 async function loadPastDrafts(): Promise<PastDraft[]> {
-  try {
-    const raw = await AsyncStorage.getItem(DRAFTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
-}
-
-async function writePastDrafts(list: PastDraft[]) {
-  try { await AsyncStorage.setItem(DRAFTS_KEY, JSON.stringify(list.slice(0, MAX_DRAFTS))); } catch { /* ignore */ }
+  return (await getDrafts('past_trips')).map(d => {
+    const data = d.draft as Partial<PastTripsDraftData>;
+    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {} };
+  });
 }
 
 const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
@@ -97,6 +93,8 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
 
   useEffect(() => {
     loadPastDrafts().then(setDrafts);
+    syncDrafts();
+    const stopWatching = onDraftsChanged(() => { loadPastDrafts().then(setDrafts); });
     (async () => {
       const tok = await getTokenRef.current();
       if (!tok) return;
@@ -107,6 +105,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
         setVisited(new Set(rows.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)));
       } catch { /* the grid just shows every park */ }
     })();
+    return stopWatching;
   }, []);
 
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
@@ -146,14 +145,14 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
 
   const saveDraft = useCallback(async () => {
     if (!picked.length) return;
-    const entry: PastDraft = { id: draftId.current, savedAt: new Date().toISOString(), picked, dates };
-    const rest = (await loadPastDrafts()).filter(d => d.id !== entry.id);
-    await writePastDrafts([entry, ...rest]);
+    await storeDraft({
+      id: draftId.current, kind: 'past_trips', park_name: null, edit_visit_id: null, edit_post_id: null,
+      draft: { picked, dates } satisfies PastTripsDraftData,
+    });
   }, [picked, dates]);
 
   const discardDraft = useCallback(async () => {
-    const rest = (await loadPastDrafts()).filter(d => d.id !== draftId.current);
-    await writePastDrafts(rest);
+    await deleteDraft(draftId.current);
   }, []);
 
   const restore = (d: PastDraft) => {
@@ -166,9 +165,8 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   };
 
   const removeDraft = async (d: PastDraft) => {
-    const rest = drafts.filter(x => x.id !== d.id);
-    setDrafts(rest);
-    await writePastDrafts(rest);
+    setDrafts(prev => prev.filter(x => x.id !== d.id));
+    await deleteDraft(d.id);
   };
 
   const allDated = picked.length > 0 && picked.every(c => dates[c]);
