@@ -7,7 +7,7 @@ import Link from "next/link";
 import {
   Compass, Map, Newspaper, Users, BookUser, NotebookPen, Award,
   Plus, LogOut, UserCircle, Pencil, Search, Menu, X, Settings,
-  SunMoon, MessageCircle, FileText, Shield, Sparkles,
+  SunMoon, MessageCircle, FileText, Shield, Sparkles, ShieldCheck,
 } from "lucide-react";
 import { Wordmark } from "@/components/Wordmark";
 import { SearchPalette } from "@/components/SearchPalette";
@@ -20,6 +20,7 @@ import { LogVisitModal } from "@/components/LogVisitModal";
 import { onOpenLogVisit } from "@/lib/logVisit.client";
 import { LAST_ACCOUNT_KEY, LAST_METHOD_KEY } from "@/components/auth/AuthFlow";
 import { MomentsHost } from "@/components/moments/MomentsHost";
+import { ADMIN_RETURN_KEY } from "@/components/admin/nav";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
@@ -85,7 +86,10 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
   const { user } = useUser();
   const { signOut } = useClerk();
   const router = useRouter();
+  const pathname = usePathname();
   const { mode, setMode } = useTheme();
+  const isAdmin = user?.publicMetadata?.role === "admin";
+  const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   const name = user?.fullName || user?.username || "Explorer";
   const handle = user?.username ? `@${user.username}` : "";
@@ -157,6 +161,17 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
           <Shield /> Privacy
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        {isAdmin && !inAdmin && (
+          <DropdownMenuItem
+            onSelect={() => {
+              // Exit admin brings you back here.
+              try { sessionStorage.setItem(ADMIN_RETURN_KEY, window.location.pathname + window.location.search); } catch {}
+              router.push("/admin");
+            }}
+          >
+            <ShieldCheck /> Admin
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem variant="destructive" onSelect={() => signOut(() => router.push("/"))}>
           <LogOut /> Sign out
         </DropdownMenuItem>
