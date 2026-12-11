@@ -490,15 +490,17 @@ function FilterBar({
   return (
     <View style={styles.filterWrap}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {/* Just the icon (Dan, Dec 11), as tall as the pills beside it. */}
         <TouchableOpacity
-          style={[styles.filterToggle, activeCount > 0 && { backgroundColor: primary, borderColor: primary }]}
+          style={[styles.filterToggle, styles.filterIconOnly, activeCount > 0 && { backgroundColor: primary, borderColor: primary }]}
           onPress={() => setOpen(true)}
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : 'Filters'}
         >
-          <Ionicons name="options-outline" size={15} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
-          <Text style={[styles.filterToggleText, activeCount > 0 && { color: C.onPrimary }]}>Filters</Text>
+          <View style={styles.filterIcon}>
+            <Ionicons name="options-outline" size={17} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
+          </View>
           {activeCount > 0 && (
             <View style={styles.filterBadge}>
               <Text style={[styles.filterBadgeText, { color: primary }]}>{activeCount}</Text>
@@ -1178,6 +1180,8 @@ export default ParksScreen;
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
+const FILTER_LINE = 16;
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -1247,9 +1251,12 @@ const styles = StyleSheet.create({
     borderWidth: 0.5,
     borderColor: C.hairline,
   },
-  filterToggleActive: {},
+  filterIconOnly: { paddingHorizontal: 8 },
+  // The text pills' line height, so the icon-only pill is just as tall.
+  filterIcon: { height: FILTER_LINE, width: 17, alignItems: 'center', justifyContent: 'center' },
   filterToggleText: {
     fontSize: 13,
+    lineHeight: FILTER_LINE,
     fontWeight: '600',
     color: C.inkSoft,
   },
