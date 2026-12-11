@@ -465,9 +465,8 @@ export default function FeedPage() {
                 {!loading && filtered.length === 0 && (
                   <div style={{ textAlign: "center", padding: "60px 0", color: "var(--ink-mute)", fontSize: 14 }}>
                     {posts.length === 0 ? "No posts yet. Be the first to share a park."
-                      : scope === "friends" && filterType === "all" ? "No posts from friends yet."
-                      : filterType === "firsts" ? "No first visits yet."
-                      : `No ${filterType === "all" ? "" : `${filterType} `}posts${scope === "friends" ? " from friends" : ""} yet.`}
+                      : filterType === "all" ? "No posts from friends yet."
+                      : `No ${filterType} here yet.`}
                   </div>
                 )}
                 {filtered.map((post) => (
