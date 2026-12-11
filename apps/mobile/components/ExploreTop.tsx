@@ -75,7 +75,8 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   bucket: Set<string>;
   areasLogged: number;
   onPress: () => void;
-  /** A park's dot opens its stamp (Dan, Dec 5); the rest of the card opens You. */
+  /** A park's dot opens its stamp (Dan, Dec 5). The count and "to go" open
+   *  You; the rest of the card does nothing (Dan, Dec 11). */
   onOpenStamp: (park: ExplorePark) => void;
 }) {
   const width = useContentWidth();
@@ -99,15 +100,25 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   };
 
   return (
-    <TouchableOpacity style={styles.sixty} onPress={onPress} activeOpacity={0.85} accessibilityLabel={`${count} of ${total} National Parks`}>
+    <View style={styles.sixty}>
       <View style={styles.sixtyTop}>
         <Text style={styles.sixtyLabel}>The Sixty-Four</Text>
-        {total - count > 0 && <Text style={styles.toGo}>{total - count} to go</Text>}
+        {total - count > 0 && (
+          <TouchableOpacity onPress={onPress} activeOpacity={0.6} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.toGo}>{total - count} to go</Text>
+          </TouchableOpacity>
+        )}
       </View>
-      <View style={styles.sixtyCount}>
+      <TouchableOpacity
+        style={styles.sixtyCount}
+        onPress={onPress}
+        activeOpacity={0.6}
+        accessibilityRole="button"
+        accessibilityLabel={`${count} of ${total} National Parks`}
+      >
         <Text style={styles.bigNum}>{count}</Text>
         <Text style={styles.bigOf}>of {total} National Parks</Text>
-      </View>
+      </TouchableOpacity>
       <View style={styles.dots}>
         {nationalParks.slice(0, 64).map((p, i) => {
           const v = visited.has(p.park_code);
@@ -166,7 +177,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
           <Text style={styles.whatCounts}>What counts?</Text>
         </TouchableOpacity>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -522,7 +533,8 @@ const styles = StyleSheet.create({
   sixtyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sixtyLabel: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: C.ink },
   toGo: { fontSize: 14, fontWeight: '700', color: ACCENT },
-  sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  // Only as wide as its text: it's the tap target for You.
+  sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'flex-start' },
   bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
   bigOf: { fontSize: 17, color: C.inkSoft },
   dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
