@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
+import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { YourStats } from '@/components/YourStats';
 import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
@@ -71,6 +72,9 @@ import type { StatsRanks } from '@parkquest/types';
 // only job is a cheap threshold comparison on each scroll event.
 
 const GOLD        = '#F0C550';
+// PassportFace's name and label colors.
+const CREAM       = '#FFFCF2';
+const CREAM_SOFT  = '#CDC4B1';
 
 // The passport fills the screen like any page (Dan, Dec 4: the iPad column
 // looked strangely narrow). SCREEN_W is the width its stats are laid out in: the screen on phones, a centered 600pt column on iPad
@@ -188,33 +192,38 @@ export const PASSPORT_STAT_LINKS: readonly (string | null)[] = [
 
 /** The compact bar's own stat row — independent from PassportFace's grid,
     not a collapsed version of it. Plain, static layout; nothing here
-    animates except the bar's own opacity (handled by its parent). */
+    animates except the bar's own opacity (handled by its parent). Plain
+    words over gold numbers, with hairlines between, like Your stats' strip
+    (Dan, Dec 11), in place of tracked caps under the numbers. */
 function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
   stats: PassportBackdropProps['stats'];
   badgesLoaded: boolean;
   friendsLoaded: boolean;
   onPress: (href: string) => void;
 }) {
-  const items = [
-    { label: 'NP VISITED', value: badgesLoaded ? `${stats.parksVisited}/${stats.parksTotal}` : '–', href: PASSPORT_STAT_LINKS[0] },
-    { label: 'NPS AREAS', value: badgesLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
-    { label: 'BADGES', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
-    { label: stats.friendCount === 1 ? 'FRIEND' : 'FRIENDS', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
+  const items: { label: string; value: string; of?: string; href: string | null }[] = [
+    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: badgesLoaded ? `/${stats.parksTotal || 64}` : undefined, href: PASSPORT_STAT_LINKS[0] },
+    { label: 'Park Areas', value: badgesLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
+    { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
+    { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
   ];
   return (
     <View style={st.compactStatsRow}>
-      {items.map(it => {
+      {items.map((it, i) => {
         const body = (
           <View style={st.compactStat}>
-            <Text style={st.compactStatValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{it.value}</Text>
             <Text style={st.compactStatLabel} numberOfLines={1}>{it.label}</Text>
+            <Text style={st.compactStatValue} numberOfLines={1}>
+              {it.value}{it.of ? <Text style={st.compactStatOf}>{it.of}</Text> : null}
+            </Text>
           </View>
         );
+        const cell = [st.compactStatTap, i > 0 && st.compactStatSep];
         return it.href ? (
-          <TouchableOpacity key={it.label} style={st.compactStatTap} onPress={() => onPress(it.href!)} hitSlop={4} activeOpacity={0.6}>
+          <TouchableOpacity key={it.label} style={cell} onPress={() => onPress(it.href!)} hitSlop={4} activeOpacity={0.6}>
             {body}
           </TouchableOpacity>
-        ) : <View key={it.label} style={st.compactStatTap}>{body}</View>;
+        ) : <View key={it.label} style={cell}>{body}</View>;
       })}
     </View>
   );
@@ -570,6 +579,7 @@ export function PassportBackdrop({
         <View style={st.compactIdRow}>
           <Avatar url={profile.avatarUrl} name={profile.name ?? 'Explorer'} size={30} />
           <Text style={st.compactName} numberOfLines={1}>{profile.name ?? 'Explorer'}</Text>
+          <TeamStar username={profile.username} size={16} bg={CREAM} fg={PASSPORT_COVER} />
           {profile.username ? (
             <Text style={st.compactHandle} numberOfLines={1}>@{profile.username}</Text>
           ) : null}
@@ -602,29 +612,33 @@ const st = StyleSheet.create({
   edgeSwipeZone: {
     position: 'absolute', top: 0, bottom: 0, left: 0, width: 24, zIndex: 15,
   },
+  // The card's own colors: cream name, softer cream for the handle and
+  // labels, gold numbers.
   compactBar: {
     position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5,
-    paddingBottom: 10,
-    borderBottomWidth: 0.5, borderBottomColor: 'rgba(201,169,74,0.25)',
+    paddingBottom: 12,
+    borderBottomWidth: 0.5, borderBottomColor: 'rgba(255,252,242,0.14)',
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 8,
   },
   compactIdRow: {
     height: 44, paddingHorizontal: 64,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   compactName: {
-    fontSize: 15, fontWeight: '800', color: GOLD, letterSpacing: -0.2, flexShrink: 1,
+    fontSize: 16, fontWeight: '800', color: CREAM, letterSpacing: -0.3, flexShrink: 1,
   },
   compactHandle: {
-    fontSize: 12, fontWeight: '600', color: 'rgba(201,169,74,0.85)', letterSpacing: 0.6, flexShrink: 1,
+    fontSize: 13, color: CREAM_SOFT, flexShrink: 1,
   },
   compactStatsRow: {
-    flexDirection: 'row', paddingHorizontal: 20, gap: 6, marginTop: 2,
+    flexDirection: 'row', paddingHorizontal: 12, marginTop: 8,
   },
-  compactStatTap: { flex: 1 },
-  compactStat: { alignItems: 'center' },
-  compactStatValue: { fontSize: 14, fontWeight: '800', color: GOLD, letterSpacing: -0.2 },
-  compactStatLabel: { fontSize: 8.5, fontWeight: '700', color: 'rgba(201,169,74,0.75)', letterSpacing: 0.8, marginTop: 1 },
+  compactStatTap: { flex: 1, paddingHorizontal: 4 },
+  compactStatSep: { borderLeftWidth: 0.5, borderLeftColor: 'rgba(255,252,242,0.14)' },
+  compactStat: { alignItems: 'center', gap: 1 },
+  compactStatLabel: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
+  compactStatValue: { fontSize: 18, fontWeight: '800', color: GOLD, letterSpacing: -0.3 },
+  compactStatOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   topBar: {
     position: 'absolute', left: 12, right: 12, zIndex: 20,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
