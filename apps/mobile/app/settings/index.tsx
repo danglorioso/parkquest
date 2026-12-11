@@ -108,7 +108,7 @@ export default function SettingsHub() {
             </View>
           </SettingsGroup>
 
-          <SettingsGroup title="Profile">
+          <SettingsGroup title="Account">
             <SettingsRow
               icon="person" tint="#6FA3C7" label="Profile"
               sub={`Photo, name, ${user?.username ? `@${user.username}, ` : ''}bio`}
