@@ -282,8 +282,8 @@ export default function FriendsPage() {
                   <Link href={`/u/${r.username}`} style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none" }}>
                     <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span className="hover:underline" style={{ display: "block", fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>{nameOf(r)}</span>
-                      <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)" }}>@{r.username}</span>
+                      <span className="hover:underline" style={{ display: "block", fontSize: 16, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(r)}</span>
+                      <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.username}</span>
                       <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-soft)", marginTop: 2 }}>{requestReason(r)}</span>
                     </span>
                   </Link>
@@ -329,8 +329,8 @@ export default function FriendsPage() {
               <Link key={u.clerk_user_id} href={`/u/${u.username}`} className="pq-row" style={row}>
                 <Avatar url={u.avatar_url} name={nameOf(u)} size={44} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)" }}>{nameOf(u)}</span>
-                  <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)" }}>@{u.username}</span>
+                  <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(u)}</span>
+                  <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</span>
                 </span>
                 {pill(u.clerk_user_id)}
               </Link>

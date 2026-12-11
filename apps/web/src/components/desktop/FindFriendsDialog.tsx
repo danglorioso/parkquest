@@ -201,7 +201,7 @@ export function FindFriendsDialog({ open, onOpenChange }: Props) {
                     <div style={{ fontWeight: 650, fontSize: 13.5, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {name}
                     </div>
-                    <div style={{ fontSize: 11.5, color: "var(--ink-mute)" }}>@{u.username}</div>
+                    <div style={{ fontSize: 11.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</div>
                   </div>
 
                   {status === "friend" ? (
