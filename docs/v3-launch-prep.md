@@ -27,6 +27,15 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 - Browsers without WebGL2 (older devices, some locked-down browsers) crashed the whole web park page and map, because maplibre threw inside a React effect. Both maps now stay blank instead (`components/ParkMiniMap.tsx`, `components/USAMapGL.tsx`, PR #30).
 - Signed-out park page and parks list were squeezed on phones; Safari's toolbar covered the bottom of full-height pages; long @usernames overflowed (PR #30).
 - The app's likes list and companion search let long names wrap onto extra lines; now one line with an ellipsis (this branch).
+- Web, dark mode: the notification prompt ("Stay in the loop") had a fixed cream background under dark-mode text, so it was unreadable. It now uses the theme's surface color (`components/desktop/PushPermissionPrompt.tsx`, this branch).
+- Web, phones: the Badges grid stayed six columns wide, so patches overlapped and names ran into each other ("Homecoming" over "Cross Country"). It now drops to three columns (`components/badges/BadgeGrid.tsx`, `app/badges/page.tsx`, this branch).
+- Web, phones: the passport card's "National Parks" and "Park Areas" labels touched. Their letter spacing tightens below 520px (`components/passport/PassportCard.tsx`, this branch).
+
+### Checked Dec 11, nothing wrong
+
+- **Small iPhones, light and dark:** every main screen on an iPhone SE (375 × 667 pt, iOS 26.5): sign-in, Explore, Map, Feed, You, Badges, Visits, a park page, Add past trips, Your stats, Settings, Notifications, Share your passport. Nothing cut off or covered. This also stands in for the iPhone Duo's cover screen (`docs/design/iphone-duo.md`).
+- **Drafts per account (session 46):** on iPhone and web, a second account sees none of the first account's drafts, and the first account gets them back on both platforms.
+- **Web, dark mode, desktop and phone:** Explore, Feed, Friends, You, Journal, Badges, Settings and a profile. Apart from the three fixes above, nothing is cut off. The stamp pages stay cream in dark mode on purpose (they're passport paper, with their own ink colors).
 
 ### Still open
 
@@ -34,7 +43,7 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 - **The `redesign-v3` web preview is blank** because it runs the live Clerk keys, which only work on parkquest.me. To review web before launch: run it locally, or add a branch domain like `v3.parkquest.me` in Vercel.
 - **iPad:** landscape and Split View are untested with the new sidebar. The map sits beside the sidebar; the design's full-bleed map under the glass is a follow-up (`docs/design/parkquest-later-backlog.md`).
 - **Launch screen glow size:** v3.1 §3.1.9 says radius 16; the launch image uses 17 at 1.15×. The app keeps the launch image's size so the first frame matches. Say if you want 16 (it means re-rendering the native image too).
-- **Not checked in a browser or device:** the long-username rows that only show signed in (web), iPad and Reduce Motion for the new animations, 120fps on a ProMotion phone.
+- **Not checked in a browser or device:** iPad in dark mode and landscape, Reduce Motion for the new animations, 120fps on a ProMotion phone.
 - **Session 44's full design comparison** (every screen on iPhone, iPad and web against `parkquest-design-details.md`) hasn't been done end to end. The Dec 10 checks and this pass covered signed-out web, share links, names and the launch animations. A device pass with you on TestFlight is the fastest way to finish it.
 
 ## 3. Decisions waiting on you
