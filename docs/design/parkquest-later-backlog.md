@@ -157,13 +157,13 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Today:** Settings › Notifications lists only Push, Friend requests, Likes, Comments and Badges, the kinds that send a push.
 - **Waiting:** Friends' visits (they make in-app notifications but no push; `notifyFriendsOfVisit` in `api/visits/route.ts`), Seasonal picks, Fee-free days, Monthly recap email and ParkQuest news. Their saved settings already exist (`NotificationPreferences` in `packages/types`, with defaults), so each one only needs its sender plus a row in `app/settings/notifications.tsx`.
 
-## iPad sidebar  (owner decision, Dec 4, 2026: "top bar now, sidebar later")
+## iPad sidebar  (owner decision, Dec 4, 2026: "top bar now, sidebar later"; Dec 10: Apple's sidebar)
 
 - **The design:** at ≥700pt a floating 244pt Liquid Glass sidebar replaces the tab bar: logo + bell, Search, Log a visit, Explore / Map / Feed / You, a Your passport group (Journal, Badges, Plans with counts), and the avatar + settings.
-- **Today:** iPad uses Apple's own tab bar (`NativeTabs`), which iPadOS draws as a floating pill at the top. Tab pages start below it (`useTopInset()` in `lib/tabBar.ts`), and the + floats at the bottom right.
-- **Why:** `NativeTabs` can't hide its bar, and react-native-screens 4.16 has no native sidebar (`UITabBarController`'s sidebar-adaptable mode). A custom sidebar would mean a second, JS tab navigator just for iPad.
-- **To consider later:** check newer react-native-screens / expo-router for the native sidebar mode, which would give Apple's own Liquid Glass sidebar.
-- **Also:** the iPad top bar shows the selected tab in system blue. It ignores `tintColor` and the selected label color (both tried). Setting the app window's tint in native code would fix it, but changes every system control's tint, so it waits for the sidebar work.
+- **Done (Dec 10, branch `redesign-v3-ipad-sidebar`):** Apple's own sidebar, with the tabs only (Explore, Map, Feed, You, Search). react-native-screens is 4.17.1 for `tabBarControllerMode`, and `patches/expo-router@6.0.24.patch` adds expo-router 55's `sidebarAdaptable` prop. iPadOS shows the top pill with a sidebar button, the sidebar open by default in landscape, and a dimmed overlay sidebar in portrait. `patches/react-native-screens@4.17.1.patch` tints the pill and sidebar with the selected-tab green, leaving the pages' own tint alone.
+- **Layout:** on iOS the sidebar overlaps the page (UIKit's `overlap` layout), and the app-wide safe area doesn't know about it. `components/TabInsets.tsx` wraps each tab and reads UIKit's insets for it: pages sit to the right of the sidebar, `useTopInset()` drops the pill's space while the sidebar is open, and `useContentWidth()` replaces the window width on tab pages.
+- **Still the design's, not built:** the bell, Log a visit, Your passport group and avatar in the sidebar. Apple's sidebar can hold more items (tab groups), but react-native-screens doesn't expose them yet.
+- **Not tested here:** landscape. The simulator can't be rotated from Claude's tools, so the sidebar beside the page was never seen; check it on a real iPad.
 
 ## Scan photos for past trips  (owner decision, Dec 5, 2026: "wait on that", needs doing later)
 
