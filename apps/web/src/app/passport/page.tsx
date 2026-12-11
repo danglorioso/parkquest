@@ -165,7 +165,7 @@ export default function PassportPage() {
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 520px", maxWidth: 680, minWidth: 0 }}>
             {loading ? (
-              <div style={{ height: 360, borderRadius: 18, background: "#2F4430", opacity: 0.85 }} />
+              <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
             ) : (
               <PassportCard
                 avatarUrl={avatarUrl}

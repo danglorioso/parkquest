@@ -13,6 +13,8 @@ import { useMemo, useRef } from "react";
 // purpose (design doc: the passport's exception to sentence case).
 
 const COVER = "#2F4430";
+/** Corner radius in px, the same 24 as the app (v3.1 §3.1.10). */
+const PASSPORT_RADIUS = 24;
 const CREAM = "#FFFCF2";
 const CREAM_SOFT = "#CDC4B1";
 const CREAM_MRZ = "rgba(232,226,204,0.78)";
@@ -134,14 +136,19 @@ export function PassportCard({
     el.style.setProperty("--fy", `${((e.clientY - r.top) / r.height) * 100}%`);
   };
 
+  // Two layers (v3.1 §3.1.10): the outer one casts the shadow; the inner one
+  // clips every layer to the 24px corners. clip-path catches what overflow
+  // alone lets through in Safari (the foil's blend mode, transforms), and it
+  // would cut off a shadow on the same element, hence the split.
   return (
+    <div style={{ borderRadius: PASSPORT_RADIUS, boxShadow: "0 18px 48px rgba(20,30,20,0.28), 0 2px 6px rgba(0,0,0,0.12)" }}>
     <div
       ref={ref}
       onMouseMove={onMove}
       className="pq-passport"
       style={{
-        position: "relative", overflow: "hidden", borderRadius: 18, background: COVER, color: CREAM,
-        boxShadow: "0 18px 48px rgba(20,30,20,0.28), 0 2px 6px rgba(0,0,0,0.12)",
+        position: "relative", overflow: "hidden", borderRadius: PASSPORT_RADIUS, background: COVER, color: CREAM,
+        clipPath: `inset(0 round ${PASSPORT_RADIUS}px)`, isolation: "isolate",
       }}
     >
       <style>{`
@@ -225,6 +232,7 @@ export function PassportCard({
           <div>{mrzLine2}</div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

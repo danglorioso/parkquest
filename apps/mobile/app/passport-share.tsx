@@ -16,7 +16,7 @@ import {
 } from '@/components/PassportExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
-import { PASSPORT_INK } from '@/components/PassportFace';
+import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_INK } from '@/components/PassportFace';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
@@ -250,29 +250,34 @@ function PassportShareInner() {
       {/* Preview */}
       <View style={st.previewZone}>
         {data ? (
+          // Two views (v3.1 §3.1.10): the outer one casts the shadow, the
+          // inner one clips the card to its corners. On one view the clip
+          // cut the shadow off.
           <View
             style={{
               width: EXPORT_W * scale,
               height: EXPORT_H[variant] * scale,
-              borderRadius: 18 * scale,
-              overflow: 'hidden',
+              borderRadius: PASSPORT_CARD_RADIUS * scale,
+              backgroundColor: PASSPORT_COVER,
               shadowColor: '#000',
               shadowOffset: { width: 0, height: 8 },
               shadowOpacity: 0.4,
               shadowRadius: 20,
             }}
           >
-            {/* Captured at full design size; only the on-screen preview is scaled */}
-            <View
-              ref={cardRef}
-              collapsable={false}
-              style={{
-                position: 'absolute', top: 0, left: 0,
-                transform: [{ scale }],
-                transformOrigin: 'top left',
-              }}
-            >
-              <PassportExportCard data={data} variant={variant} />
+            <View style={{ flex: 1, borderRadius: PASSPORT_CARD_RADIUS * scale, overflow: 'hidden' }}>
+              {/* Captured at full design size; only the on-screen preview is scaled */}
+              <View
+                ref={cardRef}
+                collapsable={false}
+                style={{
+                  position: 'absolute', top: 0, left: 0,
+                  transform: [{ scale }],
+                  transformOrigin: 'top left',
+                }}
+              >
+                <PassportExportCard data={data} variant={variant} />
+              </View>
             </View>
           </View>
         ) : failed ? (

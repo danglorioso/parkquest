@@ -372,7 +372,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640 }}>
             {!person ? (
-              <div style={{ height: 360, borderRadius: 18, background: "#2F4430", opacity: 0.85 }} />
+              <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
             ) : (
               <PassportCard
                 avatarUrl={person.avatar_url}

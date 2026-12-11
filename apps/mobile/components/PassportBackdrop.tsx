@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { StampLightbox } from '@/components/StampLightbox';
@@ -98,8 +98,8 @@ const PATTERN_W = Platform.OS === 'ios' && Platform.isPad ? SCREEN_H : WINDOW.wi
 // truth for both sides.
 /** Horizontal inset of the card block (and hole) from the screen edges on phones. */
 export const PASSPORT_CARD_INSET = 20;
-/** Corner radius of the hole the profile screen cuts. */
-export const PASSPORT_CARD_RADIUS = 18;
+/** Corner radius of the hole the profile screen cuts (PassportFace's, shared with every passport card). */
+export { PASSPORT_CARD_RADIUS };
 /** Rendered width of the card block (and hole): the screen less the insets, 560pt at most. */
 export const PASSPORT_CARD_W = Math.min(WINDOW.width - PASSPORT_CARD_INSET * 2, 560);
 /** Where the card (and the hole) starts across a screen this wide: centered. */

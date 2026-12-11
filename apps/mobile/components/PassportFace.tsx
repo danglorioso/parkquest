@@ -22,6 +22,12 @@ import { GlassButton } from '@/components/GlassButton';
 
 /** The passport cover's green (the design's, warmer than the app's primary). */
 export const PASSPORT_COVER = '#2F4430';
+/**
+ * The passport card's corner radius everywhere it appears (v3.1 §3.1.10):
+ * You (the hole the page cuts), someone else's profile, onboarding and the
+ * share preview. Every layer inside is clipped to it.
+ */
+export const PASSPORT_CARD_RADIUS = 24;
 /** The design's line work behind the face, for HolographicShine: dense gold
     guilloche over a pale sage seal, with the tilt shimmer kept faint at rest.
     Shared by the You page's cover and everyone else's card. */

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
+import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
 
 // The holographic passport card for any person (v3 redesign): the same
@@ -87,9 +87,12 @@ export function PassportCard({ person, onShare }: { person: PassportPerson; onSh
 }
 
 const styles = StyleSheet.create({
+  // One view clips every layer (foil, lines, seal, bands) to the corners.
+  // No shadow here: a shadow on a clipping view is cut off, so a card that
+  // needs one wraps this in an unclipped view that carries it.
   card: {
     alignSelf: 'center',
-    borderRadius: 18,
+    borderRadius: PASSPORT_CARD_RADIUS,
     overflow: 'hidden',
   },
 });
