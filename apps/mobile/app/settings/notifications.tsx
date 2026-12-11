@@ -7,7 +7,7 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES, type NotificationPreferences, type UserPreferences,
 } from '@parkquest/types';
 import { DANGER, SettingsGroup, SettingsSwitch, SettingsTop, settingsStyles } from '@/components/SettingsKit';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
 // Settings › Notifications (v3 redesign): the push master switch, with what
@@ -25,6 +25,7 @@ const GROUPS: { title: string; rows: { key: Key; label: string; sub?: string }[]
 ];
 
 export default function NotificationSettings() {
+  const T = useColors();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -94,7 +95,7 @@ export default function NotificationSettings() {
                 <Text style={styles.pushLabel}>Push notifications</Text>
                 <Text style={[styles.pushSub, ios === 'denied' && { color: DANGER }]}>{iosLine}</Text>
               </View>
-              <Switch value={pushOn} onValueChange={v => set('push', v)} accessibilityLabel="Push notifications" />
+              <Switch value={pushOn} onValueChange={v => set('push', v)} trackColor={{ true: T.primary }} accessibilityLabel="Push notifications" />
             </TouchableOpacity>
           </SettingsGroup>
 

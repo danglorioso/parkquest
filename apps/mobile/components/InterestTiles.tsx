@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
 import { INTERESTS, type Interest, type InterestId } from '@parkquest/types';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 
 // The interest tiles (v3 redesign), two to a row: shared by the Interests
 // sheet and onboarding.
@@ -10,18 +10,20 @@ export function InterestTiles({ picked, onToggle, style }: {
   onToggle: (id: InterestId) => void;
   style?: ViewStyle;
 }) {
+  // Picked tiles take the theme color (Settings › Appearance).
+  const T = useColors();
   const tile = (i: Interest) => {
     const on = picked.has(i.id);
     return (
       <TouchableOpacity
         key={i.id}
-        style={[styles.tile, on && styles.tileOn]}
+        style={[styles.tile, on && [styles.tileOn, { borderColor: T.primary, backgroundColor: `${T.primary}17` }]]}
         onPress={() => onToggle(i.id)}
         activeOpacity={0.8}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: on }}
       >
-        <View style={[styles.tileIcon, on && { backgroundColor: C.visited }]}>
+        <View style={[styles.tileIcon, on && { backgroundColor: T.primary }]}>
           {isLineIconName(i.icon) && (
             <LineIcon name={i.icon} size={21} color={on ? '#FFFBF1' : C.inkSoft} />
           )}
@@ -30,7 +32,7 @@ export function InterestTiles({ picked, onToggle, style }: {
           <Text style={styles.tileLabel}>{i.label}</Text>
           <Text style={styles.tileDesc}>{i.description}</Text>
         </View>
-        <View style={[styles.check, on && styles.checkOn]}>
+        <View style={[styles.check, on && { backgroundColor: T.primary, borderColor: T.primary }]}>
           {on && <LineIcon name="check" size={13} strokeWidth={2.6} color="#FFFBF1" />}
         </View>
       </TouchableOpacity>
@@ -64,10 +66,7 @@ const styles = StyleSheet.create({
     borderRadius: 18, padding: 14, gap: 12,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
-  tileOn: {
-    borderWidth: 1.5, borderColor: C.visited,
-    backgroundColor: dyn('rgba(47,122,74,0.09)', 'rgba(79,167,108,0.14)'),
-  },
+  tileOn: { borderWidth: 1.5 },
   tileIcon: {
     width: 42, height: 42, borderRadius: 13,
     alignItems: 'center', justifyContent: 'center',
@@ -81,5 +80,4 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
-  checkOn: { backgroundColor: C.visited, borderColor: C.visited },
 });

@@ -84,12 +84,13 @@ export function ExploreMore({ parks, visits }: { parks: ExplorePark[]; visits: T
 }
 
 function SectionHead({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) {
+  const { primary } = useColors();
   return (
     <View style={styles.head}>
       <Text style={styles.title}>{title}</Text>
       {link && (
         <TouchableOpacity onPress={onLink} hitSlop={10} activeOpacity={0.6}>
-          <Text style={styles.headLink}>{link}</Text>
+          <Text style={[styles.headLink, { color: primary }]}>{link}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -232,6 +233,7 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
 // ── Trending in the community ─────────────────────────────────────────────────
 
 function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
+  const { primary } = useColors();
   const router = useRouter();
   const { getToken, userId } = useAuth();
   // Clerk's getToken changes identity every render: a ref, never a dependency.
@@ -308,8 +310,8 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
               </View>
               <Text style={styles.trendCaption} numberOfLines={2}>{postText(p)}</Text>
               <View style={styles.trendPark}>
-                <Ionicons name="location-outline" size={15} color={C.visited} />
-                <Text style={styles.trendParkName} numberOfLines={1}>{parkName}</Text>
+                <Ionicons name="location-outline" size={15} color={primary} />
+                <Text style={[styles.trendParkName, { color: primary }]} numberOfLines={1}>{parkName}</Text>
               </View>
             </TouchableOpacity>
           );
@@ -351,7 +353,7 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   head: { paddingHorizontal: H_PAD, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   title: { flexShrink: 1, fontSize: 20, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
-  headLink: { fontSize: 15, fontWeight: '700', color: C.visited },
+  headLink: { fontSize: 15, fontWeight: '700' },
   headNote: { fontSize: 15, color: C.inkMute },
   rail: { paddingHorizontal: H_PAD, gap: GAP, paddingBottom: 2 },
 
@@ -381,7 +383,7 @@ const styles = StyleSheet.create({
   trendName: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: C.ink },
   trendCaption: { fontSize: 15, lineHeight: 21, color: C.inkSoft, minHeight: 42 },
   trendPark: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  trendParkName: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: C.visited },
+  trendParkName: { flexShrink: 1, fontSize: 15, fontWeight: '700' },
 
   greatCard: {
     marginHorizontal: H_PAD, borderRadius: 20, overflow: 'hidden',

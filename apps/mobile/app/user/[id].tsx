@@ -402,7 +402,7 @@ export default function UserProfileScreen() {
           status === 'pending_received' ? (
             <View style={styles.friendRow}>
               <TouchableOpacity
-                style={[styles.friendBtn, { flex: 1, backgroundColor: C.visited }]}
+                style={[styles.friendBtn, { flex: 1, backgroundColor: T.primary }]}
                 onPress={() => runFriend('POST', 'accepted', `You and ${first} are now friends`)}
                 disabled={friendBusy}
                 activeOpacity={0.8}
@@ -421,7 +421,7 @@ export default function UserProfileScreen() {
             </View>
           ) : (
             <TouchableOpacity
-              style={[styles.friendBtn, status === 'none' ? { backgroundColor: C.visited } : styles.friendNeutral]}
+              style={[styles.friendBtn, status === 'none' ? { backgroundColor: T.primary } : styles.friendNeutral]}
               onPress={onFriendButton}
               disabled={friendBusy}
               activeOpacity={0.8}

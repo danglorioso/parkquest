@@ -93,7 +93,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
     <View style={styles.card}>
       {match && (
         <Text style={styles.match}>
-          <Text style={[styles.pct, { color: C.visited }]}>{match.pct}%</Text>
+          <Text style={[styles.pct, { color: T.primary }]}>{match.pct}%</Text>
           {'  '}match · {match.labels}
         </Text>
       )}
@@ -103,7 +103,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
         <View style={styles.chartBlock}>
           <View style={styles.chartHead}>
             <Text style={styles.chartTitle}>When people visit</Text>
-            <Text style={[styles.busiest, { color: C.visited }]}>
+            <Text style={[styles.busiest, { color: T.primary }]}>
               {ranges === 'all year' ? 'Busy all year' : `Busiest ${ranges}`}
             </Text>
           </View>
@@ -123,7 +123,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
                   accessibilityLabel={`${MONTHS[i]}, about ${v.toLocaleString()} visitors`}
                 >
                   <View style={styles.barSlot}>
-                    <View style={[styles.bar, { height: h, opacity: LEVEL_OPACITY[level] }]} />
+                    <View style={[styles.bar, { height: h, opacity: LEVEL_OPACITY[level], backgroundColor: T.primary }]} />
                     {/* This month: an outline over the bar, so its shade still shows. */}
                     {isNow && <View style={[styles.barNow, { height: h, borderColor: T.accent }]} />}
                     {isPicked && <View style={[styles.barNow, { height: h, borderColor: C.ink }]} />}
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', gap: 4 },
   barCol: { flex: 1, alignItems: 'center', gap: 6 },
   barSlot: { height: BAR_MAX, width: '100%', justifyContent: 'flex-end' },
-  bar: { width: '100%', borderRadius: 6, backgroundColor: C.visited },
+  bar: { width: '100%', borderRadius: 6 },
   barNow: { position: 'absolute', left: 0, right: 0, bottom: 0, borderRadius: 6, borderWidth: 2 },
   letter: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   nowLine: { fontSize: 14, color: C.inkSoft },

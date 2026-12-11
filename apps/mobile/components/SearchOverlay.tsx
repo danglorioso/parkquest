@@ -12,7 +12,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { fullStateName } from '@/lib/stateNames';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
 
 const UNVISITED = '#A8A29A';
@@ -124,6 +124,7 @@ function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
 }
 
 export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const T = useColors();
   const { getToken, userId } = useAuth();
   // clerk-expo returns a new getToken every render — keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
@@ -390,7 +391,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               {SCOPES.map(sc => {
                 const on = scope === sc.key;
                 return (
-                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && styles.scopeOn]} activeOpacity={0.8}>
+                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
                     <Text style={[styles.scopeText, on && styles.scopeTextOn]}>{sc.label}</Text>
                   </TouchableOpacity>
                 );
@@ -506,9 +507,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100,
     backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
   },
-  scopeOn: { backgroundColor: C.ink, borderColor: C.ink },
   scopeText: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
-  scopeTextOn: { color: C.bg },
+  scopeTextOn: { color: C.onPrimary },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   tagVisited: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
   tagBucket: { backgroundColor: 'rgba(224,164,74,0.16)' },

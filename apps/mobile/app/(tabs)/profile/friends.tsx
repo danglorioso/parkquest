@@ -340,7 +340,7 @@ export default function FriendsScreen() {
     const requested = sent.has(userId) || outgoingIds.has(userId);
     return (
       <TouchableOpacity
-        style={[styles.addPill, requested ? styles.addPillDone : { backgroundColor: C.visited }]}
+        style={[styles.addPill, requested ? styles.addPillDone : { backgroundColor: T.primary }]}
         onPress={() => !requested && addFriend(userId)}
         disabled={requested || busy.has(userId)}
         activeOpacity={0.8}
@@ -430,7 +430,7 @@ export default function FriendsScreen() {
                         <Text style={styles.requestBtnText}>Decline</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.requestBtn, { backgroundColor: C.visited }]}
+                        style={[styles.requestBtn, { backgroundColor: T.primary }]}
                         onPress={() => respond(r, 'accept')}
                         disabled={busy.has(`req-${r.friendship_id}`)}
                         activeOpacity={0.8}
