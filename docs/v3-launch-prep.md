@@ -35,6 +35,7 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 - Web Explore never used the "One more for {badge}" greeting, which outranks the season in the design and which the app shows. It does now, from the sidebar's once-a-session badge check (`lib/nearBadge.client.ts`, this branch).
 - "1 photos" in the journal header (app and web) and "1 parks remaining" on the web feed. The web journal's eyebrow said "COLLECTIONS" in tracked capitals; it says "Your passport" like the Passport and Badges pages (this branch).
 - Web Feed had only All / Visits / Badges. The sync spec gives it the app's toggles: it now has Everyone / Friends and a Firsts filter, with the same rules as the app (`app/feed/page.tsx`, this branch).
+- Empty states: your own web profile said "Tom hasn't stamped any National Parks yet" to you; it now says "You haven't…". The web journal's empty line now matches the app ("Each visit you log becomes an entry here."). The app's Settings group above Profile / Email / Sign-in was also titled "Profile"; it's "Account" now, as on the web (this branch).
 - App: iPads were asked for notification permission but never registered for push, so they got none (`app/_layout.tsx`, this branch).
 
 ### Checked Dec 11, nothing wrong
