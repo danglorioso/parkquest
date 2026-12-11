@@ -20,7 +20,8 @@
 import { neon } from '@neondatabase/serverless';
 
 const BASE = process.argv[2] ?? 'http://localhost:3999';
-const A = 'user_3F46fPfpqULGC1Hyro8gyzKK9py'; // pqtest
+// Both must be users in the dev Clerk instance (the local server's keys).
+const A = 'user_3F46fPfpqULGC1Hyro8gyzKK9py'; // pqtest (profile @pqtest_k9py)
 const B = 'user_3FrkgJ7lV9vrSeJPuRDMzm5MXmi'; // tom_dev
 const SK = process.env.CLERK_SECRET_KEY;
 if (!SK?.startsWith('sk_test_')) throw new Error('Needs the dev Clerk secret key (sk_test_) in .env.local');
