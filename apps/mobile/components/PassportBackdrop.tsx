@@ -293,9 +293,18 @@ export function PassportBackdrop({
   // and this counter-shift are driven off the same value in the same
   // native commit, so content just doesn't appear to move, full stop.
   const scrollYNative = useRef(new Animated.Value(0)).current;
-  const overscrollCompensation = scrollYNative.interpolate({
-    inputRange: [-1000, 0], outputRange: [-1000, 0], extrapolateRight: 'clamp',
-  });
+  // 1 while a pull-down close runs (see closeFromPull): then the counter-
+  // shift cancels the scroll both ways, not just past the top, so wherever
+  // the finger takes the list after the close starts, the passport doesn't
+  // move (Dan, Dec 11: it slid up and back down on the way into the hole).
+  const closeLock = useRef(new Animated.Value(0)).current;
+  const overscrollCompensation = useMemo(() => Animated.add(
+    scrollYNative.interpolate({ inputRange: [-1000, 0], outputRange: [-1000, 0], extrapolateRight: 'clamp' }),
+    Animated.multiply(
+      scrollYNative.interpolate({ inputRange: [0, 1000], outputRange: [0, 1000], extrapolateLeft: 'clamp' }),
+      closeLock,
+    ),
+  ), [scrollYNative, closeLock]);
 
   // ── Compact bar crossfade ── A single native-driven opacity value, shown
   // once the cover has scrolled substantially out of view and hidden again
@@ -322,6 +331,27 @@ export function PassportBackdrop({
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     onRequestCloseRef.current();
   }, []);
+
+  // A pull-down close is different: the finger is still on the list. It
+  // used to lock the ScrollView and scroll it home right then, which fought
+  // the drag in progress and could move the passport on its way into the
+  // hole. Now nothing touches the scroll until the finger lifts; closeLock
+  // holds the passport still meanwhile, and the scroll goes home, unseen,
+  // once the drag is over.
+  const pullLockedRef = useRef(false);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const closeFromPull = useCallback(() => {
+    pullLockedRef.current = true;
+    closeLock.setValue(1);
+    onRequestCloseRef.current();
+  }, [closeLock]);
+  // Back home and unlocked, once closed and the finger is up. The unlock
+  // waits a beat so the scroll is home before the lock lets go.
+  const releasePullLock = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setTimeout(() => { closeLock.setValue(0); pullLockedRef.current = false; }, 120);
+  }, [closeLock]);
 
   // How far past the top a pull has to go before it dismisses — as small
   // as tolerable. This fires LIVE, mid-drag (inside the same scroll
@@ -353,12 +383,19 @@ export function PassportBackdrop({
   // the cover) showed through the hole back on the profile screen.
   const [closing, setClosing] = useState(false);
   useEffect(() => {
-    if (active) { dismissingRef.current = false; setClosing(false); }
-    // Hard reset once fully closed (pointerEvents already none by then) —
-    // a belt-and-suspenders guarantee independent of whatever race did or
-    // didn't happen during the close animation.
-    else scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [active]);
+    if (active) {
+      dismissingRef.current = false; setClosing(false);
+      pullLockedRef.current = false; closeLock.setValue(0);
+    } else if (pullLockedRef.current) {
+      // Still dragging: onScrollEndDrag releases it instead.
+      if (!isDraggingRef.current) releasePullLock();
+    } else {
+      // Hard reset once fully closed (pointerEvents already none by then) —
+      // a belt-and-suspenders guarantee independent of whatever race did or
+      // didn't happen during the close animation.
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [active, closeLock, releasePullLock]);
   // Whether a touch is CURRENTLY driving the scroll — set true/false by
   // onScrollBeginDrag/onScrollEndDrag (below), which only fire for an
   // actual finger-driven drag, never for momentum deceleration once it's
@@ -377,10 +414,12 @@ export function PassportBackdrop({
   // time (thresholds, requestClose) bit this component before.
   const onScrollReactRef = useRef((_y: number) => {});
   onScrollReactRef.current = (y: number) => {
+    // Closing: the list's position doesn't mean anything until it's home.
+    if (pullLockedRef.current) return;
     if (isDraggingRef.current && y < -DISMISS_PULL) {
       if (dismissingRef.current) return;
       dismissingRef.current = true;
-      requestClose();
+      closeFromPull();
       return;
     }
     const { on, off } = thresholdsRef.current;
@@ -487,7 +526,14 @@ export function PassportBackdrop({
         style={StyleSheet.absoluteFill}
         onScroll={handleScroll}
         onScrollBeginDrag={() => { isDraggingRef.current = true; }}
-        onScrollEndDrag={() => { isDraggingRef.current = false; }}
+        onScrollEndDrag={() => {
+          isDraggingRef.current = false;
+          if (!pullLockedRef.current) return;
+          // Finger up mid-close: home now (no bounce or momentum on the way),
+          // and unlocked too if the close has already finished.
+          if (activeRef.current) scrollRef.current?.scrollTo({ y: 0, animated: false });
+          else releasePullLock();
+        }}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         scrollEnabled={!closing}
