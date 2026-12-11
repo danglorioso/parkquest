@@ -154,6 +154,8 @@ export function PassportCard({
       <style>{`
         .pq-passport { --fx: 30%; --fy: 30%; }
         .pq-passport .pq-foil-text { background: ${FOIL}; background-size: 220% 220%; background-position: var(--fx) var(--fy); -webkit-background-clip: text; background-clip: text; color: transparent; transition: background-position 200ms ease-out; }
+        /* Phones: the tracked labels (National Parks, Park Areas) would run into each other. */
+        @media (max-width: 520px) { .pq-passport .pq-stat-label { letter-spacing: 0.6px !important; } }
         .pq-passport .pq-sheen { background: radial-gradient(circle at var(--fx) var(--fy), rgba(255,214,170,0.16), rgba(166,220,192,0.1) 30%, rgba(193,171,232,0.08) 48%, transparent 66%); transition: background 200ms ease-out; }
       `}</style>
 
@@ -209,7 +211,7 @@ export function PassportCard({
           <div style={{ display: "flex", gap: 8 }}>
             {stats.map((s, i) => (
               <div key={s.label} style={{ flex: STAT_FLEX[i] ?? 1, minWidth: 0 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1.4, color: CREAM_SOFT, textTransform: "uppercase", whiteSpace: "nowrap" }}>{s.label}</div>
+                <div className="pq-stat-label" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1.4, color: CREAM_SOFT, textTransform: "uppercase", whiteSpace: "nowrap" }}>{s.label}</div>
                 <div style={{ display: "flex", alignItems: "baseline" }}>
                   <span className="pq-foil-text" style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.15 }}>{s.value}</span>
                   {s.of && <span style={{ fontSize: 13, fontWeight: 600, color: CREAM_SOFT, marginLeft: 2 }}>/ {s.of}</span>}
