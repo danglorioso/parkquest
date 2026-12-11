@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  type ColorValue,
 } from 'react-native';
 import { useContentWidth } from '@/lib/tabBar';
 import { Image } from 'expo-image';
@@ -35,6 +36,9 @@ const H_PAD = 20;
 // have no boundaries in our data; this catches the big parks' main areas.
 const IN_PARK_MILES = 15;
 const GOLD = '#E0A44A';
+// The touched dot's ring: a 1.5pt line with a 2pt gap around the dot.
+const RING_W = 1.5;
+const RING_OUT = 2 + RING_W;
 const ACCENT = '#C56B3D';
 
 export interface ExplorePark {
@@ -80,6 +84,20 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   const inner = width - H_PAD * 2 - 36;
   const dot = Math.floor((inner - 15 * 5) / 16);
 
+  // A ring around the dot you touch (Dan, Dec 11): the dots are small enough
+  // that a finger hides which one it's on. One ring, always mounted and
+  // moved to the touched dot, so the fade (native driver) always attaches.
+  const [touched, setTouched] = useState<{ i: number; color: ColorValue } | null>(null);
+  const ring = useRef(new Animated.Value(0)).current;
+  const showRing = (i: number, color: ColorValue) => {
+    setTouched({ i, color });
+    ring.stopAnimation();
+    Animated.timing(ring, { toValue: 1, duration: 110, useNativeDriver: true }).start();
+  };
+  const hideRing = () => {
+    Animated.timing(ring, { toValue: 0, duration: 320, delay: 380, useNativeDriver: true }).start();
+  };
+
   return (
     <TouchableOpacity style={styles.sixty} onPress={onPress} activeOpacity={0.85} accessibilityLabel={`${count} of ${total} National Parks`}>
       <View style={styles.sixtyTop}>
@@ -91,7 +109,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
         <Text style={styles.bigOf}>of {total} National Parks</Text>
       </View>
       <View style={styles.dots}>
-        {nationalParks.slice(0, 64).map(p => {
+        {nationalParks.slice(0, 64).map((p, i) => {
           const v = visited.has(p.park_code);
           const bk = !v && bucket.has(p.park_code);
           const dotStyle = [
@@ -105,8 +123,9 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
             <Pressable
               key={p.park_code}
               onPress={() => onOpenStamp(p)}
+              onPressIn={() => showRing(i, v ? C.visited : bk ? GOLD : C.inkSoft)}
+              onPressOut={hideRing}
               hitSlop={2}
-              style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}
               accessibilityRole="button"
               accessibilityLabel={`${shortPark(p.name)}${v ? ' stamp' : ', not stamped yet'}`}
             >
@@ -114,6 +133,23 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
             </Pressable>
           );
         })}
+        {/* Last child, so it draws over the neighboring dots. The color is on
+            the inner View, outside the animated style. */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.dotRing,
+            {
+              width: dot + RING_OUT * 2, height: dot + RING_OUT * 2,
+              left: (touched ? touched.i % 16 : 0) * (dot + 5) - RING_OUT,
+              top: (touched ? Math.floor(touched.i / 16) : 0) * (dot + 5) - RING_OUT,
+              opacity: ring,
+              transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }],
+            },
+          ]}
+        >
+          <View style={[StyleSheet.absoluteFill, { borderRadius: dot / 2 + RING_OUT, borderWidth: RING_W, borderColor: touched?.color ?? C.inkSoft }]} />
+        </Animated.View>
       </View>
       <View style={styles.sixtyFoot}>
         {/* No "+ 0" (Dan, Dec 5); the empty View keeps What counts? on the right. */}
@@ -490,6 +526,7 @@ const styles = StyleSheet.create({
   bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
   bigOf: { fontSize: 17, color: C.inkSoft },
   dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  dotRing: { position: 'absolute' },
   sixtyFoot: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 13, paddingBottom: 15,
