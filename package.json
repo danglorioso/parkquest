@@ -12,7 +12,7 @@
     "db:studio": "turbo db:studio"
   },
   "devDependencies": {
-    "turbo": "^2.11.13"
+    "turbo": "^2.11.14"
   },
   "pnpm": {
     "overrides": {
@@ -23,7 +23,12 @@
       "expo-crypto": "~15.0.9",
       "sharp": "^0.35.5",
       "shell-quote": "^1.9.0",
-      "tar": "^7.5.21"
+      "tar": "^7.5.21",
+      "@react-native/community-cli-plugin>metro": "0.83.3",
+      "@react-native/community-cli-plugin>metro-config": "0.83.3",
+      "@react-native/community-cli-plugin>metro-core": "0.83.3",
+      "react-native>metro-runtime": "0.83.3",
+      "react-native>metro-source-map": "0.83.3"
     },
     "patchedDependencies": {
       "@expo/metro-runtime@4.0.1": "patches/@expo__metro-runtime@4.0.1.patch",
