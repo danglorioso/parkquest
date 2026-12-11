@@ -37,11 +37,15 @@ export const MAP_PANEL_INSET = 16;
 // Explore (v3 redesign, iPad): when the page beside the sidebar is at least
 // this wide (iPad 11" and 13" in landscape), Your recent trips, Great in
 // {month} and Trending move into a rail on the right, as on the web. The rail
-// is this wide, its 8pt left and 20pt right padding included; the main column
-// takes the rest. Narrower (portrait, iPad mini, Split View) keeps one column.
+// is this wide, its padding included; the main column takes the rest.
+// Narrower (portrait, iPad mini, Split View) keeps one column.
+// The main column's cards end 20pt before the rail, the same as the gap
+// between the sidebar and the page (Dan, Dec 11). Its sideways rows (Picked
+// for you, Collections) are clipped `left` short of the rail, so a cut-off
+// card doesn't touch it: the column is drawn that much wider than it shows.
 export const EXPLORE_RAIL_MIN = 860;
 export const EXPLORE_RAIL_W = 330;
-export const EXPLORE_RAIL_PAD = { left: 8, right: 20 };
+export const EXPLORE_RAIL_PAD = { left: 12, right: 20 };
 
 /** True when Explore shows its right rail (iPad, wide enough). */
 export function useExploreRail() {

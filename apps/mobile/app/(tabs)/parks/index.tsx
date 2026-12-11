@@ -935,8 +935,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         // iPad, wide enough: the main column, and the rail on the right
         // (lib/responsive.ts) starting level with the Sixty-Four card.
         <View style={styles.exploreRow}>
-          <ColumnWidthContext.Provider value={mainColumnW}>
-            <View style={{ width: mainColumnW }}>
+          {/* Drawn EXPLORE_RAIL_PAD.left wider than it shows, so its cards end
+              20pt before the rail and its sideways rows stop short of it. */}
+          <View style={{ width: mainColumnW, overflow: 'hidden' }}>
+          <ColumnWidthContext.Provider value={mainColumnW + EXPLORE_RAIL_PAD.left}>
+            <View style={{ width: mainColumnW + EXPLORE_RAIL_PAD.left }}>
               <ExploreTop
                 parks={parks}
                 visits={visits}
@@ -954,6 +957,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
               <ExploreFillPassport visits={visits} />
             </View>
           </ColumnWidthContext.Provider>
+          </View>
           <View style={[styles.exploreRail, { paddingTop: railTop + 12 }]}>
             <ExploreMore parks={parks} visits={visits} rail />
           </View>
