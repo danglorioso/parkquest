@@ -137,11 +137,13 @@ export function ParkFiltersDialog(p: Props) {
         </div>
         <style>{`.pq-filter-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
         <div style={{ display: "flex", flexDirection: "column", gap: 22, padding: "8px 16px 24px" }}>
-          <Group title="Show">
-            {p.statuses.map((s, i) => (
-              <Row key={s.key} label={s.label} count={s.count} dot={s.dot} checked={s.key === p.status} onClick={() => p.onStatus(s.key)} first={i === 0} />
-            ))}
-          </Group>
+          {p.statuses.length > 0 && (
+            <Group title="Show">
+              {p.statuses.map((s, i) => (
+                <Row key={s.key} label={s.label} count={s.count} dot={s.dot} checked={s.key === p.status} onClick={() => p.onStatus(s.key)} first={i === 0} />
+              ))}
+            </Group>
+          )}
           <Group title="Region">
             <Row label="Anywhere" checked={p.region === "all"} onClick={() => p.onRegion("all")} first />
             {p.regions.map(r => (
