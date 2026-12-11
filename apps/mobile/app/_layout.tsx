@@ -32,6 +32,7 @@ import { getLastAccount, syncLastAccountProfile, type AuthStrategy } from '../li
 import { endDraftsSession, startDraftsSession } from '../lib/drafts';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
+import { whatsNewToShow } from '../lib/whatsNew';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
@@ -175,6 +176,28 @@ function AuthSync() {
   return null;
 }
 
+// What's new (lib/whatsNew.ts): once the splash is gone and a signed-in
+// person is on the tabs, the first launch after an update shows that
+// version's sheet. At most once a launch.
+function WhatsNewGate({ appReady }: { appReady: boolean }) {
+  const { isSignedIn } = useAuth();
+  const { user } = useUser();
+  const segments = useSegments();
+  const router = useRouter();
+  const onTabs = segments[0] === '(tabs)';
+  useEffect(() => {
+    if (!appReady || !isSignedIn || !user || !onTabs) return;
+    let cancelled = false;
+    // A beat after the splash fades, so the sheet doesn't land on it.
+    const t = setTimeout(async () => {
+      const version = await whatsNewToShow({ accountCreatedAt: user.createdAt, onboarding: isOnboardingPending() });
+      if (version && !cancelled) router.push({ pathname: '/whats-new', params: { version } } as never);
+    }, 1200);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [appReady, isSignedIn, user?.id, onTabs]);
+  return null;
+}
+
 function SplashController({ onReady }: { onReady: () => void }) {
   const { isLoaded: clerkLoaded, isSignedIn } = useAuth();
   const [fontsLoaded] = useFonts({
@@ -243,6 +266,7 @@ function RootStack() {
       <Stack.Screen name="interests" options={SHEET.large} />
       <Stack.Screen name="feedback" options={SHEET.large} />
       <Stack.Screen name="location" options={SHEET.fit} />
+      <Stack.Screen name="whats-new" options={SHEET.fit} />
       <Stack.Screen name="notifications" options={SHEET.mediumLargeGlass} />
       <Stack.Screen
         name="passport-share"
@@ -310,6 +334,7 @@ function RootLayout() {
                 isLoaded/getToken, so rendering before Clerk resolves is safe. */}
             <AuthSync />
             <RootStack />
+            <WhatsNewGate appReady={appReady} />
             <LoadingScreen visible={!appReady} />
             <MomentsHost />
             <ToastHost />
