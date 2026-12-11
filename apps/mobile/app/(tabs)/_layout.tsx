@@ -27,6 +27,7 @@ import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
 // Log a visit floats just above the Search circle (see lib/tabBar.ts): the
 // system bar can't hold a custom orange button.
 const FAB = LOG_BUTTON_SIZE;
+const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
 function LogVisitButton() {
   const router = useRouter();
@@ -175,7 +176,11 @@ export default function TabsLayout() {
     <>
       {/* Selected tab in the theme's text color: green with the default
           Forest theme, in light and dark mode. */}
-      <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]}>
+      {/* iPad: Apple's sidebar (Dan, Dec 10), which folds into the top bar.
+          Needs react-native-screens 4.17+ and patches/expo-router@6.0.24.patch;
+          patches/react-native-screens@4.17.1.patch colors its selected tab.
+          The tabs' pages make room for it with components/TabInsets.tsx. */}
+      <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]} sidebarAdaptable={IS_PAD}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
         {/* iOS's own scroll-to-top is off here: on iPad it also fired when
             Explore came back from a collection, landing it at the top (Dan,

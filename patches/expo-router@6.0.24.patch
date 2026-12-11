@@ -1,0 +1,42 @@
+diff --git a/build/native-tabs/NativeBottomTabs/NativeTabsView.js b/build/native-tabs/NativeBottomTabs/NativeTabsView.js
+index 106de95d46a52d344b5743a8423a47571195148f..e4f8d179474372b7335ae0e73316c255e2b1a5e2 100644
+--- a/build/native-tabs/NativeBottomTabs/NativeTabsView.js
++++ b/build/native-tabs/NativeBottomTabs/NativeTabsView.js
+@@ -49,7 +49,9 @@ react_native_screens_1.featureFlags.experiment.controlledBottomTabs = false;
+ const supportedBlurEffectsSet = new Set(types_1.SUPPORTED_BLUR_EFFECTS);
+ // TODO(ubax): refactor this component, so that testing options passed to screen is easier
+ function NativeTabsView(props) {
+-    const { builder, minimizeBehavior, disableIndicator, focusedIndex } = props;
++    const { builder, minimizeBehavior, disableIndicator, focusedIndex, sidebarAdaptable } = props;
++    // ParkQuest patch (from expo-router 55): iPadOS 18+ sidebar. Needs react-native-screens >= 4.17.
++    const tabBarControllerMode = sidebarAdaptable ? 'tabSidebar' : sidebarAdaptable === false ? 'tabBar' : undefined;
+     const { state, descriptors, navigation } = builder;
+     const { routes } = state;
+     let blurEffect = props.blurEffect;
+@@ -103,7 +105,7 @@ function NativeTabsView(props) {
+     tabBarItemActiveIndicatorColor={options[inBoundsDeferredFocusedIndex]?.indicatorColor ?? props?.indicatorColor} tabBarItemActiveIndicatorEnabled={!disableIndicator} 
+     // #endregion
+     // #region iOS props
+-    tabBarTintColor={props?.tintColor} tabBarMinimizeBehavior={minimizeBehavior} 
++    tabBarTintColor={props?.tintColor} tabBarMinimizeBehavior={minimizeBehavior} tabBarControllerMode={tabBarControllerMode} 
+     // #endregion
+     onNativeFocusChange={({ nativeEvent: { tabKey } }) => {
+             const descriptor = descriptors[tabKey];
+diff --git a/build/native-tabs/NativeBottomTabs/types.d.ts b/build/native-tabs/NativeBottomTabs/types.d.ts
+index b2ef736c0b96c6175a5530c7fc58526d8ba36db1..fa80f7bc1abc6e31b297664020cf790b8392a904 100644
+--- a/build/native-tabs/NativeBottomTabs/types.d.ts
++++ b/build/native-tabs/NativeBottomTabs/types.d.ts
+@@ -258,6 +258,13 @@ export interface NativeTabsProps extends PropsWithChildren {
+      * @platform iOS 26+
+      */
+     minimizeBehavior?: NativeTabsTabBarMinimizeBehavior;
++    /**
++     * When set to `true`, enables the sidebarAdaptable tab bar style on iPadOS (ParkQuest patch, from expo-router 55).
++     * No effect on iPhone.
++     *
++     * @platform iOS 18+
++     */
++    sidebarAdaptable?: boolean;
+     /**
+      * The blur effect applied to the tab bar.
+      *
