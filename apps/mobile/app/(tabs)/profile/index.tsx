@@ -22,9 +22,10 @@ import {
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { EXPAND_TAB_BAR, useContentWidth, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { EXPAND_TAB_BAR, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
+import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
 import { YOU_COLUMN } from '@/lib/responsive';
 import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
@@ -199,9 +200,8 @@ export default function ProfileScreen() {
   // anywhere, but its content is a centered column on iPad (YOU_COLUMN; Dan,
   // Dec 5), lined up with the card. The header sits on the column's edges.
   const headerInset = Math.max(20, (winW - YOU_COLUMN) / 2 + 20);
-  // Under the status bar, and on iPad under Apple's top tab bar.
+  // Under the status bar.
   const topInset = useTopInset();
-  const barOnTop = useTabBarOnTop();
   const HEADER_TOP = topInset + 13;
   const isDark = useColorScheme() === 'dark';
 
@@ -350,11 +350,16 @@ export default function ProfileScreen() {
         setError(true);
       }
 
-      if (profRes.status === 'fulfilled')   setProfile(profRes.value);
+      if (profRes.status === 'fulfilled') {
+        setProfile(profRes.value);
+        // The iPad sidebar shows the same name and @handle.
+        setSidebarCounts({ name: profRes.value.display_name, username: profRes.value.username, avatarUrl: profRes.value.avatar_url });
+      }
       if (visitsRes.status === 'fulfilled') {
         const vs = visitsRes.value;
         setRawVisits(vs);
         setVisitsLoaded(true);
+        setSidebarCounts({ journal: journalCount(vs) });
       }
       if (badgesRes.status === 'fulfilled') {
         const all = badgesRes.value.badges ?? [];
@@ -364,6 +369,7 @@ export default function ProfileScreen() {
           .sort((a: any, b: any) => (b.earned_at ?? '').localeCompare(a.earned_at ?? ''));
         setBadgesEarned(earned.length);
         setTotalBadges(all.length);
+        setSidebarCounts({ badgesEarned: earned.length, badgesTotal: all.length });
         const npScope = badgesRes.value.stats?.parkScopes?.national_park;
         if (npScope) { setParksVisited(npScope.visited); setParksTotal(npScope.total); }
         const allScope = badgesRes.value.stats?.parkScopes?.all;
@@ -665,12 +671,6 @@ export default function ProfileScreen() {
         isDark={isDark}
       />
 
-      {/* iPad: iOS 26 fades scroll content out under the top tab bar, which
-          showed the dark passport through the top of the page. Cream behind
-          the page there instead, until the passport opens. */}
-      {barOnTop && !passportOpen && (
-        <View pointerEvents="none" style={[styles.topBacking, { height: topInset + 40 }]} />
-      )}
       {/* The same at the bottom: iOS 26 fades the page out under the tab bar
           too, which showed the open passport's stamp grid through the bar
           (Dan, Dec 5). Cream there while the passport is closed. */}
@@ -964,7 +964,6 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   outer: { flex: 1, backgroundColor: C.bg },
-  topBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
   bottomBacking: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.bg },
   screen: { flex: 1, backgroundColor: C.bg },
   // The content under the card: the You column on iPad, the width on phones.

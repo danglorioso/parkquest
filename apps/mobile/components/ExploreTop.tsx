@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Animated, Easing, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
 import { useContentWidth } from '@/lib/tabBar';
 import { Image } from 'expo-image';
@@ -29,6 +29,7 @@ import { parkColor } from '@/lib/parkColors';
 // data to build them from.)
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 const H_PAD = 20;
 // Close enough to a National Park's center to count as being in it. Parks
 // have no boundaries in our data; this catches the big parks' main areas.
@@ -389,12 +390,15 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <Text style={styles.date}>{dateLine}</Text>
-          <View style={styles.headerBtns}>
-            <NotificationBell style={styles.bell} />
-            <TouchableOpacity onPress={goYou} activeOpacity={0.8} style={styles.avatarRing} accessibilityLabel="You">
-              <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
-            </TouchableOpacity>
-          </View>
+          {/* iPad: the sidebar has the bell and you (components/PadSidebar.tsx). */}
+          {!IS_PAD && (
+            <View style={styles.headerBtns}>
+              <NotificationBell style={styles.bell} />
+              <TouchableOpacity onPress={goYou} activeOpacity={0.8} style={styles.avatarRing} accessibilityLabel="You">
+                <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
         {greetingParts ? (
           <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />

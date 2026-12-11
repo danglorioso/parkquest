@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigationContainerRef, useRouter } from 'expo-router';
+import { Tabs, useNavigationContainerRef, useRouter } from 'expo-router';
 import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { usePendingRequestCount } from '../../lib/friendRequests';
 import { EXPAND_TAB_BAR } from '../../lib/tabBar';
@@ -16,6 +16,7 @@ import {
 import { SearchOverlay } from '../../components/SearchOverlay';
 import { LineIcon } from '../../components/LineIcon';
 import { hasDrafts, onDraftsChanged } from '../../lib/drafts';
+import { PadSidebar } from '../../components/PadSidebar';
 
 // Apple's own tab bar (UITabBarController), so the selection lens, its
 // magnification and the morphing are the real iOS 26 Liquid Glass. Search
@@ -77,8 +78,8 @@ function LogVisitButton() {
 
 // Search is a tab only so iOS draws its circle. A transparent button sits on
 // top of the circle and opens the search overlay over whatever page is
-// showing, so the tab is never selected by a tap. (On iPad the system bar is
-// at the top; that layout comes later.)
+// showing, so the tab is never selected by a tap. On iPad the sidebar's
+// Search field opens the same overlay (the 'openSearch' event).
 function SearchButton() {
   const bottom = useSearchCircleBottom();
   const [open, setOpen] = useState(false);
@@ -90,7 +91,7 @@ function SearchButton() {
 
   return (
     <>
-      {!(Platform.OS === 'ios' && Platform.isPad) && (
+      {!IS_PAD && (
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
@@ -147,12 +148,48 @@ function useTabTaps() {
   }, [navigation]);
 }
 
-export default function TabsLayout() {
-  const { paletteId } = usePalette();
+// How many things want you on the feed (Dan, Dec 4–5): unread
+// notifications, waiting friend requests and new friends' posts. A request
+// whose notification is still unread counts once.
+function useFeedCount() {
   const pendingRequests = usePendingRequestCount();
   const unreadNotifications = useUnreadCount();
   const unreadRequestNotes = useUnreadFriendRequestCount();
   const newFriendPosts = useNewFriendPosts();
+  return unreadNotifications + pendingRequests - Math.min(unreadRequestNotes, pendingRequests) + newFriendPosts;
+}
+
+// iPad (v3 redesign; Dan, Dec 11): the design's sidebar (components/PadSidebar.tsx)
+// in place of a tab bar. Apple's sidebar can't hold Search, Log a visit, Your
+// passport or you, and NativeTabs can't hide its bar, so iPad uses the
+// JavaScript tab navigator with the sidebar as its tab bar. The pages make
+// room for it with components/TabInsets.tsx.
+function PadTabs() {
+  const feedCount = useFeedCount();
+  return (
+    <>
+      <Tabs
+        tabBar={props => <PadSidebar {...props} feedCount={feedCount} />}
+        screenOptions={{ headerShown: false, animation: 'none' }}
+      >
+        <Tabs.Screen name="parks" />
+        <Tabs.Screen name="map" />
+        <Tabs.Screen name="feed" />
+        <Tabs.Screen name="profile" />
+        {/* iPhone's Search circle; on iPad the sidebar's field opens the overlay. */}
+        <Tabs.Screen name="search" options={{ href: null }} />
+      </Tabs>
+      <SearchButton />
+    </>
+  );
+}
+
+export default function TabsLayout() {
+  return IS_PAD ? <PadTabs /> : <PhoneTabs />;
+}
+
+function PhoneTabs() {
+  const { paletteId } = usePalette();
   // iOS keeps the tab bar shrunk when you go back within a tab (Dan, Dec 5:
   // back from Your stats, it stayed small). There's no call to expand it,
   // but switching shrinking off for a moment brings it back full size.
@@ -166,21 +203,14 @@ export default function TabsLayout() {
     });
     return () => { sub.remove(); if (t) clearTimeout(t); };
   }, []);
-  // Unread notifications, waiting friend requests and friends' posts you
-  // haven't seen yet (Dan, Dec 5: show a number). A request whose
-  // notification is still unread counts once.
-  const feedCount = unreadNotifications + pendingRequests - Math.min(unreadRequestNotes, pendingRequests) + newFriendPosts;
+  const feedCount = useFeedCount();
   useTabTaps();
 
   return (
     <>
       {/* Selected tab in the theme's text color: green with the default
           Forest theme, in light and dark mode. */}
-      {/* iPad: Apple's sidebar (Dan, Dec 10), which folds into the top bar.
-          Needs react-native-screens 4.17+ and patches/expo-router@6.0.24.patch;
-          patches/react-native-screens@4.17.1.patch colors its selected tab.
-          The tabs' pages make room for it with components/TabInsets.tsx. */}
-      <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]} sidebarAdaptable={IS_PAD}>
+      <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]}>
         {/* Explore is the Parks list until the v3 Explore screen is built. */}
         {/* iOS's own scroll-to-top is off here: on iPad it also fired when
             Explore came back from a collection, landing it at the top (Dan,

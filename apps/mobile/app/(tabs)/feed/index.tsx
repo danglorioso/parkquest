@@ -85,7 +85,7 @@ export default function FeedScreen() {
   const router = useRouter();
   const palette = useColors();
   const insets = useSafeAreaInsets();
-  // Under the status bar, and on iPad under Apple's top tab bar.
+  // Under the status bar.
   const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
 
