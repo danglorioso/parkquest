@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { useContentWidth } from '@/lib/tabBar';
 import { HolographicShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
@@ -33,7 +34,7 @@ const monthYear = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
 
 export function PassportCard({ person, onShare }: { person: PassportPerson; onShare?: () => void }) {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const cardW = Math.min(width - CARD_INSET * 2, 560);
 
   const seal = useMemo(() => passportSeal(cardW, CARD_H * 0.5), [cardW]);

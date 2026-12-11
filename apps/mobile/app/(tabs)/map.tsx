@@ -18,7 +18,8 @@ import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useContentWidth, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
+import { TabInsets } from '@/components/TabInsets';
 import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
@@ -726,7 +727,16 @@ function MapSearchBar({
 
 // ── MapScreen ─────────────────────────────────────────────────────────────────
 
-export default function MapScreen() {
+// iPad: the map follows UIKit's insets for the tab (Apple's sidebar).
+export default function MapTab() {
+  return (
+    <TabInsets>
+      <MapScreen />
+    </TabInsets>
+  );
+}
+
+function MapScreen() {
   const { getToken } = useAuth();
   const T = useColors();
   const insets = useSafeAreaInsets();
@@ -734,7 +744,7 @@ export default function MapScreen() {
   const topInset = useTopInset();
   // iPad at full width: the park sheet is a column on the left (v3 redesign).
   const sidePanel = useTabBarOnTop();
-  const { width: mapW } = useWindowDimensions();
+  const mapW = useContentWidth();
   // Where a selected park should land across the screen: the middle of what
   // the side panel leaves visible.
   const panelRight = MAP_PANEL_INSET + MAP_PANEL_W;

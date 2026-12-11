@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { YOU_COLUMN } from '@/lib/responsive';
 import {
-  ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions,
+  ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet,
   Text, TouchableOpacity, View,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { useContentWidth } from '@/lib/tabBar';
 import Reanimated, { FadeInDown, FadeInUp, runOnJS } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -86,7 +87,7 @@ const P_MUTE_DARK = 'rgba(232,220,192,0.45)';
 // are laid out in: the screen on phones, a centered 600pt column on iPad
 // (YOU_COLUMN). The pattern covers the screen's long side, and SCREEN_H its
 // height, so a rotated iPad is still covered. The card and its seal follow
-// the live width (useWindowDimensions), so rotating re-centers them.
+// the live width (useContentWidth), so rotating re-centers them.
 const WINDOW = Dimensions.get('window');
 const SCREEN_W = Math.min(WINDOW.width, YOU_COLUMN);
 const SCREEN_H = Math.max(WINDOW.width, WINDOW.height);
@@ -305,7 +306,7 @@ export function PassportBackdrop({
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
-  const { width: winW } = useWindowDimensions();
+  const winW = useContentWidth();
   const T = useColors();
   const router = useRouter();
   const paper = isDark ? PAPER_DARK : PAPER;

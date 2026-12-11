@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Animated, Easing, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  Alert, Animated, Easing, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
+import { useContentWidth } from '@/lib/tabBar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -72,7 +73,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   /** A park's dot opens its stamp (Dan, Dec 5); the rest of the card opens You. */
   onOpenStamp: (park: ExplorePark) => void;
 }) {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const total = nationalParks.length || 64;
   const count = nationalParks.filter(p => visited.has(p.park_code)).length;
   const inner = width - H_PAD * 2 - 36;

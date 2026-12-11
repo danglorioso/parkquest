@@ -1,12 +1,12 @@
 import {
-  ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { useTabBarSpace } from '@/lib/tabBar';
+import { useContentWidth, useTabBarSpace } from '@/lib/tabBar';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { BadgeLightbox } from '@/components/BadgeLightbox';
@@ -25,7 +25,7 @@ export default function BadgesScreen() {
   const { badgeId } = useLocalSearchParams<{ badgeId?: string }>();
   const tabBarSpace = useTabBarSpace();
   const T = useColors();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const [badges,   setBadges]   = useState<BadgeCellData[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState(false);
