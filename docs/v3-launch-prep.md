@@ -13,8 +13,10 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 | #29 | `chore/crawler-files-public` → `main` | Live fix: robots.txt and sitemap.xml redirect search engines to the home page today |
 | #30 | `redesign-v3-web-fixes` → `redesign-v3` | Signed-out web on phones, long names, wording (session 51) |
 | #31 | `redesign-v3-sun-arc` → `redesign-v3` | Launch screen sun arc and sign-in lake ripples (sessions 54 and 55) |
+| #32 | `redesign-v3-launch-prep` → `redesign-v3` | This document, one-line names in likes and companion search, trending stamp color fix |
+| #33 | `chore/deps-dec` → `main` | Dependency refresh within current ranges (your call whether it goes live before launch) |
 
-#29 is the only one that changes the live site. The rest wait for the v3 launch. #28 and #26 both touch the checklist near session 52/53; if GitHub shows a conflict on whichever merges second, it's only in `docs/redesign-v3-tasks.md`.
+#29 and #33 are the only ones that change the live site. The rest wait for the v3 launch. #28 and #26 both touch the checklist near session 52/53; if GitHub shows a conflict on whichever merges second, it's only in `docs/redesign-v3-tasks.md`.
 
 ## 2. What the checks found
 
