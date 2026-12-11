@@ -56,9 +56,10 @@ export function useExploreRail() {
 // wide (11" and 13" in landscape), the passport card and the Support /
 // Account groups are a left column this wide, 20pt in, and Stamps · Journal
 // · Badges fill the rest (parkquest-design-details.md). Narrower keeps the
-// centered YOU_COLUMN.
+// centered YOU_COLUMN. The design drew the column 380pt; Dan, Dec 11: the
+// card should be at least as wide as on a phone (400pt on a Pro Max), so 460.
 export const YOU_SPLIT_MIN = 860;
-export const YOU_LEFT_W = 380;
+export const YOU_LEFT_W = 460;
 export const YOU_SPLIT_PAD = 20;
 export const YOU_SPLIT_GAP = 24;
 
