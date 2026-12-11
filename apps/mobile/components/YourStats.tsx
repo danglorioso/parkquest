@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
 import type { ParkDetail, VisitEntry } from '@/lib/api';
@@ -78,14 +78,20 @@ const shortPark = (name: string) => name.replace(
 type TotalKey = 'parks' | 'areas' | 'states' | 'visits';
 const ALL_TOTALS: readonly TotalKey[] = ['parks', 'areas', 'states', 'visits'];
 
-export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
+export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = false }: {
   visits: StatsVisit[];
   parks: StatsPark[];
   ranks: StatsRanks | null;
   /** Which totals the strip on top shows, in this order; none, no strip. */
   totals?: readonly TotalKey[];
+  /** On the open passport's printed pages: the cards let the print show
+      through a little, like ink on the page. */
+  paper?: boolean;
 }) {
   const T = useColors();
+  const isDark = useColorScheme() === 'dark';
+  // C.surface at 60%. Plain rgba: a dynamic color can't take an alpha.
+  const paperBg = paper ? { backgroundColor: isDark ? 'rgba(32,29,23,0.6)' : 'rgba(255,251,241,0.6)' } : null;
 
   const stats = useMemo(() => {
     const byCode = new Map(parks.map(p => [p.park_code, p]));
@@ -199,7 +205,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
   // One card (Dan, Dec 11): a row per rank, what it ranks on the left and
   // where you stand on the right, then the firsts and rarest stamp lines.
   const rankCard = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
-    <View style={styles.card}>
+    <View style={[styles.card, paperBg]}>
       <Text style={styles.cardTitle}>On ParkQuest</Text>
       {shownRanks.length > 0 ? (
         <View>
@@ -235,7 +241,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
   return (
       <View style={styles.column}>
         {totals.length > 0 && (
-          <View style={styles.strip}>
+          <View style={[styles.strip, paperBg]}>
             {totals.map(k => stats.totals[k]).map((t, i) => (
               <View key={t.label} style={[styles.stripCell, i > 0 && styles.stripSep]}>
                 <Text style={styles.stripLabel} numberOfLines={1}>{t.label}</Text>
@@ -252,17 +258,17 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
         ) : (
           <>
             {stats.facts.length > 0 && (
-              <View style={[styles.card, styles.factList]}>
+              <View style={[styles.card, paperBg, styles.factList]}>
                 {stats.facts.map(f => <FactLine key={f.icon} fact={f} color={T.primary} />)}
               </View>
             )}
 
-            <View style={styles.card}>
+            <View style={[styles.card, paperBg]}>
               <Text style={styles.cardTitle}>Parks by year</Text>
               <YearBars years={stats.yearList} color={T.primary} />
             </View>
 
-            <View style={styles.card}>
+            <View style={[styles.card, paperBg]}>
               <View style={styles.cardHead}>
                 <Text style={styles.cardTitle}>By month</Text>
                 {stats.busiestMonth >= 0 && (
@@ -282,7 +288,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
 
             {rankCard}
 
-            <View style={styles.card}>
+            <View style={[styles.card, paperBg]}>
               <Text style={styles.cardTitle}>Highlights</Text>
               {stats.highlights.map((h, i) => (
                 <View key={h.label} style={[styles.line, i > 0 && styles.lineSep]}>
@@ -293,7 +299,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
             </View>
 
             {stats.regions.length > 0 && (
-              <View style={styles.card}>
+              <View style={[styles.card, paperBg]}>
                 <Text style={styles.cardTitle}>Regions</Text>
                 {stats.regions.map(([name, n]) => (
                   <View key={name} style={styles.regionRow}>

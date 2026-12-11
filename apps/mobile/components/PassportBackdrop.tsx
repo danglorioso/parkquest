@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import {
   ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet,
-  Text, TouchableOpacity, View,
+  Text, TouchableOpacity, View, useColorScheme,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Line } from 'react-native-svg';
 import { useContentWidth, useTabBarSpace } from '@/lib/tabBar';
 import { runOnJS } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -12,11 +14,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { YourStats } from '@/components/YourStats';
+import { PassportWatermark } from '@/components/PassportWatermark';
 import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
 import type { StatsRanks } from '@parkquest/types';
@@ -129,6 +132,8 @@ const H_PAD = 16;
 const EMBLEM_RING = 40;
 const EMBLEM_H = EMBLEM_RING + 19;
 const OPEN_TOTALS = ['visits', 'states'] as const;
+// The emblem watermark on the open passport's page.
+const PAGE_MARK = Math.min(320, Math.round(SCREEN_W * 0.78));
 
 export interface PassportBackdropProps {
   /** Gates pointer events only — while closed, the profile screen's own
@@ -244,6 +249,7 @@ export function PassportBackdrop({
   const card = usePassportCardRect();
   const router = useRouter();
   const tabBarSpace = useTabBarSpace();
+  const isDark = useColorScheme() === 'dark';
 
   const [allParks, setAllParks] = useState<ParkDetail[]>([]);
   const [parksLoading, setParksLoading] = useState(true);
@@ -616,12 +622,34 @@ export function PassportBackdrop({
             paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2) + H_PAD,
           }]}
         >
+          {/* The book (Dan, Dec 11): under the cover the passport lies open
+              flat, so where the green meets the page is the binding, a
+              fold's shadow and a row of stitches, and the page is security
+              paper, faint wavy print with the emblem big behind it, as on a
+              real passport's visa pages. */}
+          <PassportWatermark dark={isDark} />
+          <View pointerEvents="none" style={st.pageMark}>
+            <EmblemMark size={PAGE_MARK} color={isDark ? 'rgba(232,220,192,0.05)' : 'rgba(58,46,28,0.05)'} />
+          </View>
+          <LinearGradient
+            pointerEvents="none"
+            colors={isDark ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] : ['rgba(40,30,10,0.13)', 'rgba(40,30,10,0)']}
+            style={st.fold}
+          />
+          <Svg pointerEvents="none" width="100%" height={2} style={st.stitches}>
+            <Line
+              x1="0" y1="1" x2="100%" y2="1"
+              stroke={isDark ? 'rgba(232,220,192,0.24)' : 'rgba(58,46,28,0.28)'}
+              strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
+            />
+          </Svg>
+
           <Text style={st.sectionTitle}>Your stats</Text>
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
             // Only the totals the cover right above doesn't have (Dan, Dec 11).
-            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={OPEN_TOTALS} />
+            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={OPEN_TOTALS} paper />
           )}
         </View>
         </Animated.View>
@@ -722,9 +750,10 @@ const st = StyleSheet.create({
   // The page behind the cover and the sheet the stats sit on: the app's
   // own background, as on every other page.
   paper: { backgroundColor: C.bg },
-  sheet: {
-    borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    overflow: 'hidden', backgroundColor: C.bg,
-  },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 22, paddingBottom: 12 },
+  // Square at the top: it's the page meeting the cover at the binding.
+  sheet: { overflow: 'hidden', backgroundColor: C.bg },
+  fold: { position: 'absolute', top: 0, left: 0, right: 0, height: 22 },
+  stitches: { position: 'absolute', top: 11, left: 0 },
+  pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 30, paddingBottom: 12 },
 });

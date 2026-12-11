@@ -154,6 +154,20 @@ const EMBLEM_MTN = 'M-0.63 0.47 L-0.21 -0.26 L0 0.05 L0.24 -0.42 L0.63 0.47 Z';
 const EMBLEM_WATER = 'M-0.48 0.64 q0.12 -0.07 0.24 0 t0.24 0 t0.24 0 t0.24 0';
 const EMBLEM_TRACK = 3.2;
 
+/** The emblem's ring, mountain and sun alone, in one color: the cover
+    emblem's drawing, and the watermark on the open passport's pages. */
+export function EmblemMark({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="-1.08 -1.08 2.16 2.16">
+      <Circle cx={0} cy={0} r={1} stroke={color} strokeWidth={0.075} fill="none" />
+      <Circle cx={0} cy={0} r={0.86} stroke={color} strokeWidth={0.035} fill="none" />
+      <Path d={EMBLEM_MTN} stroke={color} strokeWidth={0.075} strokeLinejoin="round" fill="none" />
+      <Circle cx={0.43} cy={-0.45} r={0.13} fill={color} />
+      <Path d={EMBLEM_WATER} stroke={color} strokeWidth={0.04} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
 /**
  * The passport's cover emblem (Dan, Dec 11): the app icon's mountain and sun
  * in a double ring, PARKQUEST under it, all in one sweep of the gold foil.
@@ -163,13 +177,7 @@ const EMBLEM_TRACK = 3.2;
 export function PassportEmblem({ size = 40 }: { size?: number }) {
   const lockup = (
     <View style={st.emblem}>
-      <Svg width={size} height={size} viewBox="-1.08 -1.08 2.16 2.16">
-        <Circle cx={0} cy={0} r={1} stroke="#000" strokeWidth={0.075} fill="none" />
-        <Circle cx={0} cy={0} r={0.86} stroke="#000" strokeWidth={0.035} fill="none" />
-        <Path d={EMBLEM_MTN} stroke="#000" strokeWidth={0.075} strokeLinejoin="round" fill="none" />
-        <Circle cx={0.43} cy={-0.45} r={0.13} fill="#000" />
-        <Path d={EMBLEM_WATER} stroke="#000" strokeWidth={0.04} strokeLinecap="round" fill="none" />
-      </Svg>
+      <EmblemMark size={size} color="#000" />
       <Text style={st.emblemWord}>PARKQUEST</Text>
     </View>
   );
