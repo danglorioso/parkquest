@@ -436,16 +436,23 @@ export default function USAMapGL({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: buildStyle(),
-      ...(initialBounds
-        ? { bounds: initialBounds, fitBoundsOptions: { padding: 10 } }
-        : { center: [-98.5, 39.0] as [number, number], zoom: 3.6 }),
-      minZoom,
-      maxZoom: 14,
-      attributionControl: false,
-    });
+    // Without WebGL2 maplibre throws; leave the map blank rather than take
+    // the page down with it.
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildStyle(),
+        ...(initialBounds
+          ? { bounds: initialBounds, fitBoundsOptions: { padding: 10 } }
+          : { center: [-98.5, 39.0] as [number, number], zoom: 3.6 }),
+        minZoom,
+        maxZoom: 14,
+        attributionControl: false,
+      });
+    } catch {
+      return;
+    }
 
     map.on("load", () => {
       loadedRef.current = true;
