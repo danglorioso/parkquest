@@ -38,7 +38,7 @@ const REGIONS: Record<string, string> = {
 
 
 const RANK_LABELS: Record<RankMetric, string> = {
-  parks: 'National parks', areas: 'Park Areas', states: 'States',
+  parks: 'National Parks', areas: 'Park Areas', states: 'States',
   visits: 'Visits', days: 'Days in parks', badges: 'Badges',
 };
 const RANK_UNITS: Record<RankMetric, [string, string]> = {
