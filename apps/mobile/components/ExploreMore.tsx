@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { monthPart, rankGreatNow, seasonWord, type DatePrecision, type GreatNow, type InterestId } from '@parkquest/types';
 import { Avatar } from '@/components/Avatar';
+import { TeamStar } from '@/components/AdminStar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
 import { MONTHS, fmtDate } from '@/lib/dates';
@@ -328,7 +329,8 @@ function Trending({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: bo
         )}
         <View style={styles.trendWho}>
           <Avatar url={p.avatar_url} name={name} size={32} />
-          <Text style={styles.trendName} numberOfLines={1}>{name}</Text>
+          <Text style={[styles.trendName, { flexShrink: 1 }]} numberOfLines={1}>{name}</Text>
+          <TeamStar id={p.clerk_user_id} username={p.username} size={13} />
         </View>
         <Text style={[styles.trendCaption, rail && styles.railTrendCaption]} numberOfLines={2}>{postText(p)}</Text>
         <View style={styles.trendPark}>

@@ -9,7 +9,7 @@ import { MenuView } from '@react-native-menu/menu';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { PinchZoomPhoto } from '@/components/PinchZoomPhoto';
 import { Avatar } from '@/components/Avatar';
-import { AdminStar } from '@/components/AdminStar';
+import { AdminStar, TeamStar } from '@/components/AdminStar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -220,7 +220,10 @@ function LikersSheet({
                   >
                     <Avatar url={l.avatar_url} name={lname} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.likerName} numberOfLines={1}>{lname}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Text style={[styles.likerName, { flexShrink: 1 }]} numberOfLines={1}>{lname}</Text>
+                        <TeamStar id={l.user_id} username={l.username} size={13} />
+                      </View>
                       {l.username ? <Text style={styles.likerSub} numberOfLines={1}>@{l.username}</Text> : null}
                     </View>
                     <Ionicons name="chevron-forward" size={14} color={C.inkMute} />

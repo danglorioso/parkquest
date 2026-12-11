@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { TeamStar } from '@/components/AdminStar';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
@@ -111,9 +112,12 @@ function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>
-          {u.display_name ?? (u.username ? `@${u.username}` : 'Member')}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Text style={[styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>
+            {u.display_name ?? (u.username ? `@${u.username}` : 'Member')}
+          </Text>
+          <TeamStar id={u.clerk_user_id} username={u.username} size={13} />
+        </View>
         {u.display_name && u.username ? (
           <Text style={styles.rowSub} numberOfLines={1}>@{u.username}</Text>
         ) : null}

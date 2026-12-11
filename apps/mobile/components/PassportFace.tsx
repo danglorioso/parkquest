@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
+import { TeamStar } from '@/components/AdminStar';
 
 // The passport card's face (v3 redesign): a static microprint band, the
 // holder row (foil-ringed avatar, the passport label, name, @handle, share),
@@ -254,9 +255,13 @@ export function PassportFace({
             <Text style={st.label} numberOfLines={1} ellipsizeMode="clip">
               PARKQUEST PASSPORT
             </Text>
-            <Text style={st.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-              {name ?? 'Explorer'}
-            </Text>
+            {/* The team's star (Dan, Dec 11), cream on the green cover. */}
+            <View style={st.nameRow}>
+              <Text style={[st.name, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                {name ?? 'Explorer'}
+              </Text>
+              <TeamStar username={username} size={20} bg={CREAM} fg={PASSPORT_COVER} />
+            </View>
             {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
 
@@ -337,6 +342,7 @@ const st = StyleSheet.create({
   avatarFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: AVATAR_SAGE },
   avatarInitial: { fontSize: 21, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
   holderText: { flex: 1, minWidth: 0, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   // Document-style caps are kept on purpose on the passport.
   label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color: CREAM_SOFT },
   name: {

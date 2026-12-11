@@ -10,6 +10,7 @@ import { MenuView } from '@react-native-menu/menu';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
+import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -158,7 +159,10 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
           <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={styles.friendTop}>
-              <Text style={styles.friendName} numberOfLines={1}>{nameOf(friend)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+                <Text style={[styles.friendName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(friend)}</Text>
+                <TeamStar id={friend.clerk_user_id} username={friend.username} size={14} />
+              </View>
               {friend.parks_visited != null && (
                 <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || 64}</Text>
               )}
@@ -415,7 +419,10 @@ export default function FriendsScreen() {
                     <TouchableOpacity style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
                       <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.requestName} numberOfLines={1}>{nameOf(r)}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Text style={[styles.requestName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(r)}</Text>
+                          <TeamStar id={r.clerk_user_id} username={r.username} size={14} />
+                        </View>
                         <Text style={styles.handle} numberOfLines={1}>@{r.username}</Text>
                         <Text style={styles.reason} numberOfLines={2}>{requestReason(r)}</Text>
                       </View>
@@ -466,7 +473,10 @@ export default function FriendsScreen() {
                         <Ionicons name="close" size={16} color={C.inkMute} />
                       </TouchableOpacity>
                       <Avatar url={u.avatar_url} name={nameOf(u)} size={60} />
-                      <Text style={styles.suggestName} numberOfLines={1}>{nameOf(u)}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center', alignSelf: 'stretch' }}>
+                        <Text style={[styles.suggestName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(u)}</Text>
+                        <TeamStar id={u.clerk_user_id} username={u.username} size={13} />
+                      </View>
                       <Text style={styles.suggestReason} numberOfLines={2}>{suggestionReason(u)}</Text>
                       {pill(u.clerk_user_id)}
                     </TouchableOpacity>

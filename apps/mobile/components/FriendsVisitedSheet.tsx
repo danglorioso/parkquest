@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { Avatar } from '@/components/Avatar';
+import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C } from '@/lib/palette';
 import type { ParkVisitorsSummary } from '@/lib/api';
@@ -66,7 +67,10 @@ export function FriendsVisitedSheet({
       >
         <Avatar url={f.avatar_url} name={name} size={44} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>{name}</Text>
+            <TeamStar id={f.clerk_user_id} username={f.username} size={14} />
+          </View>
           {f.username ? <Text style={styles.sub} numberOfLines={1}>@{f.username}</Text> : null}
         </View>
         <Ionicons name="chevron-forward" size={16} color={C.inkMute} />

@@ -13,6 +13,8 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, with
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from '@/components/Avatar';
+import { AdminStar } from '@/components/AdminStar';
+import { useIsTeam } from '@/lib/team';
 import { GlassButton } from '@/components/GlassButton';
 import {
   getNotifications, getUnreadNotificationCount, markNotificationsRead,
@@ -253,6 +255,9 @@ function NotificationRow({
   const swipeGuard = useContext(SwipeGuard);
   const tap = (fn?: () => void) => (fn ? () => { if (!swipeGuard?.current) fn(); } : undefined);
   const goToActor = tap(n.actor_id ? () => onNavigateToUser(String(n.actor_id)) : undefined);
+  // The team's star after the name, inline in the sentence (Dan, Dec 11).
+  const isTeam = useIsTeam({ id: n.actor_id != null ? String(n.actor_id) : null, username: n.actor_username });
+  const star = isTeam ? <>{' '}<AdminStar size={13} /></> : null;
 
   return (
     <TouchableOpacity
@@ -291,7 +296,7 @@ function NotificationRow({
               {actorName ? (
                 <>
                   {status === 'accepted' ? ' with ' : ' from '}
-                  <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                  <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}
                 </>
               ) : null}
             </Text>
@@ -305,7 +310,7 @@ function NotificationRow({
             // Yosemite visit", as in the design.
             <>
               {actorName ? (
-                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
               ) : null}
               {n.type === 'like' ? (
                 <>
@@ -322,7 +327,7 @@ function NotificationRow({
           ) : (n.type === 'post' || n.type === 'visit_logged') && n.park_name ? (
             <>
               {actorName ? (
-                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
               ) : null}
               <Text>{n.type === 'post' ? ' posted at ' : ' visited '}</Text>
               <Text style={styles.rowTextBold}>{n.park_name}</Text>
@@ -330,7 +335,7 @@ function NotificationRow({
           ) : (
             <>
               {actorName ? (
-                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
               ) : null}
               <Text>{rest}</Text>
             </>
