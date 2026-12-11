@@ -364,9 +364,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   content: { paddingTop: 12 },
   column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center', paddingHorizontal: 16, gap: 12 },
+  // Every block's text starts 16 in from its edge (Dan, Dec 11): the strip's
+  // 6 plus a cell's 10, the tiles' and cards' own 16.
   strip: {
     flexDirection: 'row', borderRadius: 18, backgroundColor: C.surface,
-    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14,
+    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14, paddingHorizontal: 6,
   },
   stripCell: { flex: 1, paddingHorizontal: 10, gap: 3 },
   stripSep: { borderLeftWidth: 0.5, borderLeftColor: C.hairline },
@@ -386,7 +388,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: {
     flexGrow: 1, flexBasis: '40%', borderRadius: 16, backgroundColor: C.surface,
-    borderWidth: 0.5, borderColor: C.hairline, padding: 14,
+    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14, paddingHorizontal: 16,
   },
   tileValue: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
   tileLabel: { fontSize: 14, lineHeight: 18, color: C.inkSoft, marginTop: 1 },

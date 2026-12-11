@@ -86,7 +86,7 @@ const card: React.CSSProperties = {
   padding: 16, display: "flex", flexDirection: "column", gap: 10, minWidth: 0,
 };
 const tile: React.CSSProperties = {
-  borderRadius: 16, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: 14, minWidth: 0,
+  borderRadius: 16, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: "14px 16px", minWidth: 0,
 };
 const cardTitle: React.CSSProperties = { fontSize: 17, fontWeight: 800, color: "var(--ink)", margin: 0 };
 
@@ -234,7 +234,7 @@ export default function StatsPage() {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", borderRadius: 18, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: "14px 0" }}>
+            <div style={{ display: "flex", borderRadius: 18, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: "14px 2px" }}>
               {stats.totals.map((t, i) => (
                 <div key={t.label} style={{ flex: 1, padding: "0 14px", minWidth: 0, borderLeft: i > 0 ? "0.5px solid var(--hairline)" : "none" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)" }}>{t.label}</div>
