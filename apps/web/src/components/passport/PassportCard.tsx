@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
+import { TeamStar } from "@/components/AdminStar";
 
 // The passport card on the web (v3 redesign, session 35; design doc: Web →
 // Passport page). The app's card (apps/mobile/components/PassportFace.tsx,
@@ -198,11 +199,15 @@ export function PassportCard({
               <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, color: CREAM_SOFT, whiteSpace: "nowrap", overflow: "hidden" }}>
                 PARKQUEST PASSPORT
               </div>
-              <div style={{
-                fontSize: 32, fontWeight: 800, letterSpacing: -0.9, lineHeight: 1.15, color: CREAM,
-                textShadow: "0 1px 12px rgba(0,0,0,0.25)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-              }}>
-                {name ?? "Explorer"}
+              {/* The team's star (Dan, Dec 11), cream on the green cover. */}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <div style={{
+                  fontSize: 32, fontWeight: 800, letterSpacing: -0.9, lineHeight: 1.15, color: CREAM,
+                  textShadow: "0 1px 12px rgba(0,0,0,0.25)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                }}>
+                  {name ?? "Explorer"}
+                </div>
+                <TeamStar username={username} size={21} bg={CREAM} fg={COVER} />
               </div>
               {username && <div style={{ fontSize: 14.5, color: CREAM_SOFT }}>@{username}</div>}
             </div>

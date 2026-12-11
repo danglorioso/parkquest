@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AdminStar } from "@/components/AdminStar";
+import { useIsTeam } from "@/lib/team.client";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
   Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy, Check,
@@ -92,6 +94,8 @@ function NotificationRow({
   const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system;
   const Icon = cfg.icon;
   const name = n.actor_display_name || n.actor_username || "Someone";
+  const isTeam = useIsTeam({ id: n.actor_id != null ? String(n.actor_id) : null, username: n.actor_username });
+  const star = isTeam ? <>{" "}<AdminStar size={13} /></> : null;
   const [busy, setBusy] = useState(false);
   const badgeId = n.type === "badge_earned" ? n.metadata?.badge_id : undefined;
   // The web app has no standalone post viewer (/p/[id] is the "get the app"
@@ -169,9 +173,13 @@ function NotificationRow({
           ) : (n.type === "post" || n.type === "visit_logged") && n.park_name ? (
             <>
               <span style={{ fontWeight: 700 }}>{name}</span>
+              {star}
               {n.type === "post" ? " posted at " : " visited "}
               <span style={{ fontWeight: 700 }}>{n.park_name}</span>
             </>
+          ) : star && notificationText(n).startsWith(name) ? (
+            // The team's star after the name (Dan, Dec 11).
+            <>{name}{star}{notificationText(n).slice(name.length)}</>
           ) : notificationText(n)}
         </div>
         {n.type === "comment" && n.metadata?.excerpt && (
