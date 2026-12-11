@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 
 import { Ionicons } from '@expo/vector-icons';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Line, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
@@ -143,6 +143,40 @@ function FoilText({ style, children }: { style: TextStyle | TextStyle[]; childre
     <MaskedView maskElement={<Text style={style}>{children}</Text>}>
       <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
         <Text style={[style, { opacity: 0 }] as TextStyle[]}>{children}</Text>
+      </LinearGradient>
+    </MaskedView>
+  );
+}
+
+// The emblem's mountain: the app icon's, as in the seal (HolographicShine's
+// MTN), in units of the ring's radius with y pointing down.
+const EMBLEM_MTN = 'M-0.63 0.47 L-0.21 -0.26 L0 0.05 L0.24 -0.42 L0.63 0.47 Z';
+const EMBLEM_WATER = 'M-0.48 0.64 q0.12 -0.07 0.24 0 t0.24 0 t0.24 0 t0.24 0';
+const EMBLEM_TRACK = 3.2;
+
+/**
+ * The passport's cover emblem (Dan, Dec 11): the app icon's mountain and sun
+ * in a double ring, PARKQUEST under it, all in one sweep of the gold foil.
+ * It sits over the card on the open passport, where a real passport has its
+ * cover crest. `size` is the ring's diameter.
+ */
+export function PassportEmblem({ size = 40 }: { size?: number }) {
+  const lockup = (
+    <View style={st.emblem}>
+      <Svg width={size} height={size} viewBox="-1.08 -1.08 2.16 2.16">
+        <Circle cx={0} cy={0} r={1} stroke="#000" strokeWidth={0.075} fill="none" />
+        <Circle cx={0} cy={0} r={0.86} stroke="#000" strokeWidth={0.035} fill="none" />
+        <Path d={EMBLEM_MTN} stroke="#000" strokeWidth={0.075} strokeLinejoin="round" fill="none" />
+        <Circle cx={0.43} cy={-0.45} r={0.13} fill="#000" />
+        <Path d={EMBLEM_WATER} stroke="#000" strokeWidth={0.04} strokeLinecap="round" fill="none" />
+      </Svg>
+      <Text style={st.emblemWord}>PARKQUEST</Text>
+    </View>
+  );
+  return (
+    <MaskedView maskElement={lockup}>
+      <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={{ opacity: 0 }}>{lockup}</View>
       </LinearGradient>
     </MaskedView>
   );
@@ -329,6 +363,10 @@ export function PassportFace({
 }
 
 const st = StyleSheet.create({
+  emblem: { alignItems: 'center' },
+  // Tracked like the card's own labels; the left padding evens out the
+  // tracking RN adds after the last letter, so the word sits centered.
+  emblemWord: { fontSize: 10.5, fontWeight: '800', letterSpacing: EMBLEM_TRACK, paddingLeft: EMBLEM_TRACK, marginTop: 6, color: '#000' },
   band: { height: BAND_H, overflow: 'hidden', justifyContent: 'center' },
   // Wider than any card, and pulled left so the line starts mid-phrase.
   bandText: { width: 2400, height: 12, marginLeft: -150 },

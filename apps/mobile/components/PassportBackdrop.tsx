@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
@@ -124,6 +124,10 @@ const PATTERN_H = Math.round(SCREEN_H * 0.85);
 // passportSeal); the tilt shimmer runs on the same lines, as before.
 
 const H_PAD = 16;
+// The cover emblem: ring diameter, and the whole lockup's height with
+// PARKQUEST under it (6 gap + ~13 text).
+const EMBLEM_RING = 40;
+const EMBLEM_H = EMBLEM_RING + 19;
 const OPEN_TOTALS = ['visits', 'states'] as const;
 
 export interface PassportBackdropProps {
@@ -557,6 +561,20 @@ export function PassportBackdrop({
             />
           </View>
 
+          {/* The cover emblem, centered over the card in the space above
+              it (the status bar's bottom to the hole's top). Hidden behind
+              the You page's frame while closed; the zoom uncovers it. The
+              hero's y runs insets.top below the screen's. */}
+          <View
+            pointerEvents="none"
+            style={[st.emblemWrap, {
+              top: insets.top + (insets.top + holeTop) / 2 - EMBLEM_H / 2,
+              left: card.left, width: card.w,
+            }]}
+          >
+            <PassportEmblem size={EMBLEM_RING} />
+          </View>
+
           {/* Pushes the card block down to line up with the profile's hole
               — a plain spacer, not padding, so it can't interact with the
               pattern's own absolute positioning above. */}
@@ -662,6 +680,7 @@ const st = StyleSheet.create({
   cardBlock: {
     alignSelf: 'flex-start',
   },
+  emblemWrap: { position: 'absolute', alignItems: 'center' },
   edgeSwipeZone: {
     position: 'absolute', top: 0, bottom: 0, left: 0, width: 24, zIndex: 15,
   },
