@@ -136,9 +136,12 @@ export function SettingsGroup({ title, note, children, right }: {
 }
 
 /** A row that opens something: tinted icon tile, label, one-line subtitle, chevron. */
-export function SettingsRow({ icon, tint, label, sub, onPress, danger, chevron = true }: {
+export function SettingsRow({ icon, tint, label, sub, onPress, danger, labelColor, chevron = true }: {
   icon?: React.ComponentProps<typeof Ionicons>['name']; tint?: string; label: string; sub?: string;
-  onPress: () => void; danger?: boolean; chevron?: boolean;
+  onPress: () => void; danger?: boolean;
+  /** Colors the label, as the tint colors the icon (Sign out, in the accent). */
+  labelColor?: string;
+  chevron?: boolean;
 }) {
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.6} style={st.row} accessibilityRole="button">
@@ -148,7 +151,7 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, chevron =
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[st.rowLabel, danger && { color: DANGER }]}>{label}</Text>
+        <Text style={[st.rowLabel, danger && { color: DANGER }, labelColor != null && { color: labelColor }]}>{label}</Text>
         {sub ? <Text style={st.rowSub} numberOfLines={1}>{sub}</Text> : null}
       </View>
       {chevron && <Ionicons name="chevron-forward" size={16} color={C.inkMute} />}

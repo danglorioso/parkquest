@@ -15,7 +15,8 @@ import { loadOfflineParks } from '@/lib/offlineParks';
 import { agoText } from '@/lib/dates';
 
 // Settings hub (v3 redesign): Appearance on top, then Profile, Privacy,
-// Preferences and Help, and the version with Sign out. Delete account is in
+// Preferences and Help, then Sign out as a row, like the one at the bottom
+// of the You page (Dan, Dec 11), and the version. Delete account is in
 // Account & security only (Dan, Dec 4: not on this page).
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
@@ -148,10 +149,11 @@ export default function SettingsHub() {
             <SettingsRow icon="document-text" tint="#A8A29A" label="Terms & Privacy" onPress={legal} />
           </SettingsGroup>
 
-          <Text style={styles.footer}>
-            {APP_VERSION ? `ParkQuest ${APP_VERSION} · ` : ''}
-            <Text style={styles.footerLink} onPress={signOut}>Sign out</Text>
-          </Text>
+          <SettingsGroup>
+            <SettingsRow icon="log-out-outline" tint={T.accent} labelColor={T.accent} label="Sign out" onPress={signOut} />
+          </SettingsGroup>
+
+          {APP_VERSION ? <Text style={styles.footer}>ParkQuest {APP_VERSION}</Text> : null}
         </View>
       </ScrollView>
   );
@@ -168,5 +170,4 @@ const styles = StyleSheet.create({
   swatch: { width: 28, height: 28, borderRadius: 14 },
   themeLabel: { fontSize: 12, fontWeight: '600', color: C.ink },
   footer: { textAlign: 'center', fontSize: 12.5, lineHeight: 18, color: C.inkMute, marginTop: -4 },
-  footerLink: { fontWeight: '700', color: C.inkSoft },
 });
