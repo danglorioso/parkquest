@@ -124,7 +124,7 @@ function SkeletonCard() {
   return (
     <View style={[styles.card, { width: CARD_W }]}>
       <View style={[styles.cardImg, { backgroundColor: g1 }]} />
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 7 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 7 }}>
         <View style={{ width: 40, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
         <View style={{ width: '80%', height: 13, borderRadius: 5, backgroundColor: C.surfaceAlt }} />
         <View style={{ width: '100%', height: 10, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
@@ -196,7 +196,7 @@ function ParkCard({
         <View style={styles.cardImgOverlay} />
         <StatusBadge status={status} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
         {/* Long state names fall back to the two-letter code when the
             distance shares the line — "New Hampshire" + "2333 mi" can't
             both fit a half-width card. flex keeps them from ever
@@ -305,7 +305,7 @@ function ParkListRow({
         <View style={styles.cardImgOverlay} />
         <StatusBadge status={status} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 }}>
           <Text style={styles.cardState} numberOfLines={1}>{stateName}</Text>
           {statusLine && (
