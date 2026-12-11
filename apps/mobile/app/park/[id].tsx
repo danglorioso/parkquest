@@ -34,7 +34,7 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useContentWidth, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { useContentWidth, useMapSidePanel, useTabBarSpace } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
@@ -586,16 +586,13 @@ export function ParkProfileScreen({
   const [sheetFull, setSheetFull] = useState(false);
   // 20, not the old 32 — moved closer to the grab pill (top:10, 5px tall)
   // to free up more of the hero image below the header row while peeked.
-  // On iPad the map's sheet sits under Apple's top tab bar when full, so its
-  // buttons go below the bar (the pushed page has no tab bar).
-  const barInset = useTopInset() - insets.top;
-  // iPad at full width: the map's park sheet is the left column (v3 redesign).
-  const barOnTop = useTabBarOnTop();
-  const sidePanel = inSheet && barOnTop;
-  // iPad's side panel is a card that starts below Apple's top tab bar
-  // (map.tsx) with its pull pill always showing (Dan, Dec 5), so nothing in
-  // it makes room for the status bar or the tab bar.
-  const headerTop = sidePanel ? 22 : inSheet ? (sheetFull ? insets.top + barInset + 8 : 20) : insets.top + 8;
+  // iPad with room for it: the map's park sheet is the left column (v3 redesign).
+  const mapSidePanel = useMapSidePanel();
+  const sidePanel = inSheet && mapSidePanel;
+  // iPad's side panel is a card that starts below the status bar (map.tsx)
+  // with its pull pill always showing (Dan, Dec 5), so nothing in it makes
+  // room for the status bar.
+  const headerTop = sidePanel ? 22 : inSheet ? (sheetFull ? insets.top + 8 : 20) : insets.top + 8;
 
   const [park,         setPark]         = useState<Park | null>(() => hasSeed ? {
     park_code: id, name: seedName!, states: seedStates ?? '',

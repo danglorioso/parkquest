@@ -10,12 +10,11 @@ import { useTopInset } from '@/lib/tabBar';
 // iPhones, as designed, and short enough not to cover headers on older ones.
 // Not used on Map or full-screen photos, which run edge to edge.
 export function TopFade({ tabBar = true }: {
-  /** False on pages outside the tabs (a person, a collection): iPad shows no
-      top tab bar there, so the fade stops at the status bar. */
+  /** False on pages outside the tabs (a person, a collection). Both stop at
+      the status bar now that iPad has no top tab bar (Dec 11). */
   tabBar?: boolean;
 } = {}) {
   const isDark = useColorScheme() === 'dark';
-  // On iPad this reaches down behind Apple's top tab bar too.
   const withBar = useTopInset();
   const insets = useSafeAreaInsets();
   const top = tabBar ? withBar : insets.top;

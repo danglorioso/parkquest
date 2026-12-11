@@ -614,7 +614,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // from this component's very first render — fall back to it whenever the
   // live hook hasn't caught up yet, and use that (not a raw SafeAreaView) to
   // pad the screen so there's never a wrong-then-correct frame to see.
-  // useTopInset() does that fallback, and on iPad adds Apple's top tab bar.
+  // useTopInset() does that fallback.
   const topInset = useTopInset();
   // Menu icon tint — see the imageColor note on the view-toggle MenuView.
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';

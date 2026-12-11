@@ -371,7 +371,7 @@ export default function JournalEntryScreen() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const { getToken } = useAuth();
   const tabBarSpace = useTabBarSpace();
-  // Under the status bar, and on iPad under Apple's top tab bar.
+  // Under the status bar.
   const topInset = useTopInset();
   const router = useRouter();
   const s = useThemedStyles(makeStyles);

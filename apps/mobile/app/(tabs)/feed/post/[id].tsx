@@ -25,7 +25,7 @@ export default function PostDetailScreen() {
   const { user: me } = useUser();
   const router = useRouter();
   const T = useColors();
-  // Under the status bar, and on iPad under Apple's top tab bar.
+  // Under the status bar.
   const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
   const TOP_BAR_H = topInset + 56.5;

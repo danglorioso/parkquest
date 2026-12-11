@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, AppState, FlatList, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -471,10 +471,12 @@ export function useUnreadFriendRequestCount(): number {
 }
 
 // The bell (v3 redesign): opens the Notifications sheet (app/notifications.tsx).
+// Not on iPad, where the sidebar has the bell (components/PadSidebar.tsx).
 export function NotificationBell({ style }: { style?: ViewStyle }) {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
   const unreadCount = useUnreadCount();
+  if (Platform.OS === 'ios' && Platform.isPad) return null;
   return (
     // The unread badge is a sibling of the clipped glass circle, not a child:
     // `style` carries the button's overflow:hidden, which would slice it.

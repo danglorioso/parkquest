@@ -2,26 +2,38 @@ import { createContext, useContext } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { initialWindowMetrics, useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
-// iPad (v3 redesign; Dan, Dec 10: Apple's sidebar): at regular width iPadOS
-// draws the tab bar as a floating pill at the TOP, with a button that turns it
-// into Apple's sidebar (shown by default in landscape). Narrow windows (Split
-// View, small Stage Manager windows) get the bottom bar, like iPhone. 600pt is
-// about where iPadOS switches.
-const TOP_BAR_MIN_WIDTH = 600;
-// From the bottom of the status bar to just under the pill, with a small gap
-// (measured on iPadOS 26). UIKit's own inset is 72, which looked too loose.
-export const TOP_TAB_BAR = 58;
+const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
-/** True when the tab bar is the iPad top pill rather than the bottom bar. */
-export function useTabBarOnTop() {
+// iPad (v3 redesign; Dan, Dec 11: the design's sidebar, not Apple's): the tab
+// bar is replaced by a floating Liquid Glass sidebar on the left
+// (components/PadSidebar.tsx), 244pt wide and 12pt in from the edges, with
+// search, Log a visit, the tabs, Your passport and you. Narrow windows (Split
+// View, Slide Over, small Stage Manager windows) get the same sidebar as an
+// icon rail.
+export const SIDEBAR_W = 244;
+export const RAIL_W = 64;
+export const SIDEBAR_INSET = 12;
+// Below this the sidebar is a rail (parkquest-design-details.md: "at ≥700pt").
+const SIDEBAR_MIN_WIDTH = 700;
+
+export type PadSidebar = 'full' | 'rail';
+
+/** On iPad, whether the sidebar is full or a rail at the current width; null on iPhone. */
+export function usePadSidebar(): PadSidebar | null {
   const { width } = useWindowDimensions();
-  return Platform.OS === 'ios' && Platform.isPad && width >= TOP_BAR_MIN_WIDTH;
+  if (!IS_PAD) return null;
+  return width >= SIDEBAR_MIN_WIDTH ? 'full' : 'rail';
+}
+
+/** Width the sidebar takes from the left of the screen, inset included (0 on iPhone). */
+export function sidebarSpace(sidebar: PadSidebar | null) {
+  if (!sidebar) return 0;
+  return SIDEBAR_INSET + (sidebar === 'full' ? SIDEBAR_W : RAIL_W);
 }
 
 /**
- * UIKit's safe area for the current tab's pages on iPad, which knows whether
- * the top pill or the sidebar is showing. `components/TabInsets.tsx` provides
- * it; null on iPhone and outside the tabs.
+ * The tab pages' insets on iPad, with the sidebar's space on the left.
+ * `components/TabInsets.tsx` provides it; null on iPhone and outside the tabs.
  */
 export const TabInsetsContext = createContext<EdgeInsets | null>(null);
 
@@ -30,29 +42,34 @@ export function useTabInsets() {
 }
 
 /**
- * Where a tab page's content starts: under the status bar, and on iPad under
- * the top tab bar too. Use it in place of insets.top on tab pages.
+ * Where a tab page's content starts: under the status bar. Use it in place
+ * of insets.top on tab pages.
  */
 export function useTopInset() {
   const insets = useSafeAreaInsets();
-  const onTop = useTabBarOnTop();
-  const tab = useTabInsets();
-  const statusBar = insets.top || initialWindowMetrics?.insets.top || 0;
-  // iPad: UIKit's inset is the status bar alone while the sidebar is open,
-  // and the pill's 72pt under it otherwise; keep our tighter gap there.
-  if (tab) return Math.min(tab.top, statusBar + TOP_TAB_BAR);
-  return statusBar + (onTop ? TOP_TAB_BAR : 0);
+  return insets.top || initialWindowMetrics?.insets.top || 0;
 }
 
 /**
- * The width a tab page has to lay out in: the window, minus Apple's sidebar
- * on iPad when it sits beside the page (landscape). Use it in place of
- * useWindowDimensions().width for sizes on tab pages.
+ * The width a tab page has to lay out in: the window, minus the sidebar on
+ * iPad. Use it in place of useWindowDimensions().width for sizes on tab pages.
  */
 export function useContentWidth() {
   const { width } = useWindowDimensions();
   const tab = useTabInsets();
   return tab ? width - tab.left - tab.right : width;
+}
+
+// Map (v3 redesign, iPad): the park sheet is a column on the left when the
+// map has room for it beside the column (440pt + 16pt inset, and at least
+// about 300pt of map); otherwise it's the iPhone half sheet.
+const SIDE_PANEL_MIN_WIDTH = 760;
+
+/** True when the map's park sheet is the iPad side column. */
+export function useMapSidePanel() {
+  const { width } = useWindowDimensions();
+  const sidebar = usePadSidebar();
+  return !!sidebar && width - sidebarSpace(sidebar) >= SIDE_PANEL_MIN_WIDTH;
 }
 
 /**
@@ -62,6 +79,8 @@ export function useContentWidth() {
  */
 export function useTabBarSpace() {
   const insets = useSafeAreaInsets();
+  // iPad has the sidebar instead of a bar at the bottom.
+  if (IS_PAD) return Math.max(insets.bottom, 12) + 12;
   return Math.max(insets.bottom - 8, 12) + 72;
 }
 
@@ -86,8 +105,8 @@ export const LOG_BUTTON_RIGHT = BAR_EDGE + (SEARCH_CIRCLE - LOG_BUTTON_SIZE) / 2
 export function useLogButtonBottom() {
   const insets = useSafeAreaInsets();
   const searchBottom = useSearchCircleBottom();
-  // With the bar at the top there's no Search circle to sit above.
-  if (useTabBarOnTop()) return Math.max(insets.bottom, 12) + 12;
+  // iPad has no Search circle (or + button) at the bottom.
+  if (IS_PAD) return Math.max(insets.bottom, 12) + 12;
   return searchBottom + SEARCH_CIRCLE + 12;
 }
 

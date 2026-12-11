@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useContentWidth, useLogButtonBottom, useTabBarOnTop, useTopInset } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useContentWidth, useLogButtonBottom, useMapSidePanel, useTopInset } from '@/lib/tabBar';
 import { TabInsets } from '@/components/TabInsets';
 import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
@@ -727,7 +727,7 @@ function MapSearchBar({
 
 // ── MapScreen ─────────────────────────────────────────────────────────────────
 
-// iPad: the map follows UIKit's insets for the tab (Apple's sidebar).
+// iPad: the map sits to the right of the sidebar.
 export default function MapTab() {
   return (
     <TabInsets>
@@ -740,10 +740,10 @@ function MapScreen() {
   const { getToken } = useAuth();
   const T = useColors();
   const insets = useSafeAreaInsets();
-  // On iPad the controls sit under Apple's top tab bar.
   const topInset = useTopInset();
-  // iPad at full width: the park sheet is a column on the left (v3 redesign).
-  const sidePanel = useTabBarOnTop();
+  // iPad with room beside the sidebar: the park sheet is a column on the
+  // left (v3 redesign); narrower, it's the iPhone half sheet.
+  const sidePanel = useMapSidePanel();
   const mapW = useContentWidth();
   // Where a selected park should land across the screen: the middle of what
   // the side panel leaves visible.
@@ -1586,8 +1586,8 @@ function MapScreen() {
           to a different park while one's open remounts fresh (see
           handleSelectPark) rather than reusing stale internal state. */}
       {selectedPark && (
-        // iPad: a floating card below Apple's top tab bar, inset at the
-        // bottom too, so its pull pill stays visible (Dan, Dec 5).
+        // iPad: a floating card inset at the top and bottom, so its pull
+        // pill stays visible (Dan, Dec 5).
         <View style={[styles.sheetWrap, sidePanel && styles.sheetWrapSide, sidePanel && { top: topInset + 10, bottom: MAP_PANEL_INSET }]} pointerEvents="box-none">
           <ParkProfileScreen
             key={selectedPark.park_code}

@@ -180,7 +180,7 @@ export default function FriendsScreen() {
   const { getToken } = useAuth();
   const router = useRouter();
   const T = useColors();
-  // Under the status bar, and on iPad under Apple's top tab bar.
+  // Under the status bar.
   const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
 
