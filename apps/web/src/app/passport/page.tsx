@@ -2,6 +2,8 @@
 
 import { useUser } from "@clerk/nextjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
@@ -167,6 +169,8 @@ export default function PassportPage() {
             {loading ? (
               <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
             ) : (
+              // The card opens Your stats, as tapping it does in the app.
+              <Link href="/stats" aria-label="Your stats" title="See your stats" style={{ display: "block", textDecoration: "none" }}>
               <PassportCard
                 avatarUrl={avatarUrl}
                 name={name}
@@ -181,6 +185,7 @@ export default function PassportPage() {
                 mrzLine1={mrzLine1}
                 mrzLine2={mrzLine2}
               />
+              </Link>
             )}
           </div>
           {/* Only what the card doesn't show. */}
@@ -191,6 +196,10 @@ export default function PassportPage() {
               <RailStat label="Journal entries" value={logged.length} />
               <RailStat label="Photos" value={photos} />
             </div>
+            <Link href="/stats" className="pq-lift" style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 16, padding: "13px 16px", textDecoration: "none", fontSize: 15, fontWeight: 700, color: "var(--primary)" }}>
+              <span style={{ flex: 1 }}>Your stats</span>
+              <ChevronRight size={17} strokeWidth={2.2} />
+            </Link>
             <NextUp badges={badges} onOpen={setOpenBadge} compact />
           </div>
         </div>
