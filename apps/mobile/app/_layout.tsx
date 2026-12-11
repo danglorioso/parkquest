@@ -145,8 +145,10 @@ function AuthSync() {
         : status;
       if (finalStatus !== 'granted') return;
 
-      // Expo push tokens only work on physical devices
-      if (Platform.OS === 'ios' && !Platform.isPad) {
+      // iPhone and iPad. (iPads used to be skipped here, after already being
+      // asked for permission, so they never got pushes.) Simulators have no
+      // APNs token and fail in the catch below.
+      if (Platform.OS === 'ios') {
         try {
           const projectId = process.env.EXPO_PUBLIC_PROJECT_ID;
           const tokenData = await Notifications.getExpoPushTokenAsync(
