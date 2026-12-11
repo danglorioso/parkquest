@@ -35,7 +35,7 @@ Keyed on `Platform.isPad`, so an iPhone-idiom Duo would get the **phone** versio
 - Park page photo width: `app/park/[id].tsx:988` follows the same side panel flag.
 - Launch screen art: `components/LoadingScreen.tsx:96` picks phone or iPad layers. The phone art is a portrait composition.
 - Passport pattern: `components/PassportBackdrop.tsx:95` (iPad uses screen height as the pattern width).
-- Push registration: `app/_layout.tsx:149` skips iPads (`!Platform.isPad`). Unrelated to the Duo, but it means iPads never get push. Worth a look on its own.
+- Push registration used to skip iPads (`!Platform.isPad` in `app/_layout.tsx`), after asking them for permission, so iPads never got pushes. Fixed Dec 11 on `redesign-v3-launch-prep`; it ships with 2.1.0.
 
 ## Proposed layout for the inner display
 
@@ -50,7 +50,7 @@ The inner display is about as wide as an iPad mini in portrait but only about 62
 - **Log a visit and other sheets:** centered form sheets, as on iPad.
 - **Folding and unfolding:** the screen changes size under a running app. Layout should follow the window width (`useWindowDimensions`), and switching must not remount the tab navigator, or folding would throw away scroll position and drafts. So one navigator whose bar adapts by width, not two navigators chosen by device.
 
-In code this means one helper in `lib/responsive.ts`, for example `useWideLayout()` (true at 700 pt or wider), replacing the `Platform.isPad` checks that are really about layout. The checks that are about hardware (launch art, push) stay as they are.
+In code this means one helper in `lib/responsive.ts`, for example `useWideLayout()` (true at 700 pt or wider), replacing the `Platform.isPad` checks that are really about layout. The checks that are about hardware (launch art) stay as they are.
 
 ## Order of work
 
