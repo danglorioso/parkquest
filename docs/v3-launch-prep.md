@@ -31,6 +31,11 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 - Web, phones: the Badges grid stayed six columns wide, so patches overlapped and names ran into each other ("Homecoming" over "Cross Country"). It now drops to three columns (`components/badges/BadgeGrid.tsx`, `app/badges/page.tsx`, this branch).
 - Web, phones: the passport card's "National Parks" and "Park Areas" labels touched. Their letter spacing tightens below 520px (`components/passport/PassportCard.tsx`, this branch).
 
+- Web: the sidebar's Journal and Badges counts were kept for the browser tab, not the account, so after signing out and in as someone else the sidebar showed the first account's counts until a new tab. They're kept per account now (`components/desktop/DesktopShell.tsx`, this branch).
+- Web Explore never used the "One more for {badge}" greeting, which outranks the season in the design and which the app shows. It does now, from the sidebar's once-a-session badge check (`lib/nearBadge.client.ts`, this branch).
+- "1 photos" in the journal header (app and web) and "1 parks remaining" on the web feed. The web journal's eyebrow said "COLLECTIONS" in tracked capitals; it says "Your passport" like the Passport and Badges pages (this branch).
+- App: iPads were asked for notification permission but never registered for push, so they got none (`app/_layout.tsx`, this branch).
+
 ### Checked Dec 11, nothing wrong
 
 - **Small iPhones, light and dark:** every main screen on an iPhone SE (375 × 667 pt, iOS 26.5): sign-in, Explore, Map, Feed, You, Badges, Visits, a park page, Add past trips, Your stats, Settings, Notifications, Share your passport. Nothing cut off or covered. This also stands in for the iPhone Duo's cover screen (`docs/design/iphone-duo.md`).
@@ -44,6 +49,7 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 - **iPad:** landscape and Split View are untested with the new sidebar. The map sits beside the sidebar; the design's full-bleed map under the glass is a follow-up (`docs/design/parkquest-later-backlog.md`).
 - **Launch screen glow size:** v3.1 §3.1.9 says radius 16; the launch image uses 17 at 1.15×. The app keeps the launch image's size so the first frame matches. Say if you want 16 (it means re-rendering the native image too).
 - **Not checked in a browser or device:** iPad in dark mode and landscape, Reduce Motion for the new animations, 120fps on a ProMotion phone.
+- **Journal or Visits?** The app's journal list is titled "Visits" (your rename, Sept 15: `apps/mobile/app/(tabs)/profile/_layout.tsx:22`, `journal/index.tsx:100`), but the You tabs, the web page and the web sidebar all say "Journal". Pick one name.
 - **Session 44's full design comparison** (every screen on iPhone, iPad and web against `parkquest-design-details.md`) hasn't been done end to end. The Dec 10 checks and this pass covered signed-out web, share links, names and the launch animations. A device pass with you on TestFlight is the fastest way to finish it.
 
 ## 3. Decisions waiting on you
