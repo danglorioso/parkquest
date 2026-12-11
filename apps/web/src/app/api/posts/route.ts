@@ -88,13 +88,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Post must have a caption or photos' }, { status: 400 });
     }
 
+    // A visit post's effective visibility is its visit's (effectiveVisibility
+    // in lib/postAccess), so a private visit's post must not notify anyone.
+    let visitVisibility: string | null = null;
     if (isVisitPost) {
       const [visit] = await db
-        .select({ id: visits.id })
+        .select({ id: visits.id, visibility: visits.visibility })
         .from(visits)
         .where(and(eq(visits.id, Number(visit_id) || 0), eq(visits.clerk_user_id, userId)))
         .limit(1);
       if (!visit) return NextResponse.json({ error: 'Visit not found' }, { status: 404 });
+      visitVisibility = visit.visibility;
     }
 
     if (isQuotePost && !(await canViewPost(Number(quoted_post_id), userId))) {
@@ -127,7 +131,7 @@ export async function POST(request: Request) {
       .returning();
 
     // Notify friends (fire and forget) — not for private posts
-    if (postVisibility !== 'private') {
+    if ((visitVisibility ?? postVisibility) !== 'private') {
       db.select({
           friend_id: sql<string>`CASE WHEN ${friendships.requester_id} = ${userId} THEN ${friendships.recipient_id} ELSE ${friendships.requester_id} END`,
         })
