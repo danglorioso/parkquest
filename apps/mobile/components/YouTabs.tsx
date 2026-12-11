@@ -53,11 +53,20 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
   }));
 }
 
-function StampYears({ stamps, onOpen }: { stamps: YouStamp[]; onOpen: (s: YouStamp) => void }) {
+// Up to five stamps a row in the iPad's wide right column, each at least this
+// wide; three elsewhere.
+const WIDE_CELL_MIN = 96;
+
+function StampYears({ stamps, width, wide, onOpen }: {
+  stamps: YouStamp[];
+  width: number;
+  wide: boolean;
+  onOpen: (s: YouStamp) => void;
+}) {
   const isDark = useColorScheme() === 'dark';
-  // Three stamps a row, in the You column (600pt at most on iPad).
-  const width = Math.min(useContentWidth(), YOU_COLUMN);
-  const cellW = (width - H_PAD * 2 - YEAR_COL - YEAR_GAP - 6 * 2) / 3;
+  const free = width - H_PAD * 2 - YEAR_COL - YEAR_GAP;
+  const perRow = wide ? Math.max(3, Math.min(5, Math.floor(free / WIDE_CELL_MIN))) : 3;
+  const cellW = (free - 6 * (perRow - 1)) / perRow;
 
   // Newest year first; within a year, in the order they were stamped.
   const years = useMemo(() => {
@@ -134,7 +143,7 @@ function StampsSkeleton() {
 }
 
 export function YouTabs({
-  visits, visitsLoaded, badges, badgesLoaded, getToken, onChanged, onOpenStamp, onOpenBadge,
+  visits, visitsLoaded, badges, badgesLoaded, getToken, onChanged, onOpenStamp, onOpenBadge, wide = false,
 }: {
   visits: Visit[];
   visitsLoaded: boolean;
@@ -145,11 +154,14 @@ export function YouTabs({
   onChanged: () => void;
   onOpenStamp: (stamp: YouStamp) => void;
   onOpenBadge: (badge: BadgeCellData) => void;
+  /** iPad's two-column You: the right column's whole width (from useContentWidth), not the centered You column. */
+  wide?: boolean;
 }) {
   const router = useRouter();
   const T = useColors();
-  // The You column's width on iPad.
-  const width = Math.min(useContentWidth(), YOU_COLUMN);
+  // The You column's width on iPad, or the right column's.
+  const contentW = useContentWidth();
+  const width = wide ? contentW : Math.min(contentW, YOU_COLUMN);
   const [tab, setTab] = useState<YouTab>('stamps');
   // Other screens can open a tab, e.g. Explore's "Journal" link: /profile with
   // tab=journal and a fresh `at`, so asking twice still switches.
@@ -192,7 +204,7 @@ export function YouTabs({
               action={{ label: 'Log a visit', onPress: () => router.push('/(modals)/log-visit' as never) }}
             />
           ) : (
-            <StampYears stamps={stamps} onOpen={onOpenStamp} />
+            <StampYears stamps={stamps} width={width} wide={wide} onOpen={onOpenStamp} />
           )
         )}
 

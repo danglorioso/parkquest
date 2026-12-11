@@ -51,3 +51,18 @@ export const EXPLORE_RAIL_PAD = { left: 12, right: 20 };
 export function useExploreRail() {
   return useContentWidth() >= EXPLORE_RAIL_MIN;
 }
+
+// You (v3 redesign, iPad): when the page beside the sidebar is at least this
+// wide (11" and 13" in landscape), the passport card and the Support /
+// Account groups are a left column this wide, 20pt in, and Stamps · Journal
+// · Badges fill the rest (parkquest-design-details.md). Narrower keeps the
+// centered YOU_COLUMN.
+export const YOU_SPLIT_MIN = 860;
+export const YOU_LEFT_W = 380;
+export const YOU_SPLIT_PAD = 20;
+export const YOU_SPLIT_GAP = 24;
+
+/** True when You is two columns (iPad, wide enough). */
+export function useYouSplit() {
+  return useContentWidth() >= YOU_SPLIT_MIN;
+}

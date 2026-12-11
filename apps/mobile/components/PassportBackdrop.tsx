@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { YOU_COLUMN } from '@/lib/responsive';
+import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import {
   ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet,
   Text, TouchableOpacity, View,
@@ -105,6 +105,18 @@ export { PASSPORT_CARD_RADIUS };
 export const PASSPORT_CARD_W = Math.min(WINDOW.width - PASSPORT_CARD_INSET * 2, 560);
 /** Where the card (and the hole) starts across a screen this wide: centered. */
 export const passportCardLeft = (screenW: number) => (screenW - PASSPORT_CARD_W) / 2;
+/**
+ * The closed card's width and left edge at the You page's current width:
+ * centered, or the left column on a wide iPad (useYouSplit). The profile
+ * screen's hole and this cover both read it, so they always line up.
+ */
+export function usePassportCardRect() {
+  const winW = useContentWidth();
+  const split = useYouSplit();
+  return split
+    ? { w: YOU_LEFT_W, left: YOU_SPLIT_PAD }
+    : { w: PASSPORT_CARD_W, left: passportCardLeft(winW) };
+}
 // Gap between the card block's bottom and the stamps sheet below it.
 const CARD_GAP_BELOW = 20;
 
@@ -307,6 +319,7 @@ export function PassportBackdrop({
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
   const winW = useContentWidth();
+  const card = usePassportCardRect();
   const T = useColors();
   const router = useRouter();
   const paper = isDark ? PAPER_DARK : PAPER;
@@ -566,9 +579,9 @@ export function PassportBackdrop({
   // centered on the card's height. That's about 280pt; a constant rather than
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
   const seal = useMemo(() => {
-    const s = passportSeal(PASSPORT_CARD_W, blockTopRest + 165);
-    return { ...s, cx: passportCardLeft(winW) + s.cx };
-  }, [blockTopRest, winW]);
+    const s = passportSeal(card.w, blockTopRest + 165);
+    return { ...s, cx: card.left + s.cx };
+  }, [blockTopRest, card.w, card.left]);
 
   return (
     <Animated.View
@@ -620,7 +633,7 @@ export function PassportBackdrop({
           <View style={{ height: blockTopRest }} />
 
           <View
-            style={st.cardBlock}
+            style={[st.cardBlock, { width: card.w, marginLeft: card.left }]}
             onLayout={e => {
               const h = e.nativeEvent.layout.height;
               setCardH(h);
@@ -801,9 +814,9 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   // The face draws its own padding, so its band runs edge to edge.
+  // Width and left edge from usePassportCardRect.
   cardBlock: {
-    alignSelf: 'center',
-    width: PASSPORT_CARD_W,
+    alignSelf: 'flex-start',
   },
   edgeSwipeZone: {
     position: 'absolute', top: 0, bottom: 0, left: 0, width: 24, zIndex: 15,

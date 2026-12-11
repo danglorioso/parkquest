@@ -18,15 +18,15 @@ import { YouTabs, type YouStamp } from '@/components/YouTabs';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import {
-  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS, passportCardLeft,
+  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_STAT_LINKS, usePassportCardRect,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { EXPAND_TAB_BAR, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { ColumnWidthContext, EXPAND_TAB_BAR, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
-import { YOU_COLUMN } from '@/lib/responsive';
+import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
 import type { BadgeDesign } from '@parkquest/types';
@@ -48,8 +48,8 @@ const HEADER_GAP = 14;
 // rounded rect cut out of it (evenodd), so the passport backdrop shows
 // through the cutout. This is how the profile screen shows a passport card
 // without drawing one — see PassportBackdrop's own comment.
-function frameHolePath(frameH: number, holeTop: number, holeH: number, screenW: number) {
-  const x = passportCardLeft(screenW), y = holeTop, w = PASSPORT_CARD_W, h = holeH, r = PASSPORT_CARD_RADIUS;
+function frameHolePath(frameH: number, holeTop: number, holeH: number, screenW: number, card: { w: number; left: number }) {
+  const x = card.left, y = holeTop, w = card.w, h = holeH, r = PASSPORT_CARD_RADIUS;
   const SCREEN_W = screenW;
   // Before the backdrop has reported its card block's height there's no
   // hole to cut yet — a degenerate rounded rect would draw garbage arcs.
@@ -113,7 +113,7 @@ function usePulse() {
 // close to the real one — the hole sizes itself off WHICHEVER height has
 // been measured so far (this or the real card's), so it never has to sit at
 // 0 and pop open once the real height finally lands.
-function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
+function PassportSkeleton({ width, onLayout }: { width: number; onLayout: (h: number) => void }) {
   const T = useColors();
   const pulse = usePulse();
   const Bar = ({ w, h, mt = 0 }: { w: number | `${number}%`; h: number; mt?: number }) => (
@@ -121,7 +121,7 @@ function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
   );
   return (
     <View
-      style={[styles.skelCard, { backgroundColor: PASSPORT_COVER }]}
+      style={[styles.skelCard, { width, backgroundColor: PASSPORT_COVER }]}
       onLayout={e => onLayout(e.nativeEvent.layout.height)}
     >
       {/* Same shape as PassportFace: band, holder row, three stats,
@@ -195,11 +195,20 @@ export default function ProfileScreen() {
   // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
   // the card is centered and follows the live width when an iPad rotates.
   const winW = useContentWidth();
-  const holeX = passportCardLeft(winW);
+  // The card (and its hole): centered, or the left column of a wide iPad's
+  // two columns (useYouSplit: the card and the groups on the left, Stamps ·
+  // Journal · Badges on the right, as in the design).
+  const card = usePassportCardRect();
+  const split = useYouSplit();
+  const holeX = card.left;
   // The page itself fills the screen, so it scrolls and takes touches
   // anywhere, but its content is a centered column on iPad (YOU_COLUMN; Dan,
   // Dec 5), lined up with the card. The header sits on the column's edges.
-  const headerInset = Math.max(20, (winW - YOU_COLUMN) / 2 + 20);
+  const headerInset = split ? YOU_SPLIT_PAD : Math.max(20, (winW - YOU_COLUMN) / 2 + 20);
+  // Two columns: the left one ends YOU_SPLIT_GAP past the card, less the
+  // tabs' own 16pt padding; the tabs get the rest, less the page edge's 20.
+  const SPLIT_LEFT = YOU_SPLIT_PAD + YOU_LEFT_W + YOU_SPLIT_GAP - 16;
+  const splitTabsW = winW - SPLIT_LEFT - (YOU_SPLIT_PAD - 16);
   // Under the status bar.
   const topInset = useTopInset();
   const HEADER_TOP = topInset + 13;
@@ -642,7 +651,7 @@ export default function ProfileScreen() {
   // below snapped to the pixel grid, leaving a 1px dark seam of backdrop
   // showing through as a full-width black line under the card.
   const FRAME_H = Math.ceil(HOLE_TOP + holeH + HOLE_TOP_PAD);
-  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH, winW);
+  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH, winW, card);
 
   return (
     <View style={styles.outer}>
@@ -731,14 +740,14 @@ export default function ProfileScreen() {
               style={{ position: 'absolute', left: holeX, top: HOLE_TOP }}
               pointerEvents="none"
             >
-              <PassportSkeleton onLayout={handleSkeletonHeight} />
+              <PassportSkeleton width={card.w} onLayout={handleSkeletonHeight} />
             </View>
           )}
           {/* Tap anywhere on the card for your stats (Dan, Dec 5: in place of
               the expanded passport, whose stamps are already on this page).
               Transparent — the content it sits over is the backdrop's. */}
           <TouchableOpacity
-            style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: PASSPORT_CARD_W, height: holeH }}
+            style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}
             onPress={openStats}
             activeOpacity={1}
           />
@@ -796,7 +805,7 @@ export default function ProfileScreen() {
             style={{
               position: 'absolute',
               top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
-              left: holeX + PASSPORT_CARD_W - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
+              left: holeX + card.w - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
               width: PASSPORT_SHARE_TARGET.size,
               height: PASSPORT_SHARE_TARGET.size,
               borderRadius: PASSPORT_SHARE_TARGET.size / 2,
@@ -810,6 +819,121 @@ export default function ProfileScreen() {
 
         {/* Everything below the card — plain opaque cream, continuing the
             frame (which already carries the gap under the hole); zooms with it. */}
+        {split ? (
+          // iPad, wide: two columns. The row starts level with the card, so
+          // the left column opens with a see-through spacer over the hole
+          // (taps fall through to the card's targets above); the cream
+          // starts under it. The right column is cream all the way.
+          <View style={[styles.splitRow, { marginTop: HOLE_TOP - FRAME_H }]} pointerEvents="box-none">
+            <View style={{ width: SPLIT_LEFT }} pointerEvents="box-none">
+              <View style={{ height: FRAME_H - HOLE_TOP }} pointerEvents="none" />
+              <View style={[styles.splitLeft, { paddingBottom: tabBarSpace + 16 }]}>
+                <View style={{ marginLeft: YOU_SPLIT_PAD - 16, width: YOU_LEFT_W + 32 }}>
+                {/* "Tap to expand" — a labeled rule the width of the card, sitting
+                    in the frame's gap just under it (negative marginTop pulls it up
+                    into that gap; the frame is cream too, so there's no seam). Taps
+                    open the passport like the card does. */}
+                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
+                  <View style={styles.expandHintRule} />
+                  <Text style={styles.expandHintText}>See your stats</Text>
+                  <View style={styles.expandHintRule} />
+                </TouchableOpacity>
+
+                {/* ── Support ───────────────────────────────────────────────────────── */}
+                <View style={[styles.section, styles.supportSection]}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="heart-outline" size={13} color={C.inkMute} />
+                    <Text style={styles.sectionKicker}>SUPPORT PARKQUEST</Text>
+                  </View>
+                  <View style={styles.card}>
+                    <NavRow
+                      icon="share-social-outline"
+                      label="Invite a friend"
+                      subtitle="Share the ParkQuest download link"
+                      onPress={handleInviteFriend}
+                    />
+                    <View style={styles.rowDivider} />
+                    <NavRow
+                      icon="chatbox-ellipses-outline"
+                      label="Send feedback"
+                      onPress={() => router.push('/feedback' as never)}
+                    />
+                  </View>
+                </View>
+
+                {/* ── Account settings ─────────────────────────────────────────────── */}
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="person-outline" size={13} color={C.inkMute} />
+                    <Text style={styles.sectionKicker}>ACCOUNT</Text>
+                  </View>
+                  <View style={styles.card}>
+                    <NavRow
+                      icon="settings-outline"
+                      label="Settings"
+                      onPress={openSettings}
+                    />
+                    <View style={styles.rowDivider} />
+                    <NavRow
+                      icon="log-out-outline"
+                      label="Sign Out"
+                      danger
+                      onPress={handleSignOut}
+                    />
+                  </View>
+                </View>
+
+                {user?.publicMetadata?.role === 'admin' && (
+                  <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                      <Ionicons name="shield-outline" size={13} color={C.inkMute} />
+                      <Text style={styles.sectionKicker}>ADMIN</Text>
+                    </View>
+                    <View style={styles.card}>
+                      <NavRow
+                        icon="analytics-outline"
+                        label="Admin Dashboard"
+                        subtitle=""
+                        onPress={() => router.push('/admin' as never)}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* Attribution */}
+                <Text style={styles.attribution}>
+                  © {new Date().getFullYear()}{' '}
+                  <Text
+                    style={{ fontWeight: '600', textDecorationLine: 'underline' }}
+                    onPress={() => Linking.openURL('https://parkquest.me')}
+                    suppressHighlighting
+                  >
+                    ParkQuest
+                  </Text>
+                  {' '}· Track your national park adventures
+                </Text>
+                </View>
+              </View>
+            </View>
+            <View style={[styles.splitRight, { paddingBottom: tabBarSpace + 16 }]}>
+              <ColumnWidthContext.Provider value={splitTabsW}>
+              {/* Stamps · Journal · Badges */}
+              <YouTabs
+                visits={rawVisits}
+                visitsLoaded={visitsLoaded}
+                badges={allBadges}
+                badgesLoaded={badgesLoaded}
+                getToken={() => getTokenRef.current()}
+                onChanged={() => loadData(true)}
+                onOpenStamp={setLightboxStamp}
+                onOpenBadge={setSelectedBadge}
+                wide
+              />
+
+              </ColumnWidthContext.Provider>
+            </View>
+          </View>
+        ) : (
         <View style={{ backgroundColor: C.bg, flexGrow: 1, paddingBottom: tabBarSpace + 16 }}>
         <View style={styles.column}>
 
@@ -817,7 +941,7 @@ export default function ProfileScreen() {
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={styles.expandHint} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
           <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />
@@ -910,6 +1034,7 @@ export default function ProfileScreen() {
         </Text>
         </View>
         </View>
+        )}
         </Animated.View>
       </Animated.ScrollView>
 
@@ -968,13 +1093,18 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   // The content under the card: the You column on iPad, the width on phones.
   column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center' },
+  // iPad, wide: the two columns (see the render).
+  splitRow: { flexDirection: 'row', flexGrow: 1 },
+  splitLeft: { flexGrow: 1, backgroundColor: C.bg },
+  splitRight: { flex: 1, backgroundColor: C.bg, paddingRight: YOU_SPLIT_PAD - 16 },
 
   // Passport card — everything visual about it (pattern, avatar, name,
   // stats, MRZ, watermark) lives in PassportBackdrop; this screen only cuts
   // the hole (see frameHolePath) and floats this one button over it.
+  // As wide as the card (set inline).
   expandHint: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    width: PASSPORT_CARD_W, alignSelf: 'center',
+    alignSelf: 'center',
     // HOLE_TOP_PAD (20) of cream frame sits between the hole and this
     // section — pull up into it so the hint reads as the card's caption,
     // not the next section's header.
@@ -1029,8 +1159,8 @@ const styles = StyleSheet.create({
   },
 
   // Passport card skeleton — see PassportSkeleton above.
+  // As wide as the card (set inline).
   skelCard: {
-    width: PASSPORT_CARD_W,
     borderRadius: PASSPORT_CARD_RADIUS,
     overflow: 'hidden',
   },
