@@ -705,7 +705,8 @@ function SignUpPanel({ parkName, parkCode, open, onToggle, onSignIn, onSignUp }:
   const [postsState, setPostsState] = useState<"loading" | "some" | "none">("loading");
   const onHasPosts = useCallback((has: boolean) => setPostsState(has ? "some" : "none"), []);
   const hasPosts = postsState === "some";
-  const panelWidth = hasPosts ? 480 : 340;
+  // Never wider than the screen less a sliver of the page, for phones.
+  const panelWidth = `min(${hasPosts ? 480 : 340}px, calc(100vw - 24px))`;
 
   // Outer box animates its width; the clip box keeps the panel's content from
   // reflowing while it slides, and the toggle sits outside the clip so it stays visible.
@@ -1457,6 +1458,11 @@ export default function ParkDetailPage({
   const [topicsExpanded, setTopicsExpanded] = useState(true);
   const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
   const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  // On phones the sign-up panel would squeeze the page, so it starts closed
+  // there; its tab still opens it.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) setSidePanelOpen(false);
+  }, []);
   const [authModal, setAuthModal] = useState<null | "signin" | "signup">(null);
   // Fetch NPS and weather data for everyone (public)
   useEffect(() => {
