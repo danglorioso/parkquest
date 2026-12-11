@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
   type ColorValue,
@@ -88,15 +88,38 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
   // A ring around the dot you touch (Dan, Dec 11): the dots are small enough
   // that a finger hides which one it's on. One ring, always mounted and
   // moved to the touched dot, so the fade (native driver) always attaches.
-  const [touched, setTouched] = useState<{ i: number; color: ColorValue } | null>(null);
+  // Hidden the moment a dot is touched and faded in only once it has moved
+  // there: started on touch, the fade ran a frame ahead of the move and
+  // flashed the ring on the first dot, or the last one touched.
+  const [touched, setTouched] = useState<{ i: number; color: ColorValue; n: number } | null>(null);
   const ring = useRef(new Animated.Value(0)).current;
-  const showRing = (i: number, color: ColorValue) => {
-    setTouched({ i, color });
-    ring.stopAnimation();
-    Animated.timing(ring, { toValue: 1, duration: 110, useNativeDriver: true }).start();
-  };
-  const hideRing = () => {
+  const touches = useRef(0);
+  // Still touching, and whether the fade-in has finished: a quick tap can
+  // lift before the fade-in starts, so the fade-out waits for it.
+  const holding = useRef(false);
+  const shown = useRef(false);
+  const fadeOut = () => {
     Animated.timing(ring, { toValue: 0, duration: 320, delay: 380, useNativeDriver: true }).start();
+  };
+  const showRing = (i: number, color: ColorValue) => {
+    holding.current = true;
+    shown.current = false;
+    ring.stopAnimation();
+    ring.setValue(0);
+    setTouched({ i, color, n: ++touches.current });
+  };
+  useLayoutEffect(() => {
+    if (!touched) return;
+    Animated.timing(ring, { toValue: 1, duration: 110, useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) return;
+      shown.current = true;
+      if (!holding.current) fadeOut();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touched, ring]);
+  const hideRing = () => {
+    holding.current = false;
+    if (shown.current) fadeOut();
   };
 
   return (
