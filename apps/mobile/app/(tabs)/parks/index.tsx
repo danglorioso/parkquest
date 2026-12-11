@@ -490,35 +490,38 @@ function FilterBar({
   return (
     <View style={styles.filterWrap}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        {/* Just the icon (Dan, Dec 11), as tall as the pills beside it. */}
-        <TouchableOpacity
+        {/* Liquid Glass pills with 15pt labels (Dan, Dec 11: 13 was hard to
+            read). The Filters pill is just its icon, as tall as the others;
+            with filters on, it's tinted the primary color. */}
+        <GlassButton
           style={[styles.filterToggle, styles.filterIconOnly, activeCount > 0 && { backgroundColor: primary, borderColor: primary }]}
+          radius={FILTER_PILL_H / 2}
+          tintColor={activeCount > 0 ? primary : undefined}
           onPress={() => setOpen(true)}
-          activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : 'Filters'}
         >
           <View style={styles.filterIcon}>
-            <Ionicons name="options-outline" size={17} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
+            <Ionicons name="options-outline" size={19} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
           </View>
           {activeCount > 0 && (
             <View style={styles.filterBadge}>
               <Text style={[styles.filterBadgeText, { color: primary }]}>{activeCount}</Text>
             </View>
           )}
-        </TouchableOpacity>
+        </GlassButton>
 
         {showParkTypeMenu && (
-          <TouchableOpacity
+          <GlassButton
             style={[styles.filterToggle, { flexShrink: 1 }]}
+            radius={FILTER_PILL_H / 2}
             onPress={() => setOpen(true)}
-            activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel={`Park types: ${typeLabel}`}
           >
             <Text style={styles.filterToggleText} numberOfLines={1}>{typeLabel}</Text>
-            <Ionicons name="chevron-down" size={13} color={C.inkMute} />
-          </TouchableOpacity>
+            <Ionicons name="chevron-down" size={15} color={C.inkMute} />
+          </GlassButton>
         )}
 
         <View style={{ flex: 1 }} />
@@ -531,12 +534,12 @@ function FilterBar({
             id: o.key, title: o.label, image: o.icon, imageColor: menuInk, state: sortBy === o.key ? 'on' : 'off',
           }))}
         >
-          <View style={styles.filterToggle}>
-            <Ionicons name="swap-vertical-outline" size={15} color={C.inkSoft} />
+          <GlassButton style={styles.filterToggle} radius={FILTER_PILL_H / 2}>
+            <Ionicons name="swap-vertical-outline" size={17} color={C.inkSoft} />
             <Text style={styles.filterToggleText}>
               {SORT_OPTIONS.find(o => o.key === sortBy)?.label}
             </Text>
-          </View>
+          </GlassButton>
         </MenuView>
       </View>
 
@@ -1180,7 +1183,9 @@ export default ParksScreen;
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const FILTER_LINE = 16;
+const FILTER_LINE = 19;
+const FILTER_PILL_V = 9;
+const FILTER_PILL_H = FILTER_LINE + FILTER_PILL_V * 2;
 
 const styles = StyleSheet.create({
   screen: {
@@ -1244,18 +1249,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 100,
+    paddingHorizontal: 14,
+    paddingVertical: FILTER_PILL_V,
+    borderRadius: FILTER_PILL_H / 2,
     backgroundColor: C.surface,
     borderWidth: 0.5,
     borderColor: C.hairline,
   },
-  filterIconOnly: { paddingHorizontal: 8 },
+  filterIconOnly: { paddingHorizontal: 9 },
   // The text pills' line height, so the icon-only pill is just as tall.
-  filterIcon: { height: FILTER_LINE, width: 17, alignItems: 'center', justifyContent: 'center' },
+  filterIcon: { height: FILTER_LINE, width: 19, alignItems: 'center', justifyContent: 'center' },
   filterToggleText: {
-    fontSize: 13,
+    fontSize: 15,
     lineHeight: FILTER_LINE,
     fontWeight: '600',
     color: C.inkSoft,
