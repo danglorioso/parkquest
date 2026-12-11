@@ -54,12 +54,13 @@ pnpm-workspaces monorepo:
 
 ## Conventions
 
-- **Never commit to `main`.** Every push to `main` deploys to production (parkquest.me, and the API the live iOS app uses). Work on a branch: `groundwork` for Phase 1, `redesign-v3` or a short branch off it for screens, `chore/...` for maintenance. Only Dan merges into `main`, or says to.
+- **Never commit to `main`.** Every push to `main` deploys to production (parkquest.me, and the API the live iOS app uses). Work on a branch: `groundwork` for Phase 1, `redesign-v3` for v3 redesign work, `chore/...` for maintenance. Only Dan merges into `main`, or says to.
 - New branches always start from the latest `origin/main` (run `git fetch` first), so they include the park image sync fix. Without it, preview builds run the sync too, which can change production data. The only exceptions are in the release plan: `redesign-v3` starts from `groundwork`, and session branches start from `redesign-v3`. They get the fix through `groundwork`.
 - At the start of every session, merge `origin/main` into the working branch (`groundwork` or `redesign-v3`) and push, so the rules and fixes on `main` are current. Run `git fetch` first. If the merge changes CLAUDE.md or `docs/redesign-v3-tasks.md`, reread them before starting.
 - Commit on your own, without being asked: one commit per feature or fix as soon as it typechecks. Don't save everything for one large commit.
 - Push the working branch after each commit, without asking, so Vercel builds a preview. Merging and pushing tags still wait for Dan.
-- **When a branch is ready to merge, open a PR for Dan to review** (`gh pr create`), without being asked. Never merge it yourself. Target `main` for maintenance branches, `redesign-v3` for session branches off it, and `main` for `groundwork` and `redesign-v3` only in launch week. Fill it in:
+- **v3 redesign work commits straight to `redesign-v3`** (Dan, Dec 11), not to session branches with PRs: those can't be tried, since TestFlight builds only `redesign-v3` and Vercel previews load blank. `redesign-v3` isn't live until it merges into `main`. Batch work into one push where you can, since each push can start a TestFlight build.
+- **When a branch is ready to merge, open a PR for Dan to review** (`gh pr create`), without being asked. Never merge it yourself. Target `main` for maintenance branches, and `main` for `groundwork` and `redesign-v3` only in launch week. Fill it in:
   - **Title:** one line in the commit style, with a prefix (e.g. `feat: friends screen with pull to refresh`).
   - **Description**, in this order: what it does and why (2–3 sentences); what changed (bullets); how it was tested, and what wasn't; what Dan should check before merging (the Vercel preview link, a TestFlight build, specific screens); anything that changes live behavior or the production database when merged; checklist sessions or boxes it completes.
   - **No AI credit:** no "Generated with Claude Code" line, no session links, no Claude mentions. Same rule as commits.
@@ -67,7 +68,7 @@ pnpm-workspaces monorepo:
 - Nothing that changes live behavior happens outside git either: no Clerk dashboard edits, no Xcode Cloud or App Store Connect changes, and no database scripts beyond additive ones from the checklist, unless Dan says so.
 - Flag undeployed work — a fix isn't "live" until deployed (web) or shipped through TestFlight (mobile).
 - Prefer editing existing patterns over introducing new dependencies.
-- **Call the current redesign the "v3 redesign"** in docs, code comments, commits and PRs. There have been others and may be more. Its branch is `redesign-v3`, with session branches like `redesign-v3-feed`. Use a hyphen, because Git can't have both `redesign-v3` and `redesign-v3/feed`. The rollback tag is `pre-redesign-v3`.
+- **Call the current redesign the "v3 redesign"** in docs, code comments, commits and PRs. There have been others and may be more. Its branch is `redesign-v3`. A branch off it, if ever needed, uses a hyphen (`redesign-v3-feed`), because Git can't have both `redesign-v3` and `redesign-v3/feed`. The rollback tag is `pre-redesign-v3`.
 - v3 redesign work follows `docs/redesign-v3-tasks.md`: do one session's chunk, tick its boxes, and commit the ticked file with `docs:`.
 - Commit messages are a single line describing the change, prefixed with its type: `feat:` `add:` `restyle:` `fix:` `refactor:` `chore:` `docs:` (e.g. `restyle: passport card foil and microprint`).
 - Never credit Claude or Claude Code in commits or PRs: no `Co-Authored-By` trailer, no "Generated with" line, no session links.
