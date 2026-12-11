@@ -8,7 +8,7 @@ import type { Collection, InterestId } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { fullStateName } from '@/lib/stateNames';
@@ -56,12 +56,12 @@ function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
   return (
     <View style={styles.checkIn}>
       <View style={styles.checkInTop}>
-        <View style={styles.checkInIcon}>
-          <LineIcon name="sparkles" size={18} strokeWidth={1.9} color={C.visited} />
+        <View style={[styles.checkInIcon, { backgroundColor: `${primary}1F` }]}>
+          <LineIcon name="sparkles" size={18} strokeWidth={1.9} color={primary} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.checkInTitle}>
-            We picked <Text style={{ color: C.visited }}>{interestList(suggested)}</Text> from your journal.
+            We picked <Text style={{ color: primary }}>{interestList(suggested)}</Text> from your journal.
           </Text>
           <Text style={styles.checkInSub}>These shape your suggestions. Look right?</Text>
         </View>
@@ -91,6 +91,7 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
   onOpen: () => void;
   onBucket: () => void;
 }) {
+  const { primary } = useColors();
   const img = npsImage(park.image_url);
   return (
     <TouchableOpacity style={styles.pick} onPress={onOpen} activeOpacity={0.9}>
@@ -126,8 +127,8 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
         {(why.length > 0 || season) && (
           <View style={styles.pickChips}>
             {why.length > 0 && (
-              <View style={[styles.chip, styles.chipWhy]}>
-                <Text style={[styles.chipText, { color: C.visited }]}>{why.join(' · ')}</Text>
+              <View style={[styles.chip, { backgroundColor: `${primary}1F` }]}>
+                <Text style={[styles.chipText, { color: primary }]}>{why.join(' · ')}</Text>
               </View>
             )}
             {season && (
@@ -389,7 +390,6 @@ const styles = StyleSheet.create({
   checkInIcon: {
     width: 36, height: 36, borderRadius: 11,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)'),
   },
   checkInTitle: { fontSize: 15, fontWeight: '700', lineHeight: 20, color: C.ink },
   checkInSub: { fontSize: 13, lineHeight: 18, color: C.inkMute, marginTop: 2 },
@@ -415,7 +415,6 @@ const styles = StyleSheet.create({
   pickHook: { fontSize: 14, lineHeight: 19, color: C.inkSoft, minHeight: 57 },
   pickChips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: 7 },
-  chipWhy: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
   chipSeasonNow: { backgroundColor: 'rgba(217,115,63,0.16)' },
   chipSeason: { backgroundColor: C.surfaceAlt },
   chipText: { fontSize: 11, fontWeight: '700' },

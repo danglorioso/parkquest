@@ -8,7 +8,7 @@ import type { BlockedUser, PrivacyPreferences, Report, UserPreferences } from '@
 import { DEFAULT_PRIVACY_PREFERENCES } from '@parkquest/types';
 import { Avatar } from '@/components/Avatar';
 import { RowButton, SettingsGroup, SettingsSwitch, SettingsTop, settingsStyles } from '@/components/SettingsKit';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { deleteReport, getBlockedUsers, getMyReports, unblockUser } from '@/lib/api';
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
@@ -31,6 +31,8 @@ const STATUSES: Record<string, string> = { open: 'In review', actioned: 'Action 
 const TARGETS: Record<string, string> = { post: 'Post', comment: 'Comment', user: 'Profile' };
 
 export default function PrivacySettings() {
+  // The chosen option takes the theme color (Settings › Appearance).
+  const T = useColors();
   const router = useRouter();
   const { getToken } = useAuth();
   // getToken changes every render: keep it out of dependency arrays.
@@ -184,14 +186,14 @@ export default function PrivacySettings() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
               >
-                <View style={[styles.tile, on && { backgroundColor: C.visited }]}>
+                <View style={[styles.tile, on && { backgroundColor: T.primary }]}>
                   <Ionicons name={o.icon} size={17} color={on ? '#FFFFFF' : C.inkSoft} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name}>{o.label}</Text>
                   <Text style={styles.sub}>{o.sub}</Text>
                 </View>
-                {on && <Ionicons name="checkmark" size={20} color={C.visited} />}
+                {on && <Ionicons name="checkmark" size={20} color={T.primary} />}
               </TouchableOpacity>
             );
           })}

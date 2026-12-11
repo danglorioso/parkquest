@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Application from 'expo-application';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon } from '@/components/LineIcon';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
 import { flushDrafts, pauseDraftSync } from '@/lib/drafts';
 import { PARK_TYPES } from '@/lib/parkTypes';
@@ -160,13 +160,14 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, chevron =
 export function SettingsSwitch({ label, sub, value, onChange, disabled }: {
   label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean;
 }) {
+  const T = useColors();
   return (
     <View style={[st.row, disabled && { opacity: 0.5 }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={st.rowLabelBold}>{label}</Text>
         {sub ? <Text style={st.rowSubWrap}>{sub}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} accessibilityLabel={label} />
+      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: T.primary }} accessibilityLabel={label} />
     </View>
   );
 }

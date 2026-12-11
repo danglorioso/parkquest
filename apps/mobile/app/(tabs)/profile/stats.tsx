@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
 import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
 import { getParks, getStatsRanks, getVisits, type ParkDetail, type VisitEntry } from '@/lib/api';
@@ -41,10 +42,6 @@ const RANK_LABELS: Record<RankMetric, string> = {
   parks: 'National Parks', areas: 'Park Areas', states: 'States',
   visits: 'Visits', days: 'Days in parks', badges: 'Badges',
 };
-const RANK_UNITS: Record<RankMetric, [string, string]> = {
-  parks: ['national park', 'national parks'], areas: ['Park Area', 'Park Areas'], states: ['state', 'states'],
-  visits: ['visit', 'visits'], days: ['day', 'days'], badges: ['badge', 'badges'],
-};
 const ORDINALS = ['', '1st', '2nd', '3rd'];
 
 /** "Tied for 2nd", "Top 10%", or null when it isn't worth showing. */
@@ -54,7 +51,11 @@ function rankText(r: StatRank) {
   return null;
 }
 
-const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
+type IconName = ComponentProps<typeof Ionicons>['name'];
+/** A number with a few words under it, e.g. "34" / "days in the parks". */
+type Fact = { icon: IconName; value: string; label: string };
+
+const SEASONS =['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
 
 function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 3958.8;
@@ -100,7 +101,7 @@ export default function StatsScreen() {
     const states = new Set<string>();
     parkCodes.forEach(c => (byCode.get(c)?.states ?? '').split(',').map(s => s.trim()).filter(Boolean).forEach(s => states.add(s)));
 
-    // By year, every year from your first to now.
+    // By year, every year from your first to now (the chart scrolls).
     const years = new Map<number, number>();
     const months = new Array(12).fill(0);
     dated.forEach(v => {
@@ -112,7 +113,7 @@ export default function StatsScreen() {
     if (dated.length) {
       const first = new Date(dated[0].visited_date!).getFullYear();
       const last = Math.max(new Date().getFullYear(), new Date(dated[dated.length - 1].visited_date!).getFullYear());
-      for (let y = Math.max(first, last - 9); y <= last; y++) yearList.push({ year: y, n: years.get(y) ?? 0 });
+      for (let y = first; y <= last; y++) yearList.push({ year: y, n: years.get(y) ?? 0 });
     }
     const busiestMonth = months.some(n => n > 0) ? months.indexOf(Math.max(...months)) : -1;
     const seasonCounts: Record<string, number> = {};
@@ -150,11 +151,11 @@ export default function StatsScreen() {
     const totalDays = dated.reduce((s, v) => s + dayCount(v.visited_date, v.end_date), 0);
     const totalNP = parks.filter(p => p.is_national_park).length || 64;
 
-    const facts: string[] = [];
-    if (span && span.miles > 50) facts.push(`Your parks span ${Math.round(span.miles).toLocaleString()} miles, from ${nameOf(span.a)} to ${nameOf(span.b)}.`);
-    if (topTen > 0) facts.push(`You've seen ${topTen} of the 10 busiest national parks.`);
-    if (totalDays > 1) facts.push(`That's ${totalDays} days in the parks.`);
-    if (npCodes.length) facts.push(`You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.`);
+    const facts: Fact[] = [];
+    if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', value: Math.round(span.miles).toLocaleString(), label: `miles from ${nameOf(span.a)} to ${nameOf(span.b)}` });
+    if (topTen > 0) facts.push({ icon: 'people-outline', value: `${topTen} of 10`, label: 'busiest National Parks' });
+    if (totalDays > 1) facts.push({ icon: 'sunny-outline', value: `${totalDays}`, label: 'days in the parks' });
+    if (npCodes.length) facts.push({ icon: 'flag-outline', value: `${Math.round((npCodes.length / totalNP) * 100)}%`, label: `of the way to all ${totalNP}` });
 
     return {
       totals: [
@@ -184,48 +185,56 @@ export default function StatsScreen() {
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));
-  const rankFacts: string[] = [];
+  // Firsts and the rarest stamp: a title and a line each, under the ranks.
+  const rankFacts: { icon: IconName; title: string; text: string }[] = [];
   if (ranks?.firstsCount) {
     const names = ranks.firsts.map(f => shortPark(f.name));
     const more = ranks.firstsCount - names.length;
     const list = more > 0
       ? `${names.join(', ')} and ${more} more`
       : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-    rankFacts.push(`You were the first on ParkQuest to stamp ${list}.`);
+    rankFacts.push({ icon: 'trophy-outline', title: 'First on ParkQuest to stamp', text: list });
   }
   if (ranks?.rarest) {
     const { name, explorers } = ranks.rarest;
-    rankFacts.push(`Your rarest stamp is ${shortPark(name)}. ${
-      explorers <= 1 ? 'Only you have it.'
-        : explorers === 2 ? 'You and one other explorer have it.'
-        : `Only ${explorers} explorers have it.`}`);
+    rankFacts.push({
+      icon: 'diamond-outline',
+      title: 'Your rarest stamp',
+      text: `${shortPark(name)}. ${
+        explorers <= 1 ? 'Only you have it.'
+          : explorers === 2 ? 'You and one other explorer have it.'
+          : `Only ${explorers} explorers have it.`}`,
+    });
   }
-  const rankCard = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>On ParkQuest</Text>
-      {shownRanks.length > 0 ? shownRanks.map((r, i) => {
-        const [one, many] = RANK_UNITS[r.metric];
-        return (
-          <View key={r.metric} style={[styles.line, i > 0 && styles.lineSep]}>
-            <Text style={styles.lineLabel}>{RANK_LABELS[r.metric]}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.lineValue}>{rankText(r)}</Text>
-              {r.toNext ? (
-                <Text style={styles.rankNext}>{r.toNext} more {r.toNext === 1 ? one : many} to move up</Text>
-              ) : null}
+  // Two columns of tiles: the rank big and centered, what it ranks under it.
+  const rankSection = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>On ParkQuest</Text>
+      {shownRanks.length > 0 ? (
+        <View style={styles.grid}>
+          {shownRanks.map(r => (
+            <View key={r.metric} style={[styles.tile, styles.rankTile]}>
+              <Text style={[styles.rankBig, { color: T.primary }]} numberOfLines={1} adjustsFontSizeToFit>{rankText(r)}</Text>
+              <Text style={styles.rankLabel} numberOfLines={1}>{RANK_LABELS[r.metric]}</Text>
+              {r.toNext ? <Text style={styles.rankNext}>{r.toNext} more to move up</Text> : null}
             </View>
-          </View>
-        );
-      }) : ranks.ranks.length > 0 ? (
+          ))}
+        </View>
+      ) : ranks.ranks.length > 0 ? (
         <Text style={styles.cardFoot}>Log a few more parks to climb the ranks.</Text>
       ) : null}
-      {rankFacts.map((f, i) => (
-        <Text key={i} style={[styles.fact, (i > 0 || shownRanks.length > 0 || ranks.ranks.length > 0) && styles.rankFact]}>{f}</Text>
+      {rankFacts.map(f => (
+        <View key={f.icon} style={[styles.tile, styles.wideTile]}>
+          <Ionicons name={f.icon} size={20} color={T.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.wideTitle}>{f.title}</Text>
+            <Text style={styles.wideText}>{f.text}</Text>
+          </View>
+        </View>
       ))}
     </View>
   ) : null;
 
-  const yearMax = Math.max(1, ...stats.yearList.map(y => y.n));
   const monthMax = Math.max(1, ...stats.months);
   const regionMax = Math.max(1, ...stats.regions.map(r => r[1]));
 
@@ -248,26 +257,20 @@ export default function StatsScreen() {
         ) : (
           <>
             {stats.facts.length > 0 && (
-              <View style={styles.card}>
-                {stats.facts.map((f, i) => (
-                  <Text key={i} style={[styles.fact, i > 0 && { marginTop: 8 }]}>{f}</Text>
+              <View style={styles.grid}>
+                {stats.facts.map(f => (
+                  <View key={f.icon} style={styles.tile}>
+                    <Ionicons name={f.icon} size={20} color={T.primary} style={{ marginBottom: 6 }} />
+                    <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{f.value}</Text>
+                    <Text style={styles.tileLabel}>{f.label}</Text>
+                  </View>
                 ))}
               </View>
             )}
 
-            {rankCard}
-
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Parks by year</Text>
-              <View style={styles.bars}>
-                {stats.yearList.map(y => (
-                  <View key={y.year} style={styles.barCol}>
-                    <Text style={styles.barCount}>{y.n || ''}</Text>
-                    <View style={[styles.bar, { height: Math.max(4, (y.n / yearMax) * BAR_MAX), backgroundColor: y.n ? C.visited : C.surfaceAlt }]} />
-                    <Text style={styles.barLabel}>{`'${String(y.year).slice(2)}`}</Text>
-                  </View>
-                ))}
-              </View>
+              <YearBars years={stats.yearList} color={T.primary} />
             </View>
 
             <View style={styles.card}>
@@ -280,13 +283,15 @@ export default function StatsScreen() {
               <View style={styles.bars}>
                 {stats.months.map((n, i) => (
                   <View key={i} style={styles.barCol}>
-                    <View style={[styles.bar, { height: Math.max(4, (n / monthMax) * BAR_MAX), backgroundColor: n ? C.visited : C.surfaceAlt }]} />
+                    <View style={[styles.bar, { height: Math.max(4, (n / monthMax) * BAR_MAX), backgroundColor: n ? T.primary : C.surfaceAlt }]} />
                     <Text style={styles.barLabel}>{MONTH_LETTERS[i]}</Text>
                   </View>
                 ))}
               </View>
               {stats.favSeason && <Text style={styles.cardFoot}>Your favorite season is {stats.favSeason.toLowerCase()}.</Text>}
             </View>
+
+            {rankSection}
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Highlights</Text>
@@ -305,7 +310,7 @@ export default function StatsScreen() {
                   <View key={name} style={styles.regionRow}>
                     <Text style={styles.regionName} numberOfLines={1}>{name}</Text>
                     <View style={styles.regionTrack}>
-                      <View style={[styles.regionFill, { width: `${(n / regionMax) * 100}%`, backgroundColor: C.visited }]} />
+                      <View style={[styles.regionFill, { width: `${(n / regionMax) * 100}%`, backgroundColor: T.primary }]} />
                     </View>
                     <Text style={styles.regionCount}>{n}</Text>
                   </View>
@@ -316,6 +321,41 @@ export default function StatsScreen() {
         )}
       </View>
     </ScrollView>
+  );
+}
+
+const YEAR_GAP = 5;
+
+// Parks by year: every year from your first, oldest on the left. When they
+// don't fit, the chart scrolls sideways and opens on the latest years, with
+// the earlier ones a swipe to the left. It runs to the card's edges, so
+// bars slide under them instead of stopping short.
+function YearBars({ years, color }: { years: { year: number; n: number }[]; color: string }) {
+  const ref = useRef<ScrollView>(null);
+  const [width, setWidth] = useState(0);
+  const max = Math.max(1, ...years.map(y => y.n));
+  const inner = width - 32;
+  const col = Math.min(48, Math.max(30, (inner - YEAR_GAP * (years.length - 1)) / Math.max(1, years.length)));
+  return (
+    <View style={styles.yearScroller} onLayout={e => { const w = e.nativeEvent.layout.width; if (w !== width) setWidth(w); }}>
+      {width > 0 && (
+        <ScrollView
+          ref={ref}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.yearContent, { minWidth: width }]}
+          onContentSizeChange={() => ref.current?.scrollToEnd({ animated: false })}
+        >
+          {years.map(y => (
+            <View key={y.year} style={[styles.yearCol, { width: col }]}>
+              <Text style={styles.barCount}>{y.n || ''}</Text>
+              <View style={[styles.bar, { height: Math.max(4, (y.n / max) * BAR_MAX), backgroundColor: y.n ? color : C.surfaceAlt }]} />
+              <Text style={styles.barLabel}>{`'${String(y.year).slice(2)}`}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
@@ -342,8 +382,26 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: '800', color: C.ink },
   cardNote: { fontSize: 14, fontWeight: '700' },
   cardFoot: { fontSize: 14, color: C.inkSoft },
-  fact: { fontSize: 16, lineHeight: 22, color: C.ink },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 5, minHeight: BAR_MAX + 34 },
+  // Tiles, two to a row; an odd one out takes the whole row.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: {
+    flexGrow: 1, flexBasis: '40%', borderRadius: 16, backgroundColor: C.surface,
+    borderWidth: 0.5, borderColor: C.hairline, padding: 14,
+  },
+  tileValue: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
+  tileLabel: { fontSize: 14, lineHeight: 18, color: C.inkSoft, marginTop: 1 },
+  section: { gap: 10, marginTop: 6 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2 },
+  rankTile: { alignItems: 'center', paddingVertical: 18, paddingHorizontal: 10 },
+  rankBig: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center' },
+  rankLabel: { fontSize: 15, fontWeight: '600', color: C.ink, marginTop: 2, textAlign: 'center' },
+  wideTile: { flexBasis: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  wideTitle: { fontSize: 14, color: C.inkMute },
+  wideText: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: C.ink },
+  yearScroller: { marginHorizontal: -16, minHeight: BAR_MAX + 34 },
+  yearContent: { paddingHorizontal: 16, gap: YEAR_GAP, alignItems: 'flex-end', justifyContent: 'center' },
+  yearCol: { alignItems: 'center', gap: 4 },
+  bars:{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 5, minHeight: BAR_MAX + 34 },
   barCol: { flex: 1, maxWidth: 48, alignItems: 'center', gap: 4 },
   barCount: { fontSize: 12, fontWeight: '700', color: C.inkSoft, minHeight: 15 },
   bar: { width: '100%', borderRadius: 6 },
@@ -352,8 +410,7 @@ const styles = StyleSheet.create({
   lineSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
   lineLabel: { width: 112, fontSize: 15, color: C.inkMute },
   lineValue: { flex: 1, fontSize: 15, fontWeight: '600', color: C.ink },
-  rankNext: { fontSize: 13, color: C.inkMute, marginTop: 2 },
-  rankFact: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 10 },
+  rankNext: { fontSize: 13, color: C.inkMute, marginTop: 3, textAlign: 'center' },
   regionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   regionName: { width: 132, fontSize: 15, color: C.ink },
   regionTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt, overflow: 'hidden' },

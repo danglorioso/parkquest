@@ -5,7 +5,8 @@ import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { useColors } from '@/lib/palette';
+import { useColors, usePalette } from '@/lib/palette';
+import { themeStrings } from '@/lib/theme';
 
 // Inset between the track's outer edge and the sliding indicator/labels —
 // matches the app's other thin glass pills (GlassIconBg callers).
@@ -39,7 +40,8 @@ type TabsProps<T> = {
 // drag-across-segments and Liquid Glass lens are built in. Custom track and
 // tint colors were tried and dropped (Dan, Dec 5): a backgroundColor paints
 // a square box behind the rounded track on iOS 26, and the tinted selected
-// segment was hard to see. The hand-built version below stays for other
+// segment was hard to see. The selected label takes the theme's text color
+// instead (Dan, Dec 11). The hand-built version below stays for other
 // platforms.
 export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
   if (Platform.OS === 'ios') return <NativeSegments {...props} />;
@@ -48,7 +50,9 @@ export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
 
 function NativeSegments<T extends string | number>({ segments, active, onChange, size = 'regular' }: TabsProps<T>) {
   const dark = useColorScheme() === 'dark';
+  const { paletteId } = usePalette();
   const fontSize = size === 'small' ? 13 : 14;
+  const activeColor = themeStrings[dark ? 'dark' : 'light'].primaryText[paletteId];
   return (
     <SegmentedControl
       values={segments.map(s => s.label)}
@@ -61,7 +65,7 @@ function NativeSegments<T extends string | number>({ segments, active, onChange,
       }}
       appearance={dark ? 'dark' : 'light'}
       fontStyle={{ fontSize, fontWeight: '600' }}
-      activeFontStyle={{ fontSize, fontWeight: '700' }}
+      activeFontStyle={{ fontSize, fontWeight: '700', color: activeColor }}
       style={size === 'small' ? styles.nativeSmall : styles.native}
     />
   );

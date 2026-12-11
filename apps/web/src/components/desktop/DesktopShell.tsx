@@ -56,7 +56,7 @@ const PRIMARY: NavItem[] = [
 ];
 
 const YOU: NavItem[] = [
-  { id: "passport", href: "/passport", icon: BookUser,    label: "Passport" },
+  { id: "passport", href: "/passport", icon: BookUser,    label: "Passport", also: ["/stats"] },
   { id: "journal",  href: "/journal",  icon: NotebookPen, label: "Journal", countKey: "journal" },
   { id: "badges",   href: "/badges",   icon: Award,       label: "Badges",  countKey: "badges" },
 ];

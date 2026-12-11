@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { SettingsGroup, SettingsSwitch, SettingsTop, settingsStyles } from '@/components/SettingsKit';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { loadOfflineParks, offlineDataBytes, onOfflineParksChanged } from '@/lib/offlineParks';
 import { saveParkPhotos, updateOfflineData, type OfflineProgress } from '@/lib/offlineUpdate';
 import { getOfflineAutoUpdate, getOfflinePhotos, setOfflineAutoUpdate, setOfflinePhotos } from '@/lib/settings';
@@ -24,6 +24,7 @@ const mb = (bytes: number) => {
 };
 
 export default function OfflineSettings() {
+  const T = useColors();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -106,7 +107,7 @@ export default function OfflineSettings() {
       <View style={settingsStyles.body}>
         <View style={styles.card}>
           <View style={styles.head}>
-            <View style={styles.tile}><Ionicons name="download-outline" size={20} color={C.visited} /></View>
+            <View style={styles.tile}><Ionicons name="download-outline" size={20} color={T.primary} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.title}>Saved for offline</Text>
               <Text style={styles.line}>{line}</Text>
@@ -114,7 +115,7 @@ export default function OfflineSettings() {
           </View>
           {busy ? (
             <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}>
-              <View style={[styles.bar, { width: `${Math.round(fraction * 100)}%` }]} />
+              <View style={[styles.bar, { width: `${Math.round(fraction * 100)}%`, backgroundColor: T.primary }]} />
             </View>
           ) : (
             <TouchableOpacity
@@ -167,6 +168,6 @@ const styles = StyleSheet.create({
   },
   buttonText: { fontSize: 15, fontWeight: '700', color: C.ink },
   track: { height: 6, borderRadius: 3, backgroundColor: C.surfaceAlt, overflow: 'hidden', marginVertical: 4 },
-  bar: { height: '100%', borderRadius: 3, backgroundColor: C.visited },
+  bar: { height: '100%', borderRadius: 3 },
   offline: { paddingHorizontal: 6, fontSize: 12.5, color: C.inkMute },
 });

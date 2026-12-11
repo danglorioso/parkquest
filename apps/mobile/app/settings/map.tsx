@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { MapShow } from '@parkquest/types';
 import { mapViewLine, SettingsGroup, SettingsTop, settingsStyles, SHOW_OPTIONS } from '@/components/SettingsKit';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, useColors } from '@/lib/palette';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import {
@@ -18,14 +18,17 @@ import {
 // park type stays on (the account's copy needs one).
 
 function Check({ on }: { on: boolean }) {
+  const T = useColors();
   return (
-    <View style={[styles.box, on && styles.boxOn]}>
+    <View style={[styles.box, on && { backgroundColor: T.primary, borderColor: T.primary }]}>
       {on && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
     </View>
   );
 }
 
 export default function MapViewSettings() {
+  // Checkmarks and boxes take the theme color (Settings › Appearance).
+  const T = useColors();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -84,7 +87,7 @@ export default function MapViewSettings() {
                 accessibilityState={{ checked: on }}
               >
                 <Text style={styles.label}>{o.label}</Text>
-                {on && <Ionicons name="checkmark" size={20} color={C.visited} />}
+                {on && <Ionicons name="checkmark" size={20} color={T.primary} />}
               </TouchableOpacity>
             );
           })}
@@ -101,7 +104,7 @@ export default function MapViewSettings() {
           >
             <Text style={[styles.label, { fontWeight: '700' }]}>All Park Areas</Text>
             {total != null && <Text style={styles.count}>{total}</Text>}
-            {all && <Ionicons name="checkmark" size={20} color={C.visited} />}
+            {all && <Ionicons name="checkmark" size={20} color={T.primary} />}
           </TouchableOpacity>
           {PARK_TYPES.map(t => {
             const on = types?.includes(t.key) ?? false;
@@ -136,5 +139,4 @@ const styles = StyleSheet.create({
     width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: C.inkMute,
     alignItems: 'center', justifyContent: 'center',
   },
-  boxOn: { backgroundColor: C.visited, borderColor: C.visited },
 });

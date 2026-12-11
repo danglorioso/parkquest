@@ -8,7 +8,7 @@ import {
 } from '@/components/SettingsKit';
 import type { MapShow, UserPreferences } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
-import { PALETTES, STATIC as C, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
+import { PALETTES, STATIC as C, useColors, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
@@ -27,6 +27,7 @@ const MODES: { key: ThemeMode; label: string }[] = [
 ];
 
 export default function SettingsHub() {
+  const T = useColors();
   const router = useRouter();
   const { user } = useUser();
   const { getToken } = useAuth();
@@ -93,7 +94,7 @@ export default function SettingsHub() {
                     <TouchableOpacity
                       key={p.id}
                       onPress={() => setPalette(p.id)}
-                      style={[styles.theme, on && styles.themeOn]}
+                      style={[styles.theme, on && [styles.themeOn, { borderColor: T.primary }]]}
                       activeOpacity={0.7}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
     flex: 1, alignItems: 'center', gap: 6, paddingVertical: 8, borderRadius: 12,
     borderWidth: 0.5, borderColor: C.hairline,
   },
-  themeOn: { borderWidth: 2, borderColor: C.visited },
+  themeOn: { borderWidth: 2 },
   swatch: { width: 28, height: 28, borderRadius: 14 },
   themeLabel: { fontSize: 12, fontWeight: '600', color: C.ink },
   footer: { textAlign: 'center', fontSize: 12.5, lineHeight: 18, color: C.inkMute, marginTop: -4 },
