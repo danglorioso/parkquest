@@ -7,8 +7,8 @@ import { STATIC } from '@/lib/palette';
 // sheet, per the v3 design:
 // - fit: small prompts sized to their content (the location primer)
 // - medium: Report, the date picker
-// - mediumLarge: Notifications, Search
-// - large: Log a visit, Add past trips, Settings, Interests
+// - mediumLarge: Notifications, Search, Interests from Explore
+// - large: Log a visit, Add past trips, Settings, Interests from Settings
 // The map's park sheet is the exception and stays custom.
 export const SHEET = {
   fit: {

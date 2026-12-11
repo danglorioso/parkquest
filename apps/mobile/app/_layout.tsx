@@ -265,7 +265,14 @@ function RootStack() {
           at all: it's PassportBackdrop, mounted permanently behind the
           profile tab's own screen (app/(tabs)/profile/index.tsx), not a
           navigable destination. */}
-      <Stack.Screen name="interests" options={SHEET.large} />
+      {/* From Explore, Interests opens at half height and drags up to full,
+          like Notifications (Dan, Dec 11). From Settings it stays full: a
+          half sheet over the full Settings sheet would look cut off. */}
+      <Stack.Screen
+        name="interests"
+        options={({ route }) =>
+          (route.params as { from?: string } | undefined)?.from === 'settings' ? SHEET.large : SHEET.mediumLarge}
+      />
       <Stack.Screen name="feedback" options={SHEET.large} />
       <Stack.Screen name="location" options={SHEET.fit} />
       <Stack.Screen name="whats-new" options={SHEET.fit} />
