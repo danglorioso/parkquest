@@ -46,7 +46,7 @@ For Dan. Written Dec 11, 2026, during session 44 (final pass). It covers what th
 5. **Explore's "Just back" and "Trip soon" cards**, the **"N% match" pill** and the **Plans tab**: each needs data nothing builds yet (trips, per-park month scores). Build before launch or leave for 2.2?
 6. **Web landing scene** (session 55): build the design's night scene with the lake, ripples and passport seal, or leave the web hero as it is for now?
 7. **Demo account for screenshots** (section 6): it needs visits, posts and a friend in the production database, which the live app reads. OK to create it, and under what name?
-8. **"iPhone duo"**: you asked for a layout start. Did you mean the foldable iPhone? If so, the app already switches layouts by width (`apps/mobile/lib/responsive.ts`), so the work is mostly checking the inner and outer screens once Apple publishes sizes.
+8. **iPhone Duo**, Apple's foldable (Oct 2026): layout plan in `docs/design/iphone-duo.md`. The cover screen is fine (checked at iPhone SE size, which is smaller). The inner screen is landscape, about 890 × 626 pt, and can't be tested without Xcode 27. Some layout is width-based already, but the tab bar, map side panel and launch art key on `Platform.isPad`. Your calls: whether the Duo is a 2.1.0 target, and which Xcode the v3 Xcode Cloud workflow uses.
 
 ## 4. Feature ideas before release
 
