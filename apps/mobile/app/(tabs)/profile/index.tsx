@@ -38,7 +38,7 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 // Cream frame below the hole, between the card and the section under it.
 const HOLE_TOP_PAD = 20;
-// The page header ("Your passport / You" and the gear) is part of the page:
+// The page header ("Your passport" and the gear) is part of the page:
 // it starts 72pt down on Dynamic Island iPhones, and the card sits 14pt
 // under it.
 const HEADER_H = 56;
@@ -519,14 +519,12 @@ export default function ProfileScreen() {
 
   const openSettings = () => router.push('/settings' as never);
 
-  // "Your passport / You" and the gear. Part of the page: it scrolls (and
-  // zooms away with the frame when the passport opens).
+  // "Your passport" and the gear. Part of the page: it scrolls (and zooms
+  // away with the frame when the passport opens). No eyebrow: "Your
+  // passport" over "You" said the same thing twice (Dan, Dec 11).
   const pageHeader = (
     <View style={[styles.pageHeader, { top: HEADER_TOP, left: headerInset, right: headerInset }]} pointerEvents="box-none">
-      <View>
-        <Text style={styles.pageEyebrow}>Your passport</Text>
-        <Text style={styles.pageTitle}>You</Text>
-      </View>
+      <Text style={styles.pageTitle}>Your passport</Text>
       {/* The bell here too (Dan, Dec 5), as on Explore and Feed. */}
       <View style={styles.headerBtns}>
         <NotificationBell style={styles.gearBtn} />
@@ -1184,7 +1182,7 @@ const styles = StyleSheet.create({
     marginTop: 24, marginHorizontal: 16,
   },
 
-  // Page header: "Your passport / You" and the gear.
+  // Page header: "Your passport" and the gear.
   pageHeader: {
     position: 'absolute',
     left: 20,
@@ -1194,7 +1192,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  pageEyebrow: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   pageTitle: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink },
   headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   gearBtn: {

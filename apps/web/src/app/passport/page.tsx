@@ -15,7 +15,8 @@ import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
 
 // Your passport on the web (v3 redesign, session 35; design doc: Web →
-// Passport page). "Your passport" over "You"; the landscape passport card
+// Passport page). Titled "Your passport", with no eyebrow over it (Dan,
+// Dec 11: "Your passport" over "You" said it twice); the landscape passport card
 // (the app's, components/passport/PassportCard.tsx) with, beside it, only the
 // stats the card doesn't show (This year, Bucket list, Journal entries,
 // Photos) and the Next up badge. Below, the National Park stamps on paper
@@ -161,8 +162,7 @@ export default function PassportPage() {
   return (
     <DesktopShell>
       <div style={{ padding: "28px 32px 48px", maxWidth: 1120 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Your passport</div>
-        <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 20px" }}>You</h1>
+        <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "0 0 20px" }}>Your passport</h1>
 
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 520px", maxWidth: 680, minWidth: 0 }}>
