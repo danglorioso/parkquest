@@ -1777,34 +1777,39 @@ export function PostCard({
         )}
         {!isBadgePost && !showBody && strip.length === 0 && hasPicture && <div style={{ height: 14 }} />}
 
-        {/* Like, comment, share, then the bucket-list action on the right. */}
+        {/* Like, comment, share, then the bucket-list action on the right.
+            Instagram's spacing, measured from the ink: an icon sits 18px from
+            the next one, a count 6px after its icon and 13px before the next
+            (the margins below take off each lucide glyph's own inset). */}
         {!isPrivate && (
-        <div style={{ display: "flex", alignItems: "center", gap: 20, padding: "6px 16px", borderTop: "0.5px solid var(--hairline-soft)" }}>
+        <div style={{ display: "flex", alignItems: "center", padding: "6px 16px 6px 15px", borderTop: "0.5px solid var(--hairline-soft)" }}>
           <LikesTooltip postId={post.id} likeCount={post.like_count} onLike={() => onLike(post.id, post.liked_by_me)}>
             <button
               aria-label={post.liked_by_me ? "Unlike" : "Like"}
               style={{
-                display: "flex", alignItems: "center", gap: 4, padding: "6px 2px", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+                display: "flex", alignItems: "center", gap: 5, padding: "6px 0", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+                marginRight: post.like_count > 0 ? 12 : 16,
                 color: post.liked_by_me ? "var(--liked)" : "var(--ink-soft)",
               }}
             >
-              <Heart size={22} strokeWidth={2} fill={post.liked_by_me ? "var(--liked)" : "none"} style={{ color: "inherit", flexShrink: 0 }} />
-              {post.like_count > 0 && <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.3 }}>{post.like_count.toLocaleString()}</span>}
+              <Heart size={24} strokeWidth={2} fill={post.liked_by_me ? "var(--liked)" : "none"} style={{ color: "inherit", flexShrink: 0 }} />
+              {post.like_count > 0 && <span style={{ fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{post.like_count.toLocaleString()}</span>}
             </button>
           </LikesTooltip>
           <button
             onClick={() => setShowComments(v => !v)}
             aria-label="Comments"
             style={{
-              display: "flex", alignItems: "center", gap: 4, padding: "6px 2px", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+              display: "flex", alignItems: "center", gap: 5, padding: "6px 0", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+              marginRight: commentCount > 0 ? 10 : 14,
               color: showComments ? "var(--primary)" : "var(--ink-soft)",
             }}
           >
-            <MessageCircle size={20} strokeWidth={2} style={{ color: "inherit", flexShrink: 0 }} />
-            {commentCount > 0 && <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.3 }}>{commentCount.toLocaleString()}</span>}
+            <MessageCircle size={23} strokeWidth={2.1} style={{ color: "inherit", flexShrink: 0 }} />
+            {commentCount > 0 && <span style={{ fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{commentCount.toLocaleString()}</span>}
           </button>
-          <button onClick={handleShare} aria-label="Share post" style={{ display: "flex", alignItems: "center", padding: "6px 2px", background: "none", border: "none", cursor: "pointer", color: "var(--ink-soft)" }}>
-            <Share size={20} strokeWidth={2} />
+          <button onClick={handleShare} aria-label="Share post" style={{ display: "flex", alignItems: "center", padding: "6px 0", background: "none", border: "none", cursor: "pointer", color: "var(--ink-soft)" }}>
+            <Share size={23} strokeWidth={2.1} />
           </button>
           <div style={{ flex: 1 }} />
           {bucketState === "been" ? (

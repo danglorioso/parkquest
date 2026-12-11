@@ -30,6 +30,7 @@ import { npsImage } from '@/lib/npsImage';
 import { fullStateName } from '@/lib/stateNames';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
+import { PostActionIcon } from '@/components/PostActionIcon';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph, type DatePrecision } from '@parkquest/types';
@@ -115,6 +116,11 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const MENU_DESTRUCTIVE = '#FF3B30';
 // Older than this when posted, a visit post shows its trip date (tripLine).
 const THROWBACK_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The action row's icons: the heart about 21.5pt wide, the comment and share
+// about 20.7pt tall, like Instagram's (Ionicons sizes 26 and 23).
+const HEART_SCALE = 26 / 512;
+const BUBBLE_SCALE = 23 / 512;
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -1570,13 +1576,14 @@ function PostCardImpl({
           delayLongPress={300}
           activeOpacity={0.7}
           hitSlop={6}
-          style={liked && styles.actionBtnLiked}
+          style={likeCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: likeScale }] }]}>
-            <Ionicons
-              name={liked ? 'heart' : 'heart-outline'}
-              size={22}
+            <PostActionIcon
+              name="heart"
+              scale={HEART_SCALE}
               color={liked ? C.liked : C.inkSoft}
+              fill={liked ? C.liked : 'none'}
             />
             {likeCount > 0 && (
               <Text style={[styles.actionBtnText, liked && { color: C.liked }]}>
@@ -1592,9 +1599,10 @@ function PostCardImpl({
           onPressOut={() => growOut(commentScale)}
           activeOpacity={0.7}
           hitSlop={6}
+          style={commentCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: commentScale }] }]}>
-            <Ionicons name="chatbubble-outline" size={20} color={C.inkSoft} />
+            <PostActionIcon name="comment" scale={BUBBLE_SCALE} color={C.inkSoft} />
             {commentCount > 0 && (
               <Text style={styles.actionBtnText}>
                 {commentCount.toLocaleString()}
@@ -1619,7 +1627,7 @@ function PostCardImpl({
           accessibilityLabel="Share post"
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: shareScale }] }]}>
-            <Ionicons name="share-outline" size={20} color={C.inkSoft} />
+            <PostActionIcon name="share" scale={BUBBLE_SCALE} color={C.inkSoft} />
           </Animated.View>
         </TouchableOpacity>
 
@@ -2018,8 +2026,11 @@ const styles = StyleSheet.create({
   },
   padH: { paddingHorizontal: 16 },
   photoInset: { marginHorizontal: 16, borderRadius: 16, overflow: 'hidden' },
+  // Instagram's spacing, measured from the ink: an icon sits 18 from the next
+  // one, a count 6 after its icon and 13 before the next, so the row only
+  // stretches by the count's own width.
   actionRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 20,
+    flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 16, paddingVertical: 6,
     borderTopWidth: 0.5, borderTopColor: C.hairlineSoft,
   },
@@ -2032,12 +2043,11 @@ const styles = StyleSheet.create({
   beenTag: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6 },
   beenText: { fontSize: 13, fontWeight: '700', color: C.inkMute },
   actionBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingVertical: 6, paddingHorizontal: 2,
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6,
   },
-  actionBtnLiked: {},
-  actionBtnActive: {},
+  actionAfterIcon: { marginRight: 18 },
+  actionAfterCount: { marginRight: 13 },
   actionBtnText: {
-    fontSize: 13, fontWeight: '700', color: C.inkSoft, letterSpacing: 0.3,
+    fontSize: 14, fontWeight: '600', color: C.inkSoft, fontVariant: ['tabular-nums'],
   },
 });
