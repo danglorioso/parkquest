@@ -4,6 +4,7 @@ import { useRef, useState, useEffect } from "react";
 import { useUser } from "@clerk/nextjs";
 import { X, Camera, Loader2, Mail } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
+import { UsernameField, useUsernameCheck } from "@/components/auth/UsernameField";
 
 interface Props {
   open: boolean;
@@ -50,6 +51,10 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
   const [error,  setError]  = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [emailSent, setEmailSent] = useState(false);
+  // Your username as saved (the profile is the source of truth): it counts as available.
+  const [savedUsername, setSavedUsername] = useState("");
+  const check = useUsernameCheck(username, { first: firstName, last: lastName, current: savedUsername });
+  const usernameChanged = username !== savedUsername;
 
   // Escape key to close
   useEffect(() => {
@@ -67,6 +72,7 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
     setFirstName(user.firstName ?? "");
     setLastName(user.lastName ?? "");
     setUsername(user.username ?? "");
+    setSavedUsername(user.username ?? "");
     setEmail(user.primaryEmailAddress?.emailAddress ?? "");
     setAvatarPreview(null);
     setAvatarFile(null);
@@ -75,7 +81,11 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
     setEmailSent(false);
     fetch("/api/profile")
       .then((r) => r.ok ? r.json() : null)
-      .then((data) => data && setBio(data.bio ?? ""))
+      .then((data) => {
+        if (!data) return;
+        setBio(data.bio ?? "");
+        if (data.username) { setUsername(data.username); setSavedUsername(data.username); }
+      })
       .catch(() => {});
   }, [open, user]);
 
@@ -95,6 +105,8 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
     if (!user) return;
     const uErr = validateUsername(username.trim());
     if (uErr) { setUsernameError(uErr); return; }
+    // The field already says why.
+    if (usernameChanged && (check.state === "taken" || check.state === "reserved")) return;
 
     setError("");
     setUsernameError("");
@@ -134,7 +146,10 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data: { error?: string; reason?: string; suggestions?: string[] } = await res.json().catch(() => ({}));
+        // Someone took it since the check: Taken, with suggestions.
+        if (data.reason === "taken") { check.markTaken(data.suggestions ?? []); return; }
+        if (data.reason === "reserved") { check.retry(); return; }
         const msg: string = data.error ?? "Failed to save";
         if (msg.toLowerCase().includes("username")) {
           setUsernameError(msg);
@@ -252,20 +267,17 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
           </div>
 
           {/* Username */}
-          <Field label="Username" error={usernameError}>
-            <div style={{ display: "flex", alignItems: "center" }}>
-              <span style={{ padding: "9px 10px", background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", borderRight: "none", borderRadius: "8px 0 0 8px", fontSize: 13.5, color: "var(--ink-mute)", fontWeight: 600, flexShrink: 0 }}>@</span>
-              <input
-                style={{ ...INPUT, borderRadius: "0 8px 8px 0", borderLeft: "none" }}
-                value={username}
-                onChange={(e) => { setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "")); setUsernameError(""); }}
-                onBlur={() => { const e = validateUsername(username.trim()); if (e) setUsernameError(e); }}
-                maxLength={20}
-                placeholder="username"
-                onFocus={(e) => { e.currentTarget.style.borderColor = "var(--primary)"; e.currentTarget.style.boxShadow = "0 0 0 2px rgba(47,122,74,0.12)"; }}
-              />
-            </div>
-          </Field>
+          {/* The same field and live check as One last thing; quiet while it's your current name. */}
+          <div>
+            <UsernameField
+              compact
+              value={username}
+              onChange={(v) => { setUsername(v); setUsernameError(""); }}
+              check={check}
+              quiet={!usernameChanged}
+            />
+            {usernameError && <span style={{ display: "block", fontSize: 11, color: "#C04040", marginTop: 5 }}>{usernameError}</span>}
+          </div>
 
           {/* Bio */}
           <Field label="Bio">

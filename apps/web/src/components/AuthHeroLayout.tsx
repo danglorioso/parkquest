@@ -1,11 +1,11 @@
 "use client";
 
-import { AuthFlow } from "@/components/auth/AuthFlow";
+import { AuthFlow, OneLastThing } from "@/components/auth/AuthFlow";
 import { LandingFooter, LandingSections } from "@/components/landing/LandingSections";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSignIn, useSignUp, useUser } from "@clerk/nextjs";
+import { useSignIn } from "@clerk/nextjs";
 import { Map, Mountain, ArrowRight } from "lucide-react";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -183,150 +183,6 @@ function HeroBrowseLinks({ top, right, fontSize, icons }: { top: number; right: 
 }
 
 // ── Form components ──────────────────────────────────────────────────────────
-
-export function UsernameStep({ showNameFields }: { showNameFields: boolean }) {
-  const router = useRouter();
-  const { user, isLoaded: userLoaded } = useUser();
-  const { signUp, setActive: signUpSetActive, isLoaded: signUpLoaded } = useSignUp();
-  const [username, setUsername] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const isLoaded = userLoaded && signUpLoaded;
-  const isSso = !showNameFields;
-
-  const handleChange = (v: string) =>
-    setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ""));
-
-  // GET /api/profile also creates the user_profiles row on first call — if it
-  // fails silently (session-propagation race, transient DB error), the user
-  // ends up fully signed in with no profile row and can still use the app.
-  const ensureProfileCreated = async () => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch("/api/profile");
-      if (res.ok) return;
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 600));
-    }
-    throw new Error("Could not finish setting up your profile. Please try again.");
-  };
-
-  const handleSubmit = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-    if (!isLoaded || username.length < 3) return;
-    setError(null);
-    setBusy(true);
-    try {
-      if (signUp?.status === "missing_requirements") {
-        // SSO or email+password with required fields: complete sign-up with username
-        const updates: { username: string; firstName?: string; lastName?: string } = { username };
-        if (showNameFields && firstName.trim()) updates.firstName = firstName.trim();
-        if (showNameFields && lastName.trim()) updates.lastName = lastName.trim();
-        const result = await signUp.update(updates);
-        if (result.status === "complete" && result.createdSessionId) {
-          await signUpSetActive!({ session: result.createdSessionId });
-          await ensureProfileCreated();
-          localStorage.setItem("pq_returning", "1");
-          try { sessionStorage.setItem("pq_onboarding_pending", "1"); } catch { /* blocked */ }
-          router.push("/onboarding");
-        } else {
-          setError("Sign-up could not be completed. Please try again.");
-        }
-      } else if (user) {
-        // Already authenticated (email+password, name not required): update username + optional name
-        const updates: { username: string; firstName?: string; lastName?: string } = { username };
-        if (firstName.trim()) updates.firstName = firstName.trim();
-        if (lastName.trim()) updates.lastName = lastName.trim();
-        await user.update(updates);
-        await ensureProfileCreated();
-        localStorage.setItem("pq_returning", "1");
-        try { sessionStorage.setItem("pq_onboarding_pending", "1"); } catch { /* blocked */ }
-          router.push("/onboarding");
-      } else {
-        router.replace("/");
-      }
-    } catch (err: unknown) {
-      const clerkErr = err as { errors?: Array<{ longMessage?: string; message?: string }> };
-      setError(
-        clerkErr?.errors?.[0]?.longMessage ??
-        clerkErr?.errors?.[0]?.message ??
-        (err instanceof Error ? err.message : "Username taken or invalid. Try another.")
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit}>
-      {!isSso && (
-        <>
-          <div style={{ display: "flex", gap: 10 }}>
-            <div style={{ flex: 1 }}>
-              <DField label="First name (optional)" value={firstName} onChange={setFirstName} />
-            </div>
-            <div style={{ flex: 1 }}>
-              <DField label="Last name (optional)" value={lastName} onChange={setLastName} />
-            </div>
-          </div>
-        </>
-      )}
-      <DField label="Username" value={username} onChange={handleChange} />
-      <div
-        style={{
-          fontSize: 12,
-          color: "var(--ink-mute)",
-          marginBottom: 14,
-          marginTop: -4,
-        }}
-      >
-        Lowercase letters, numbers, and underscores only · 3 chars min
-      </div>
-
-      {error && (
-        <div
-          style={{
-            background: "rgba(197,107,61,0.10)",
-            border: "0.5px solid rgba(197,107,61,0.30)",
-            borderRadius: 10,
-            padding: "10px 14px",
-            fontSize: 12.5,
-            color: "var(--accent)",
-            marginBottom: 12,
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      <button
-        type="submit"
-        disabled={busy || username.length < 3}
-        style={{
-          width: "100%",
-          background: "var(--primary)",
-          color: "#FFFBF1",
-          border: "none",
-          borderRadius: 12,
-          padding: "14px 0",
-          fontSize: 14,
-          fontWeight: 700,
-          cursor: busy || username.length < 3 ? "not-allowed" : "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 8,
-          boxShadow: "0 8px 22px rgba(31,61,46,0.30)",
-          opacity: busy || username.length < 3 ? 0.6 : 1,
-        }}
-      >
-        Enter ParkQuest
-        <ArrowRight style={{ width: 16, height: 16 }} strokeWidth={2.4} />
-      </button>
-    </form>
-  );
-}
 
 export function ForgotPasswordForm({ initialEmail = "", onBack, redirectTo = "" }: {
   initialEmail?: string;
@@ -986,11 +842,8 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
           style={{ background: "var(--bg)", borderLeft: "0.5px solid var(--hairline)" }}
         >
           {forcedMode === "username" ? (
-            <>
-              <div style={{ fontWeight: 800, fontSize: 30, color: "var(--ink)", letterSpacing: -0.8, lineHeight: 1.08 }}>One last thing.</div>
-              <div style={{ fontSize: 15, color: "var(--ink-mute)", margin: "6px 0 20px" }}>Choose a username for your explorer profile.</div>
-              <UsernameStep showNameFields={false} />
-            </>
+            // Apple and Google sign-ups: the same step as email sign-ups after Verify.
+            <OneLastThing />
           ) : (
             <AuthFlow redirectTo={redirectTo || undefined} />
           )}

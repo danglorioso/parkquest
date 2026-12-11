@@ -3,9 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSignIn, useSignUp } from "@clerk/nextjs";
+import { useSignIn, useSignUp, useUser } from "@clerk/nextjs";
 import { Check, ChevronLeft, Eye, EyeOff } from "lucide-react";
 import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
+import { isUsernameTaken, UsernameField, useUsernameCheck } from "@/components/auth/UsernameField";
 import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAccount";
 
 // Sign-in and create account on the web (v3 redesign, session 40), the same
@@ -15,14 +16,18 @@ import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAc
 // - Returning (an account was used in this browser): the last account's
 //   card, one-tap Continue, Use another account.
 // - Email sign-in: email or username, password with Show, Forgot password?
-// - Create account: Apple / Google side by side, or with email: first and
-//   last name, username with a live "Available" check, email, password with
-//   a strength meter, and the Terms checkbox with "I'm at least 13".
-// - Verify: six code boxes and Resend, then onboarding.
+// - Create account: Apple / Google side by side, or with email: email,
+//   password with a strength meter, and the Terms checkbox with "I'm at
+//   least 13".
+// - Verify: six code boxes over one field (so browsers fill the code from
+//   Mail or Messages), a resend countdown, Use a different email.
+// - One last thing (session 48): optional names and the username with its
+//   live check, then onboarding. Apple and Google sign-ups get the same step
+//   on /onboarding/username, and a sign-up left there comes back to it.
 // Clerk underneath, as before. Used on the landing page and in the header's
 // sign-in / create-account dialogs.
 
-export type AuthStep = "welcome" | "returning" | "email" | "trust" | "forgot" | "create" | "verify";
+export type AuthStep = "welcome" | "returning" | "email" | "trust" | "forgot" | "create" | "verify" | "username";
 
 /** Set when a new account finishes signing up: /onboarding shows once for it. */
 export const ONBOARDING_KEY = "pq_onboarding_pending";
@@ -31,6 +36,18 @@ const clerkMsg = (e: unknown, fallback = "Something went wrong. Try again.") => 
   const err = (e as { errors?: { code?: string; longMessage?: string; message?: string }[] })?.errors?.[0];
   return { code: err?.code, text: err?.longMessage ?? err?.message ?? fallback };
 };
+
+// Back from One last thing: don't reopen it until the page loads again.
+let pendingSignUpDismissed = false;
+const dismissPendingSignUp = () => { pendingSignUpDismissed = true; };
+
+type SignUpLike = NonNullable<ReturnType<typeof useSignUp>["signUp"]>;
+
+/** A sign-up with a verified email or a linked Apple / Google account, waiting only for its username. */
+function needsUsername(su: SignUpLike) {
+  if (su.status !== "missing_requirements" || !su.missingFields.includes("username")) return false;
+  return su.verifications.emailAddress.status === "verified" || su.verifications.externalAccount.status === "verified";
+}
 
 const safeRedirect = (r: string | undefined) => (r && r.startsWith("/") && !r.startsWith("//") ? r : "/parks");
 
@@ -63,11 +80,10 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [code, setCode] = useState("");
+  // A wrong or expired code (the code boxes show it); `shake` replays the shake.
+  const [codeError, setCodeError] = useState<"wrong" | "expired" | null>(null);
+  const [shake, setShake] = useState(0);
   // Create account
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [username, setUsername] = useState("");
-  const [userCheck, setUserCheck] = useState<{ u: string; available: boolean; reason?: string } | null>(null);
   const [email, setEmail] = useState("");
   const [newPw, setNewPw] = useState("");
   const [agreed, setAgreed] = useState(false);
@@ -79,20 +95,25 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     if (l?.identifier) setIdentifier(l.identifier);
   }, [initial]);
 
-  // The live "Available" check.
-  useEffect(() => {
-    const u = username.trim().toLowerCase();
-    if (u.length < 3) { setUserCheck(null); return; }
-    const t = setTimeout(() => {
-      fetch(`/api/username-available?u=${encodeURIComponent(u)}`)
-        .then(r => r.json())
-        .then((d: { available?: boolean; reason?: string }) => setUserCheck({ u, available: !!d.available, reason: d.reason }))
-        .catch(() => {});
-    }, 350);
-    return () => clearTimeout(t);
-  }, [username]);
+  // A sign-up left on One last thing (email verified, or Apple / Google
+  // linked) comes back to it: Clerk keeps it in this browser until it expires.
+  // Checked once, as soon as Clerk has loaded (state set during render).
+  const [resumeChecked, setResumeChecked] = useState(false);
+  if (!resumeChecked && suLoaded && signUp) {
+    setResumeChecked(true);
+    if (!pendingSignUpDismissed && needsUsername(signUp)) setStep("username");
+  }
 
-  const go = (s: AuthStep) => { setError(null); setStep(s); };
+  const go = (s: AuthStep) => { setError(null); setCodeError(null); setStep(s); };
+
+  // Wrong code: clear, shake, red boxes. Expired: say so and offer Resend.
+  const codeFailed = (err: unknown) => {
+    const m = clerkMsg(err, "That code didn't work.");
+    setCode("");
+    if (m.code === "form_code_incorrect") { setCodeError("wrong"); setShake(n => n + 1); }
+    else if (m.code === "verification_expired") setCodeError("expired");
+    else setError(m.text);
+  };
 
   const finishSignIn = () => {
     try { localStorage.setItem("pq_returning", "1"); localStorage.setItem(LAST_METHOD_KEY, "email"); } catch { /* blocked */ }
@@ -154,25 +175,22 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
       const res = await signIn!.attemptFirstFactor({ strategy: "email_code", code: value });
       if (res.status === "complete") { await setSIActive!({ session: res.createdSessionId }); finishSignIn(); }
     } catch (err) {
-      setError(clerkMsg(err, "That code didn't work.").text);
+      codeFailed(err);
     } finally {
       setBusy(null);
     }
   };
 
   const pwScore = strength(newPw);
-  const userOk = !!userCheck && userCheck.u === username.trim().toLowerCase() && userCheck.available;
-  const canCreate = userOk && /\S+@\S+\.\S+/.test(email) && newPw.length >= 8 && agreed;
+  const canCreate = /\S+@\S+\.\S+/.test(email) && newPw.length >= 8 && agreed;
 
   const createAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!suLoaded || !canCreate) return;
     setBusy("create"); setError(null);
     try {
-      await signUp!.create({
-        emailAddress: email.trim(), password: newPw, username: username.trim().toLowerCase(),
-        ...(firstName.trim() ? { firstName: firstName.trim() } : {}), ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
-      });
+      // The username comes after Verify (One last thing).
+      await signUp!.create({ emailAddress: email.trim(), password: newPw });
       await signUp!.prepareEmailAddressVerification({ strategy: "email_code" });
       setCode(""); go("verify");
     } catch (err) {
@@ -190,9 +208,11 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     try {
       const res = await signUp!.attemptEmailAddressVerification({ code: value });
       if (res.status === "complete") { await setSUActive!({ session: res.createdSessionId }); finishSignUp(); }
+      // Still needs the username: One last thing.
+      else if (res.status === "missing_requirements") go("username");
       else setError("Verification isn't finished yet. Try again.");
     } catch (err) {
-      setError(clerkMsg(err, "That code didn't work.").text);
+      codeFailed(err);
     } finally {
       setBusy(null);
     }
@@ -205,9 +225,31 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
         const f = signIn!.supportedFirstFactors?.find(x => x.strategy === "email_code");
         if (f && "emailAddressId" in f) await signIn!.prepareFirstFactor({ strategy: "email_code", emailAddressId: f.emailAddressId });
       }
-      setError(null);
+      setError(null); setCodeError(null);
     } catch (err) { setError(clerkMsg(err).text); }
   };
+
+  const codeEntry = (verify: (v: string) => void, differentEmail: AuthStep) => (
+    <>
+      <CodeBoxes
+        value={code}
+        onChange={v => { setCode(v); setCodeError(null); }}
+        onComplete={verify}
+        disabled={busy === "code"}
+        invalid={codeError === "wrong"}
+        shake={shake}
+      />
+      {codeError && (
+        <div role="alert" style={{ fontSize: 13.5, color: "#E5484D", margin: "10px 0 0" }}>
+          {codeError === "wrong" ? "That code didn't work. Check the latest email." : "That code has expired. Send a new one."}
+        </div>
+      )}
+      <button type="button" onClick={() => verify(code)} disabled={code.length < 6 || busy === "code"} style={{ ...primaryBtn, marginTop: 16, opacity: code.length < 6 ? 0.5 : 1 }}>
+        {busy === "code" ? "Checking…" : "Verify"}
+      </button>
+      <ResendLine onResend={resend} ready={codeError === "expired"} onDifferentEmail={() => { setCode(""); go(differentEmail); }} />
+    </>
+  );
 
   const terms = (
     <p style={{ fontSize: 12.5, lineHeight: "18px", color: "var(--ink-mute)", textAlign: "center", margin: "16px 0 0" }}>
@@ -215,8 +257,8 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     </p>
   );
   const errorLine = error && <div role="alert" style={{ fontSize: 13.5, color: "#E5484D", margin: "10px 0 0" }}>{error}</div>;
-  const back = (to: AuthStep) => (
-    <button type="button" onClick={() => go(to)} aria-label="Back" style={{ display: "inline-flex", alignItems: "center", gap: 2, marginBottom: 14, padding: "6px 10px 6px 4px", borderRadius: 16, border: "0.5px solid var(--hairline)", background: "var(--surface)", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>
+  const back = (to: AuthStep, before?: () => void) => (
+    <button type="button" onClick={() => { before?.(); go(to); }} aria-label="Back" style={{ display: "inline-flex", alignItems: "center", gap: 2, marginBottom: 14, padding: "6px 10px 6px 4px", borderRadius: 16, border: "0.5px solid var(--hairline)", background: "var(--surface)", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>
       <ChevronLeft size={17} /> Back
     </button>
   );
@@ -253,8 +295,7 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
         {step === "trust" ? (
           <>
             <Title title="Check your email" sub="We sent a code to confirm it's you signing in on this browser." />
-            <CodeBoxes value={code} onChange={v => { setCode(v); if (v.length === 6) verifyTrust(v); }} disabled={busy === "code"} />
-            <ResendLine onResend={resend} />
+            {codeEntry(verifyTrust, "email")}
           </>
         ) : (
           <form onSubmit={signInWithPassword}>
@@ -280,6 +321,19 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     );
   }
 
+  if (step === "username") {
+    return (
+      <div>
+        {/* Leaving keeps the sign-up: the next visit comes back here. */}
+        {back(last ? "returning" : "welcome", dismissPendingSignUp)}
+        <OneLastThing onDone={() => {
+          try { localStorage.setItem(LAST_METHOD_KEY, "email"); } catch { /* blocked */ }
+          onDone?.();
+        }} />
+      </div>
+    );
+  }
+
   if (step === "forgot") {
     return <ForgotPasswordForm initialEmail={identifier.includes("@") ? identifier : ""} onBack={() => go("email")} redirectTo={redirectTo ?? ""} />;
   }
@@ -290,9 +344,8 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
         {back(step === "verify" ? "create" : "welcome")}
         {step === "verify" ? (
           <>
-            <Title title="Check your email" sub={`Enter the 6-digit code we sent to ${email}.`} />
-            <CodeBoxes value={code} onChange={v => { setCode(v); if (v.length === 6) verifySignUp(v); }} disabled={busy === "code"} />
-            <ResendLine onResend={resend} spam />
+            <Title title="Check your email" sub={`Enter the 6-digit code we sent to ${email}. Check your spam folder if it's not there.`} />
+            {codeEntry(verifySignUp, "create")}
           </>
         ) : (
           <form onSubmit={createAccount}>
@@ -302,13 +355,6 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
               <ProviderButton provider="google" small busy={busy === "google"} onClick={() => oauth("google", "signup")} label="Google" />
             </div>
             <Divider label="or with email" />
-            <div style={{ display: "flex", gap: 8 }}>
-              <Input label="First name" value={firstName} onChange={setFirstName} autoComplete="given-name" optional />
-              <Input label="Last name" value={lastName} onChange={setLastName} autoComplete="family-name" optional />
-            </div>
-            <Input label="Username" value={username} onChange={v => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 30))} autoComplete="username"
-              hint={username.trim().length < 3 ? "3 or more letters, numbers or underscores" : !userCheck || userCheck.u !== username ? "Checking…" : userCheck.available ? "Available" : userCheck.reason ?? "Taken"}
-              hintTone={userOk ? "good" : userCheck && userCheck.u === username && !userCheck.available ? "bad" : undefined} />
             <Input label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
             <Input label="Password" type="password" value={newPw} onChange={setNewPw} autoComplete="new-password" hint={newPw ? ["Too short (8+ characters)", "Fair", "Good", "Strong", "Very strong"][pwScore] : "8 or more characters"} />
             {newPw && (
@@ -419,51 +465,201 @@ function ProviderButton({ provider, label, onClick, busy, small }: { provider: "
   );
 }
 
-/** Six boxes; typing, pasting and backspace move between them. */
-function CodeBoxes({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-  const set = (i: number, ch: string) => {
-    const digits = ch.replace(/\D/g, "");
-    if (digits.length > 1) { const v = digits.slice(0, 6); onChange(v); refs.current[Math.min(v.length, 5)]?.focus(); return; }
-    const arr = value.padEnd(6, " ").split("");
-    arr[i] = digits || " ";
-    const v = arr.join("").replace(/\s+$/, "").replace(/\s/g, "");
-    onChange(v);
-    if (digits && i < 5) refs.current[i + 1]?.focus();
+/**
+ * One last thing (v3.1): first and last name (optional, filled in when Apple
+ * or Google share them) and the username with its live check. Enter
+ * ParkQuest stays off until the name is available. Finishes a sign-up that's
+ * waiting for its username (email after Verify, or Apple / Google from
+ * /onboarding/username), or sets one on a signed-in account that has none.
+ */
+export function OneLastThing({ onDone }: { onDone?: () => void }) {
+  const router = useRouter();
+  const { user, isLoaded: userLoaded } = useUser();
+  const { signUp, setActive, isLoaded: suLoaded } = useSignUp();
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const check = useUsernameCheck(username, { first: firstName, last: lastName });
+
+  // Names from Apple or Google (or the account), once.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!userLoaded || !suLoaded || prefilled.current) return;
+    prefilled.current = true;
+    setFirstName(signUp?.firstName ?? user?.firstName ?? "");
+    setLastName(signUp?.lastName ?? user?.lastName ?? "");
+  }, [userLoaded, suLoaded, signUp, user]);
+
+  // GET /api/profile also creates the user_profiles row on its first call.
+  const ensureProfileCreated = async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if ((await fetch("/api/profile")).ok) return;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 600));
+    }
+    throw new Error("Couldn't finish setting up your profile. Try again.");
   };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (check.state !== "available" || busy) return;
+    setBusy(true); setError(null);
+    const names = {
+      ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
+      ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
+    };
+    try {
+      if (signUp?.status === "missing_requirements") {
+        const res = await signUp.update({ username: check.name, ...names });
+        if (res.status !== "complete" || !res.createdSessionId) { setError("Your account couldn't be finished. Try again."); return; }
+        await setActive!({ session: res.createdSessionId });
+      } else if (user) {
+        await user.update({ username: check.name, ...names });
+      } else {
+        router.replace("/");
+        return;
+      }
+      await ensureProfileCreated();
+      try { sessionStorage.setItem(ONBOARDING_KEY, "1"); localStorage.setItem("pq_returning", "1"); } catch { /* blocked */ }
+      onDone?.();
+      router.push("/onboarding");
+    } catch (err) {
+      // Taken since the check: show Taken with fresh suggestions.
+      if (isUsernameTaken(err)) check.retry();
+      else setError(err instanceof Error && !(err as { errors?: unknown }).errors ? err.message : clerkMsg(err).text);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ready = check.state === "available" && !busy;
   return (
-    <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-      {Array.from({ length: 6 }, (_, i) => (
-        <input
-          key={i}
-          ref={el => { refs.current[i] = el; }}
-          value={value[i] ?? ""}
-          onChange={e => set(i, e.target.value)}
-          onKeyDown={e => { if (e.key === "Backspace" && !value[i] && i > 0) refs.current[i - 1]?.focus(); }}
-          onPaste={e => { e.preventDefault(); set(i, e.clipboardData.getData("text")); }}
-          inputMode="numeric"
-          autoComplete={i === 0 ? "one-time-code" : "off"}
-          autoFocus={i === 0}
-          disabled={disabled}
-          aria-label={`Digit ${i + 1}`}
-          maxLength={6}
-          style={{ width: 0, flex: 1, height: 56, borderRadius: 12, textAlign: "center", fontSize: 24, fontWeight: 800, fontFamily: "inherit", color: "var(--ink)", background: "var(--surface)", border: "1px solid var(--hairline)", outline: "none" }}
-        />
-      ))}
+    <form onSubmit={submit}>
+      <Title title="One last thing." sub="Choose a username for your explorer profile." />
+      <div style={{ display: "flex", gap: 8 }}>
+        <Input label="First name" value={firstName} onChange={setFirstName} autoComplete="given-name" optional />
+        <Input label="Last name" value={lastName} onChange={setLastName} autoComplete="family-name" optional />
+      </div>
+      <UsernameField value={username} onChange={setUsername} check={check} autoFocus />
+      <button type="submit" disabled={!ready} style={{ ...primaryBtn, marginTop: 4, opacity: ready ? 1 : 0.5, cursor: ready ? "pointer" : "default" }}>
+        {busy ? "Finishing…" : "Enter ParkQuest →"}
+      </button>
+      {error && <div role="alert" style={{ fontSize: 13.5, color: "#E5484D", margin: "10px 0 0" }}>{error}</div>}
+    </form>
+  );
+}
+
+const CODE_CSS = `
+.pq-code-input::selection { background: transparent; }
+.pq-code-input:-webkit-autofill, .pq-code-input:autofill {
+  -webkit-box-shadow: 0 0 0 100px transparent inset !important;
+  -webkit-text-fill-color: transparent !important;
+  transition: background-color 600000s 0s;
+}
+@keyframes pq-code-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(2px); }
+}
+@media (prefers-reduced-motion: reduce) { .pq-code-row { animation: none !important; } }
+`;
+
+/**
+ * Six boxes drawn over one real, invisible field, so Safari and Chrome can
+ * fill the code from Mail or Messages (`one-time-code` on a single input).
+ * Never a password field, and never inside a password form. Pasted text
+ * keeps only its digits. Calls `onComplete` on the sixth digit.
+ */
+function CodeBoxes({ value, onChange, onComplete, disabled, invalid, shake }: {
+  value: string; onChange: (v: string) => void; onComplete: (v: string) => void;
+  disabled?: boolean; invalid?: boolean; shake: number;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const set = (raw: string) => {
+    const v = raw.replace(/\D/g, "").slice(0, 6);
+    onChange(v);
+    if (v.length === 6) onComplete(v);
+  };
+  // A wrong code clears the boxes: focus goes back to the first.
+  useEffect(() => { if (shake) ref.current?.focus(); }, [shake]);
+  // The caret always sits after the last digit.
+  const toEnd = () => { const el = ref.current; if (el) el.setSelectionRange(el.value.length, el.value.length); };
+  return (
+    <div style={{ position: "relative" }}>
+      <style>{CODE_CSS}</style>
+      <div
+        key={shake}
+        className="pq-code-row"
+        aria-hidden
+        style={{ display: "flex", gap: 8, justifyContent: "space-between", animation: shake ? "pq-code-shake 0.42s ease" : undefined }}
+      >
+        {Array.from({ length: 6 }, (_, i) => {
+          const active = focused && !disabled && i === Math.min(value.length, 5);
+          return (
+            <span key={i} style={{
+              flex: 1, minWidth: 0, height: 56, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 24, fontWeight: 800, color: "var(--ink)", background: "var(--surface)",
+              border: invalid ? "1.5px solid #E5484D" : active ? "1.5px solid var(--primary)" : "1px solid var(--hairline)",
+              opacity: disabled ? 0.6 : 1,
+            }}>
+              {value[i] ?? ""}
+            </span>
+          );
+        })}
+      </div>
+      <input
+        ref={ref}
+        className="pq-code-input"
+        type="text"
+        name="code"
+        value={value}
+        onChange={e => set(e.target.value)}
+        onPaste={e => { e.preventDefault(); set(e.clipboardData.getData("text")); }}
+        onFocus={() => { setFocused(true); toEnd(); }}
+        onBlur={() => setFocused(false)}
+        onSelect={toEnd}
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        maxLength={6}
+        autoFocus
+        disabled={disabled}
+        aria-label="Verification code, 6 digits"
+        aria-invalid={invalid || undefined}
+        style={{
+          position: "absolute", inset: 0, width: "100%", height: "100%", boxSizing: "border-box",
+          margin: 0, padding: 0, border: 0, outline: "none", background: "transparent",
+          color: "transparent", caretColor: "transparent", fontSize: 16, letterSpacing: "-0.5em",
+          cursor: "text",
+        }}
+      />
     </div>
   );
 }
 
-function ResendLine({ onResend, spam }: { onResend: () => void; spam?: boolean }) {
-  const [sent, setSent] = useState(false);
+/** "Didn't get it? Resend in 0:42", then Resend code; and Use a different email. */
+function ResendLine({ onResend, ready, onDifferentEmail }: { onResend: () => Promise<void> | void; ready?: boolean; onDifferentEmail: () => void }) {
+  const [left, setLeft] = useState(60);
+  useEffect(() => {
+    if (left <= 0) return;
+    const t = setTimeout(() => setLeft(l => l - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  const canResend = left <= 0 || ready;
   return (
-    <p style={{ fontSize: 14, color: "var(--ink-soft)", margin: "14px 0 0" }}>
-      Didn&apos;t get it?{" "}
-      <button type="button" disabled={sent} onClick={() => { onResend(); setSent(true); setTimeout(() => setSent(false), 30000); }} style={inlineLink}>
-        {sent ? "Sent again" : "Resend code"}
-      </button>
-      {spam && " · check your spam folder"}
-    </p>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", fontSize: 14, color: "var(--ink-soft)", margin: "14px 0 0" }}>
+      <span>
+        Didn&apos;t get it?{" "}
+        {canResend
+          ? <button type="button" onClick={async () => { setLeft(60); await onResend(); }} style={inlineLink}>Resend code</button>
+          : <span style={{ fontVariantNumeric: "tabular-nums" }}>Resend in 0:{String(left).padStart(2, "0")}</span>}
+      </span>
+      <button type="button" onClick={onDifferentEmail} style={inlineLink}>Use a different email</button>
+    </div>
   );
 }
 
