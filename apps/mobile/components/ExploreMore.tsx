@@ -380,7 +380,7 @@ function FillPassport() {
           onPress={() => router.push('/(modals)/log-visit' as never)}
           accessibilityRole="button"
         >
-          <Ionicons name="add" size={22} color={CREAM} />
+          <Ionicons name="add" size={22} color={CREAM} style={styles.fillBtnIcon} />
           <Text style={styles.fillBtnText}>Add past trips</Text>
         </TouchableOpacity>
       </LinearGradient>
@@ -451,9 +451,13 @@ const styles = StyleSheet.create({
   fillKicker: { fontSize: 14, fontWeight: '600', color: 'rgba(255,251,241,0.72)' },
   fillTitle: { fontSize: 25, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6, color: CREAM },
   fillBody: { fontSize: 16, lineHeight: 23, color: 'rgba(255,251,241,0.8)' },
+  // The plus's ink sits 22 from the left, as the text's end does from the
+  // right, and 6 from the text (Dan, Dec 11). Its glyph has about 3.5 of
+  // empty box on each side, which the margin and gap take back.
   fillBtn: {
     marginTop: 8, height: 50, borderRadius: 25, paddingHorizontal: 22, alignSelf: 'flex-start',
-    flexDirection: 'row', alignItems: 'center', gap: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 2,
   },
+  fillBtnIcon: { marginLeft: -3.5 },
   fillBtnText: { fontSize: 17, fontWeight: '700', color: CREAM },
 });
