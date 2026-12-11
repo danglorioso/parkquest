@@ -252,7 +252,7 @@ export function PassportFace({
 
           <View style={st.holderText}>
             <Text style={st.label} numberOfLines={1} ellipsizeMode="clip">
-              PASSPORT · PASSEPORT · PASAPORTE
+              PARKQUEST PASSPORT
             </Text>
             <Text style={st.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {name ?? 'Explorer'}

@@ -142,7 +142,7 @@ Companion to `parkquest-redesign-sync-spec.md` and `parkquest-interactions-to-ke
       - The logo mountain is engraved: an outline with fine wavy hatching inside and snowcap contour lines under the peaks.
       - The sun is a small spirograph (hypotrochoid) rosette, with fine concentric rings radiating from it across the sky.
       - Wavy engraved water lines sit below the mountain.
-  - **Label:** "PASSPORT · PASSEPORT · PASAPORTE" on one line only (about 8.5px, 0.7 tracking).
+  - **Label:** "PARKQUEST PASSPORT" on one line (about 8.5px, 0.7 tracking), in place of "PASSPORT · PASSEPORT · PASAPORTE" (Dan, Dec 11).
   - **Name:** solid cream, 28px, weight 800, the most prominent text on the card. Below it, "@handle" only: no friend count.
   - **Stats:** National Parks N/64, Park Areas N, Badges N. No state count. The numbers use the holographic foil gradient at 24px.
   - **"/64":** smaller and muted, with the **same gap on both sides of the slash** (16 / 64), a thin gap rather than a full space.

@@ -196,7 +196,7 @@ export function PassportCard({
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, color: CREAM_SOFT, whiteSpace: "nowrap", overflow: "hidden" }}>
-                PASSPORT · PASSEPORT · PASAPORTE
+                PARKQUEST PASSPORT
               </div>
               <div style={{
                 fontSize: 32, fontWeight: 800, letterSpacing: -0.9, lineHeight: 1.15, color: CREAM,
