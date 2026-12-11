@@ -21,11 +21,12 @@ import { fullStateName } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
-import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { ColumnWidthContext, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail } from '@/lib/responsive';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
-import { ExploreMore } from '@/components/ExploreMore';
+import { ExploreFillPassport, ExploreMore } from '@/components/ExploreMore';
 import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -752,6 +753,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const loadDataRef = useRef(loadData);
   loadDataRef.current = loadData;
   const flatListRef = useRef<FlatList>(null);
+  // iPad, wide enough: Explore's right rail (lib/responsive.ts).
+  const contentW = useContentWidth();
+  const exploreRail = useExploreRail();
+  const mainColumnW = contentW - EXPLORE_RAIL_W;
+  const [railTop, setRailTop] = useState(0);
   useScrollToTop(flatListRef);
 
   const fetchLocation = useCallback(async () => {
@@ -925,19 +931,46 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       {/* Explore (v3 redesign): the greeting and the top card, then the
           interests check-in, Picked for you and Collections, above the park
           list. The designation pages reuse this screen without them. */}
-      {!onlyType && (
-        <ExploreTop parks={parks} visits={visits} loaded={!loading} userLocation={userLocation} />
-      )}
-      {!onlyType && (
-        <ExploreSections
-          parks={parks}
-          visits={visits}
-          userLocation={userLocation}
-          primary={primary}
-          onVisitsChanged={() => loadDataRef.current()}
-        />
-      )}
-      {!onlyType && <ExploreMore parks={parks} visits={visits} />}
+      {!onlyType && (exploreRail ? (
+        // iPad, wide enough: the main column, and the rail on the right
+        // (lib/responsive.ts) starting level with the Sixty-Four card.
+        <View style={styles.exploreRow}>
+          <ColumnWidthContext.Provider value={mainColumnW}>
+            <View style={{ width: mainColumnW }}>
+              <ExploreTop
+                parks={parks}
+                visits={visits}
+                loaded={!loading}
+                userLocation={userLocation}
+                onHeaderHeight={h => { if (h !== railTop) setRailTop(h); }}
+              />
+              <ExploreSections
+                parks={parks}
+                visits={visits}
+                userLocation={userLocation}
+                primary={primary}
+                onVisitsChanged={() => loadDataRef.current()}
+              />
+              <ExploreFillPassport visits={visits} />
+            </View>
+          </ColumnWidthContext.Provider>
+          <View style={[styles.exploreRail, { paddingTop: railTop + 12 }]}>
+            <ExploreMore parks={parks} visits={visits} rail />
+          </View>
+        </View>
+      ) : (
+        <>
+          <ExploreTop parks={parks} visits={visits} loaded={!loading} userLocation={userLocation} />
+          <ExploreSections
+            parks={parks}
+            visits={visits}
+            userLocation={userLocation}
+            primary={primary}
+            onVisitsChanged={() => loadDataRef.current()}
+          />
+          <ExploreMore parks={parks} visits={visits} />
+        </>
+      ))}
 
       {/* Page header */}
       <View style={[styles.header, !onlyType && styles.listHeader]}>
@@ -1153,6 +1186,8 @@ const styles = StyleSheet.create({
   },
   // Under Explore's top card: a section header, not the page title.
   listHeader: { paddingTop: 22, paddingBottom: 10 },
+  exploreRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  exploreRail: { width: EXPLORE_RAIL_W, paddingLeft: EXPLORE_RAIL_PAD.left, paddingRight: EXPLORE_RAIL_PAD.right },
   sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
   title: {
     fontSize: 30,

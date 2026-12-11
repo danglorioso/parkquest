@@ -58,8 +58,16 @@ export function useTopInset() {
 export function useContentWidth() {
   const { width } = useWindowDimensions();
   const tab = useTabInsets();
+  const column = useContext(ColumnWidthContext);
+  if (column != null) return column;
   return tab ? width - tab.left - tab.right : width;
 }
+
+/**
+ * A narrower column inside a tab page: useContentWidth() returns this width
+ * for everything under it (Explore's main column beside its iPad rail).
+ */
+export const ColumnWidthContext = createContext<number | null>(null);
 
 // Map (v3 redesign, iPad): the park sheet is a column on the left when the
 // map has room for it beside the column (440pt + 16pt inset, and at least

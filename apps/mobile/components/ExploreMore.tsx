@@ -15,11 +15,15 @@ import { fullStateName } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W } from '@/lib/responsive';
 
 // The bottom of Explore (v3 redesign; Dan, Dec 5), between Collections and
 // All parks: your recent trips, what's trending in the community, and, while
 // your passport is still thin, a nudge to add the trips from before
-// ParkQuest.
+// ParkQuest. On a wide iPad (useExploreRail) the first three are a rail on
+// the right instead, laid out like the web's (components/explore/ExploreRail):
+// trips two across, Great in {month}, and Trending stacked. The nudge then
+// stays in the main column (ExploreFillPassport).
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const H_PAD = 20;
@@ -32,6 +36,11 @@ const FILL_UNTIL = 10;
 // Trending: the newest public posts, most liked and discussed first, with
 // older ones counting for less (no hard cutoff: the community is still small).
 const TREND_MAX = 6;
+// In the iPad rail: four trips (two rows of two) and three posts, as on the web.
+const RAIL_TRIPS = 4;
+const RAIL_TRENDS = 3;
+const RAIL_INNER = EXPLORE_RAIL_W - EXPLORE_RAIL_PAD.left - EXPLORE_RAIL_PAD.right;
+const RAIL_TRIP_W = (RAIL_INNER - 10) / 2;
 
 /** A post as /api/feed returns it (only what the card needs). Visit posts keep
  *  their words on the visit, so the card falls back to its highlight or title. */
@@ -68,25 +77,39 @@ interface TripVisit {
   cover_photo?: string | null;
 }
 
-export function ExploreMore({ parks, visits }: { parks: ExplorePark[]; visits: TripVisit[] }) {
+const loggedOf = (visits: TripVisit[]) => visits.filter(v => !v.is_bucket_list && v.visited_date);
+
+export function ExploreMore({ parks, visits, rail = false }: {
+  parks: ExplorePark[];
+  visits: TripVisit[];
+  /** The iPad rail: trips, Great in {month} and Trending only, laid out for a narrow column. */
+  rail?: boolean;
+}) {
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
-  const logged = useMemo(() => visits.filter(v => !v.is_bucket_list && v.visited_date), [visits]);
+  const logged = useMemo(() => loggedOf(visits), [visits]);
   const parkCount = useMemo(() => new Set(logged.map(v => v.park_code)).size, [logged]);
 
   return (
-    <View style={styles.wrap}>
-      <RecentTrips trips={logged} byCode={byCode} />
-      <GreatNowSection byCode={byCode} />
-      <Trending byCode={byCode} />
-      {parkCount < FILL_UNTIL && <FillPassport />}
+    <View style={rail ? styles.railWrap : styles.wrap}>
+      <RecentTrips trips={logged} byCode={byCode} rail={rail} />
+      <GreatNowSection byCode={byCode} rail={rail} />
+      <Trending byCode={byCode} rail={rail} />
+      {!rail && parkCount < FILL_UNTIL && <FillPassport />}
     </View>
   );
 }
 
-function SectionHead({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) {
+/** The passport nudge on its own, for the main column when Explore has its iPad rail. */
+export function ExploreFillPassport({ visits }: { visits: TripVisit[] }) {
+  const parkCount = useMemo(() => new Set(loggedOf(visits).map(v => v.park_code)).size, [visits]);
+  if (parkCount >= FILL_UNTIL) return null;
+  return <View style={styles.wrap}><FillPassport /></View>;
+}
+
+function SectionHead({ title, link, onLink, rail }: { title: string; link?: string; onLink?: () => void; rail?: boolean }) {
   const { primary } = useColors();
   return (
-    <View style={styles.head}>
+    <View style={[styles.head, rail && styles.railPad0]}>
       <Text style={styles.title}>{title}</Text>
       {link && (
         <TouchableOpacity onPress={onLink} hitSlop={10} activeOpacity={0.6}>
@@ -99,64 +122,71 @@ function SectionHead({ title, link, onLink }: { title: string; link?: string; on
 
 // ── Your recent trips ─────────────────────────────────────────────────────────
 
-function RecentTrips({ trips, byCode }: { trips: TripVisit[]; byCode: Map<string, ExplorePark> }) {
+function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
   const recent = useMemo(
     () => [...trips]
       .filter(v => v.id != null)
       .sort((a, b) => (b.visited_date ?? '').localeCompare(a.visited_date ?? ''))
-      .slice(0, 8),
-    [trips],
+      .slice(0, rail ? RAIL_TRIPS : 8),
+    [trips, rail],
   );
   if (!recent.length) return null;
+
+  const cards = recent.map(v => {
+    const park = byCode.get(v.park_code);
+    const photoCount = v.photos?.length ?? 0;
+    // Your own photo first (the cover, else the first), then the park's.
+    const src = v.cover_photo ?? v.photos?.[0] ?? npsImage(park?.image_url ?? null);
+    return (
+      <TouchableOpacity
+        key={v.id}
+        style={[styles.trip, rail && { width: RAIL_TRIP_W }]}
+        activeOpacity={0.85}
+        onPress={() => router.push(`/profile/journal/${v.id}` as never)}
+        accessibilityRole="button"
+        accessibilityLabel={`${park ? shortPark(park.name) : v.park_code}, ${fmtDate(v.visited_date, v.visited_date_precision)}`}
+      >
+        <View style={[styles.tripPhoto, rail && styles.railTripPhoto, { backgroundColor: parkColor(v.park_code) }]}>
+          {src ? (
+            <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+          ) : null}
+          {photoCount > 0 && (
+            <View style={styles.photoChip}>
+              <Ionicons name="image-outline" size={12} color={CREAM} />
+              <Text style={styles.photoChipText}>{photoCount}</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.tripBody}>
+          <Text style={styles.tripName} numberOfLines={1}>{park ? shortPark(park.name) : v.park_code}</Text>
+          <Text style={styles.tripDate} numberOfLines={1}>{fmtDate(v.visited_date, v.visited_date_precision)}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  });
 
   return (
     <View style={styles.section}>
       <SectionHead
         title="Your recent trips"
         link="Journal"
+        rail={rail}
         onLink={() => router.navigate({ pathname: '/profile', params: { tab: 'journal', at: String(Date.now()) } } as never)}
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={TRIP_W + GAP}
-        decelerationRate="fast"
-        contentContainerStyle={styles.rail}
-      >
-        {recent.map(v => {
-          const park = byCode.get(v.park_code);
-          const photoCount = v.photos?.length ?? 0;
-          // Your own photo first (the cover, else the first), then the park's.
-          const src = v.cover_photo ?? v.photos?.[0] ?? npsImage(park?.image_url ?? null);
-          return (
-            <TouchableOpacity
-              key={v.id}
-              style={styles.trip}
-              activeOpacity={0.85}
-              onPress={() => router.push(`/profile/journal/${v.id}` as never)}
-              accessibilityRole="button"
-              accessibilityLabel={`${park ? shortPark(park.name) : v.park_code}, ${fmtDate(v.visited_date, v.visited_date_precision)}`}
-            >
-              <View style={[styles.tripPhoto, { backgroundColor: parkColor(v.park_code) }]}>
-                {src ? (
-                  <Image source={{ uri: src }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
-                ) : null}
-                {photoCount > 0 && (
-                  <View style={styles.photoChip}>
-                    <Ionicons name="image-outline" size={12} color={CREAM} />
-                    <Text style={styles.photoChipText}>{photoCount}</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.tripBody}>
-                <Text style={styles.tripName} numberOfLines={1}>{park ? shortPark(park.name) : v.park_code}</Text>
-                <Text style={styles.tripDate} numberOfLines={1}>{fmtDate(v.visited_date, v.visited_date_precision)}</Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      {rail ? (
+        <View style={styles.railTrips}>{cards}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={TRIP_W + GAP}
+          decelerationRate="fast"
+          contentContainerStyle={styles.rail}
+        >
+          {cards}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -166,7 +196,7 @@ function RecentTrips({ trips, byCode }: { trips: TripVisit[]; byCode: Map<string
 
 let greatCache: GreatNow | null = null;
 
-function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
+function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
   const { accent } = useColors();
   const [data, setData] = useState<GreatNow | null>(greatCache);
@@ -194,11 +224,11 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
 
   return (
     <View style={styles.section}>
-      <View style={styles.head}>
+      <View style={[styles.head, rail && styles.railPad0]}>
         <Text style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
         <Text style={styles.headNote}>This week</Text>
       </View>
-      <View style={styles.greatCard}>
+      <View style={[styles.greatCard, rail && styles.railPad0]}>
         {picks.map((g, i) => {
           const park = byCode.get(g.park_code)!;
           const state = fullStateName(park.states.split(',')[0]?.trim());
@@ -212,7 +242,7 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
               accessibilityRole="button"
               accessibilityLabel={`${shortPark(park.name)}, ${sub}, highs around ${g.high}, lows around ${g.low}`}
             >
-              <View style={[styles.greatThumb, { backgroundColor: parkColor(g.park_code) }]}>
+              <View style={[styles.greatThumb, rail && styles.railGreatThumb, { backgroundColor: parkColor(g.park_code) }]}>
                 {park.image_url ? (
                   <Image source={{ uri: npsImage(park.image_url) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
                 ) : null}
@@ -232,7 +262,7 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
 
 // ── Trending in the community ─────────────────────────────────────────────────
 
-function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
+function Trending({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: boolean }) {
   const { primary } = useColors();
   const router = useRouter();
   // SVG can't take a dynamic color, so the faint stamp gets the ink as a hex.
@@ -269,56 +299,62 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
 
   if (!posts || posts.length < 2) return null;
 
+  const cards = (rail ? posts.slice(0, RAIL_TRENDS) : posts).map(p => {
+    const park = p.park_code ? byCode.get(p.park_code) : undefined;
+    const name = p.display_name || p.username || 'Explorer';
+    const parkName = shortPark(park?.name ?? p.park_name ?? '');
+    return (
+      <TouchableOpacity
+        key={p.id}
+        style={[styles.trend, rail && styles.railTrend]}
+        activeOpacity={0.85}
+        onPress={() => router.push(`/p/${p.id}` as never)}
+        accessibilityRole="button"
+        accessibilityLabel={`${name} at ${parkName}: ${postText(p)}`}
+      >
+        {/* The park's stamp, faint, behind the post. */}
+        {park && (
+          <View style={styles.trendStamp} pointerEvents="none">
+            <ParkStamp
+              parkCode={park.park_code}
+              name={park.name}
+              states={park.states}
+              colorIdx={stampSeed(park.park_code)}
+              size={150}
+              inkColor={stampInk}
+              idSuffix="trend"
+            />
+          </View>
+        )}
+        <View style={styles.trendWho}>
+          <Avatar url={p.avatar_url} name={name} size={32} />
+          <Text style={styles.trendName} numberOfLines={1}>{name}</Text>
+        </View>
+        <Text style={[styles.trendCaption, rail && styles.railTrendCaption]} numberOfLines={2}>{postText(p)}</Text>
+        <View style={styles.trendPark}>
+          <Ionicons name="location-outline" size={15} color={primary} />
+          <Text style={[styles.trendParkName, { color: primary }]} numberOfLines={1}>{parkName}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  });
+
   return (
     <View style={styles.section}>
-      <SectionHead title="Trending in the community" link="Feed" onLink={() => router.navigate('/(tabs)/feed' as never)} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={TREND_W + GAP}
-        decelerationRate="fast"
-        contentContainerStyle={styles.rail}
-      >
-        {posts.map(p => {
-          const park = p.park_code ? byCode.get(p.park_code) : undefined;
-          const name = p.display_name || p.username || 'Explorer';
-          const parkName = shortPark(park?.name ?? p.park_name ?? '');
-          return (
-            <TouchableOpacity
-              key={p.id}
-              style={styles.trend}
-              activeOpacity={0.85}
-              onPress={() => router.push(`/p/${p.id}` as never)}
-              accessibilityRole="button"
-              accessibilityLabel={`${name} at ${parkName}: ${postText(p)}`}
-            >
-              {/* The park's stamp, faint, behind the post. */}
-              {park && (
-                <View style={styles.trendStamp} pointerEvents="none">
-                  <ParkStamp
-                    parkCode={park.park_code}
-                    name={park.name}
-                    states={park.states}
-                    colorIdx={stampSeed(park.park_code)}
-                    size={150}
-                    inkColor={stampInk}
-                    idSuffix="trend"
-                  />
-                </View>
-              )}
-              <View style={styles.trendWho}>
-                <Avatar url={p.avatar_url} name={name} size={32} />
-                <Text style={styles.trendName} numberOfLines={1}>{name}</Text>
-              </View>
-              <Text style={styles.trendCaption} numberOfLines={2}>{postText(p)}</Text>
-              <View style={styles.trendPark}>
-                <Ionicons name="location-outline" size={15} color={primary} />
-                <Text style={[styles.trendParkName, { color: primary }]} numberOfLines={1}>{parkName}</Text>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <SectionHead title="Trending in the community" link="Feed" rail={rail} onLink={() => router.navigate('/(tabs)/feed' as never)} />
+      {rail ? (
+        <View style={styles.railTrends}>{cards}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={TREND_W + GAP}
+          decelerationRate="fast"
+          contentContainerStyle={styles.rail}
+        >
+          {cards}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -386,6 +422,16 @@ const styles = StyleSheet.create({
   trendCaption: { fontSize: 15, lineHeight: 21, color: C.inkSoft, minHeight: 42 },
   trendPark: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   trendParkName: { flexShrink: 1, fontSize: 15, fontWeight: '700' },
+
+  // The iPad rail (ExploreMore rail): its column has its own padding.
+  railWrap: { gap: 26 },
+  railPad0: { paddingHorizontal: 0, marginHorizontal: 0 },
+  railTrips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  railTripPhoto: { height: 92 },
+  railTrends: { gap: 10 },
+  railTrend: { width: 'auto', padding: 14, gap: 8 },
+  railTrendCaption: { fontSize: 14, lineHeight: 19, minHeight: 0 },
+  railGreatThumb: { width: 46, height: 46, borderRadius: 12 },
 
   greatCard: {
     marginHorizontal: H_PAD, borderRadius: 20, overflow: 'hidden',

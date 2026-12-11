@@ -273,12 +273,14 @@ function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, st
   );
 }
 
-export function ExploreTop({ parks, visits, loaded, userLocation }: {
+export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight }: {
   parks: ExplorePark[];
   visits: ExploreVisit[];
   /** Parks and your visits have loaded (or failed). */
   loaded: boolean;
   userLocation: { lat: number; lng: number } | null;
+  /** The date and greeting's height, so the iPad rail can start level with the card below them. */
+  onHeaderHeight?: (h: number) => void;
 }) {
   const router = useRouter();
   const { user } = useUser();
@@ -387,7 +389,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation }: {
     <View style={styles.wrap}>
       {/* The bell and avatar sit beside the date, so the greeting gets the
           full width: a 28-character line doesn't fit next to them at 31pt. */}
-      <View style={styles.header}>
+      <View style={styles.header} onLayout={onHeaderHeight ? e => onHeaderHeight(Math.round(e.nativeEvent.layout.height)) : undefined}>
         <View style={styles.headerRow}>
           <Text style={styles.date}>{dateLine}</Text>
           {/* iPad: the sidebar has the bell and you (components/PadSidebar.tsx). */}
