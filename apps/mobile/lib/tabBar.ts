@@ -6,11 +6,12 @@ const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
 // iPad (v3 redesign; Dan, Dec 11: the design's sidebar, not Apple's): the tab
 // bar is replaced by a floating Liquid Glass sidebar on the left
-// (components/PadSidebar.tsx), 244pt wide and 12pt in from the edges, with
+// (components/PadSidebar.tsx), 272pt wide and 12pt in from the edges, with
 // search, Log a visit, the tabs, Your passport and you. Narrow windows (Split
 // View, Slide Over, small Stage Manager windows) get the same sidebar as an
-// icon rail.
-export const SIDEBAR_W = 244;
+// icon rail. The design drew it 244pt on an 11" iPad; Dan, Dec 11: a bit
+// wider.
+export const SIDEBAR_W = 272;
 export const RAIL_W = 64;
 export const SIDEBAR_INSET = 12;
 // Below this the sidebar is a rail (parkquest-design-details.md: "at ≥700pt").
@@ -62,8 +63,9 @@ export function useContentWidth() {
 
 // Map (v3 redesign, iPad): the park sheet is a column on the left when the
 // map has room for it beside the column (440pt + 16pt inset, and at least
-// about 300pt of map); otherwise it's the iPhone half sheet.
-const SIDE_PANEL_MIN_WIDTH = 760;
+// about 280pt of map, so a 13" iPad in portrait keeps it beside the 272pt
+// sidebar); otherwise it's the iPhone half sheet.
+const SIDE_PANEL_MIN_WIDTH = 740;
 
 /** True when the map's park sheet is the iPad side column. */
 export function useMapSidePanel() {

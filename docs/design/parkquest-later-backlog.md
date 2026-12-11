@@ -159,7 +159,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 
 ## iPad sidebar  (owner decision, Dec 4, 2026: "top bar now, sidebar later"; Dec 10: Apple's sidebar; Dec 11: the design's)
 
-- **The design:** at ≥700pt a floating 244pt Liquid Glass sidebar replaces the tab bar: logo + bell, Search, Log a visit, Explore / Map / Feed / You, a Your passport group (Journal, Badges, Plans with counts), and the avatar + settings.
+- **The design:** at ≥700pt a floating 244pt Liquid Glass sidebar (272pt in the app since Dec 11, Dan: a bit wider) replaces the tab bar: logo + bell, Search, Log a visit, Explore / Map / Feed / You, a Your passport group (Journal, Badges, Plans with counts), and the avatar + settings.
 - **Dec 10 (PR #24):** Apple's own sidebar, with the tabs only. Dan, Dec 11: it left out most of the design's parts.
 - **Done (Dec 11, branch `redesign-v3-ipad-design-sidebar`):** the design's sidebar, `components/PadSidebar.tsx`. iPad uses the JavaScript tab navigator (expo-router `Tabs`) with the sidebar as its tab bar, because Apple's sidebar can't hold Search, Log a visit, Your passport or you, and NativeTabs can't hide its bar. iPhone keeps NativeTabs. Below 700pt (Split View, Slide Over) the sidebar is an icon rail. Counts come from `lib/sidebarCounts.ts` (the You page updates them too). The bell and avatar leave the page headers on iPad, and the floating + is gone there.
 - **Plans** isn't in the sidebar yet: the Plans tab has no screen (session 44 decision). The web sidebar leaves it out too.

@@ -161,7 +161,7 @@ Companion to `parkquest-redesign-sync-spec.md` and `parkquest-interactions-to-ke
 - **Admin editor:** the badge editor needs an icon picker from this line-icon set in place of the emoji field.
 
 ## iPad (page: "ParkQuest iPad")
-- Not a stretched iPhone: at ≥700pt width (`lib/responsive.ts`) the tab bar is replaced by a floating Liquid Glass **sidebar** (244pt, 12pt inset): logo + bell, Search, orange "Log a visit", Explore / Map / Feed / You, then a YOUR PASSPORT group (Journal, Badges, Plans with counts), and the avatar + settings at the bottom. No duplicate Sixty-Four card or bell/avatar in page headers.
+- Not a stretched iPhone: at ≥700pt width (`lib/responsive.ts`) the tab bar is replaced by a floating Liquid Glass **sidebar** (244pt in the design, 272pt in the app since Dec 11; 12pt inset): logo + bell, Search, orange "Log a visit", Explore / Map / Feed / You, then a YOUR PASSPORT group (Journal, Badges, Plans with counts), and the avatar + settings at the bottom. No duplicate Sixty-Four card or bell/avatar in page headers.
 - Explore: two columns (main + 330pt rail with Recent trips, Seasonal, Trending). Feed: 2-column post grid. You: passport + groups in a 380pt left column, tabs + 5-column stamp grid on the right.
 - Map is full-bleed behind the sidebar. Tapping a park opens a 440pt floating panel (16pt inset, below the status bar) instead of the half-sheet; the map pans so the selected park stays visible to the right of the panel. The iPhone half-sheet → full parallax stays iPhone-only.
 - Full park page (from Explore/Feed): hero full width, body in a centered 760pt reading column; bottom action bar matches that column.
