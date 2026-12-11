@@ -461,7 +461,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
           full width: a 28-character line doesn't fit next to them at 31pt. */}
       <View style={styles.header} onLayout={onHeaderHeight ? e => onHeaderHeight(Math.round(e.nativeEvent.layout.height)) : undefined}>
         <View style={styles.headerRow}>
-          <Text style={styles.date}>{dateLine}</Text>
+          <Text style={[styles.date, styles.drop]}>{dateLine}</Text>
           {/* iPad: the sidebar has the bell and you (components/PadSidebar.tsx). */}
           {!IS_PAD && (
             <View style={styles.headerBtns}>
@@ -472,13 +472,15 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
             </View>
           )}
         </View>
-        {greetingParts ? (
-          <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
-        ) : (
-          <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {greeting ?? ' '}
-          </Text>
-        )}
+        <View style={styles.drop}>
+          {greetingParts ? (
+            <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
+          ) : (
+            <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {greeting ?? ' '}
+            </Text>
+          )}
+        </View>
       </View>
       {badgeOpen && nearBadge && <BadgeLightbox badge={nearBadge} onClose={() => setBadgeOpen(false)} />}
       {stampPark && (
@@ -534,6 +536,9 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  // The date and greeting sit 6 lower than their place in the layout, closer
+  // to the card below, while the bell, avatar and card stay put (Dan, Dec 11).
+  drop: { top: 6 },
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },
