@@ -1,7 +1,8 @@
 """Crops the rendered layers into the app's launch screen assets.
 
 - assets/splash/<device>/*: the layers LoadingScreen stacks (bg, ring, sun glow,
-  sun, peaks, wordmark), plus layout.json with where each one sits on the canvas.
+  sun, peaks, the four mountain-light overlays and the snow cap, meadow and
+  river above them, wordmark), plus layout.json with where each one sits on the canvas.
 - ios/.../SplashScreen.imageset: the native launch image, made by stacking the
   same layers, so the overlay's first frame matches it.
 """
@@ -17,18 +18,21 @@ GEO = {
     'pad': dict(scale=2, w=1376, h=1376, emb=300, cx=688, cy=560, native='SplashScreen-pad@2x.png'),
 }
 CLIP = 0.346  # the sun's clip circle, as a fraction of the emblem size
+# Emblem layers the native image leaves out: the mountain-light overlays start
+# at zero, and "top" is already part of "front".
+EMBLEM_EXTRA = ['lightL', 'shadeL', 'shadeR', 'glowR', 'top']
 
 layout = {}
 for dev, g in GEO.items():
     sc = g['scale']
-    L = {k: Image.open(f'{RENDERED}/{dev}-{k}.png').convert('RGBA') for k in ['bg', 'back', 'front', 'glow', 'core', 'words']}
+    L = {k: Image.open(f'{RENDERED}/{dev}-{k}.png').convert('RGBA') for k in ['bg', 'back', 'front', 'glow', 'core', 'words'] + EMBLEM_EXTRA}
     W, H = g['w'] * sc, g['h'] * sc
     assert all(im.size == (W, H) for im in L.values()), {k: im.size for k, im in L.items()}
     x0, y0, size = (g['cx'] - g['emb'] / 2) * sc, (g['cy'] - g['emb'] / 2) * sc, g['emb'] * sc
     assert x0 == int(x0) and y0 == int(y0) and size == int(size), 'emblem box must be pixel aligned'
     x0, y0, size = int(x0), int(y0), int(size)
     box = (x0, y0, x0 + size, y0 + size)
-    for k in ['back', 'front', 'glow', 'core']:
+    for k in ['back', 'front', 'glow', 'core'] + EMBLEM_EXTRA:
         bb = L[k].split()[3].getbbox()
         assert bb and bb[0] >= box[0] and bb[1] >= box[1] and bb[2] <= box[2] and bb[3] <= box[3], (dev, k, bb, box)
     wb = L['words'].split()[3].getbbox()
@@ -36,7 +40,7 @@ for dev, g in GEO.items():
 
     os.makedirs(f'{ASSETS}/{dev}', exist_ok=True)
     L['bg'].convert('RGB').save(f'{ASSETS}/{dev}/bg.jpg', quality=92, subsampling=0, optimize=True)
-    for k in ['back', 'front', 'glow', 'core']:
+    for k in ['back', 'front', 'glow', 'core'] + EMBLEM_EXTRA:
         L[k].crop(box).save(f'{ASSETS}/{dev}/{k}.png', optimize=True)
     L['words'].crop(wbox).save(f'{ASSETS}/{dev}/words.png', optimize=True)
 
