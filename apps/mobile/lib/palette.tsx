@@ -99,7 +99,7 @@ const PaletteContext = createContext<PaletteContextValue>({
 // Resolved scheme for the app. Reflects both the system setting and any
 // in-app override applied through Appearance.setColorScheme. Android is
 // pinned to light until it gets a real dark pass (STATIC can't flip there).
-function useResolvedScheme(): 'light' | 'dark' {
+export function useResolvedScheme(): 'light' | 'dark' {
   const scheme = useColorScheme();
   if (Platform.OS !== 'ios') return 'light';
   return scheme === 'dark' ? 'dark' : 'light';
