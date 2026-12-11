@@ -553,7 +553,7 @@ function EmptyState({ filtered }: { filtered: boolean }) {
         {filtered ? "No matching entries" : "No journal entries yet"}
       </div>
       <div style={{ fontSize: 13, color: "var(--ink-mute)", maxWidth: 260, lineHeight: 1.5 }}>
-        {filtered ? "Try adjusting your search or filters." : `Use "Log a visit" to record your first national park trip.`}
+        {filtered ? "Try adjusting your search or filters." : "Each visit you log becomes an entry here."}
       </div>
     </div>
   );
