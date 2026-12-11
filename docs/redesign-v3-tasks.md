@@ -1,6 +1,6 @@
 # v3 redesign build checklist
 
-**Name:** this project is the **v3 redesign**. It covers iPhone, iPad and web, and the app ships as 3.0.0. ParkQuest has had other redesigns and may have more, so always include "v3". "Mobile v3" is just a Claude Design page name.
+**Name:** this project is the **v3 redesign**. It covers iPhone, iPad and web, and the app ships as 2.1.0 (Dan, Dec 10; TestFlight builds before Dec 11 showed 3.0.0). ParkQuest has had other redesigns and may have more, so always include "v3". "Mobile v3" is just a Claude Design page name.
 
 One numbered item is one Claude Code session, sized to fit comfortably inside a single usage window. Do them in order: each one assumes the ones above it are done. Tick the boxes as they land and commit this file with `docs: tick session N`.
 
@@ -523,7 +523,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] Dan: decide on Explore's "Just back" and "Trip soon" cards. They need trip detection and trips, which nothing in the plan builds yet.
   - [ ] Dan: decide on Picked for you's "N% match" pill (open question 3 in the sync spec). Today the cards show which of your interests a park suits instead, because parks have no tags or season data of their own: interests come from collection membership and "in season" only from Winter-ready. A real score and "Peak in Dec" / "Best Jun–Sep" need per-park data (the month score in `parkquest-later-backlog.md`).
   - [ ] Build "Find parks in your photos" for Add past trips (Dan, Dec 3: a session of its own). It reads photo locations on the phone only, needs photo library access and a new TestFlight build, and must stay fast on big libraries.
-  - [ ] Build "What's new" for app updates (Dan, Dec 3). After an update, the first launch shows that version's new features once, then never again. New accounts get onboarding (session 26) instead, so they skip it. The features for each version live in the code next to the version number, and a version with nothing listed shows nothing. 3.0.0 is the first: existing users update straight into the v3 redesign and have no other introduction to it, since the old walkthrough was removed in session 26.
+  - [ ] Build "What's new" for app updates (Dan, Dec 3). After an update, the first launch shows that version's new features once, then never again. New accounts get onboarding (session 26) instead, so they skip it. The features for each version live in the code next to the version number, and a version with nothing listed shows nothing. 2.1.0 is the first: existing users update straight into the v3 redesign and have no other introduction to it, since the old walkthrough was removed in session 26.
   - [ ] Dan: decide on the You page's Plans tab (bucket list and trips). It has no session yet, and its "best season" sorting needs the per-park month score in `parkquest-later-backlog.md`. Build it here or leave it for after launch.
 - [x] **46. Design v3.1 and visit drafts per account** (privacy fix)
   - [x] Add `docs/design/parkquest-design-v3.1.md` to the Sources of truth list at the top of this file. Where it disagrees with the v3 design, v3.1 wins. Dan copies the file and its mock images from the claude.ai Project first.
@@ -640,11 +640,12 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - Already right: `robots.ts`, the Smart App Banner (`app/layout.tsx:45`) and the universal links for `/u` and `/p`.
   - Check on the preview by reading each page's tags: home, a park, a profile, a post, and `/sitemap.xml`.
 - [ ] **53. Version 2.1.0**
-  - [ ] The release is 2.1.0, not 3.0.0 (Dan, Dec 10). The App Store only needs it above 2.0.5. Change `apps/mobile/app.json:5` to `"2.1.0"` and `MARKETING_VERSION` in `apps/mobile/ios/ParkQuest.xcodeproj/project.pbxproj:401` and `:438`. The build number keeps counting up from the last TestFlight upload (58 in `app.json:20`).
+  - [x] The release is 2.1.0, not 3.0.0 (Dan, Dec 10). The App Store only needs it above 2.0.5. Change `apps/mobile/app.json:5` to `"2.1.0"` and `MARKETING_VERSION` in `apps/mobile/ios/ParkQuest.xcodeproj/project.pbxproj:401` and `:438`. The build number keeps counting up from the last TestFlight upload (58 in `app.json:20`).
   - [ ] What's new (session 44) lists its features under 2.1.0.
-  - [ ] In this file: "the app ships as 3.0.0" at the top, "3.0.0 is the first" in session 44, and "Before 3.0.0" and "Once most people have 3.0.0" in session 45 become 2.1.0. Keep "v3 redesign", `redesign-v3` and `pre-redesign-v3`.
-  - [ ] Search both apps for any other "3.0" a person could see. Settings reads the version from the build (`components/SettingsKit.tsx:25`).
+  - [x] In this file: "the app ships as 3.0.0" at the top, "3.0.0 is the first" in session 44, and "Before 3.0.0" and "Once most people have 3.0.0" in session 45 become 2.1.0. Keep "v3 redesign", `redesign-v3` and `pre-redesign-v3`.
+  - [x] Search both apps for any other "3.0" a person could see. Settings reads the version from the build (`components/SettingsKit.tsx:25`).
   - Push one TestFlight build and check Settings shows 2.1.0.
+  - Done Dec 11 (branch `redesign-v3-version-2-1-0`): `app.json` and both `MARKETING_VERSION`s are 2.1.0; build numbers are untouched (Xcode Cloud sets them). No "3.0" shows anywhere in either app: Settings reads the version from the build, and the only other mention was a code comment in `lib/postLinks.ts`. The What's new box waits for What's new itself (session 44). Not checked: a TestFlight build showing 2.1.0 in Settings. App Store Connect may want the 2.1.0 version created there before the first upload; that's Dan's.
 - [ ] **54. Launch screen sun arc** (iPhone and iPad; can move to 2.1.1)
   - [ ] Replace the Sunrise dip in `components/LoadingScreen.tsx` (lines 68–130, `SUN_DIP`, `SUN_MS`) with the sun travelling a circle inside the emblem (v3.1 §3.1.9, video `parkquest-v3.1-splash-sun-arc.mp4`).
     - Path in the emblem's 0–100 units: center (5, 68), radius 72.8, counterclockwise from home at (66.5, 29). The sun is clipped inside the inner ring and behind the peaks, meadow and river.
@@ -663,7 +664,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
       - Done Nov 29: Dan registered our senders with Apple's private email relay. They're the domains `parkquest.me` and `send.parkquest.me`, and the address `notifications@parkquest.me`. If the sender changes, register the new one, or Apple blocks the email for people using Hide My Email.
     - After merging: check that https://www.parkquest.me/email/app-icon.png loads. Then create a test account and check that it gets one welcome email.
     - Also after merging, check account deletion again on parkquest.me, never on a preview (previews use the production database). Make a throwaway account, log a visit with a photo, then delete the account. Check that its profile is gone and the photo's link stops working (a cached copy may still load briefly).
-  - [ ] Before 3.0.0, clean up the nine old posts (June 8–11) that have no profile and can show as by "Explorer". Recheck the count, then make a fresh Neon backup. Show Dan its name, the exact SQL and the row counts, and wait for an OK. This also removes any likes and comments on those posts. Leave the photos, visits and other data alone.
+  - [ ] Before 2.1.0, clean up the nine old posts (June 8–11) that have no profile and can show as by "Explorer". Recheck the count, then make a fresh Neon backup. Show Dan its name, the exact SQL and the row counts, and wait for an OK. This also removes any likes and comments on those posts. Leave the photos, visits and other data alone.
   - [ ] Build the release from `redesign-v3` pointed at the production API, and submit it for App Review with **"Manually release this version"** selected, so approval doesn't publish it
   - [ ] Once approved, pick the launch date
   - [ ] **Launch day:** merge `redesign-v3` into `main` with a merge commit (web goes live), then press Release in App Store Connect
@@ -671,7 +672,7 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
   - [ ] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then.
   - [ ] After launch, remove the Vercel Deployment Protection Exception for the `redesign-v3` branch URL, and turn off the v3 redesign's Xcode Cloud workflow.
-  - [ ] Once most people have 3.0.0 (check App Store Connect), Dan says when to start sharing random post links. Set `SHARE_RANDOM_LINKS` to `true` in `apps/web/src/lib/postLinks.ts` and deploy. It doesn't need an app update. Version 2.0.5 shows "Post not found" for these links.
+  - [ ] Once most people have 2.1.0 (check App Store Connect), Dan says when to start sharing random post links. Set `SHARE_RANDOM_LINKS` to `true` in `apps/web/src/lib/postLinks.ts` and deploy. It doesn't need an app update. Version 2.0.5 shows "Post not found" for these links.
 
 ---
 
