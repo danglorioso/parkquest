@@ -74,7 +74,7 @@ export function CompanionSearch({ companions, companionObjs, onChange, token }: 
                   ? <Image source={{ uri: u.avatar_url }} style={{ width: 22, height: 22, borderRadius: 11 }} />
                   : <View style={styles.companionInitial}><Text style={{ color: C.onPrimary, fontSize: 13, fontWeight: '700' }}>{name[0]}</Text></View>
                 }
-                <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>{name}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary, maxWidth: 140 }} numberOfLines={1}>{name}</Text>
                 <TouchableOpacity onPress={() => toggle(u)} hitSlop={6}>
                   <Ionicons name="close" size={13} color="rgba(255,251,241,0.8)" />
                 </TouchableOpacity>
@@ -114,8 +114,8 @@ export function CompanionSearch({ companions, companionObjs, onChange, token }: 
                   : <View style={[styles.companionInitial, { width: 32, height: 32, borderRadius: 16 }]}><Text style={{ color: C.onPrimary, fontWeight: '700' }}>{name[0]}</Text></View>
                 }
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: '600', fontSize: 13.5, color: C.ink }}>{name}</Text>
-                  <Text style={{ fontSize: 13, color: C.inkMute }}>@{u.username}</Text>
+                  <Text style={{ fontWeight: '600', fontSize: 13.5, color: C.ink }} numberOfLines={1}>{name}</Text>
+                  <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1}>@{u.username}</Text>
                 </View>
                 {on && <Ionicons name="checkmark-circle" size={18} color={C.primary} />}
               </TouchableOpacity>
