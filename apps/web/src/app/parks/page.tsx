@@ -547,10 +547,10 @@ function ParksPageContent() {
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <div style={{ minHeight: "100dvh", background: "var(--bg)" }}>
         <PublicNav active="parks" redirectTo="/parks" />
 
-        <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
+        <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
           <FilterSidebar {...filterSidebarProps} isPublic />
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>

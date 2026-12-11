@@ -1568,10 +1568,10 @@ export default function ParkDetailPage({
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <div style={{ minHeight: "100dvh", background: "var(--bg)" }}>
         <PublicNav active="parks" redirectTo={`/parks/${park_code}`} />
 
-        <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
+        <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
           <ParkInfoContent {...sharedInfoProps} showCommunity={false} footer={<>
             <SignUpBanner title={`Track your visit to ${park.name}`} sub={`Log visits, earn badges, and explore all ${parkCount} national parks on ParkQuest.`} />
             <PublicFooter />
