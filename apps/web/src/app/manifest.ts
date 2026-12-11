@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "ParkQuest",
     short_name: "ParkQuest",
-    description: "Track your visits, earn badges, and explore national parks across the country.",
+    description: "Stamp a passport for every park you visit, earn badges, and see where your friends have been.",
     start_url: "/",
     display: "standalone",
     background_color: "#F2EBDB",
