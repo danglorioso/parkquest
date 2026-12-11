@@ -4,6 +4,9 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
+import Reanimated, {
+  cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Mask, Path, Rect } from 'react-native-svg';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -81,6 +84,11 @@ const IMAGES: Record<'phone' | 'pad', Record<string, ImageSourcePropType>> = {
     glow: require('../assets/splash/phone/glow.png'),
     core: require('../assets/splash/phone/core.png'),
     front: require('../assets/splash/phone/front.png'),
+    lightL: require('../assets/splash/phone/lightL.png'),
+    shadeL: require('../assets/splash/phone/shadeL.png'),
+    shadeR: require('../assets/splash/phone/shadeR.png'),
+    glowR: require('../assets/splash/phone/glowR.png'),
+    top: require('../assets/splash/phone/top.png'),
     words: require('../assets/splash/phone/words.png'),
   },
   pad: {
@@ -89,6 +97,11 @@ const IMAGES: Record<'phone' | 'pad', Record<string, ImageSourcePropType>> = {
     glow: require('../assets/splash/pad/glow.png'),
     core: require('../assets/splash/pad/core.png'),
     front: require('../assets/splash/pad/front.png'),
+    lightL: require('../assets/splash/pad/lightL.png'),
+    shadeL: require('../assets/splash/pad/shadeL.png'),
+    shadeR: require('../assets/splash/pad/shadeR.png'),
+    glowR: require('../assets/splash/pad/glowR.png'),
+    top: require('../assets/splash/pad/top.png'),
     words: require('../assets/splash/pad/words.png'),
   },
 };
@@ -103,12 +116,10 @@ const HANDOFF_TIMEOUT_MS = 3000;
 
 // Emblem geometry, as fractions of the emblem's size (the design's 0–100 box).
 const CLIP_R = 0.346;          // the sun is clipped to this circle, inside the ring
-const SUN_DIP = 0.28;          // how far the sun sinks
-const GLOW_MIN = 0.7 / 1.15;   // the glow shrinks from 1.15× to 0.7× (it's drawn at 1.15×)
 
 // Builds an interpolation from a curve over one loop, sampled finely enough
-// that the steps don't show. The loops are a single linear timing each, so
-// they run entirely on the native driver while JS is busy starting the app.
+// that the steps don't show. The status loop is a single linear timing, so it
+// runs entirely on the native driver while JS is busy starting the app.
 function sampled(fn: (t: number) => number, steps = 120) {
   const inputRange: number[] = [];
   const outputRange: number[] = [];
@@ -122,13 +133,98 @@ function sampled(fn: (t: number) => number, steps = 120) {
 const segment = (t: number, t0: number, t1: number, v0: number, v1: number, ease: (x: number) => number) =>
   v0 + (v1 - v0) * ease(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
 
-// The sun: sinks behind the peaks (38% of the loop), rests until 50%, then
-// climbs back. Its glow shrinks until 45%, then swells. 2.6s per loop.
-const SUN_MS = 2600;
-const sunEase = Easing.bezier(0.45, 0, 0.25, 1);
-const glowEase = Easing.bezier(0.42, 0, 0.58, 1);
-const DIP = sampled((t) => (t < 0.38 ? segment(t, 0, 0.38, 0, 1, sunEase) : t < 0.5 ? 1 : segment(t, 0.5, 1, 1, 0, sunEase)));
-const BREATHE = sampled((t) => (t < 0.45 ? segment(t, 0, 0.45, 0, 1, glowEase) : segment(t, 0.45, 1, 1, 0, glowEase)));
+// ─── The sun's arc (v3.1 §3.1.9) ─────────────────────────────────────────────
+// Like a sunrise and sunset on a circle, in the emblem's 0–100 units: the sun
+// climbs up and left from its place in the icon, leaves through the top of the
+// ring while still rising, goes around out of view, and comes back up from
+// behind the right-hand peak. It's clipped to the inner ring and drawn behind
+// the peaks, so it never shows outside the emblem's scene. 3.2s per loop, on
+// the UI thread (Reanimated), so it doesn't step while JS starts the app.
+const ARC_X = 5;
+const ARC_Y = 68;
+const ARC_R = 72.8;
+const HOME_X = 66.5;
+const HOME_Y = 29;
+const TAU = Math.PI * 2;
+// Angles are on screen (y down), so "up and left" from home is decreasing.
+const HOME_A = Math.atan2(HOME_Y - ARC_Y, HOME_X - ARC_X);
+// How far along the circle the sun is fully out of view: past the inner ring
+// (34.6) by its own radius (8.2). About 24°.
+const EXIT_A = (() => {
+  for (let d = 0; d < Math.PI; d += 0.002) {
+    const a = HOME_A - d;
+    if (Math.hypot(ARC_X + ARC_R * Math.cos(a) - 50, ARC_Y + ARC_R * Math.sin(a) - 50) > 34.6 + 8.2) return d;
+  }
+  return (24 * Math.PI) / 180;
+})();
+// It reappears from behind the meadow and the right-hand peak 45° before home.
+const ENTER_A = (45 * Math.PI) / 180;
+const SUN_LOOP_MS = 3200;
+// Hold 0.3s, set 1.0s (easing in), out of view 0.4s, rise 1.5s (easing out).
+const T_HOLD = 300 / SUN_LOOP_MS;
+const T_SET = 1300 / SUN_LOOP_MS;
+const T_GONE = 1700 / SUN_LOOP_MS;
+
+function sunAngle(t: number) {
+  'worklet';
+  if (t < T_HOLD) return HOME_A;
+  if (t < T_SET) {
+    const p = (t - T_HOLD) / (T_SET - T_HOLD);
+    return HOME_A - EXIT_A * p * p;
+  }
+  if (t < T_GONE) {
+    const p = (t - T_SET) / (T_GONE - T_SET);
+    return HOME_A - EXIT_A - (TAU - EXIT_A - ENTER_A) * p;
+  }
+  const p = (t - T_GONE) / (1 - T_GONE);
+  const eased = 1 - (1 - p) * (1 - p) * (1 - p);
+  return HOME_A - TAU + ENTER_A * (1 - eased);
+}
+
+const smooth = (x: number) => {
+  'worklet';
+  return x * x * (3 - 2 * x);
+};
+const sunHeight = (y: number) => {
+  'worklet';
+  return Math.min(1, Math.max(0, (69 - y) / 55));
+};
+
+// Light on the mountains, from the sun's position: left face warm light, left
+// face shadow, right face shadow, right face sunrise glow (§3.1.9's formulas).
+function lightAt(x: number, y: number): [number, number, number, number] {
+  'worklet';
+  const sx = Math.min(1, Math.max(-1, (x - 44) / 30));
+  const h = sunHeight(y);
+  return [
+    0.42 * h * Math.max(0, -sx) + 0.2 * h * (1 - Math.abs(sx)),
+    0.24 * (1 - h),
+    0.32 * Math.max(0, -sx) * h + 0.2 * (1 - h) * (sx >= 0 ? 0.4 : 1),
+    0.32 * Math.max(0, sx) * (1 - h),
+  ];
+}
+const arcPoint = (a: number) => [ARC_X + ARC_R * Math.cos(a), ARC_Y + ARC_R * Math.sin(a)] as const;
+// Each overlay shows only what's changed since home, so the first frame
+// matches the icon and the native launch image exactly.
+const LIGHT_HOME = lightAt(HOME_X, HOME_Y);
+const LIGHT_EXIT = lightAt(...arcPoint(HOME_A - EXIT_A));
+const LIGHT_ENTER = lightAt(...arcPoint(HOME_A + ENTER_A));
+const GLOW_HOME = 0.8 + 0.2 * smooth(sunHeight(HOME_Y));
+
+function overlayOpacity(t: number, i: number) {
+  'worklet';
+  let v: number;
+  if (t >= T_SET && t < T_GONE) {
+    // Out of view: blend from where the light was as the sun left to where it
+    // will be as it comes back, instead of following the hidden sun.
+    const p = smooth((t - T_SET) / (T_GONE - T_SET));
+    v = LIGHT_EXIT[i] + (LIGHT_ENTER[i] - LIGHT_EXIT[i]) * p;
+  } else {
+    const a = sunAngle(t);
+    v = lightAt(ARC_X + ARC_R * Math.cos(a), ARC_Y + ARC_R * Math.sin(a))[i];
+  }
+  return Math.max(0, v - LIGHT_HOME[i]);
+}
 
 // Status lines take turns, a third of the loop apart. Each fades in (and
 // rises 6pt) by 6% of its turn, stays to 28%, and is gone by 34%. They're
@@ -151,7 +247,7 @@ const STATUS_RISE = STATUS.map((_, line) => sampled((t) => {
 export default function LoadingScreen({ visible }: { visible: boolean }) {
   const { width: W, height: H } = useWindowDimensions();
 
-  const sun = useRef(new Animated.Value(0)).current;
+  const sun = useSharedValue(0);
   const status = useRef(new Animated.Value(0)).current;
   const wordsOpacity = useRef(new Animated.Value(1)).current;
   const emblemScale = useRef(new Animated.Value(1)).current;
@@ -192,10 +288,33 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
   // happens on the still frame. It stops when the overlay unmounts.
   useEffect(() => {
     if (!showing || reduceMotion) return;
-    const loop = Animated.loop(Animated.timing(sun, { toValue: 1, duration: SUN_MS, easing: Easing.linear, useNativeDriver: true }));
-    loop.start();
-    return () => loop.stop();
-  }, [showing, reduceMotion]);
+    sun.value = withRepeat(withTiming(1, { duration: SUN_LOOP_MS, easing: REasing.linear }), -1, false);
+    return () => cancelAnimation(sun);
+  }, [showing, reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The emblem's size, for turning icon units into points on the UI thread.
+  const emblemSize = Math.max(W / SPEC.canvas.w, H / SPEC.canvas.h) * SPEC.emblem.size;
+  const sunStyle = useAnimatedStyle(() => {
+    const a = sunAngle(sun.value);
+    const k = emblemSize / 100;
+    return {
+      transform: [
+        { translateX: (ARC_X + ARC_R * Math.cos(a) - HOME_X) * k },
+        { translateY: (ARC_Y + ARC_R * Math.sin(a) - HOME_Y) * k },
+      ],
+    };
+  }, [emblemSize]);
+  // The glow keeps its size; only its brightness follows the sun's height
+  // (80% near the horizon to 100% high up), relative to home.
+  const glowStyle = useAnimatedStyle(() => {
+    const a = sunAngle(sun.value);
+    const y = ARC_Y + ARC_R * Math.sin(a);
+    return { opacity: Math.min(1, (0.8 + 0.2 * smooth(sunHeight(y))) / GLOW_HOME) };
+  });
+  const lightLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 0) }));
+  const shadeLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 1) }));
+  const shadeRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 2) }));
+  const glowRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 3) }));
 
   // Status lines wait, and never start once the exit has begun.
   useEffect(() => {
@@ -289,7 +408,7 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
           }}
         >
           <Image source={IMG.back} onLoad={onLayerLoaded('back')} onError={onLayerLoaded('back')} style={emblemFill} />
-          {/* The sky inside the ring: the sun sinks behind the peaks and is clipped by the ring. */}
+          {/* The sky inside the ring: the sun travels its arc, clipped by the ring. */}
           <View
             style={{
               position: 'absolute', left: clipInset, top: clipInset,
@@ -297,29 +416,26 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
               borderRadius: emblem * CLIP_R, overflow: 'hidden',
             }}
           >
-            <Animated.View
-              style={{
-                position: 'absolute', left: -clipInset, top: -clipInset, width: emblem, height: emblem,
-                opacity: sun.interpolate({ ...DIP, outputRange: DIP.outputRange.map((v) => 1 - 0.55 * v) }),
-                transform: [{ translateY: sun.interpolate({ ...DIP, outputRange: DIP.outputRange.map((v) => v * SUN_DIP * emblem) }) }],
-              }}
+            <Reanimated.View
+              style={[{ position: 'absolute', left: -clipInset, top: -clipInset, width: emblem, height: emblem }, sunStyle]}
             >
-              <Animated.Image
+              <Reanimated.Image
                 source={IMG.glow}
                 onLoad={onLayerLoaded('glow')}
                 onError={onLayerLoaded('glow')}
-                style={[
-                  emblemFill,
-                  {
-                    transformOrigin: '66.5% 29%',
-                    transform: [{ scale: sun.interpolate({ ...BREATHE, outputRange: BREATHE.outputRange.map((v) => 1 - (1 - GLOW_MIN) * v) }) }],
-                  },
-                ]}
+                style={[emblemFill, glowStyle]}
               />
               <Image source={IMG.core} onLoad={onLayerLoaded('core')} onError={onLayerLoaded('core')} style={emblemFill} />
-            </Animated.View>
+            </Reanimated.View>
           </View>
           <Image source={IMG.front} onLoad={onLayerLoaded('front')} onError={onLayerLoaded('front')} style={emblemFill} />
+          {/* Light on the mountains follows the sun; all four are clear at home. */}
+          <Reanimated.Image source={IMG.lightL} onLoad={onLayerLoaded('lightL')} onError={onLayerLoaded('lightL')} style={[emblemFill, lightLStyle]} />
+          <Reanimated.Image source={IMG.shadeL} onLoad={onLayerLoaded('shadeL')} onError={onLayerLoaded('shadeL')} style={[emblemFill, shadeLStyle]} />
+          <Reanimated.Image source={IMG.shadeR} onLoad={onLayerLoaded('shadeR')} onError={onLayerLoaded('shadeR')} style={[emblemFill, shadeRStyle]} />
+          <Reanimated.Image source={IMG.glowR} onLoad={onLayerLoaded('glowR')} onError={onLayerLoaded('glowR')} style={[emblemFill, glowRStyle]} />
+          {/* The snow cap, meadow and river sit above the light, as in the icon. */}
+          <Image source={IMG.top} onLoad={onLayerLoaded('top')} onError={onLayerLoaded('top')} style={emblemFill} />
         </Animated.View>
 
         <Animated.Image

@@ -12,7 +12,7 @@ shot() { # device layer width height scale
     --window-size="$3,$4" --virtual-time-budget=3000 --screenshot="$OUT/$1-$2.png" \
     "file://$HERE/render.html?device=$1&layer=$2" >/dev/null 2>&1
 }
-for layer in bg back front glow core words; do
+for layer in bg back front glow core words lightL shadeL shadeR glowR top; do
   shot phone "$layer" 440 956 3
   shot pad "$layer" 1376 1376 2
 done
