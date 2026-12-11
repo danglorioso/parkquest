@@ -23,7 +23,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
-import { YOU_COLUMN } from '@/lib/responsive';
+import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP } from '@/lib/responsive';
+import { ColumnWidthContext } from '@/lib/tabBar';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { emitUserBlocked } from '@/lib/blocking';
 import { showToast } from '@/lib/toast';
@@ -40,6 +41,12 @@ import { parkColor } from '@/lib/parkColors';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const MENU_DESTRUCTIVE = '#FF3B30';
 const H_PAD = 16;
+// iPad, wide (parkquest-design-details.md): two columns in a centered column
+// this wide, the back / Joined / ··· bar across the top. The passport,
+// friend button and You and {name} are on the left (as wide as You's), the
+// tabs on the right. PassportCard insets itself 16pt from the width it's given.
+const PROFILE_SPLIT_W = 1020;
+const CARD_INSET = 16;
 
 type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'accepted';
 type Tab = 'stamps' | 'journal' | 'badges';
@@ -115,8 +122,13 @@ export default function UserProfileScreen() {
   const insets = useSafeAreaInsets();
   // The page fills the screen, so it scrolls and takes touches anywhere,
   // but its content is a centered column on iPad, as on You (Dan, Dec 5).
-  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
-  const cols = 3;
+  const winW = useWindowDimensions().width;
+  const width = Math.min(winW, YOU_COLUMN);
+  const split = winW >= PROFILE_SPLIT_W + H_PAD * 2;
+  // The stamp and badge grids: three across in the column, five in the
+  // right column of the two.
+  const gridW = split ? PROFILE_SPLIT_W - YOU_LEFT_W - YOU_SPLIT_GAP : width - H_PAD * 2;
+  const cols = split ? 5 : 3;
 
   // Opened from a push or a parkquest.me/u link, this can be the first screen
   // on the stack, so back falls back to the Feed.
@@ -378,9 +390,11 @@ export default function UserProfileScreen() {
     const mutualCount = person.mutual_friends ?? 0;
     const mutual = person.mutual_preview ?? [];
     const locked = !!person.is_locked;
-    const cellW = (width - H_PAD * 2 - 6 * (cols - 1)) / cols;
+    const cellW = (gridW - 6 * (cols - 1)) / cols;
 
-    body = (
+    // Left: the passport and how you two compare. Right: the tabs, or the
+    // private note. One after the other on phones and narrower iPads.
+    const left = (
       <>
         <PassportCard
           person={{
@@ -461,17 +475,7 @@ export default function UserProfileScreen() {
           </View>
         )}
 
-        {locked ? (
-          <View style={styles.lockCard}>
-            <View style={styles.lockIcon}>
-              <Ionicons name="lock-closed-outline" size={22} color={C.inkSoft} />
-            </View>
-            <Text style={styles.lockTitle}>{first}'s passport is private</Text>
-            <Text style={styles.lockBody}>
-              Their totals show above. Once you're friends you'll see their stamps, journal and badges.
-            </Text>
-          </View>
-        ) : (
+        {!locked && (
           <>
             {!isOwnProfile && (
               <View style={styles.compare}>
@@ -556,83 +560,109 @@ export default function UserProfileScreen() {
                 )}
               </View>
             )}
-
-            <GlassScrubTabs
-              segments={[
-                { key: 'stamps', label: 'Stamps' },
-                { key: 'journal', label: 'Journal' },
-                { key: 'badges', label: 'Badges' },
-              ]}
-              active={tab}
-              onChange={setTab}
-            />
-
-            {tab === 'stamps' && (
-              stamps.length === 0 ? (
-                <Text style={styles.empty}>{first} hasn't stamped any National Parks yet.</Text>
-              ) : (
-                <View style={styles.grid}>
-                  {stamps.map(s => {
-                    const been = mineVisited.has(s.park_code);
-                    return (
-                      <TouchableOpacity key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
-                        <ParkStamp
-                          parkCode={s.park_code} name={s.name} states={s.states}
-                          colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
-                          customGlyph={s.stamp_glyph} dark={isDark}
-                        />
-                        <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
-                        <Text style={[styles.cellSub, been && { color: C.visited }]}>
-                          {been ? "You've been" : fullStateName(s.states.split(',')[0].trim())}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )
-            )}
-
-            {tab === 'journal' && (
-              posts.length === 0 ? (
-                <Text style={styles.empty}>{first} hasn't shared any posts yet.</Text>
-              ) : (
-                <View>
-                  {posts.map(p => (
-                    <PostCard
-                      key={p.id}
-                      post={p}
-                      myUserId={me?.id ?? ''}
-                      myAvatarUrl={me?.imageUrl}
-                      myName={me?.fullName ?? me?.username}
-                      onDelete={pid => setPosts(list => list.filter(x => x.id !== pid))}
-                    />
-                  ))}
-                </View>
-              )
-            )}
-
-            {tab === 'badges' && (
-              person.badges.length === 0 ? (
-                <Text style={styles.empty}>{first} hasn't earned any badges yet.</Text>
-              ) : (
-                <View style={styles.grid}>
-                  {person.badges.map(b => {
-                    const mine = myBadges.get(b.badge_id);
-                    return (
-                      <TouchableOpacity key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
-                        <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={Math.min(86, cellW - 8)} earned />
-                        <Text style={[styles.cellName, { fontSize: 13 }]} numberOfLines={2}>{b.name}</Text>
-                        {!isOwnProfile && mine && (
-                          <Text style={styles.cellSub}>{mine.earned ? 'You have it too' : "You don't have this yet"}</Text>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )
-            )}
           </>
         )}
+      </>
+    );
+    const right = locked ? (
+      <View style={styles.lockCard}>
+        <View style={styles.lockIcon}>
+          <Ionicons name="lock-closed-outline" size={22} color={C.inkSoft} />
+        </View>
+        <Text style={styles.lockTitle}>{first}'s passport is private</Text>
+        <Text style={styles.lockBody}>
+          Their totals show above. Once you're friends you'll see their stamps, journal and badges.
+        </Text>
+      </View>
+    ) : (
+      <>
+        <GlassScrubTabs
+          segments={[
+            { key: 'stamps', label: 'Stamps' },
+            { key: 'journal', label: 'Journal' },
+            { key: 'badges', label: 'Badges' },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+
+        {tab === 'stamps' && (
+          stamps.length === 0 ? (
+            <Text style={styles.empty}>{first} hasn't stamped any National Parks yet.</Text>
+          ) : (
+            <View style={styles.grid}>
+              {stamps.map(s => {
+                const been = mineVisited.has(s.park_code);
+                return (
+                  <TouchableOpacity key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
+                    <ParkStamp
+                      parkCode={s.park_code} name={s.name} states={s.states}
+                      colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
+                      customGlyph={s.stamp_glyph} dark={isDark}
+                    />
+                    <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
+                    <Text style={[styles.cellSub, been && { color: C.visited }]}>
+                      {been ? "You've been" : fullStateName(s.states.split(',')[0].trim())}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )
+        )}
+
+        {tab === 'journal' && (
+          posts.length === 0 ? (
+            <Text style={styles.empty}>{first} hasn't shared any posts yet.</Text>
+          ) : (
+            <View>
+              {posts.map(p => (
+                <PostCard
+                  key={p.id}
+                  post={p}
+                  myUserId={me?.id ?? ''}
+                  myAvatarUrl={me?.imageUrl}
+                  myName={me?.fullName ?? me?.username}
+                  onDelete={pid => setPosts(list => list.filter(x => x.id !== pid))}
+                />
+              ))}
+            </View>
+          )
+        )}
+
+        {tab === 'badges' && (
+          person.badges.length === 0 ? (
+            <Text style={styles.empty}>{first} hasn't earned any badges yet.</Text>
+          ) : (
+            <View style={styles.grid}>
+              {person.badges.map(b => {
+                const mine = myBadges.get(b.badge_id);
+                return (
+                  <TouchableOpacity key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
+                    <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={Math.min(86, cellW - 8)} earned />
+                    <Text style={[styles.cellName, { fontSize: 13 }]} numberOfLines={2}>{b.name}</Text>
+                    {!isOwnProfile && mine && (
+                      <Text style={styles.cellSub}>{mine.earned ? 'You have it too' : "You don't have this yet"}</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )
+        )}
+      </>
+    );
+    body = split ? (
+      <View style={styles.splitRow}>
+        <View style={[styles.splitCol, { width: YOU_LEFT_W }]}>
+          <ColumnWidthContext.Provider value={YOU_LEFT_W + CARD_INSET * 2}>{left}</ColumnWidthContext.Provider>
+        </View>
+        <View style={[styles.splitCol, { flex: 1 }]}>{right}</View>
+      </View>
+    ) : (
+      <>
+        {left}
+        {right}
       </>
     );
   }
@@ -661,7 +691,7 @@ export default function UserProfileScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 40 }]}
         >
-          <View style={styles.column}>
+          <View style={[styles.column, split && { maxWidth: PROFILE_SPLIT_W }]}>
             {topBar}
             {body}
           </View>
@@ -722,6 +752,9 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: H_PAD },
   // The You column on iPad; the width on phones.
   column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center', gap: 14 },
+  // iPad, wide: the two columns, each spaced like the single one.
+  splitRow: { flexDirection: 'row', alignItems: 'flex-start', gap: YOU_SPLIT_GAP },
+  splitCol: { gap: 14 },
 
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glassBtn: {
