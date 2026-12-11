@@ -21,24 +21,29 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600", "700"],
 });
 
+// The site's default title, description and share card (v3 redesign,
+// session 52). Pages with their own (parks, profiles, posts) override them.
+const SITE_TITLE = "ParkQuest: Chase all 64 National Parks";
+const SITE_DESCRIPTION = "Stamp a passport for every park you visit, earn badges, and see where your friends have been.";
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://parkquest.me"),
   title: {
     template: "%s | ParkQuest",
-    default: "ParkQuest - Track Your National Park Adventures",
+    default: SITE_TITLE,
   },
-  description: "Track your visits, earn badges, and explore the beauty of national parks across the country with ParkQuest.",
+  description: SITE_DESCRIPTION,
   openGraph: {
-    title: "ParkQuest - Track Your National Park Adventures",
-    description: "Track your visits, earn badges, and explore the beauty of national parks across the country with ParkQuest.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: "https://parkquest.me",
     siteName: "ParkQuest",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ParkQuest - Track Your National Park Adventures",
-    description: "Track your visits, earn badges, and explore the beauty of national parks across the country with ParkQuest.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
   other: {
     // Safari's native Smart App Banner — shows "View"/"Open" at the top of the

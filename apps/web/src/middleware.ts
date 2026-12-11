@@ -76,6 +76,11 @@ const withClerk = clerkMiddleware(async (auth, req) => {
   if (req.nextUrl.pathname === '/privacy' || req.nextUrl.pathname === '/terms') {
     return NextResponse.next();
   }
+
+  // Search engines read these signed out
+  if (req.nextUrl.pathname === '/robots.txt' || req.nextUrl.pathname === '/sitemap.xml') {
+    return NextResponse.next();
+  }
   
   // For ALL other routes, require auth
   if (!userId) {
