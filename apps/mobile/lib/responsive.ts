@@ -1,4 +1,4 @@
-import { useWindowDimensions } from 'react-native';
+import { useContentWidth } from '@/lib/tabBar';
 
 // iPad mini portrait (744pt) is the narrowest real iPad — comfortably above
 // any iPhone's portrait width (max ~430pt, Pro Max) since the app is
@@ -17,7 +17,7 @@ export const FEED_GRID_GAP = 16;
 // photo filling the whole iPad screen was too large to see a full post
 // without scrolling. Returns 1 on phones/narrow Split View, 2 at iPad width.
 export function useFeedColumns(): 1 | 2 {
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   return width >= GRID_BREAKPOINT ? 2 : 1;
 }
 

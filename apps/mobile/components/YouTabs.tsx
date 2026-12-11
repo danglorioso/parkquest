@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { useContentWidth } from '@/lib/tabBar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { CustomStampGlyph } from '@parkquest/types';
@@ -55,7 +56,7 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
 function StampYears({ stamps, onOpen }: { stamps: YouStamp[]; onOpen: (s: YouStamp) => void }) {
   const isDark = useColorScheme() === 'dark';
   // Three stamps a row, in the You column (600pt at most on iPad).
-  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
+  const width = Math.min(useContentWidth(), YOU_COLUMN);
   const cellW = (width - H_PAD * 2 - YEAR_COL - YEAR_GAP - 6 * 2) / 3;
 
   // Newest year first; within a year, in the order they were stamped.
@@ -148,7 +149,7 @@ export function YouTabs({
   const router = useRouter();
   const T = useColors();
   // The You column's width on iPad.
-  const width = Math.min(useWindowDimensions().width, YOU_COLUMN);
+  const width = Math.min(useContentWidth(), YOU_COLUMN);
   const [tab, setTab] = useState<YouTab>('stamps');
   // Other screens can open a tab, e.g. Explore's "Journal" link: /profile with
   // tab=journal and a fresh `at`, so asking twice still switches.

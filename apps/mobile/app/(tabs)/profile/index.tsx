@@ -1,6 +1,6 @@
 import {
   ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert, useColorScheme, useWindowDimensions,
+  Text, TouchableOpacity, View, Alert, useColorScheme,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -22,7 +22,7 @@ import {
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { EXPAND_TAB_BAR, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { EXPAND_TAB_BAR, useContentWidth, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { YOU_COLUMN } from '@/lib/responsive';
@@ -193,7 +193,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
   // the card is centered and follows the live width when an iPad rotates.
-  const { width: winW } = useWindowDimensions();
+  const winW = useContentWidth();
   const holeX = passportCardLeft(winW);
   // The page itself fills the screen, so it scrolls and takes touches
   // anywhere, but its content is a centered column on iPad (YOU_COLUMN; Dan,

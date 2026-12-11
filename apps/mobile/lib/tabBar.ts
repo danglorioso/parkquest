@@ -1,13 +1,15 @@
+import { createContext, useContext } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
-import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
-// iPad (v3 redesign; Dan, Dec 4: Apple's tab bar for launch, a sidebar later):
-// at regular width iPadOS draws the tab bar as a floating pill at the TOP,
-// not at the bottom. Narrow windows (Split View, small Stage Manager windows)
-// get the bottom bar, like iPhone. 600pt is about where iPadOS switches.
+// iPad (v3 redesign; Dan, Dec 10: Apple's sidebar): at regular width iPadOS
+// draws the tab bar as a floating pill at the TOP, with a button that turns it
+// into Apple's sidebar (shown by default in landscape). Narrow windows (Split
+// View, small Stage Manager windows) get the bottom bar, like iPhone. 600pt is
+// about where iPadOS switches.
 const TOP_BAR_MIN_WIDTH = 600;
 // From the bottom of the status bar to just under the pill, with a small gap
-// (measured on iPadOS 26).
+// (measured on iPadOS 26). UIKit's own inset is 72, which looked too loose.
 export const TOP_TAB_BAR = 58;
 
 /** True when the tab bar is the iPad top pill rather than the bottom bar. */
@@ -17,13 +19,40 @@ export function useTabBarOnTop() {
 }
 
 /**
+ * UIKit's safe area for the current tab's pages on iPad, which knows whether
+ * the top pill or the sidebar is showing. `components/TabInsets.tsx` provides
+ * it; null on iPhone and outside the tabs.
+ */
+export const TabInsetsContext = createContext<EdgeInsets | null>(null);
+
+export function useTabInsets() {
+  return useContext(TabInsetsContext);
+}
+
+/**
  * Where a tab page's content starts: under the status bar, and on iPad under
  * the top tab bar too. Use it in place of insets.top on tab pages.
  */
 export function useTopInset() {
   const insets = useSafeAreaInsets();
   const onTop = useTabBarOnTop();
-  return (insets.top || initialWindowMetrics?.insets.top || 0) + (onTop ? TOP_TAB_BAR : 0);
+  const tab = useTabInsets();
+  const statusBar = insets.top || initialWindowMetrics?.insets.top || 0;
+  // iPad: UIKit's inset is the status bar alone while the sidebar is open,
+  // and the pill's 72pt under it otherwise; keep our tighter gap there.
+  if (tab) return Math.min(tab.top, statusBar + TOP_TAB_BAR);
+  return statusBar + (onTop ? TOP_TAB_BAR : 0);
+}
+
+/**
+ * The width a tab page has to lay out in: the window, minus Apple's sidebar
+ * on iPad when it sits beside the page (landscape). Use it in place of
+ * useWindowDimensions().width for sizes on tab pages.
+ */
+export function useContentWidth() {
+  const { width } = useWindowDimensions();
+  const tab = useTabInsets();
+  return tab ? width - tab.left - tab.right : width;
 }
 
 /**

@@ -1,7 +1,7 @@
 import {
   ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
   PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
-  useColorScheme, useWindowDimensions,
+  useColorScheme,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,7 +34,7 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { useContentWidth, useTabBarOnTop, useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
@@ -548,7 +548,7 @@ export function ParkProfileScreen({
   const { user } = useUser();
   const insets = useSafeAreaInsets();
   // For the hero's height on wide screens (see heroBase).
-  const { width: winW } = useWindowDimensions();
+  const winW = useContentWidth();
   // Only relevant inSheet: the pushed page is a root-stack screen the tab
   // navigator doesn't render chrome around at all, so FloatingTabBar
   // genuinely isn't there to clear (see the pinned action bar below).
