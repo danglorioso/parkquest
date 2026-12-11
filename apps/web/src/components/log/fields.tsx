@@ -126,10 +126,17 @@ const STAR_PATH = "M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.05 1.1-
 
 const THUMB = 28;
 
-/** A track with five stops; click or drag. 0 = unset. */
-export function ScaleSlider({ value, onChange, labels }: { value: number; onChange: (v: number) => void; labels: string[] }) {
+/**
+ * A track with five stops; click or drag. 0 = unset. Clicking the stop that's
+ * already set clears it (Backspace or Delete too). `color` fills the track and
+ * rings the thumb: gold for crowd, visited green for trail (v3.1 §3.1.1).
+ */
+export function ScaleSlider({ value, onChange, labels, color = "var(--primary)" }: {
+  value: number; onChange: (v: number) => void; labels: string[]; color?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  const clearOnUp = useRef(false);
   const stepAt = useCallback((clientX: number) => {
     const el = ref.current;
     if (!el) return value;
@@ -150,15 +157,29 @@ export function ScaleSlider({ value, onChange, labels }: { value: number; onChan
       onKeyDown={e => {
         if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); onChange(Math.min(labels.length, (value || 0) + 1)); }
         if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); onChange(Math.max(1, (value || 2) - 1)); }
+        if ((e.key === "Backspace" || e.key === "Delete") && value) { e.preventDefault(); onChange(0); }
       }}
-      onPointerDown={e => { setDragging(true); e.currentTarget.setPointerCapture(e.pointerId); onChange(stepAt(e.clientX)); }}
-      onPointerMove={e => { if (dragging) { const v = stepAt(e.clientX); if (v !== value) onChange(v); } }}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
+      onPointerDown={e => {
+        setDragging(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const v = stepAt(e.clientX);
+        clearOnUp.current = value > 0 && v === value;
+        if (!clearOnUp.current) onChange(v);
+      }}
+      onPointerMove={e => {
+        if (!dragging) return;
+        const v = stepAt(e.clientX);
+        if (v !== value) { clearOnUp.current = false; onChange(v); }
+      }}
+      onPointerUp={() => {
+        setDragging(false);
+        if (clearOnUp.current) { clearOnUp.current = false; onChange(0); }
+      }}
+      onPointerCancel={() => { setDragging(false); clearOnUp.current = false; }}
       style={{ position: "relative", height: THUMB + 16, cursor: "pointer", touchAction: "none", outline: "none" }}
     >
       <div style={{ position: "absolute", left: 0, right: 0, top: (THUMB + 16) / 2 - 6, height: 12, borderRadius: 6, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", overflow: "hidden" }}>
-        {value > 0 && <div style={{ height: "100%", width: `calc(${THUMB / 2}px + ${pos} * (100% - ${THUMB}px))`, background: "var(--primary)", borderRadius: 6, transition: "width 160ms ease" }} />}
+        {value > 0 && <div style={{ height: "100%", width: `calc(${THUMB / 2}px + ${pos} * (100% - ${THUMB}px))`, background: color, borderRadius: 6, transition: "width 160ms ease" }} />}
       </div>
       <div style={{ position: "absolute", left: THUMB / 2, right: THUMB / 2, top: (THUMB + 16) / 2 - 3, display: "flex", justifyContent: "space-between", pointerEvents: "none" }}>
         {labels.map((l, i) => (
@@ -167,7 +188,7 @@ export function ScaleSlider({ value, onChange, labels }: { value: number; onChan
       </div>
       <div style={{
         position: "absolute", top: 8, left: `calc(${pos} * (100% - ${THUMB}px))`, width: THUMB, height: THUMB, borderRadius: THUMB / 2,
-        background: "var(--surface)", border: `2px solid ${value > 0 ? "var(--primary)" : "var(--hairline)"}`, boxShadow: "0 1px 3px rgba(0,0,0,0.18)",
+        background: "var(--surface)", border: `2px solid ${value > 0 ? color : "var(--hairline)"}`, boxShadow: "0 1px 3px rgba(0,0,0,0.18)",
         transition: dragging ? "none" : "left 160ms ease", boxSizing: "border-box",
       }} />
     </div>

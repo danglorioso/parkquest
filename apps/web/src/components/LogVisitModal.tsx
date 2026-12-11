@@ -565,10 +565,10 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
           <StarRating value={r} onChange={v => set("rating", v)} />
         </Question>
         <Question title="How tough was the trail?" value={draft.difficulty ? DIFF_LABELS[draft.difficulty - 1] : "Drag or click to set"}>
-          <ScaleSlider value={draft.difficulty} onChange={v => set("difficulty", v)} labels={DIFF_LABELS} />
+          <ScaleSlider value={draft.difficulty} onChange={v => set("difficulty", v)} labels={DIFF_LABELS} color="var(--visited)" />
         </Question>
         <Question title="How crowded was it?" value={draft.crowd ? CROWD_LABELS[draft.crowd - 1] : "Drag or click to set"}>
-          <ScaleSlider value={draft.crowd} onChange={v => set("crowd", v)} labels={CROWD_LABELS} />
+          <ScaleSlider value={draft.crowd} onChange={v => set("crowd", v)} labels={CROWD_LABELS} color="var(--bucket)" />
         </Question>
         <Question title="What was the weather like?" value={draft.weather.conds.length ? `${draft.weather.conds.length} selected` : "Pick all that apply"}>
           <WeatherGrid value={draft.weather.conds} onChange={v => set("weather", { conds: v })} />

@@ -1,7 +1,7 @@
 import {
   ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
   Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput,
-  Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -365,8 +365,10 @@ const SLIDER_TRACK_H = 12;
 // and springing back on every snap.
 const SLIDER_SPRING = { damping: 22, stiffness: 260, overshootClamping: true };
 
-function ScaleRow({ value, onChange, labels, onDragChange }: {
+function ScaleRow({ value, onChange, labels, onDragChange, color }: {
   value: number; onChange: (v: number) => void; labels: string[];
+  /** Fill and thumb color: gold for crowd, visited green for trail (v3.1 §3.1.1). */
+  color?: ColorValue;
   // See StarRating — reports active-drag state so the parent sheet can disable its
   // swipe-to-dismiss gesture while a touch is dragging this slider. Without this, a
   // drag that isn't perfectly horizontal registers as vertical pan-down and the
@@ -374,10 +376,17 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
   onDragChange?: (dragging: boolean) => void;
 }) {
   const C = useColors();
+  const fill = color ?? C.primary;
   const containerX = useRef(0);
   const trackWidth = useRef(0);
   const [, forceRender] = useState(0);
   const steps = labels.length;
+  // The PanResponder below is created once, so it reads the current value
+  // through a ref. Tapping the value that's already set clears it (both
+  // questions are optional and start empty).
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const tapToClear = useRef(false);
 
   const pctFor = (v: number) => (v > 0 ? ((v - 1) / (steps - 1)) * 100 : 0);
 
@@ -429,10 +438,18 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
       // the finger first (often past the dot) read as an overshoot-and-return.
       // Finger tracking takes over on the first real move event below.
       const v = valueFromX(e.nativeEvent.pageX - containerX.current);
+      // A tap on the value that's already set clears it on release, unless
+      // it turns into a drag first.
+      tapToClear.current = valueRef.current > 0 && v === valueRef.current;
+      if (tapToClear.current) return;
       rawPct.value = withSpring(pctFor(v), SLIDER_SPRING);
       change(v);
     },
-    onPanResponderMove: (e) => {
+    onPanResponderMove: (e, g) => {
+      if (tapToClear.current) {
+        if (Math.abs(g.dx) < 6) return;
+        tapToClear.current = false;
+      }
       const x = e.nativeEvent.pageX - containerX.current;
       rawPct.value = rawPctFromX(x);
       change(valueFromX(x));
@@ -440,9 +457,16 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
     onPanResponderRelease: () => {
       isDragging.current = false;
       onDragChange?.(false);
+      if (tapToClear.current) {
+        tapToClear.current = false;
+        change(0);
+        rawPct.value = withSpring(pctFor(0), SLIDER_SPRING);
+        return;
+      }
       rawPct.value = withSpring(pctFor(lastHaptic.current), SLIDER_SPRING);
     },
     onPanResponderTerminate: () => {
+      tapToClear.current = false;
       isDragging.current = false;
       onDragChange?.(false);
       rawPct.value = withSpring(pctFor(lastHaptic.current), SLIDER_SPRING);
@@ -482,7 +506,11 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
           height: SLIDER_TRACK_H, borderRadius: SLIDER_TRACK_H / 2,
           backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
         }}>
-          <Reanimated.View style={[{ height: '100%', backgroundColor: C.primary, borderRadius: SLIDER_TRACK_H / 2 }, fillStyle]} />
+          {/* The fill color sits on an inner plain View: crowd and trail use
+              DynamicColorIOS tokens, which crash inside Reanimated styles. */}
+          <Reanimated.View style={[{ height: '100%', borderRadius: SLIDER_TRACK_H / 2, overflow: 'hidden' }, fillStyle]}>
+            <View style={{ flex: 1, backgroundColor: fill }} />
+          </Reanimated.View>
         </View>
 
         {/* step ticks — same half-thumb inset as the thumb's travel, so the
@@ -508,7 +536,7 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
         }, thumbStyle]}>
           <View style={{
             width: SLIDER_THUMB, height: SLIDER_THUMB, borderRadius: SLIDER_THUMB / 2,
-            backgroundColor: C.surface, borderWidth: 2, borderColor: value > 0 ? C.primary : C.hairline,
+            backgroundColor: C.surface, borderWidth: 2, borderColor: value > 0 ? fill : C.hairline,
             shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 2.5, shadowOffset: { width: 0, height: 1 }, elevation: 2,
           }} />
         </Reanimated.View>
@@ -1697,7 +1725,7 @@ function StepCrowd({ draft, set, onSliderDragChange }: {
       title="How crowded was it?"
       subtitle={v > 0 ? CROWD_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} onDragChange={onSliderDragChange} />
+      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} onDragChange={onSliderDragChange} color={C.bucket} />
     </HeroSlide>
   );
 }
@@ -1717,7 +1745,7 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
       title="How tough was the trail?"
       subtitle={v > 0 ? DIFF_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} onDragChange={onSliderDragChange} />
+      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} onDragChange={onSliderDragChange} color={C.visited} />
 
       {/* Trail GPX import lives here rather than on Where & when — it pairs
           naturally with rating the trail's difficulty. See lib/gpx.ts. */}
