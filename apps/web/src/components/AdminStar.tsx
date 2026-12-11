@@ -1,27 +1,19 @@
-import { Star } from "lucide-react";
+import { ADMIN_STAR_PATH } from "@parkquest/types";
 
-// Verified-style badge shown beside admins' names — filled star in a
+// Verified-style badge shown beside the ParkQuest team's names: a star in a
 // primary-colored circle. Data comes from user_profiles.is_admin (display
-// mirror of the Clerk role, synced by requireAdmin).
+// mirror of the Clerk role, synced by requireAdmin). The star is a shared path
+// (packages/types), centered the same way as in the app; lucide's star sat
+// low and right in its box.
 export function AdminStar({ size = 14 }: { size?: number }) {
   return (
-    <span
-      title="ParkQuest team"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        background: "var(--primary)",
-        flexShrink: 0,
-        verticalAlign: "middle",
-      }}
+    <svg
+      width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="ParkQuest team"
+      style={{ flexShrink: 0, verticalAlign: "middle", display: "inline-block" }}
     >
-      {/* Lucide's star path sits a hair low-right inside its own 24-unit box,
-          so a plain flex center reads off-center — nudge it optically. */}
-      <Star size={size * 0.6} strokeWidth={0} fill="var(--primary-foreground)" style={{ transform: "translate(-0.5px, -0.5px)" }} />
-    </span>
+      <title>ParkQuest team</title>
+      <circle cx={12} cy={12} r={12} fill="var(--primary)" />
+      <path d={ADMIN_STAR_PATH} fill="var(--primary-foreground)" stroke="var(--primary-foreground)" strokeWidth={0.9} strokeLinejoin="round" />
+    </svg>
   );
 }

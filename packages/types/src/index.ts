@@ -14,6 +14,7 @@ export * from './mostVisited';
 export * from './picks';
 export * from './greetingPick';
 export * from './lineIcons';
+export * from './adminStar';
 export * from './greatNow';
 export * from './badgePatch';
 export * from './badgeIcons';
