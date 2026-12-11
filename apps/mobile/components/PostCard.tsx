@@ -1984,9 +1984,13 @@ const styles = StyleSheet.create({
     position: 'absolute', top: -30, right: -36,
     transform: [{ rotate: '-14deg' }],
   },
+  // Pulled out over the card's 0.5pt border: laid out inside it, the band
+  // left a thin rim of the card's surface (and the stamp) around its top
+  // edge that read like a glass edge.
   firstBand: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 16, paddingVertical: 8,
+    marginTop: -0.5, marginHorizontal: -0.5,
+    paddingHorizontal: 16.5, paddingTop: 8.5, paddingBottom: 8,
     borderBottomWidth: 0.5, borderBottomColor: C.hairline,
   },
   firstBandText: { fontSize: 12.5, fontWeight: '700' },
