@@ -124,6 +124,7 @@ const PATTERN_H = Math.round(SCREEN_H * 0.85);
 // passportSeal); the tilt shimmer runs on the same lines, as before.
 
 const H_PAD = 16;
+const OPEN_TOTALS = ['visits', 'states'] as const;
 
 export interface PassportBackdropProps {
   /** Gates pointer events only — while closed, the profile screen's own
@@ -555,8 +556,8 @@ export function PassportBackdrop({
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
-            // No totals strip: the cover right above already has them.
-            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={false} />
+            // Only the totals the cover right above doesn't have (Dan, Dec 11).
+            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={OPEN_TOTALS} />
           )}
         </View>
         </Animated.View>
@@ -591,9 +592,15 @@ export function PassportBackdrop({
         <GlassButton onPress={requestClose} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
           <Ionicons name="close" size={22} color={GOLD} />
         </GlassButton>
-        <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
-          <Ionicons name="share-outline" size={20} color={GOLD} />
-        </GlassButton>
+        {/* Only once the card, with its own share button, has scrolled
+            away under the compact bar: one share button at a time (Dan,
+            Dec 11). Mounted, not faded: glass under a fading parent loses
+            its material. */}
+        {compactVisible && (
+          <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
+            <Ionicons name="share-outline" size={20} color={GOLD} />
+          </GlassButton>
+        )}
       </View>
 
     </Animated.View>

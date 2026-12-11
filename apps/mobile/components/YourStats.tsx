@@ -75,12 +75,15 @@ function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number })
 const shortPark = (name: string) => name.replace(
   /\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, '');
 
-export function YourStats({ visits, parks, ranks, totals = true }: {
+type TotalKey = 'parks' | 'areas' | 'states' | 'visits';
+const ALL_TOTALS: readonly TotalKey[] = ['parks', 'areas', 'states', 'visits'];
+
+export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS }: {
   visits: StatsVisit[];
   parks: StatsPark[];
   ranks: StatsRanks | null;
-  /** The Parks / Areas / States / Visits strip on top. */
-  totals?: boolean;
+  /** Which totals the strip on top shows, in this order; none, no strip. */
+  totals?: readonly TotalKey[];
 }) {
   const T = useColors();
 
@@ -150,12 +153,12 @@ export function YourStats({ visits, parks, ranks, totals = true }: {
     if (npCodes.length) facts.push({ icon: 'flag-outline', text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
 
     return {
-      totals: [
-        { label: 'Parks', value: `${npCodes.length}`, of: `/${totalNP}` },
-        { label: 'Areas', value: `${parkCodes.size}` },
-        { label: 'States', value: `${states.size}` },
-        { label: 'Visits', value: `${dated.length}` },
-      ],
+      totals: {
+        parks: { label: 'Parks', value: `${npCodes.length}`, of: `/${totalNP}` },
+        areas: { label: 'Areas', value: `${parkCodes.size}` },
+        states: { label: 'States', value: `${states.size}` },
+        visits: { label: 'Visits', value: `${dated.length}` },
+      } as Record<TotalKey, { label: string; value: string; of?: string }>,
       yearList, months, busiestMonth, favSeason: favSeason && favSeason[1] > 0 ? favSeason[0] : null,
       highlights: [
         ...(dated[0] ? [{ label: 'First stamp', value: `${nameOf(dated[0].park_code)}, ${fmtDate(dated[0].visited_date)}` }] : []),
@@ -231,9 +234,9 @@ export function YourStats({ visits, parks, ranks, totals = true }: {
 
   return (
       <View style={styles.column}>
-        {totals && (
+        {totals.length > 0 && (
           <View style={styles.strip}>
-            {stats.totals.map((t, i) => (
+            {totals.map(k => stats.totals[k]).map((t, i) => (
               <View key={t.label} style={[styles.stripCell, i > 0 && styles.stripSep]}>
                 <Text style={styles.stripLabel} numberOfLines={1}>{t.label}</Text>
                 <Text style={styles.stripValue}>
