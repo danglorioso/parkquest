@@ -16,7 +16,6 @@ export default function ProfileStackLayout() {
       <Stack screenOptions={HEADER}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="badges"   options={{ title: 'Badges' }} />
-        <Stack.Screen name="stats"    options={{ title: 'Your stats', headerBackButtonDisplayMode: 'minimal' }} />
         {/* Route/folder name (journal/*) is unchanged internally — this is a
             user-facing rename only ("Journal" → "Visits"). */}
         <Stack.Screen name="journal/index" options={{ title: 'Visits' }} />

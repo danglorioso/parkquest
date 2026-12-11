@@ -5,8 +5,8 @@ import {
   Text, TouchableOpacity, View,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useContentWidth } from '@/lib/tabBar';
-import Reanimated, { FadeInDown, FadeInUp, runOnJS } from 'react-native-reanimated';
+import { useContentWidth, useTabBarSpace } from '@/lib/tabBar';
+import { runOnJS } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -14,19 +14,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
-import { ParkStamp, stampSeed } from '@/components/ParkStamp';
-import { StampLightbox } from '@/components/StampLightbox';
-import { BadgePatch, type BadgeColorPair } from '@/components/BadgePatch';
-import { BadgeLightbox } from '@/components/BadgeLightbox';
-import { BadgeShareSheet } from '@/components/BadgeShareSheet';
-import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
-import { useColors } from '@/lib/palette';
-import type { CustomStampGlyph } from '@parkquest/types';
-import type { BadgeDesign } from '@parkquest/types';
+import { YourStats } from '@/components/YourStats';
+import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
+import { STATIC as C } from '@/lib/palette';
+import type { StatsRanks } from '@parkquest/types';
 
-// The full passport — cover + national-park stamp grid + earned-badges grid
-// — and the ONLY place the passport cover (pattern + PassportFace) is
+// The full passport — cover + Your stats (components/YourStats.tsx; Dan,
+// Dec 11: where the stamp and badge grids were before the v3 redesign, now
+// that both sit on You) — and the ONLY place the passport cover (pattern + PassportFace) is
 // rendered at all. It lives permanently behind the profile screen's own
 // content (app/(tabs)/profile/index.tsx), mounted once and never torn down
 // or resized. The profile screen does not draw a passport card of its own:
@@ -75,16 +71,9 @@ import type { BadgeDesign } from '@parkquest/types';
 // only job is a cheap threshold comparison on each scroll event.
 
 const GOLD        = '#F0C550';
-const PAPER       = '#FAF3E0';
-const PAPER_DARK  = '#1C1912';
-const P_INK       = '#3A2E1C';
-const P_INK_DARK  = '#E8DCC0';
-const P_MUTE      = 'rgba(58,46,28,0.45)';
-const P_MUTE_DARK = 'rgba(232,220,192,0.45)';
 
 // The passport fills the screen like any page (Dan, Dec 4: the iPad column
-// looked strangely narrow). SCREEN_W is the width its stamp and badge grids
-// are laid out in: the screen on phones, a centered 600pt column on iPad
+// looked strangely narrow). SCREEN_W is the width its stats are laid out in: the screen on phones, a centered 600pt column on iPad
 // (YOU_COLUMN). The pattern covers the screen's long side, and SCREEN_H its
 // height, so a rotated iPad is still covered. The card and its seal follow
 // the live width (useContentWidth), so rotating re-centers them.
@@ -117,7 +106,7 @@ export function usePassportCardRect() {
     ? { w: YOU_LEFT_W, left: YOU_SPLIT_PAD }
     : { w: PASSPORT_CARD_W, left: passportCardLeft(winW) };
 }
-// Gap between the card block's bottom and the stamps sheet below it.
+// Gap between the card block's bottom and the stats sheet below it.
 const CARD_GAP_BELOW = 20;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
@@ -131,41 +120,6 @@ const PATTERN_H = Math.round(SCREEN_H * 0.85);
 // passportSeal); the tilt shimmer runs on the same lines, as before.
 
 const H_PAD = 16;
-const CELL_GAP = 10;
-const BADGE_CELL_W = (SCREEN_W - H_PAD * 2 - CELL_GAP * 2) / 3;
-const STAMP_CELL_W = Math.floor((SCREEN_W - 32 - 16) / 3);
-const STAMP_D = Math.min(88, STAMP_CELL_W - 8);
-const ROWS_PER_PAGE = 4;
-
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-
-interface Park {
-  park_code: string;
-  name: string;
-  states: string;
-  stamp_glyph: CustomStampGlyph | null;
-  is_national_park: boolean;
-}
-
-interface StampItem {
-  park_code: string;
-  name: string;
-  states: string;
-  visited: boolean;
-  visited_date: string | null;
-  colorIdx: number;
-  stamp_glyph: CustomStampGlyph | null;
-}
-
-interface BadgeSummary extends BadgeDesign {
-  id: string;
-  name: string;
-  emoji: string;
-  tier: string;
-  colors?: BadgeColorPair | null;
-  earned: boolean;
-  earned_at: string | null;
-}
 
 export interface PassportBackdropProps {
   /** Gates pointer events only — while closed, the profile screen's own
@@ -197,7 +151,6 @@ export interface PassportBackdropProps {
   onAvatarLayout?: (rect: PassportStatsRect) => void;
   getToken: () => Promise<string | null>;
   rawVisits: any[];
-  earnedBadges: BadgeSummary[];
   profile: {
     avatarUrl: string | null;
     name: string | null;
@@ -218,51 +171,6 @@ export interface PassportBackdropProps {
   friendsLoaded: boolean;
   mrzLine1: string;
   mrzLine2: string;
-  isDark: boolean;
-}
-
-function StampCell({ item, onPress, dark }: { item: StampItem; onPress: () => void; dark: boolean }) {
-  const ink = dark ? P_INK_DARK : P_INK;
-  return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.75} style={st.stampCell}>
-      <ParkStamp
-        parkCode={item.park_code}
-        name={item.name}
-        states={item.states}
-        colorIdx={item.colorIdx}
-        size={STAMP_D}
-        customGlyph={item.stamp_glyph}
-        dark={dark}
-      />
-      <Text numberOfLines={2} style={[st.stampName, { color: ink }]}>{item.name}</Text>
-    </TouchableOpacity>
-  );
-}
-
-function StampPlaceholder({ item, dark }: { item: StampItem; dark: boolean }) {
-  const ink = dark ? P_INK_DARK : P_INK;
-  return (
-    <View style={[st.stampCell, { opacity: 0.22 }]}>
-      <View style={[st.placeholderCircle, { width: STAMP_D, height: STAMP_D, borderRadius: STAMP_D / 2, borderColor: ink }]}>
-        <Ionicons name="add" size={18} color={ink} />
-      </View>
-      <Text numberOfLines={2} style={[st.stampName, { color: ink }]}>{item.name}</Text>
-    </View>
-  );
-}
-
-function BadgeCell({ badge, index, onPress }: { badge: BadgeSummary; index: number; onPress: () => void }) {
-  return (
-    <Reanimated.View
-      entering={FadeInDown.delay(index * 45).duration(420).springify().damping(16)}
-      style={{ width: BADGE_CELL_W }}
-    >
-      <TouchableOpacity onPress={onPress} activeOpacity={0.75} style={st.badgeCell}>
-        <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={64} earned />
-        <Text numberOfLines={2} style={st.badgeCellName}>{badge.name}</Text>
-      </TouchableOpacity>
-    </Reanimated.View>
-  );
 }
 
 /** Where each stat leads, shared by the expanded grid and the compact bar's
@@ -314,23 +222,18 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
 
 export function PassportBackdrop({
   active, onRequestClose, holeTop, shiftY, onCardHeight, onStatsLayout, onAvatarLayout,
-  getToken, rawVisits, earnedBadges, profile, stats, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2, isDark,
+  getToken, rawVisits, profile, stats, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
   const winW = useContentWidth();
   const card = usePassportCardRect();
-  const T = useColors();
   const router = useRouter();
-  const paper = isDark ? PAPER_DARK : PAPER;
-  const ink   = isDark ? P_INK_DARK : P_INK;
-  const mute  = isDark ? P_MUTE_DARK : P_MUTE;
+  const tabBarSpace = useTabBarSpace();
 
-  const [allParks, setAllParks] = useState<Park[]>([]);
+  const [allParks, setAllParks] = useState<ParkDetail[]>([]);
   const [parksLoading, setParksLoading] = useState(true);
-  const [selectedStamp, setSelectedStamp] = useState<StampItem | null>(null);
-  const [selectedBadge, setSelectedBadge] = useState<BadgeSummary | null>(null);
-  const [sharingBadge, setSharingBadge] = useState<BadgeSummary | null>(null);
+  const [ranks, setRanks] = useState<StatsRanks | null>(null);
   const [cardH, setCardH] = useState(0);
 
   const getTokenRef = useRef(getToken);
@@ -341,8 +244,7 @@ export function PassportBackdrop({
       const tok = await getTokenRef.current();
       if (!tok) { setParksLoading(false); return; }
       try {
-        const res = await fetch(`${BASE}/api/parks`, { headers: { Authorization: `Bearer ${tok}` } });
-        setAllParks(res.ok ? await res.json() : []);
+        setAllParks(await getParks(tok));
       } catch (e) {
         console.error('Passport backdrop parks load:', e);
       } finally {
@@ -350,42 +252,14 @@ export function PassportBackdrop({
       }
     })();
   }, []);
-
-  const nationalParks = useMemo(() => allParks.filter(p => p.is_national_park), [allParks]);
-
-  const allStampItems = useMemo((): StampItem[] => {
-    const visitedMap = new Map<string, string>();
-    rawVisits.forEach((v: any) => {
-      if (!v.is_bucket_list && v.visited_date) visitedMap.set(v.park_code, v.visited_date);
-    });
-    const visited: StampItem[] = [];
-    const unvisited: StampItem[] = [];
-    nationalParks.forEach(p => {
-      const date = visitedMap.get(p.park_code) ?? null;
-      const entry: StampItem = {
-        park_code: p.park_code, name: p.name, states: p.states,
-        // Seeded by park, so a park's stamp has the same ink and tilt here
-        // as on the You page.
-        visited: !!date, visited_date: date, colorIdx: stampSeed(p.park_code), stamp_glyph: p.stamp_glyph,
-      };
-      (date ? visited : unvisited).push(entry);
-    });
-    visited.sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''));
-    return [...visited, ...unvisited];
-  }, [nationalParks, rawVisits]);
-
-  const stampRows = useMemo(() => {
-    const rows: { key: string; items: StampItem[]; divider?: number }[] = [];
-    for (let i = 0; i < allStampItems.length; i += 3) {
-      const rowIdx = i / 3;
-      rows.push({
-        key: `row-${rowIdx}`,
-        items: allStampItems.slice(i, i + 3),
-        divider: rowIdx > 0 && rowIdx % ROWS_PER_PAGE === 0 ? Math.floor(rowIdx / ROWS_PER_PAGE) + 1 : undefined,
-      });
-    }
-    return rows;
-  }, [allStampItems]);
+  // Ranks on every open, so they're current; the stats don't wait for them.
+  useEffect(() => {
+    if (!active) return;
+    (async () => {
+      const tok = await getTokenRef.current();
+      if (tok) getStatsRanks(tok).then(setRanks).catch(() => {});
+    })();
+  }, [active]);
 
   // ── Cover geometry ── The hero starts at -insets.top (screen-absolute 0
   // is insets.top into it), so the card block's local top is
@@ -465,7 +339,7 @@ export function PassportBackdrop({
   // pan: continuing to scroll right after the swipe-down could out-race the
   // scrollTo(0) reset below and park the ScrollView mid-content. Since this
   // layer never unmounts and the profile's hole just shows whatever's at
-  // its scroll offset 0, a stuck nonzero offset meant the stamps grid (not
+  // its scroll offset 0, a stuck nonzero offset meant the stats (not
   // the cover) showed through the hole back on the profile screen.
   const [closing, setClosing] = useState(false);
   useEffect(() => {
@@ -594,7 +468,7 @@ export function PassportBackdrop({
           fires requestClose, and the plain cream/dark paper was that "white
           space" showing through above the dark cover for that instant.
           150px comfortably covers any pull the guard lets through. */}
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: paper }]}>
+      <View style={[StyleSheet.absoluteFillObject, st.paper]}>
         <View style={{ height: 150, backgroundColor: PASSPORT_COVER }} />
       </View>
 
@@ -660,77 +534,21 @@ export function PassportBackdrop({
 
         <View
           style={[st.sheet, {
-            backgroundColor: paper,
             // Always at least a screen tall so the sheet, not the raw
-            // paper backdrop, is what's under a short stamp list.
+            // backdrop, is what's under short stats.
             minHeight: SCREEN_H,
-            paddingBottom: insets.bottom + 40,
-            // iPad: the grids are a centered column.
-            paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2),
+            paddingBottom: tabBarSpace + 24,
+            // iPad: the stats are a centered column.
+            paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2) + H_PAD,
           }]}
         >
-          <View style={st.sectionHead}>
-            <Text style={[st.sectionKicker, { color: mute }]}>NATIONAL PARK STAMPS</Text>
-            <Text style={[st.sectionTitle, { color: ink }]}>
-              {stats.parksVisited} of {stats.parksTotal}
-            </Text>
-          </View>
-
+          <Text style={st.sectionTitle}>Your stats</Text>
           {parksLoading ? (
-            <ActivityIndicator size="small" color={ink} style={{ marginTop: 24 }} />
-          ) : stampRows.length === 0 ? (
-            <Text style={[st.emptyText, { color: mute }]}>No parks to show yet.</Text>
+            <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
-            stampRows.map((row, ri) => (
-              <View key={row.key}>
-                {row.divider != null && (
-                  <View style={st.pageDivider}>
-                    <View style={[st.pageDividerLine, { backgroundColor: GOLD + '55' }]} />
-                    <Text style={[st.pageDividerText, { color: GOLD + 'AA' }]}>· {row.divider} ·</Text>
-                    <View style={[st.pageDividerLine, { backgroundColor: GOLD + '55' }]} />
-                  </View>
-                )}
-                <Reanimated.View
-                  entering={FadeInUp.delay(Math.min(ri, 8) * 35).duration(360)}
-                  style={st.stampRow}
-                >
-                  {row.items.map(item => item.visited ? (
-                    <StampCell key={item.park_code} item={item} dark={isDark} onPress={() => setSelectedStamp(item)} />
-                  ) : (
-                    <StampPlaceholder key={item.park_code} item={item} dark={isDark} />
-                  ))}
-                  {row.items.length < 3 && Array.from({ length: 3 - row.items.length }).map((_, i) => (
-                    <View key={`pad-${i}`} style={{ width: STAMP_CELL_W }} />
-                  ))}
-                </Reanimated.View>
-              </View>
-            ))
+            // No totals strip: the cover right above already has them.
+            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={false} />
           )}
-
-          <View style={[st.sectionHead, { marginTop: 8 }]}>
-            <Text style={[st.sectionKicker, { color: mute }]}>ACHIEVEMENTS</Text>
-            <Text style={[st.sectionTitle, { color: ink }]}>
-              {earnedBadges.length} badge{earnedBadges.length !== 1 ? 's' : ''} earned
-            </Text>
-          </View>
-
-          {earnedBadges.length === 0 ? (
-            <Text style={[st.emptyText, { color: mute }]}>Explore parks to start earning badges.</Text>
-          ) : (
-            <View style={st.badgeGrid}>
-              {earnedBadges.map((b, i) => (
-                <BadgeCell key={b.id} badge={b} index={i} onPress={() => setSelectedBadge(b)} />
-              ))}
-            </View>
-          )}
-          <TouchableOpacity
-            onPress={() => router.push('/profile/badges' as never)}
-            activeOpacity={0.7}
-            style={st.seeAllBtn}
-          >
-            <Text style={[st.seeAllText, { color: T.primary }]}>See full badge collection</Text>
-            <Ionicons name="chevron-forward" size={15} color={T.primary} />
-          </TouchableOpacity>
         </View>
         </Animated.View>
       </Animated.ScrollView>
@@ -768,43 +586,6 @@ export function PassportBackdrop({
         </GlassButton>
       </View>
 
-      {selectedStamp && (
-        <StampLightbox
-          stamp={selectedStamp}
-          visits={rawVisits.filter((v: any) =>
-            v.park_code === selectedStamp.park_code && !v.is_bucket_list && v.visited_date)}
-          onClose={() => setSelectedStamp(null)}
-          onViewPark={() => {
-            setSelectedStamp(null);
-            requestClose();
-            router.push(`/park/${selectedStamp.park_code}` as never);
-          }}
-          onLogVisit={() => {
-            setSelectedStamp(null);
-            requestClose();
-            router.push({
-              pathname: '/(modals)/log-visit',
-              params: { parkCode: selectedStamp.park_code, parkName: selectedStamp.name, parkStates: selectedStamp.states },
-            } as never);
-          }}
-          onOpenVisit={id => {
-            setSelectedStamp(null);
-            requestClose();
-            router.push(`/profile/journal/${id}` as never);
-          }}
-        />
-      )}
-
-      {selectedBadge && (
-        <BadgeLightbox
-          badge={selectedBadge}
-          onClose={() => setSelectedBadge(null)}
-          onShare={() => { setSharingBadge(selectedBadge); setSelectedBadge(null); }}
-        />
-      )}
-      {sharingBadge && (
-        <BadgeShareSheet badge={sharingBadge} onClose={() => setSharingBadge(null)} />
-      )}
     </Animated.View>
   );
 }
@@ -852,30 +633,12 @@ const st = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center',
   },
+  // The page behind the cover and the sheet the stats sit on: the app's
+  // own background, as on every other page.
+  paper: { backgroundColor: C.bg },
   sheet: {
     borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    overflow: 'hidden',
+    overflow: 'hidden', backgroundColor: C.bg,
   },
-  sectionHead: { paddingHorizontal: H_PAD, paddingTop: 22, paddingBottom: 10 },
-  sectionKicker: { fontSize: 11, fontWeight: '700', letterSpacing: 1.6 },
-  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3, marginTop: 3 },
-  emptyText: { fontSize: 13, textAlign: 'center', marginTop: 16, paddingHorizontal: 32 },
-
-  stampRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8 },
-  stampCell: { width: STAMP_CELL_W, alignItems: 'center', paddingVertical: 14 },
-  stampName: { fontSize: 11, fontWeight: '600', textAlign: 'center', marginTop: 6, lineHeight: 14, maxWidth: STAMP_CELL_W - 8 },
-  placeholderCircle: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
-
-  pageDivider: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, gap: 10 },
-  pageDividerLine: { flex: 1, height: 0.5 },
-  pageDividerText: { fontSize: 10, fontWeight: '700', letterSpacing: 2 },
-
-  badgeGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: H_PAD, gap: CELL_GAP },
-  badgeCell: { alignItems: 'center', gap: 6, paddingVertical: 6 },
-  badgeCellName: { fontSize: 12, fontWeight: '600', textAlign: 'center', color: '#8A7A54' },
-  seeAllBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-    marginTop: 18, marginBottom: 8, paddingVertical: 10,
-  },
-  seeAllText: { fontSize: 14, fontWeight: '700' },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 22, paddingBottom: 12 },
 });

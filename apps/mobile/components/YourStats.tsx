@@ -1,22 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentProps } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '@clerk/clerk-expo';
 import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
-import { getParks, getStatsRanks, getVisits, type ParkDetail, type VisitEntry } from '@/lib/api';
+import type { ParkDetail, VisitEntry } from '@/lib/api';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { dayCount, fmtDate } from '@/lib/dates';
 import { fullStateName } from '@/lib/stateNames';
-import { useTabBarSpace } from '@/lib/tabBar';
-import { YOU_COLUMN } from '@/lib/responsive';
 import { MOST_VISITED } from '@/lib/mostVisited';
 
-// Your stats (v3 redesign; Dan, Dec 5): what tapping the passport card on You
-// opens, in place of the expanded passport (its stamps already sit on You).
-// Everything is worked out here from your visits and the park list: totals,
-// parks by year and by month, highlights, regions and a few fun facts. How
-// you rank among explorers comes from /api/stats/ranks, which never says how
-// many explorers there are.
+// Your stats (v3 redesign): the open passport's pages, under the cover
+// (components/PassportBackdrop.tsx). Dan, Dec 11: tapping the card on You
+// zooms the page away to show the whole passport again, as before the v3
+// redesign, with these stats where its stamp grid used to be.
+// Everything is worked out here from your visits and the park list: a few
+// facts, parks by year and by month, how you rank on ParkQuest, highlights
+// and regions. Ranks come from /api/stats/ranks (the caller fetches them),
+// which never says how many explorers there are.
+
+type StatsVisit = Pick<VisitEntry, 'park_code' | 'is_bucket_list' | 'visited_date' | 'end_date' | 'rating'>;
+type StatsPark = Pick<ParkDetail, 'park_code' | 'name' | 'states' | 'latitude' | 'longitude' | 'is_national_park'>;
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -73,30 +75,16 @@ function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number })
 const shortPark = (name: string) => name.replace(
   /\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, '');
 
-export default function StatsScreen() {
+export function YourStats({ visits, parks, ranks, totals = true }: {
+  visits: StatsVisit[];
+  parks: StatsPark[];
+  ranks: StatsRanks | null;
+  /** The Parks / Areas / States / Visits strip on top. */
+  totals?: boolean;
+}) {
   const T = useColors();
-  const { getToken } = useAuth();
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-  const tabBarSpace = useTabBarSpace();
-  const [visits, setVisits] = useState<VisitEntry[] | null>(null);
-  const [parks, setParks] = useState<ParkDetail[] | null>(null);
-  const [ranks, setRanks] = useState<StatsRanks | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      const tok = await getTokenRef.current();
-      if (!tok) return;
-      // Ranks load on their own; the page doesn't wait for them.
-      getStatsRanks(tok).then(setRanks).catch(() => {});
-      const [v, p] = await Promise.allSettled([getVisits(tok), getParks(tok)]);
-      setVisits(v.status === 'fulfilled' ? v.value : []);
-      setParks(p.status === 'fulfilled' ? p.value : []);
-    })();
-  }, []);
 
   const stats = useMemo(() => {
-    if (!visits || !parks) return null;
     const byCode = new Map(parks.map(p => [p.park_code, p]));
     const dated = visits.filter(v => !v.is_bucket_list && v.visited_date)
       .sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''));
@@ -142,7 +130,7 @@ export default function StatsScreen() {
     });
 
     // Fun facts.
-    const located = [...parkCodes].map(c => byCode.get(c)).filter((p): p is ParkDetail => !!p && !!p.latitude && !!p.longitude)
+    const located = [...parkCodes].map(c => byCode.get(c)).filter((p): p is StatsPark => !!p && !!p.latitude && !!p.longitude)
       .map(p => ({ code: p.park_code, lat: parseFloat(p.latitude!), lng: parseFloat(p.longitude!) }));
     let span: { miles: number; a: string; b: string } | null = null;
     for (let i = 0; i < located.length; i++) {
@@ -182,10 +170,6 @@ export default function StatsScreen() {
       empty: dated.length === 0,
     };
   }, [visits, parks]);
-
-  if (!stats) {
-    return <View style={styles.center}><ActivityIndicator color={C.inkMute} /></View>;
-  }
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));
@@ -246,18 +230,19 @@ export default function StatsScreen() {
   const regionMax = Math.max(1, ...stats.regions.map(r => r[1]));
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace + 24 }]}>
       <View style={styles.column}>
-        <View style={styles.strip}>
-          {stats.totals.map((t, i) => (
-            <View key={t.label} style={[styles.stripCell, i > 0 && styles.stripSep]}>
-              <Text style={styles.stripLabel} numberOfLines={1}>{t.label}</Text>
-              <Text style={styles.stripValue}>
-                {t.value}{t.of ? <Text style={styles.stripOf}>{t.of}</Text> : null}
-              </Text>
-            </View>
-          ))}
-        </View>
+        {totals && (
+          <View style={styles.strip}>
+            {stats.totals.map((t, i) => (
+              <View key={t.label} style={[styles.stripCell, i > 0 && styles.stripSep]}>
+                <Text style={styles.stripLabel} numberOfLines={1}>{t.label}</Text>
+                <Text style={styles.stripValue}>
+                  {t.value}{t.of ? <Text style={styles.stripOf}>{t.of}</Text> : null}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
 
         {stats.empty ? (
           <Text style={styles.empty}>Log a visit and your stats start here.</Text>
@@ -321,7 +306,6 @@ export default function StatsScreen() {
           </>
         )}
       </View>
-    </ScrollView>
   );
 }
 
@@ -371,10 +355,7 @@ function YearBars({ years, color }: { years: { year: number; n: number }[]; colo
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
-  content: { paddingTop: 12 },
-  column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center', paddingHorizontal: 16, gap: 12 },
+  column: { gap: 12 },
   // The totals sit centered in their cells (Dan, Dec 11), so a "28/64"
   // has room on both sides instead of running into the next divider.
   strip: {

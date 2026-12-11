@@ -1,6 +1,6 @@
 import {
   ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert, useColorScheme,
+  Text, TouchableOpacity, View, Alert,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -212,7 +212,6 @@ export default function ProfileScreen() {
   // Under the status bar.
   const topInset = useTopInset();
   const HEADER_TOP = topInset + 13;
-  const isDark = useColorScheme() === 'dark';
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
   // National Parks only (the curated 64), deduped by park_code — sourced
@@ -228,9 +227,6 @@ export default function ProfileScreen() {
   const [friendCount,  setFriendCount]  = useState(0);
   // Every badge, earned or not, with progress — the Badges tab's grid.
   const [allBadges, setAllBadges] = useState<BadgeCellData[]>([]);
-  // Full earned list (not the 5-item preview slice) — handed to the passport
-  // expand overlay's badges section so it needs no fetch of its own.
-  const [allEarnedBadges, setAllEarnedBadges] = useState<BadgeSummary[]>([]);
   const [selectedBadge, setSelectedBadge] = useState<BadgeCellData | null>(null);
   const [sharingBadge, setSharingBadge] = useState<BadgeCellData | null>(null);
   const [lightboxStamp, setLightboxStamp] = useState<YouStamp | null>(null);
@@ -384,7 +380,6 @@ export default function ProfileScreen() {
         const allScope = badgesRes.value.stats?.parkScopes?.all;
         if (allScope) setAreasVisited(allScope.visited);
         setAllBadges(all);
-        setAllEarnedBadges(earned);
         setBadgesLoaded(true);
       }
       if (friendsRes.status === 'fulfilled') {
@@ -406,7 +401,7 @@ export default function ProfileScreen() {
   }, [loadData]);
 
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
-  // Back on You (from Your stats, say): the tab bar comes back full size.
+  // Back on You (from Journal, say): the tab bar comes back full size.
   useFocusEffect(useCallback(() => { DeviceEventEmitter.emit(EXPAND_TAB_BAR); }, []));
 
   // null = identity not loaded yet (offline/slow) — show a skeleton, not "Explorer"
@@ -478,7 +473,7 @@ export default function ProfileScreen() {
 
   // Tapping the passport card (or any of its "see more" affordances) no
   // longer navigates anywhere or mounts a new component — the full passport
-  // (<PassportBackdrop>, cover + stamp grid + badges) is ALREADY rendered,
+  // (<PassportBackdrop>, cover + Your stats) is ALREADY rendered,
   // permanently, behind this screen's own foreground (see the render below)
   // — it never resizes, fades, or remounts itself. "Opening" is this
   // screen's own foreground (the top bar + the page, i.e. the frame around
@@ -487,11 +482,6 @@ export default function ProfileScreen() {
   // there unchanged the whole time. Closing just reverses that.
   const [passportOpen, setPassportOpen] = useState(false);
   const passportForeground = useRef(new Animated.Value(0)).current;
-
-  const openStats = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    router.push('/profile/stats' as never);
-  }, [router]);
 
   const openPassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -629,10 +619,14 @@ export default function ProfileScreen() {
   // each wrapper's own box — both the scroll content and the top bar
   // wrapper start at screen y=0, so they share this one pivot) so the page
   // expands outward FROM the passport specifically.
-  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 3] });
+  // 4x, not 3x: with the v3 redesign's glass tab bar, what sits right under
+  // the card ("See your stats") still showed through it at 3x (Dan, Dec 11).
+  // The pivot's X is the card's center, which on a wide iPad is the left
+  // column's, not the screen's.
+  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 4] });
   const pageZoomStyle = {
     transform: [{ scale: zoomScale }],
-    transformOrigin: ['50%', HOLE_TOP + holeH / 2, 0] as [string, number, number],
+    transformOrigin: [holeX + card.w / 2, HOLE_TOP + holeH / 2, 0] as [number, number, number],
   };
   // -scrollY while closed (backdrop rides with the hole as this page
   // scrolls), easing to 0 as the passport opens so the cover settles into
@@ -668,14 +662,12 @@ export default function ProfileScreen() {
         onAvatarLayout={handleAvatarLayout}
         getToken={getToken}
         rawVisits={rawVisits}
-        earnedBadges={allEarnedBadges}
         profile={{ avatarUrl, name: realName, username, joinDate, bio: profile?.bio ?? null }}
         stats={{ parksVisited, parksTotal, areasVisited, badgesEarned, friendCount }}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
-        isDark={isDark}
       />
 
       {/* The same at the bottom: iOS 26 fades the page out under the tab bar
@@ -741,12 +733,13 @@ export default function ProfileScreen() {
               <PassportSkeleton width={card.w} onLayout={handleSkeletonHeight} />
             </View>
           )}
-          {/* Tap anywhere on the card for your stats (Dan, Dec 5: in place of
-              the expanded passport, whose stamps are already on this page).
+          {/* Tap anywhere on the card to open the passport: the page zooms
+              away and the whole passport, with your stats under the cover,
+              is there behind it (Dan, Dec 11, as before the v3 redesign).
               Transparent — the content it sits over is the backdrop's. */}
           <TouchableOpacity
             style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}
-            onPress={openStats}
+            onPress={openPassport}
             activeOpacity={1}
           />
           {/* Avatar target — a later sibling of the hole catch-all above, so
@@ -831,7 +824,7 @@ export default function ProfileScreen() {
                     in the frame's gap just under it (negative marginTop pulls it up
                     into that gap; the frame is cream too, so there's no seam). Taps
                     open the passport like the card does. */}
-                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
+                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
                   <View style={styles.expandHintRule} />
                   <Text style={styles.expandHintText}>See your stats</Text>
                   <View style={styles.expandHintRule} />
@@ -939,7 +932,7 @@ export default function ProfileScreen() {
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openStats} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
           <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />
