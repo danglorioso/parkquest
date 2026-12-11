@@ -361,7 +361,8 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
   };
 
   const canSave = !!draft.parkCode && !!draft.dates.start;
-  const sharingNow = editing && draft.visitId != null && draft.postId == null && !!draft.shareAsPost && draft.visibility !== "Private";
+  // A private stamp's post shows only in your own feed (v3.1 §3.1.5).
+  const sharingNow = editing && draft.visitId != null && draft.postId == null && !!draft.shareAsPost;
 
   const visitBody = () => ({
     park_code: draft.parkCode,
@@ -421,7 +422,9 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
       const res = await fetch("/api/visits", { method: "POST", ...json(visitBody()) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { visit, message } = await res.json() as { visit?: { id: number }; message?: string };
-      if (draft.visibility !== "Private" && visit?.id) {
+      // Private visits get a post too: it inherits the visit's visibility, so it
+      // shows only in your own feed, Journal and park page (v3.1 §3.1.5).
+      if (visit?.id) {
         await fetch("/api/posts", { method: "POST", ...json({ caption: draft.caption || null, photos: draft.photos.length ? draft.photos : null, park_code: draft.parkCode, visit_id: visit.id }) });
       }
       deleteDraft(draftId);
@@ -617,7 +620,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
               <div style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>Share as a post</div>
               <div style={{ fontSize: 13, lineHeight: "18px", color: "var(--ink-mute)", marginTop: 2 }}>
                 {draft.visibility === "Private"
-                  ? "Private trips stay off the feed. Pick Friends or Public below to share it."
+                  ? "Only you will see it, in your own feed. Pick Friends or Public below to share it."
                   : "With your photos and a caption. It goes to the top of friends' feeds, marked with the trip's date."}
               </div>
             </div>

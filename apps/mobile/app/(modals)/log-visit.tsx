@@ -1903,7 +1903,7 @@ function StepShare({ draft, set }: {
               <Text style={styles.shareTitle}>Share as a post</Text>
               <Text style={styles.shareSub}>
                 {draft.visibility === 'Private'
-                  ? 'Private trips stay off the feed. Pick Friends or Public below to share it.'
+                  ? 'Only you will see it, in your own feed. Pick Friends or Public below to share it.'
                   : 'With your photos and a caption. It goes to the top of friends\' feeds, marked with the trip\'s date.'}
               </Text>
             </View>
@@ -2429,7 +2429,8 @@ export default function LogVisitModal() {
   // A park and a start date are all a visit needs; everything else is optional.
   const canSave = !!draft.parkCode && !!draft.startDate;
   // Saving this edit also shares the stamp as a post (StepShare's switch).
-  const sharingNow = isEditing && activeEditPostId == null && draft.shareAsPost === true && draft.visibility !== 'Private';
+  // A private stamp's post shows only in your own feed (v3.1 §3.1.5).
+  const sharingNow = isEditing && activeEditPostId == null && draft.shareAsPost === true;
 
   const handleCancel = () => {
     if (mode === 'past') {
@@ -2552,7 +2553,9 @@ export default function LogVisitModal() {
         }),
       });
 
-      if (draft.visibility !== 'Private' && visitRes.visit?.id) {
+      // Private visits get a post too: it inherits the visit's visibility, so
+      // it shows only in your own feed, Journal and park page (v3.1 §3.1.5).
+      if (visitRes.visit?.id) {
         await apiFetch('/api/posts', tok, {
           method: 'POST',
           body: JSON.stringify({
