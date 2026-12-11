@@ -72,7 +72,7 @@ function QuestRing({ visited, total }: { visited: number; total: number }) {
           {Math.round(pct * 100)}% complete
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-mute)", marginTop: 3 }}>
-          {total - visited} parks remaining
+          {total - visited} {total - visited === 1 ? "park" : "parks"} remaining
         </div>
       </div>
     </div>
