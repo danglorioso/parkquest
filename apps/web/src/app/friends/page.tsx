@@ -12,6 +12,7 @@ import { useToast } from "@/components/ToastProvider";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TeamStar } from "@/components/AdminStar";
 
 // Friends on the web (v3 redesign, session 38), the app's Friends screen
 // (apps/mobile/app/(tabs)/profile/friends.tsx) as a full page: "Your people
@@ -282,7 +283,7 @@ export default function FriendsPage() {
                   <Link href={`/u/${r.username}`} style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none" }}>
                     <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span className="hover:underline" style={{ display: "block", fontSize: 16, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(r)}</span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}><span className="hover:underline" style={{ display: "block", fontSize: 16, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(r)}</span><TeamStar id={r.clerk_user_id} username={r.username} size={15} /></span>
                       <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{r.username}</span>
                       <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-soft)", marginTop: 2 }}>{requestReason(r)}</span>
                     </span>
@@ -313,7 +314,7 @@ export default function FriendsPage() {
                     <X size={15} />
                   </button>
                   <Avatar url={u.avatar_url} name={nameOf(u)} size={60} />
-                  <span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", marginTop: 6, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(u)}</span>
+                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 6, maxWidth: "100%", minWidth: 0 }}><span style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(u)}</span><TeamStar id={u.clerk_user_id} username={u.username} size={14} /></span>
                   <span style={{ fontSize: 12.5, lineHeight: "16px", color: "var(--ink-mute)", minHeight: 32 }}>{suggestionReason(u)}</span>
                   <span style={{ marginTop: 6 }}>{pill(u.clerk_user_id)}</span>
                 </Link>
@@ -329,7 +330,7 @@ export default function FriendsPage() {
               <Link key={u.clerk_user_id} href={`/u/${u.username}`} className="pq-row" style={row}>
                 <Avatar url={u.avatar_url} name={nameOf(u)} size={44} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(u)}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}><span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameOf(u)}</span><TeamStar id={u.clerk_user_id} username={u.username} size={14} /></span>
                   <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</span>
                 </span>
                 {pill(u.clerk_user_id)}
@@ -366,6 +367,7 @@ export default function FriendsPage() {
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                         <span className="hover:underline" style={{ fontSize: 15.5, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(f)}</span>
+                        <TeamStar id={f.clerk_user_id} username={f.username} size={14} />
                         {f.parks_visited != null && <span style={{ fontSize: 13, color: "var(--ink-mute)", whiteSpace: "nowrap" }}>{f.parks_visited} of {f.parks_total ?? 64}</span>}
                       </span>
                       <span style={{ display: "block", fontSize: 13.5, fontWeight: act.live ? 700 : 400, color: act.live ? "var(--visited)" : "var(--ink-soft)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{act.text}</span>

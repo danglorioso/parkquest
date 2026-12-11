@@ -9,6 +9,7 @@ import { DesktopButton } from "@/components/desktop/DesktopButton";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { PostCard, Avatar, type FeedPost } from "@/components/PostCard";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
+import { TeamStar } from "@/components/AdminStar";
 
 // ── Types for right rail ──────────────────────────────────────────────────────
 
@@ -175,7 +176,7 @@ function FeedRightRail({
                   </Link>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Link href={`/u/${u.username}?from=/feed`} style={{ textDecoration: "none" }}>
-                      <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ink)" }}>{name}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div><TeamStar username={u.username} size={12} /></div>
                     </Link>
                     <div style={{ fontSize: 11, color: "var(--ink-mute)" }}>
                       {handle && `${handle} · `}{subtext}

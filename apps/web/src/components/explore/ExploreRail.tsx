@@ -10,6 +10,7 @@ import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { fmtDate, npsSized, shortPark } from "@/components/explore/format";
 import { parkGradient } from "@/lib/parkGradient";
 import { fullStateName } from "@/lib/stateNames";
+import { TeamStar } from "@/components/AdminStar";
 
 // The web Explore's right rail (v3 redesign, session 33; design doc: "the
 // right rail keeps seasonal picks, recent trips and friends' plans"; trips
@@ -205,6 +206,7 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
                   </span>
                 )}
                 <span style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+                <TeamStar username={p.username} size={13} />
               </div>
               <div style={{ fontSize: 14, lineHeight: "19px", color: "var(--ink-soft)", marginTop: 8, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                 {postText(p)}

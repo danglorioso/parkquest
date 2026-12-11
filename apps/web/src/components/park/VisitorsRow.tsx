@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { TeamStar } from "@/components/AdminStar";
 
 // "Maya & Jon and 3 others have visited" on the web park page (v3 redesign,
 // session 34; design doc: the friends row with up to 3 faces plus a "+N"
@@ -82,7 +83,7 @@ export function VisitorsRow({ parkCode, signedOut = false }: { parkCode: string;
     >
       <Face p={p} size={42} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.display_name || p.username || "Explorer"}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}><span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.display_name || p.username || "Explorer"}</span><TeamStar username={p.username} size={14} /></span>
         {p.username && <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{p.username}</span>}
       </span>
       <ChevronRight size={16} style={{ color: "var(--ink-mute)" }} />

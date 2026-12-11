@@ -7,6 +7,7 @@ import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
 import { fullStateName } from "@/lib/stateNames";
+import { TeamStar } from "@/components/AdminStar";
 
 // The ⌘K search palette (v3 redesign, session 32): one centered CommandDialog
 // for the sidebar's Search, ⌘K anywhere, and later the public header and the
@@ -184,7 +185,7 @@ export function SearchPalette({
         </div>
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 650, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.display_name || `@${u.username}`}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}><div style={{ fontWeight: 650, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.display_name || `@${u.username}`}</div><TeamStar username={u.username} size={13} /></div>
         {u.display_name && <div style={{ fontSize: 13, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</div>}
       </div>
     </CommandItem>
