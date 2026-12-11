@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { ActionSheetIOS, Linking, ScrollView, type NativeScrollEvent, type NativeSyntheticEvent, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import {
@@ -42,6 +42,15 @@ export default function SettingsHub() {
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
+  // A fast fling back up stops at the top instead of rubber-banding past it
+  // (Dan, Dec 11): bounce is off in the top half of the scroll, where the
+  // sheet's own drag-down takes over, and on in the bottom half.
+  const [bounces, setBounces] = useState(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const next = contentOffset.y > (contentSize.height - layoutMeasurement.height) / 2;
+    setBounces(b => (b === next ? b : next));
+  }, []);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
 
@@ -82,7 +91,14 @@ export default function SettingsHub() {
   const go = (path: string) => () => router.push(path as never);
 
   return (
-      <ScrollView style={settingsStyles.screen} contentContainerStyle={settingsStyles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={settingsStyles.screen}
+        contentContainerStyle={settingsStyles.content}
+        showsVerticalScrollIndicator={false}
+        bounces={bounces}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+      >
         <SettingsTop title="Settings" />
         <View style={settingsStyles.body}>
           <SettingsGroup title="Appearance">
