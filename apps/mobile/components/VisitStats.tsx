@@ -1,6 +1,6 @@
 import type { DatePrecision } from '@parkquest/types';
 import { fmtDate } from '@/lib/dates';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';
@@ -70,13 +70,17 @@ function Stat({ value, label, star, align }: {
   );
 }
 
-export function VisitStatsStrip({ visit }: { visit: VisitStatsInput }) {
+export function VisitStatsStrip({ visit, meters = true }: {
+  visit: VisitStatsInput;
+  /** False where crowd and trail show as VisitMeters instead (PostCard). */
+  meters?: boolean;
+}) {
   const date = visit.visit_date ? fmtVisitDate(visit.visit_date, visit.visit_date_precision) : null;
   const r = visit.visit_rating;
   const rating = r ? (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)) : null;
-  const crowd = visit.visit_crowd
+  const crowd = meters && visit.visit_crowd
     ? (CROWD_LABELS[Math.round(visit.visit_crowd) - 1] ?? String(visit.visit_crowd)) : null;
-  const difficulty = visit.visit_difficulty
+  const difficulty = meters && visit.visit_difficulty
     ? (DIFF_LABELS[Math.round(visit.visit_difficulty) - 1] ?? String(visit.visit_difficulty)) : null;
   // Fixed priority order — when · how good · how busy · how hard. Only the
   // ones actually present render, as a plain list (no empty filler slots
@@ -116,22 +120,27 @@ export function VisitStatsStrip({ visit }: { visit: VisitStatsInput }) {
   );
 }
 
-export function hasVisitDetails(visit: VisitStatsInput) {
-  return !!visit.visit_weather?.length
-    || !!visit.visit_activities?.length
+export function hasVisitDetails(visit: VisitStatsInput, { chips = false }: { chips?: boolean } = {}) {
+  return (!chips && !!visit.visit_weather?.length)
+    || (!chips && !!visit.visit_activities?.length)
     || (visit.visit_companion_count ?? 0) > 0
     || !!visit.visit_companion_names?.length
     || !!visit.visit_would_return;
 }
 
-export function VisitDetails({ visit, numberOfLines }: { visit: VisitStatsInput; numberOfLines?: number }) {
+export function VisitDetails({ visit, numberOfLines, chips = false }: {
+  visit: VisitStatsInput;
+  numberOfLines?: number;
+  /** True where weather and activities show as VisitChips instead (PostCard). */
+  chips?: boolean;
+}) {
   const router = useRouter();
   const parts: React.ReactNode[] = [];
 
-  if (visit.visit_weather?.length) {
+  if (!chips && visit.visit_weather?.length) {
     parts.push(visit.visit_weather.map(w => WEATHER_LABELS[w] ?? w).join(', '));
   }
-  if (visit.visit_activities?.length) {
+  if (!chips && visit.visit_activities?.length) {
     parts.push(visit.visit_activities.map(a => a.charAt(0).toUpperCase() + a.slice(1)).join(', '));
   }
   const names = visit.visit_companion_names;
@@ -175,27 +184,142 @@ export function VisitDetails({ visit, numberOfLines }: { visit: VisitStatsInput;
   );
 }
 
-export function VisitFacts({ visit }: { visit: VisitStatsInput }) {
-  const hasHike = !!visit.visit_external_source && visit.visit_distance_meters != null;
-  if (!hasVisitDetails(visit) && !visit.visit_notes && !hasHike) return null;
+export function hasVisitHike(visit: VisitStatsInput) {
+  return !!visit.visit_external_source && visit.visit_distance_meters != null;
+}
+
+export function VisitHike({ visit }: { visit: VisitStatsInput }) {
+  if (!hasVisitHike(visit)) return null;
+  return (
+    <HikeStatsCard
+      distanceMeters={visit.visit_distance_meters ?? null}
+      durationSeconds={visit.visit_duration_seconds ?? null}
+      elevationGainMeters={visit.visit_elevation_gain_meters ?? null}
+      routePolyline={visit.visit_route_polyline ?? null}
+    />
+  );
+}
+
+export function VisitFacts({ visit, chips = false, hike = true }: {
+  visit: VisitStatsInput;
+  /** True where weather and activities show as VisitChips instead (PostCard). */
+  chips?: boolean;
+  /** False where the hike card is placed on its own (PostCard). */
+  hike?: boolean;
+}) {
+  const hasHike = hike && hasVisitHike(visit);
+  if (!hasVisitDetails(visit, { chips }) && !visit.visit_notes && !hasHike) return null;
 
   return (
     <View style={styles.facts}>
-      <VisitDetails visit={visit} />
+      <VisitDetails visit={visit} chips={chips} />
       {visit.visit_notes ? <Text style={styles.notes}>{visit.visit_notes}</Text> : null}
-      {hasHike && (
-        <HikeStatsCard
-          distanceMeters={visit.visit_distance_meters ?? null}
-          durationSeconds={visit.visit_duration_seconds ?? null}
-          elevationGainMeters={visit.visit_elevation_gain_meters ?? null}
-          routePolyline={visit.visit_route_polyline ?? null}
-        />
-      )}
+      {hasHike && <VisitHike visit={visit} />}
+    </View>
+  );
+}
+
+// ── Chips and meters (v3.1 §3.1.1, PostCard) ────────────────────────────────
+
+// Short labels for the chips: "Clear", not the details line's "Clear skies".
+const WEATHER_CHIPS: Record<string, { label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = {
+  clear:  { label: 'Clear',         icon: 'sunny-outline' },
+  partly: { label: 'Partly cloudy', icon: 'partly-sunny-outline' },
+  cloudy: { label: 'Cloudy',        icon: 'cloudy-outline' },
+  rain:   { label: 'Rain',          icon: 'rainy-outline' },
+  storm:  { label: 'Storms',        icon: 'thunderstorm-outline' },
+  snow:   { label: 'Snow',          icon: 'snow-outline' },
+  fog:    { label: 'Fog',           icon: 'cloud-outline' },
+  wind:   { label: 'Windy',         icon: 'flag-outline' },
+};
+
+export function hasVisitChips(visit: VisitStatsInput) {
+  return !!visit.visit_weather?.length || !!visit.visit_activities?.length;
+}
+
+/**
+ * One row of chips, weather first, then activities, scrolling sideways
+ * rather than wrapping. No rating chip: the rating is in the stat strip.
+ */
+export function VisitChips({ visit, inset = 0 }: {
+  visit: VisitStatsInput;
+  /** The parent's side padding: the row scrolls out to the card's edges but starts and ends in line with the text. */
+  inset?: number;
+}) {
+  if (!hasVisitChips(visit)) return null;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={inset ? { marginHorizontal: -inset } : undefined}
+      contentContainerStyle={[styles.chipRow, inset ? { paddingHorizontal: inset } : null]}
+    >
+      {(visit.visit_weather ?? []).map(w => {
+        const chip = WEATHER_CHIPS[w];
+        return (
+          <View key={`w-${w}`} style={styles.chip}>
+            {chip && <Ionicons name={chip.icon} size={14} color={C.inkSoft} />}
+            <Text style={styles.chipText}>{chip?.label ?? w}</Text>
+          </View>
+        );
+      })}
+      {(visit.visit_activities ?? []).map(a => (
+        <View key={`a-${a}`} style={styles.chip}>
+          <Text style={styles.chipText}>{a.charAt(0).toUpperCase() + a.slice(1)}</Text>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+export function hasVisitMeters(visit: VisitStatsInput) {
+  return !!visit.visit_crowd || !!visit.visit_difficulty;
+}
+
+function Meter({ label, value, labels, color }: {
+  label: string; value: number; labels: string[]; color: typeof C.ink;
+}) {
+  const n = Math.max(1, Math.min(5, Math.round(value)));
+  return (
+    <View style={styles.meter} accessible accessibilityLabel={`${label}: ${labels[n - 1]}`}>
+      <Text style={styles.meterLabel}>{label}</Text>
+      <View style={styles.meterDots}>
+        {[1, 2, 3, 4, 5].map(i => (
+          <View key={i} style={[styles.meterDot, { backgroundColor: i <= n ? color : C.hairline }]} />
+        ))}
+      </View>
+      <Text style={[styles.meterValue, { color }]}>{labels[n - 1]}</Text>
+    </View>
+  );
+}
+
+/**
+ * Crowds (gold) and Trail (green) as two compact 5-dot meters on one row; the
+ * second wraps under the first if they don't fit. Only what was logged.
+ */
+export function VisitMeters({ visit }: { visit: VisitStatsInput }) {
+  if (!hasVisitMeters(visit)) return null;
+  return (
+    <View style={styles.meters}>
+      {visit.visit_crowd ? <Meter label="Crowds" value={visit.visit_crowd} labels={CROWD_LABELS} color={C.bucket} /> : null}
+      {visit.visit_difficulty ? <Meter label="Trail" value={visit.visit_difficulty} labels={DIFF_LABELS} color={C.visited} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  chipRow: { gap: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: C.surfaceAlt,
+  },
+  chipText: { fontSize: 14, fontWeight: '500', color: C.ink },
+  meters: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 6 },
+  meter: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  meterLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  meterDots: { flexDirection: 'row', gap: 3 },
+  meterDot: { width: 7, height: 7, borderRadius: 3.5 },
+  meterValue: { fontSize: 13, fontWeight: '700' },
   facts: { gap: 10 },
   statsStrip: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',

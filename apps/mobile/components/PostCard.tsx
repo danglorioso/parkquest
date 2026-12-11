@@ -17,7 +17,10 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { BADGE_MAP, ensureBadgeDefs } from '@/lib/badges';
-import { VisitStatsStrip, VisitFacts, hasVisitDetails } from '@/components/VisitStats';
+import {
+  VisitStatsStrip, VisitFacts, VisitChips, VisitMeters, VisitHike,
+  hasVisitDetails, hasVisitChips, hasVisitMeters, hasVisitHike,
+} from '@/components/VisitStats';
 import { blockUser, sendFriendRequest } from '@/lib/api';
 import { emitUserBlocked } from '@/lib/blocking';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -933,6 +936,11 @@ const VIS_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']> =
   private: 'lock-closed-outline',
 };
 const VIS_ORDER = ['public', 'friends', 'private'] as const;
+// Said after the icon in the header; public posts show just the globe.
+const VIS_LABELS: Record<string, string> = { friends: 'Friends', private: 'Only you' };
+const VIS_TITLES: Record<(typeof VIS_ORDER)[number], string> = {
+  public: 'Public', friends: 'Friends', private: 'Only you',
+};
 
 // ── PostCard ──────────────────────────────────────────────────────────────────
 
@@ -1179,6 +1187,25 @@ function PostCardImpl({
     setEditingCaption(false);
   };
 
+  // From the ··· menu. Visit posts take the visit's visibility, so the
+  // change goes to the visit; other posts carry their own. Made public
+  // later, a post joins others' feeds at its original date, with no
+  // notifications (neither PATCH sends any).
+  const handleChangeVisibility = async (v: (typeof VIS_ORDER)[number]) => {
+    if (v === visibility) return;
+    const res = await apiReq(
+      post.visit_id != null ? `/api/visits/${post.visit_id}` : `/api/posts/${post.id}`,
+      freshToken,
+      { method: 'PATCH', body: JSON.stringify({ visibility: v }) },
+    ).catch(() => null);
+    if (res === null) {
+      Alert.alert('Error', 'Could not change who can see this post. Please try again.');
+      return;
+    }
+    setVisibility(v);
+    setVisDraft(v);
+  };
+
   const isFirstVisit = !isBadge && !!post.visit_id && Number(post.visit_ordinal) === 1;
   // First-visit callout is reserved for the classic 64 National Parks;
   // every other designation gets none.
@@ -1215,9 +1242,82 @@ function PostCardImpl({
   const bucketState: 'been' | 'bucket' | null =
     isBadge || !post.park_code || isOwnPost ? null : post.viewer_visited ? 'been' : 'bucket';
 
-  // Layout, top to bottom: who (header: name, then where · when), the
-  // story (title, caption, highlight), the picture, the facts (stat strip,
-  // details line), then likes/comments. One left edge throughout, no
+  // The story: a headline (the visit's title), the caption as a
+  // paragraph, the highlight set off as a pull quote. No "Highlight:" /
+  // "Notes:" labels; the hierarchy does that work.
+  const hasStory = !!(post.visit_title || editingCaption || currentCaption || (!isBadge && post.visit_highlight));
+  const story = hasStory ? (
+    <View style={styles.storyInner}>
+      {post.visit_title ? <Text style={styles.title}>{post.visit_title}</Text> : null}
+      {editingCaption ? (
+        <View>
+          <TextInput
+            value={captionDraft}
+            onChangeText={setCaptionDraft}
+            multiline
+            placeholder="Add a caption…"
+            placeholderTextColor={C.inkMute}
+            style={styles.captionInput}
+          />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            <TouchableOpacity
+              onPress={handleSaveCaption}
+              style={[styles.captionBtn, { backgroundColor: C.primary }]}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>Save</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setEditingCaption(false)}
+              style={[styles.captionBtn, { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline }]}
+            >
+              <Text style={{ fontSize: 13, color: C.ink }}>Cancel</Text>
+            </TouchableOpacity>
+            <View style={styles.visPicker}>
+              {VIS_ORDER.map(v => {
+                const active = visDraft === v;
+                return (
+                  <TouchableOpacity
+                    key={v}
+                    onPress={() => setVisDraft(v)}
+                    hitSlop={4}
+                    style={[styles.visPickerBtn, active && [styles.visPickerBtnActive, { borderColor: C.primary + '40' }]]}
+                  >
+                    <Ionicons name={VIS_ICONS[v]} size={13} color={active ? C.primary : C.inkMute} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      ) : currentCaption ? (
+        <Text style={styles.caption}>{currentCaption}</Text>
+      ) : null}
+      {!isBadge && post.visit_highlight ? (
+        <View style={[styles.highlight, { borderLeftColor: C.primary + '66' }]}>
+          <Text style={styles.highlightText}>{post.visit_highlight}</Text>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+
+  // Visit posts, under the picture: the Visited date and ★ rating with a
+  // hairline under them, then the story, the details line and notes, the
+  // weather and activity chips, the crowd and trail meters, the hike card.
+  // Only what was logged shows (v3.1 §3.1.1).
+  const hasStrip = !isBadge && (!!post.visit_date || !!post.visit_rating);
+  const hasFacts = !isBadge && (hasVisitDetails(post, { chips: true }) || !!post.visit_notes);
+  const hasChips = !isBadge && hasVisitChips(post);
+  const hasMeters = !isBadge && hasVisitMeters(post);
+  const hasHike = !isBadge && hasVisitHike(post);
+  const hasBody = !isBadge && (hasStory || hasFacts || hasChips || hasMeters || hasHike);
+  const hasPicture = !isBadge && (hasPhotos || !!post.visit_id);
+  // Nobody else sees a private post, so there's nothing to like, comment
+  // on or share (v3.1 §3.1.5).
+  const isPrivate = visibility === 'private';
+
+  // Layout, top to bottom: who (header: name, then @handle · when ·
+  // visibility), where (the park), the picture, then for visits the date
+  // and rating, the story, chips and meters, then likes/comments. One left edge throughout, no
   // banner strips or colored card borders — the park in the header line
   // and the badge artwork itself are what tell the post types apart.
   return (
@@ -1305,6 +1405,11 @@ function PostCardImpl({
                   setVisDraft(visibility ?? 'public');
                   setEditingCaption(true);
                   break;
+                case 'vis-public':
+                case 'vis-friends':
+                case 'vis-private':
+                  handleChangeVisibility(nativeEvent.event.slice(4) as (typeof VIS_ORDER)[number]);
+                  break;
                 case 'delete':
                   handleDelete();
                   break;
@@ -1326,6 +1431,20 @@ function PostCardImpl({
               // log again (e.g. a badge post, or a return trip).
               ...(post.park_code ? [{ id: 'log-visit', title: 'Log a visit here', image: 'calendar.badge.plus', imageColor: menuInk }] : []),
               { id: 'edit-caption', title: 'Edit caption', image: 'text.bubble', imageColor: menuInk },
+              {
+                id: 'visibility',
+                title: 'Change visibility',
+                subtitle: VIS_TITLES[(visibility ?? 'public') as (typeof VIS_ORDER)[number]] ?? 'Public',
+                image: visibility === 'private' ? 'lock' : visibility === 'friends' ? 'person.2' : 'globe',
+                imageColor: menuInk,
+                subactions: VIS_ORDER.map(v => ({
+                  id: `vis-${v}`,
+                  title: VIS_TITLES[v],
+                  image: v === 'private' ? 'lock' : v === 'friends' ? 'person.2' : 'globe',
+                  imageColor: menuInk,
+                  state: (visibility ?? 'public') === v ? 'on' as const : 'off' as const,
+                })),
+              },
               { id: 'delete', title: 'Delete post', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
             ] : [
               // Bucket-listing is the pill at the end of the actions row.
@@ -1350,19 +1469,29 @@ function PostCardImpl({
           </MenuView>
             </View>
           </View>
+          {/* "@dan · 2d · 🔒 Only you" — Friends posts say "Friends" after
+              their icon; public posts show just the globe. */}
           <View style={styles.handleRow}>
             <Text style={styles.handleText} numberOfLines={1}>
               {post.username ? `@${post.username} · ` : ''}
               {relTime(post.created_at)}
               {tripLine ? ` · ${tripLine}` : ''}
+              {visibility != null ? ' ·' : ''}
             </Text>
             {visibility != null && (
-              <Ionicons
-                name={VIS_ICONS[visibility] ?? VIS_ICONS.public}
-                size={11}
-                color={C.inkMute}
-                style={{ opacity: 0.75 }}
-              />
+              <View
+                style={styles.handleVis}
+                accessible
+                accessibilityLabel={VIS_TITLES[visibility as (typeof VIS_ORDER)[number]] ?? 'Public'}
+              >
+                <Ionicons
+                  name={VIS_ICONS[visibility] ?? VIS_ICONS.public}
+                  size={11}
+                  color={C.inkMute}
+                  style={{ opacity: 0.75 }}
+                />
+                {VIS_LABELS[visibility] ? <Text style={styles.handleVisText}>{VIS_LABELS[visibility]}</Text> : null}
+              </View>
             )}
           </View>
         </View>
@@ -1388,64 +1517,8 @@ function PostCardImpl({
       )}
 
       <View>
-      {/* Story — a headline (the visit's title), the caption as a
-          paragraph, and the highlight set off as a pull quote. No
-          "Highlight:" / "Notes:" labels; the hierarchy does that work. */}
-      {(post.visit_title || editingCaption || currentCaption || (!isBadge && post.visit_highlight)) ? (
-        <View style={styles.story}>
-          {post.visit_title ? <Text style={styles.title}>{post.visit_title}</Text> : null}
-          {editingCaption ? (
-            <View>
-              <TextInput
-                value={captionDraft}
-                onChangeText={setCaptionDraft}
-                multiline
-                placeholder="Add a caption…"
-                placeholderTextColor={C.inkMute}
-                style={styles.captionInput}
-              />
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-                <TouchableOpacity
-                  onPress={handleSaveCaption}
-                  style={[styles.captionBtn, { backgroundColor: C.primary }]}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>Save</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setEditingCaption(false)}
-                  style={[styles.captionBtn, { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline }]}
-                >
-                  <Text style={{ fontSize: 13, color: C.ink }}>Cancel</Text>
-                </TouchableOpacity>
-                <View style={styles.visPicker}>
-                  {VIS_ORDER.map(v => {
-                    const active = visDraft === v;
-                    return (
-                      <TouchableOpacity
-                        key={v}
-                        onPress={() => setVisDraft(v)}
-                        hitSlop={4}
-                        style={[styles.visPickerBtn, active && [styles.visPickerBtnActive, { borderColor: C.primary + '40' }]]}
-                      >
-                        <Ionicons name={VIS_ICONS[v]} size={13} color={active ? C.primary : C.inkMute} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
-          ) : currentCaption ? (
-            <Text style={styles.caption}>{currentCaption}</Text>
-          ) : null}
-          {!isBadge && post.visit_highlight ? (
-            <View style={[styles.highlight, { borderLeftColor: C.primary + '66' }]}>
-              <Text style={styles.highlightText}>{post.visit_highlight}</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Badge */}
+      {/* Badge posts: the story, then the badge artwork */}
+      {isBadge && story ? <View style={styles.story}>{story}</View> : null}
       {isBadge && post.badge_id && (
         <View style={styles.padH}>
           <BadgePostBody badgeId={post.badge_id} />
@@ -1466,24 +1539,28 @@ function PostCardImpl({
         </View>
       )}
 
-      {/* Rating / crowd / difficulty — the first thing under the picture */}
-      {!isBadge && (
+      {/* Visited date and ★ rating — the first thing under the picture */}
+      {hasStrip && (
         <View style={styles.statsStrip}>
-          <VisitStatsStrip visit={post} />
+          <VisitStatsStrip visit={post} meters={false} />
         </View>
       )}
+      {hasStrip && hasBody && <View style={styles.stripDivider} />}
 
-      {/* Facts — the details line (weather, activities, company, would
-          return), notes, hike stats. Skip the wrapper entirely when there's
-          nothing to show — a padded empty View still takes up its own
-          padding-height even with no children. */}
-      {!isBadge && (hasVisitDetails(post) || !!post.visit_notes || (!!post.visit_external_source && post.visit_distance_meters != null)) && (
-        <View style={styles.facts}>
-          <VisitFacts visit={post} />
+      {/* Skip the wrapper entirely when there's nothing to show — a padded
+          empty View still takes up its own padding-height. */}
+      {hasBody && (
+        <View style={[styles.body, { paddingTop: hasStrip ? 14 : hasPicture ? 16 : 0 }]}>
+          {story}
+          {hasFacts && <VisitFacts visit={post} chips hike={false} />}
+          {hasChips && <VisitChips visit={post} inset={16} />}
+          {hasMeters && <VisitMeters visit={post} />}
+          {hasHike && <VisitHike visit={post} />}
         </View>
       )}
 
       {/* Action row — extra bottom padding when it's the last row in the card */}
+      {!isPrivate && (
       <View style={styles.actionRow}>
         <TouchableOpacity
           onPress={handleLike}
@@ -1568,9 +1645,10 @@ function PostCardImpl({
           </TouchableOpacity>
         ) : null}
       </View>
+      )}
 
       {/* Likers sheet */}
-      {showLikers && (
+      {showLikers && !isPrivate && (
         <LikersSheet
           postId={post.id}
           onClose={() => setShowLikers(false)}
@@ -1579,6 +1657,7 @@ function PostCardImpl({
 
       {/* The newest comment, "View all N comments" under it when there's
           more than one, then "Add a comment…". */}
+      {!isPrivate && (
       <View style={styles.previewPanel}>
         {commentCount > 0 && previewComments.map(c => {
           const cname = c.display_name ?? c.username ?? 'Explorer';
@@ -1618,6 +1697,7 @@ function PostCardImpl({
           </View>
         </TouchableOpacity>
       </View>
+      )}
 
       {/* Comments sheet */}
       {showComments && (
@@ -1763,9 +1843,10 @@ const styles = StyleSheet.create({
   },
 
   // Story
-  story: { paddingHorizontal: 16, paddingBottom: 12, gap: 6 },
+  story: { paddingHorizontal: 16, paddingBottom: 12 },
+  storyInner: { gap: 6 },
   title: {
-    fontSize: 17, fontWeight: '700', color: C.ink, letterSpacing: -0.2, lineHeight: 22,
+    fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, lineHeight: 22,
   },
   highlight: {
     borderLeftWidth: 2, paddingLeft: 10, marginTop: 2,
@@ -1774,17 +1855,18 @@ const styles = StyleSheet.create({
     fontSize: 14, color: C.inkSoft, lineHeight: 20, fontStyle: 'italic',
   },
 
-  // Facts
-  facts: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14, gap: 10 },
   // Natural-width stats spread edge to edge; each Stat aligns its own
   // label under its value (left / center / right, see VisitStatsStrip).
   statsStrip: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
-    // The hairline border below belongs to actionRow and sits right at this
-    // row's bottom edge with no padding of its own before it — so matching
-    // top/bottom here is what keeps the gap visually even on both sides.
-    paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16,
+    // The hairline under this row (stripDivider, or actionRow's top border
+    // when nothing else was logged) sits right at its bottom edge, so
+    // matching top/bottom keeps the gap even on both sides.
+    paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14,
   },
+  stripDivider: { height: 0.5, marginHorizontal: 16, backgroundColor: C.hairlineSoft },
+  // Story, details, chips, meters, hike card: one left edge, 12 apart.
+  body: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   stat: { gap: 1 },
   statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 20 },
   statValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: C.ink },
@@ -1882,6 +1964,8 @@ const styles = StyleSheet.create({
   authorName: { fontWeight: '700', fontSize: 15, lineHeight: 20, color: C.ink, flexShrink: 1 },
   handleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   handleText: { fontSize: 13, lineHeight: 17, color: C.inkMute, flexShrink: 1 },
+  handleVis: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  handleVisText: { fontSize: 13, lineHeight: 17, color: C.inkMute },
   // Pulled up a touch toward the header it belongs to; the first-visit
   // row / story below keep their own spacing.
   parkLine: { paddingHorizontal: 16, marginTop: -4, paddingBottom: 12 },
