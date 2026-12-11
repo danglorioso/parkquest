@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { LineIcon } from '@/components/LineIcon';
-import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, useContentWidth, useLogButtonBottom, useMapSidePanel, useTopInset } from '@/lib/tabBar';
+import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, sidebarSpace, useContentWidth, useLogButtonBottom, useMapSidePanel, usePadSidebar, useTopInset } from '@/lib/tabBar';
 import { TabInsets } from '@/components/TabInsets';
 import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
@@ -727,10 +727,11 @@ function MapSearchBar({
 
 // ── MapScreen ─────────────────────────────────────────────────────────────────
 
-// iPad: the map sits to the right of the sidebar.
+// iPad (Dan, Dec 11): the map runs under the floating sidebar, as in the
+// design; the search bar, controls and park panel sit to the right of it.
 export default function MapTab() {
   return (
-    <TabInsets>
+    <TabInsets fullBleed>
       <MapScreen />
     </TabInsets>
   );
@@ -744,7 +745,12 @@ function MapScreen() {
   // iPad with room beside the sidebar: the park sheet is a column on the
   // left (v3 redesign); narrower, it's the iPhone half sheet.
   const sidePanel = useMapSidePanel();
-  const mapW = useContentWidth();
+  // iPad: the map fills the screen under the sidebar, and its mapPadding
+  // tells MapKit to keep that strip clear: regions are set, reported and
+  // centered in the part to the sidebar's right, so `mapW` is that part's
+  // width and everything below measures from its left edge.
+  const side = sidebarSpace(usePadSidebar());
+  const mapW = useContentWidth() - side;
   // Where a selected park should land across the screen: the middle of what
   // the side panel leaves visible.
   const panelRight = MAP_PANEL_INSET + MAP_PANEL_W;
@@ -1414,6 +1420,9 @@ function MapScreen() {
           latitudeDelta:  35,
           longitudeDelta: 55,
         }}
+        // iPad: MapKit keeps the sidebar's strip clear (centering, regions,
+        // Apple's logo and Legal link) while the map still draws under it.
+        mapPadding={side ? { top: 0, right: 0, bottom: 0, left: side } : undefined}
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
@@ -1467,6 +1476,8 @@ function MapScreen() {
         </Animated.View>
       )}
 
+      {/* iPad: everything on the map sits to the right of the sidebar. */}
+      <View style={[StyleSheet.absoluteFill, { left: side }]} pointerEvents="box-none">
       {/* Map controls — Apple Maps' own grouping: independent buttons (Map
           Details, home) are circles, while the zoom pair share one rounded
           capsule split by a hairline divider — two separately-tappable
@@ -1597,6 +1608,7 @@ function MapScreen() {
           />
         </View>
       )}
+      </View>
 
       {mapDetailsOpen && (
         <MapDetailsSheet
