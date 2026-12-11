@@ -1983,17 +1983,20 @@ export function ParkProfileScreen({
             { marginTop: (nps === null || stripImages.length > 0) ? 0 : 12 },
           ]}
         >
+          {/* Two by two (Dan, Dec 11): four across squeezed a multi-state
+              park's states into a tall, narrow column. Half the width each,
+              the states fit on a line or two. */}
           <View style={styles.statsRow}>
-            {/* Multi-state parks stack one state per line so a long list
-                ("California, Nevada") doesn't squeeze the other cells. */}
-            <StatCell label="State" value={fullStateName(park.states).split(', ').join('\n')} />
+            <StatCell label={park.states.includes(',') ? 'States' : 'State'} value={fullStateName(park.states)} />
             <View style={styles.statDivider} />
             <StatCell
               label="Status"
               value={parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
               valueColor={parkStatus === 'visited' ? C.visited : onBucket ? C.bucket : C.inkMute}
             />
-            <View style={styles.statDivider} />
+          </View>
+          <View style={styles.statsRowDivider} />
+          <View style={styles.statsRow}>
             <StatCell
               label="Visits"
               value={String(visits.length)}
@@ -2892,9 +2895,7 @@ export function ParkProfileScreen({
 
 // ── Stat cell ─────────────────────────────────────────────────────────────────
 
-// Cells size to their own text (flexBasis auto) and split only the leftover
-// space equally (flexGrow) — no fixed fourths, so "Hawaii" and "2333 mi"
-// each get what they actually need.
+// Two to a row, each half the width.
 function StatCell({ label, value, valueColor, onPress }: {
   label: string; value: string; valueColor?: ColorValue; onPress?: () => void;
 }) {
@@ -3101,10 +3102,13 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
   },
+  statsRowDivider: {
+    height: 0.5,
+    backgroundColor: C.hairline,
+    marginHorizontal: 14,
+  },
   statCell: {
-    // Content-based width: basis auto + grow shares only the leftover space.
-    flexGrow: 1,
-    flexShrink: 1,
+    flex: 1,
     alignItems: 'center',
     // statsRow doesn't set alignItems, so its default 'stretch' makes every
     // cell match the row's tallest — usually State, which wraps to 2-3
@@ -3113,7 +3117,7 @@ const styles = StyleSheet.create({
     // the middle of it, reading as misaligned.
     justifyContent: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
   },
   statLabel: {
     fontSize: 13,
