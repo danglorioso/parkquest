@@ -606,13 +606,20 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
     - Checked: post 176 ("3 bears cabin", the mock's post) in the iPhone 17 Pro simulator (light and dark) and signed out in headless Chrome, matching the mock; the Log one visit sliders in the simulator with values preset.
     - Not checked: a private post on screen, the Change visibility menus, tap-to-clear (no tap tools), iPad (Dan is checking it) and the web signed in.
     - Skipped the optional lightbox and visit-row meters: the lightbox's visit data doesn't include crowd or difficulty yet.
-- [ ] **50. Passport corners and app icon**
-  - [ ] Passport card: radius 24 on all four corners, and every layer inside clipped to it (v3.1 §3.1.10): the foil and shimmer, guilloche lines, seal, microprint band, dashed dividers and MRZ band. Applies to You, someone else's profile and onboarding.
+- [x] **50. Passport corners and app icon**
+  - [x] Passport card: radius 24 on all four corners, and every layer inside clipped to it (v3.1 §3.1.10): the foil and shimmer, guilloche lines, seal, microprint band, dashed dividers and MRZ band. Applies to You, someone else's profile and onboarding.
     - iOS: an outer view for the shadow and an inner view with `borderRadius: 24` and `overflow: 'hidden'` holding every layer, the `HolographicShine.tsx` foil included. `PASSPORT_CARD_RADIUS` is 18 today (`components/PassportBackdrop.tsx:102`).
     - Web: `components/passport/PassportCard.tsx:143` uses 18 with `overflow: hidden`. Make it 24 and add `clip-path: inset(0 round 24px)` and `isolation: isolate`, since Safari lets masked and transformed children past `overflow` alone.
     - The share button and avatar stay circles; dividers and the microprint run edge to edge and are cut by the curve.
     - Check all four corners zoomed in, light and dark, on iPhone and in Safari and Chrome, with the foil moving.
-  - [ ] App icon with more padding (v3.1 §3.1.8): replace the app icon with `parkquest-icon-v3.1-1024.png` (the content scaled to 0.924 around the center, so the ring spans about 80% of the width). Dan adds the file from the claude.ai Project. The launch-screen emblem and the in-app logo don't change. Check it on the home screen from the next TestFlight build.
+  - [x] App icon with more padding (v3.1 §3.1.8): replace the app icon with `parkquest-icon-v3.1-1024.png` (the content scaled to 0.924 around the center, so the ring spans about 80% of the width). Dan adds the file from the claude.ai Project. The launch-screen emblem and the in-app logo don't change. Check it on the home screen from the next TestFlight build.
+  - Done Dec 11.
+    - The radius is one constant, `PASSPORT_CARD_RADIUS = 24` in `components/PassportFace.tsx` (PassportBackdrop re-exports it), so You's hole and its loading skeleton, `PassportCard` (someone else's profile, onboarding) and the share preview all follow it. `PassportCard` has no shadow, so one clipping view holds every layer.
+    - The share preview had its shadow and its clip on one view, which cut the shadow off: it's now an outer view with the shadow and an inner one that clips. So the preview now shows the shadow the code always asked for. The exported image itself stays full-bleed (square corners), as before.
+    - Web: an outer div carries the shadow; the inner card has `border-radius: 24px`, `overflow: hidden`, `clip-path: inset(0 round 24px)` and `isolation: isolate`. The clip-path would have cut off a shadow on the same element, hence the split. The loading placeholders on /passport and profiles are 24 too.
+    - App icon: Dan's `c33c6fb` is the v3.1 master flattened to a full-bleed square with no alpha, which is what iOS wants (it applies its own mask; App Store icons can't have transparency).
+    - Checked, all four corners zoomed in: iPhone 17 Pro simulator on You (light) and someone else's profile (light and dark); Chrome on the web /passport at 3x, with the foil sheen moved by the pointer.
+    - Not checked: Safari, the foil moving on a real iPhone (the simulator has no motion), iPad, onboarding, the share preview, and the icon on the home screen (next TestFlight build).
 - [ ] **51. Fixes from the Dec 10 checks** (signed-out web on phones, wording)
   - [ ] Signed-out park page on phones: the sign-up panel opens by default at 340–480px and can't shrink (`app/parks/[park_code]/page.tsx:1459`, panel at 693–717), squeezing the page. Below md, start it closed or put it under the content.
   - [ ] Signed-out parks list on phones: the 220px filter column (`app/parks/page.tsx:156`) leaves about 90px for the list. Below md, open the filters from a button instead.
