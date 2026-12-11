@@ -1311,10 +1311,10 @@ export default function ProfilePage() {
             <Kicker>Progress</Kicker>
             <div style={{ display: "flex", flexDirection: "column", gap: 20, marginTop: 14 }}>
               <ProgressRow
-                label="National parks"
+                label="National Parks"
                 value={profile.parks_visited}
                 total={profile.parks_total}
-                caption={`${parksPct}% of the national parks`}
+                caption={`${parksPct}% of the National Parks`}
               />
               <ProgressRow
                 label="NPS areas"

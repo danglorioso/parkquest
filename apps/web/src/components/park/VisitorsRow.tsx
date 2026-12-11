@@ -83,7 +83,7 @@ export function VisitorsRow({ parkCode, signedOut = false }: { parkCode: string;
       <Face p={p} size={42} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.display_name || p.username || "Explorer"}</span>
-        {p.username && <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)" }}>@{p.username}</span>}
+        {p.username && <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{p.username}</span>}
       </span>
       <ChevronRight size={16} style={{ color: "var(--ink-mute)" }} />
     </Link>

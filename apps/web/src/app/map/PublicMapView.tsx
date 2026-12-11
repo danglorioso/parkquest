@@ -74,7 +74,7 @@ export function PublicMapView() {
   const selected = parks.find((p) => p.park_code === selectedCode) ?? null;
 
   return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: "var(--bg)" }}>
+    <div style={{ height: "100dvh", display: "flex", flexDirection: "column", background: "var(--bg)" }}>
       <PublicNav active="map" redirectTo="/map" />
 
       <div style={{ position: "relative", flex: 1, minHeight: 0, background: "#CECDBC", overflow: "hidden" }}>

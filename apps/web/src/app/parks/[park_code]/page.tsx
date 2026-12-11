@@ -542,7 +542,7 @@ function JournalColumn({
             </div>
           </div>
           <DesktopButton size="sm" primary onClick={onAdd}>
-            <Plus size={13} strokeWidth={2.4} /> Log visit
+            <Plus size={13} strokeWidth={2.4} /> Log a visit
           </DesktopButton>
         </div>
       </div>
@@ -705,7 +705,8 @@ function SignUpPanel({ parkName, parkCode, open, onToggle, onSignIn, onSignUp }:
   const [postsState, setPostsState] = useState<"loading" | "some" | "none">("loading");
   const onHasPosts = useCallback((has: boolean) => setPostsState(has ? "some" : "none"), []);
   const hasPosts = postsState === "some";
-  const panelWidth = hasPosts ? 480 : 340;
+  // Never wider than the screen less a sliver of the page, for phones.
+  const panelWidth = `min(${hasPosts ? 480 : 340}px, calc(100vw - 24px))`;
 
   // Outer box animates its width; the clip box keeps the panel's content from
   // reflowing while it slides, and the toggle sits outside the clip so it stays visible.
@@ -744,7 +745,7 @@ function SignUpPanel({ parkName, parkCode, open, onToggle, onSignIn, onSignUp }:
           Been to {parkName}?
         </div>
         <div style={{ fontSize: 13.5, color: "rgba(58,46,28,0.65)", lineHeight: 1.6 }}>
-          Log your visit, write journal entries, earn badges, and track all {parkCount} national parks on your personal map.
+          Log your visit, write journal entries, earn badges, and track all {parkCount} National Parks on your personal map.
         </div>
       </div>
 
@@ -1457,6 +1458,11 @@ export default function ParkDetailPage({
   const [topicsExpanded, setTopicsExpanded] = useState(true);
   const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
   const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  // On phones the sign-up panel would squeeze the page, so it starts closed
+  // there; its tab still opens it.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) setSidePanelOpen(false);
+  }, []);
   const [authModal, setAuthModal] = useState<null | "signin" | "signup">(null);
   // Fetch NPS and weather data for everyone (public)
   useEffect(() => {
@@ -1568,12 +1574,12 @@ export default function ParkDetailPage({
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <div style={{ minHeight: "100dvh", background: "var(--bg)" }}>
         <PublicNav active="parks" redirectTo={`/parks/${park_code}`} />
 
-        <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
+        <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
           <ParkInfoContent {...sharedInfoProps} showCommunity={false} footer={<>
-            <SignUpBanner title={`Track your visit to ${park.name}`} sub={`Log visits, earn badges, and explore all ${parkCount} national parks on ParkQuest.`} />
+            <SignUpBanner title={`Track your visit to ${park.name}`} sub={`Log visits, earn badges, and explore all ${parkCount} National Parks on ParkQuest.`} />
             <PublicFooter />
           </>} />
           <SignUpPanel

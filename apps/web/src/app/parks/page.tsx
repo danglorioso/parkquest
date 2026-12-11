@@ -544,17 +544,64 @@ function ParksPageContent() {
     return m;
   }, [activitiesMap, topicsMap, filtersLoading]);
 
+  const filterCount = (statusFilter !== "all" ? 1 : 0) + (stateFilter !== "all" ? 1 : 0)
+    + activityFilters.length + topicFilters.length;
+  const filtersButton = (
+    <button
+      onClick={() => setFiltersOpen(true)}
+      style={{
+        height: 38, padding: "0 14px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit",
+        display: "flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 600,
+        background: filterCount ? "var(--primary)" : "var(--surface)",
+        color: filterCount ? "#FFFBF1" : "var(--ink-soft)",
+        border: `0.5px solid ${filterCount ? "var(--primary)" : "var(--hairline)"}`,
+      }}
+    >
+      <SlidersHorizontal size={15} strokeWidth={2} />
+      Filters
+      {filterCount > 0 && (
+        <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: "#FFFBF1", color: "var(--primary)", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>
+          {filterCount}
+        </span>
+      )}
+    </button>
+  );
+  const filtersDialog = (statuses: React.ComponentProps<typeof ParkFiltersDialog>["statuses"]) => (
+    <ParkFiltersDialog
+      open={filtersOpen}
+      onOpenChange={setFiltersOpen}
+      statuses={statuses}
+      status={statusFilter}
+      onStatus={(k) => setStatusFilter(k as StatusFilter)}
+      regions={REGIONS.map(r => r.label)}
+      region={stateFilter}
+      onRegion={setStateFilter}
+      activities={topActivities}
+      pickedActivities={activityFilters}
+      onToggleActivity={toggleActivity}
+      topics={topTopics}
+      pickedTopics={topicFilters}
+      onToggleTopic={toggleTopic}
+      listsLoading={filtersLoading}
+      hasFilter={filterCount > 0}
+      onReset={() => { setStatusFilter("all"); setStateFilter("all"); setActivityFilters([]); setTopicFilters([]); }}
+    />
+  );
+
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <div style={{ minHeight: "100dvh", background: "var(--bg)" }}>
         <PublicNav active="parks" redirectTo="/parks" />
 
-        <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
-          <FilterSidebar {...filterSidebarProps} isPublic />
+        <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
+          {/* Phones open the filters from a button instead (v3 redesign, session 51). */}
+          <div className="hidden md:flex" style={{ flexShrink: 0 }}>
+            <FilterSidebar {...filterSidebarProps} isPublic />
+          </div>
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-            <div style={{ padding: "28px 32px", paddingBottom: 48 }}>
+            <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48 }}>
               {/* Header: no personal status anywhere when signed out (v3 redesign, session 39). */}
               <div style={{ marginBottom: 20 }}>
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
@@ -580,6 +627,7 @@ function ParksPageContent() {
                     </button>
                   )}
                 </div>
+                <div className="md:hidden">{filtersButton}</div>
                 {sortSelect}
               </div>
 
@@ -590,6 +638,7 @@ function ParksPageContent() {
           </div>
         </div>
 
+        {filtersDialog([])}
       </div>
     );
   }
@@ -599,8 +648,6 @@ function ParksPageContent() {
   // the collections, with Great in {month}, recent trips and trending in the
   // right rail; then All parks with search, Filters (a dialog like the app's
   // sheet) and sort.
-  const filterCount = (statusFilter !== "all" ? 1 : 0) + (stateFilter !== "all" ? 1 : 0)
-    + activityFilters.length + topicFilters.length;
   return (
     <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} />}>
       <div style={{ padding: "28px 32px 40px", maxWidth: 1040 }}>
@@ -636,24 +683,7 @@ function ParksPageContent() {
                 </button>
               )}
             </div>
-            <button
-              onClick={() => setFiltersOpen(true)}
-              style={{
-                height: 38, padding: "0 14px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit",
-                display: "flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 600,
-                background: filterCount ? "var(--primary)" : "var(--surface)",
-                color: filterCount ? "#FFFBF1" : "var(--ink-soft)",
-                border: `0.5px solid ${filterCount ? "var(--primary)" : "var(--hairline)"}`,
-              }}
-            >
-              <SlidersHorizontal size={15} strokeWidth={2} />
-              Filters
-              {filterCount > 0 && (
-                <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: "#FFFBF1", color: "var(--primary)", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>
-                  {filterCount}
-                </span>
-              )}
-            </button>
+            {filtersButton}
             {sortSelect}
           </div>
 
@@ -676,30 +706,12 @@ function ParksPageContent() {
         </div>
       </div>
 
-      <ParkFiltersDialog
-        open={filtersOpen}
-        onOpenChange={setFiltersOpen}
-        statuses={[
-          { key: "all", label: "All parks", count: parks.length },
-          { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
-          { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
-          { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
-        ]}
-        status={statusFilter}
-        onStatus={(k) => setStatusFilter(k as StatusFilter)}
-        regions={REGIONS.map(r => r.label)}
-        region={stateFilter}
-        onRegion={setStateFilter}
-        activities={topActivities}
-        pickedActivities={activityFilters}
-        onToggleActivity={toggleActivity}
-        topics={topTopics}
-        pickedTopics={topicFilters}
-        onToggleTopic={toggleTopic}
-        listsLoading={filtersLoading}
-        hasFilter={filterCount > 0}
-        onReset={() => { setStatusFilter("all"); setStateFilter("all"); setActivityFilters([]); setTopicFilters([]); }}
-      />
+      {filtersDialog([
+        { key: "all", label: "All parks", count: parks.length },
+        { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
+        { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
+        { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
+      ])}
     </DesktopShell>
   );
 }

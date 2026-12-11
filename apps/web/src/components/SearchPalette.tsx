@@ -185,7 +185,7 @@ export function SearchPalette({
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 650, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.display_name || `@${u.username}`}</div>
-        {u.display_name && <div style={{ fontSize: 13, color: "var(--ink-mute)" }}>@{u.username}</div>}
+        {u.display_name && <div style={{ fontSize: 13, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{u.username}</div>}
       </div>
     </CommandItem>
   );

@@ -568,7 +568,7 @@ function HeroSection({ onScroll }: { onScroll: () => void }) {
   return (
     <div
       style={{
-        height: "100vh",
+        height: "100dvh",
         position: "relative",
         overflow: "hidden",
         display: "flex",

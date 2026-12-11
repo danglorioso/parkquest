@@ -205,8 +205,8 @@ function ProfileSection() {
         <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16 }}>
           <Avatar url={user?.imageUrl} name={name} size={60} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "var(--ink)" }}>{name}</div>
-            <div style={{ fontSize: 14, color: "var(--ink-mute)" }}>@{user?.username}</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
+            <div style={{ fontSize: 14, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{user?.username}</div>
             {bio && <div style={{ fontSize: 14, lineHeight: "19px", color: "var(--ink-soft)", marginTop: 4 }}>{bio}</div>}
           </div>
           <Pill onClick={() => setEditOpen(true)}>Edit profile</Pill>
