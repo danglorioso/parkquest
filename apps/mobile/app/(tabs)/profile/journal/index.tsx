@@ -124,7 +124,7 @@ export default function JournalScreen() {
           <Text style={styles.subtitle}>
             <Text style={{ fontWeight: '700', color: C.ink }}>{entries.length}</Text>
             {' '}{entries.length === 1 ? 'entry' : 'entries'}
-            {totalPhotos > 0 ? <> · <Text style={{ fontWeight: '700', color: C.ink }}>{totalPhotos}</Text> photos</> : null}
+            {totalPhotos > 0 ? <> · <Text style={{ fontWeight: '700', color: C.ink }}>{totalPhotos}</Text> {totalPhotos === 1 ? 'photo' : 'photos'}</> : null}
             {years.length > 0 ? <> · spanning <Text style={{ fontWeight: '700', color: C.ink }}>{years.length}</Text> {years.length === 1 ? 'year' : 'years'}</> : null}
           </Text>
         )}

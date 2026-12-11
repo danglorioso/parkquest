@@ -14,7 +14,7 @@ import { activeInterests, cachedInterests, onInterestsChange } from '@/lib/inter
 import { fullStateName } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
-import { STATIC as C, useColors } from '@/lib/palette';
+import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
 
 // The bottom of Explore (v3 redesign; Dan, Dec 5), between Collections and
 // All parks: your recent trips, what's trending in the community, and, while
@@ -233,6 +233,8 @@ function GreatNowSection({ byCode }: { byCode: Map<string, ExplorePark> }) {
 
 function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
   const router = useRouter();
+  // SVG can't take a dynamic color, so the faint stamp gets the ink as a hex.
+  const stampInk = useResolvedScheme() === 'dark' ? '#F0EAD9' : '#1B1A16';
   const { getToken, userId } = useAuth();
   // Clerk's getToken changes identity every render: a ref, never a dependency.
   const getTokenRef = useRef(getToken);
@@ -297,7 +299,7 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
                     states={park.states}
                     colorIdx={stampSeed(park.park_code)}
                     size={150}
-                    inkColor={C.ink as unknown as string}
+                    inkColor={stampInk}
                     idSuffix="trend"
                   />
                 </View>

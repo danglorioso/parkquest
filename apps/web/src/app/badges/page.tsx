@@ -5,7 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { BadgeShareModal } from "@/components/BadgeShareModal";
-import { BadgeGrid, NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
+import { BadgeGrid, NextUp, badgeColumns, type WebBadge } from "@/components/badges/BadgeGrid";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 
 // Badges (v3 redesign, session 35; design doc: Web → Badges tab): the app's
@@ -66,7 +66,7 @@ function BadgesPageContent() {
         </div>
 
         {loading ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: "22px 10px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: badgeColumns(), gap: "22px 10px" }}>
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
                 <div style={{ width: 84, height: 84, borderRadius: "50%", background: "var(--surface-alt)" }} />

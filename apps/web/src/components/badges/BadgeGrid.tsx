@@ -67,6 +67,11 @@ export function NextUp({ badges, onOpen, compact = false }: { badges: WebBadge[]
   );
 }
 
+/** Grid columns for badge patches: at most `max` across, each at least 96px. */
+export function badgeColumns(max = 6) {
+  return `repeat(auto-fill, minmax(max(96px, calc((100% - ${(max - 1) * 10}px) / ${max})), 1fr))`;
+}
+
 export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
   badges: WebBadge[];
   onOpen: (b: WebBadge) => void;
@@ -75,7 +80,9 @@ export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
   caption?: (b: WebBadge) => string | null;
 }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: "22px 10px" }}>
+    // Up to `columns` across, but never narrower than a patch and its name
+    // (96px), so a phone gets three columns instead of six overlapping ones.
+    <div style={{ display: "grid", gridTemplateColumns: badgeColumns(columns), gap: "22px 10px" }}>
       {sortBadges(badges).map(b => {
         const p = badgeProgress(b);
         const sub = caption ? caption(b) : b.earned

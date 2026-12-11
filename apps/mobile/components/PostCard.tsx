@@ -214,8 +214,8 @@ function LikersSheet({
                   >
                     <Avatar url={l.avatar_url} name={lname} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.likerName}>{lname}</Text>
-                      {l.username ? <Text style={styles.likerSub}>@{l.username}</Text> : null}
+                      <Text style={styles.likerName} numberOfLines={1}>{lname}</Text>
+                      {l.username ? <Text style={styles.likerSub} numberOfLines={1}>@{l.username}</Text> : null}
                     </View>
                     <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
                   </TouchableOpacity>

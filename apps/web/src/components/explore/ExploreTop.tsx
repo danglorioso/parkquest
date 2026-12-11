@@ -6,6 +6,7 @@ import { useUser } from "@clerk/nextjs";
 import { DEFAULT_GREETING } from "@parkquest/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { chooseGreeting } from "@/lib/greeting.client";
+import { nearBadge } from "@/lib/nearBadge.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { shortPark } from "@/components/explore/format";
 
@@ -32,14 +33,16 @@ export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[];
       .sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""));
     const first = dated[0];
     const firstPark = first ? parks.find(p => p.park_code === first.park_code) : undefined;
-    chooseGreeting({
+    // "One more for {badge}" outranks the season (design details, Explore).
+    (user ? nearBadge(user.id) : Promise.resolve(null)).then(milestone => chooseGreeting({
       now,
+      nearMilestone: milestone,
       firstName: user?.firstName ?? null,
       bucketParks: nps.filter(p => bucket.has(p.park_code)).map(p => shortPark(p.name)),
       toGo: nps.length ? nps.length - nps.filter(p => visited.has(p.park_code)).length : null,
       joinedAt: user?.createdAt ? new Date(user.createdAt).toISOString() : null,
       firstStamp: first && firstPark ? { date: first.visited_date!, park: shortPark(firstPark.name) } : null,
-    }).then(setGreeting);
+    })).then(setGreeting);
   }, [loaded, greeting, parks, visits, user, now]);
 
   return (

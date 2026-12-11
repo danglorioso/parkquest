@@ -72,7 +72,7 @@ function QuestRing({ visited, total }: { visited: number; total: number }) {
           {Math.round(pct * 100)}% complete
         </div>
         <div style={{ fontSize: 12, color: "var(--ink-mute)", marginTop: 3 }}>
-          {total - visited} parks remaining
+          {total - visited} {total - visited === 1 ? "park" : "parks"} remaining
         </div>
       </div>
     </div>
@@ -274,7 +274,9 @@ export default function FeedPage() {
   const [total, setTotal]   = useState(NATIONAL_PARK_COUNT_FALLBACK);
   const [showCreate, setShowCreate] = useState(false);
   const [editDraft, setEditDraft] = useState<Partial<VisitDraft> | undefined>();
-  const [filterType, setFilterType] = useState<"all" | "visits" | "badges">("all");
+  // Everyone or Friends, then the kind of post (v3 redesign, as in the app).
+  const [scope, setScope] = useState<"everyone" | "friends">("everyone");
+  const [filterType, setFilterType] = useState<"all" | "visits" | "firsts" | "badges">("all");
   const [suggestions, setSuggestions] = useState<SuggestedUser[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(true);
   const [trending, setTrending] = useState<TrendingPark[]>([]);
@@ -394,10 +396,26 @@ export default function FeedPage() {
             <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Friends and the community</div>
             <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 0" }}>Feed</h1>
           </div>
-          {/* Filter chips */}
+          {/* Everyone / Friends, then the filter chips */}
           {!loading && posts.length > 0 && (
-            <div style={{ display: "flex", gap: 8 }}>
-              {(["all", "visits", "badges"] as const).map((t) => (
+            <div role="tablist" style={{ display: "flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)" }}>
+              {(["everyone", "friends"] as const).map(t => {
+                const on = scope === t;
+                return (
+                  <button key={t} role="tab" aria-selected={on} onClick={() => setScope(t)} style={{
+                    flex: 1, height: 34, borderRadius: 10, border: 0, cursor: "pointer", fontFamily: "inherit",
+                    fontSize: 14.5, fontWeight: on ? 700 : 600, color: on ? "var(--ink)" : "var(--ink-soft)",
+                    background: on ? "var(--surface)" : "transparent", boxShadow: on ? "0 1px 4px rgba(0,0,0,0.1)" : "none",
+                  }}>
+                    {t === "everyone" ? "Everyone" : "Friends"}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!loading && posts.length > 0 && (
+            <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+              {(["all", "visits", "firsts", "badges"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setFilterType(t)}
@@ -411,7 +429,7 @@ export default function FeedPage() {
                     transition: "all 120ms ease",
                   }}
                 >
-                  {t === "all" ? "All" : t === "visits" ? "Visits" : "Badges"}
+                  {t === "all" ? "All" : t === "visits" ? "Visits" : t === "firsts" ? "Firsts" : "Badges"}
                 </button>
               ))}
             </div>
@@ -431,16 +449,24 @@ export default function FeedPage() {
           ))}
 
           {(() => {
+            // Friends includes your own posts (is_friend_post covers both).
+            // Firsts: a first visit to one of the National Parks, the posts
+            // with the "First visit" band.
             const filtered = posts.filter(p =>
-              filterType === "visits" ? !!p.visit_id :
-              filterType === "badges" ? !!p.badge_id :
-              true
+              (scope === "everyone" || p.is_friend_post) && (
+                filterType === "visits" ? !!p.visit_id :
+                filterType === "firsts" ? !p.badge_id && !!p.visit_id && Number(p.visit_ordinal) === 1 && !!p.is_national_park :
+                filterType === "badges" ? !!p.badge_id :
+                true
+              )
             );
             return (
               <>
                 {!loading && filtered.length === 0 && (
                   <div style={{ textAlign: "center", padding: "60px 0", color: "var(--ink-mute)", fontSize: 14 }}>
-                    {posts.length === 0 ? "No posts yet. Be the first to share a park." : `No ${filterType} posts yet.`}
+                    {posts.length === 0 ? "No posts yet. Be the first to share a park."
+                      : filterType === "all" ? "No posts from friends yet."
+                      : `No ${filterType} here yet.`}
                   </div>
                 )}
                 {filtered.map((post) => (

@@ -509,7 +509,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
             </div>
 
             {tab === "stamps" && (stamps.length === 0 ? (
-              <p style={empty}>{first} hasn&apos;t stamped any National Parks yet.</p>
+              <p style={empty}>{isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.</p>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
                 {stamps.map(s => {
@@ -530,7 +530,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
             ))}
 
             {tab === "journal" && (posts.length === 0 ? (
-              <p style={empty}>{first} hasn&apos;t shared any posts yet.</p>
+              <p style={empty}>{isOwn ? "You haven't" : `${first} hasn't`} shared any posts yet.</p>
             ) : (
               <div style={{ maxWidth: 620, display: "flex", flexDirection: "column", gap: 16 }}>
                 {posts.map(p => (
@@ -547,7 +547,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
             ))}
 
             {tab === "badges" && (theirBadges.length === 0 ? (
-              <p style={empty}>{first} hasn&apos;t earned any badges yet.</p>
+              <p style={empty}>{isOwn ? "You haven't" : `${first} hasn't`} earned any badges yet.</p>
             ) : (
               <BadgeGrid
                 badges={theirBadges}
