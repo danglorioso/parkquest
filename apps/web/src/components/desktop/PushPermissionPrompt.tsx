@@ -61,7 +61,7 @@ export function PushPermissionPrompt() {
         left: 12,
         zIndex: 10000,
         width: 360,
-        background: "rgba(255,251,241,0.98)",
+        background: "var(--surface)",
         backdropFilter: "blur(24px) saturate(160%)",
         WebkitBackdropFilter: "blur(24px) saturate(160%)",
         border: "0.5px solid var(--hairline)",
