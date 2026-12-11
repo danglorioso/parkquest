@@ -42,6 +42,10 @@ const RANK_LABELS: Record<RankMetric, string> = {
   parks: 'National Parks', areas: 'Park Areas', states: 'States',
   visits: 'Visits', days: 'Days in parks', badges: 'Badges',
 };
+const RANK_UNITS: Record<RankMetric, [string, string]> = {
+  parks: ['national park', 'national parks'], areas: ['Park Area', 'Park Areas'], states: ['state', 'states'],
+  visits: ['visit', 'visits'], days: ['day', 'days'], badges: ['badge', 'badges'],
+};
 const ORDINALS = ['', '1st', '2nd', '3rd'];
 
 /** "Tied for 2nd", "Top 10%", or null when it isn't worth showing. */
@@ -52,8 +56,8 @@ function rankText(r: StatRank) {
 }
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-/** A number with a few words under it, e.g. "34" / "days in the parks". */
-type Fact = { icon: IconName; value: string; label: string };
+/** One line of a facts list, with its icon in front, e.g. "That's 34 days in the parks." */
+type Fact = { icon: IconName; text: string };
 
 const SEASONS =['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
 
@@ -152,10 +156,10 @@ export default function StatsScreen() {
     const totalNP = parks.filter(p => p.is_national_park).length || 64;
 
     const facts: Fact[] = [];
-    if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', value: Math.round(span.miles).toLocaleString(), label: `miles from ${nameOf(span.a)} to ${nameOf(span.b)}` });
-    if (topTen > 0) facts.push({ icon: 'people-outline', value: `${topTen} of 10`, label: 'busiest National Parks' });
-    if (totalDays > 1) facts.push({ icon: 'sunny-outline', value: `${totalDays}`, label: 'days in the parks' });
-    if (npCodes.length) facts.push({ icon: 'flag-outline', value: `${Math.round((npCodes.length / totalNP) * 100)}%`, label: `of the way to all ${totalNP}` });
+    if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', text: `Your parks span ${Math.round(span.miles).toLocaleString()} miles, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
+    if (topTen > 0) facts.push({ icon: 'people-outline', text: `You've seen ${topTen} of the 10 busiest national parks.` });
+    if (totalDays > 1) facts.push({ icon: 'sunny-outline', text: `That's ${totalDays} days in the parks.` });
+    if (npCodes.length) facts.push({ icon: 'flag-outline', text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
 
     return {
       totals: [
@@ -185,53 +189,56 @@ export default function StatsScreen() {
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));
-  // Firsts and the rarest stamp: a title and a line each, under the ranks.
-  const rankFacts: { icon: IconName; title: string; text: string }[] = [];
+  // Firsts and the rarest stamp: a line each with its icon, under the ranks.
+  const rankFacts: Fact[] = [];
   if (ranks?.firstsCount) {
     const names = ranks.firsts.map(f => shortPark(f.name));
     const more = ranks.firstsCount - names.length;
     const list = more > 0
       ? `${names.join(', ')} and ${more} more`
       : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-    rankFacts.push({ icon: 'trophy-outline', title: 'First on ParkQuest to stamp', text: list });
+    rankFacts.push({ icon: 'trophy-outline', text: `You were the first on ParkQuest to stamp ${list}.` });
   }
   if (ranks?.rarest) {
     const { name, explorers } = ranks.rarest;
     rankFacts.push({
       icon: 'diamond-outline',
-      title: 'Your rarest stamp',
-      text: `${shortPark(name)}. ${
+      text: `Your rarest stamp is ${shortPark(name)}. ${
         explorers <= 1 ? 'Only you have it.'
           : explorers === 2 ? 'You and one other explorer have it.'
           : `Only ${explorers} explorers have it.`}`,
     });
   }
-  // Two columns of tiles: the rank big and centered, what it ranks under it.
-  const rankSection = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>On ParkQuest</Text>
+  // One card (Dan, Dec 11): a row per rank, what it ranks on the left and
+  // where you stand on the right, then the firsts and rarest stamp lines.
+  const rankCard = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>On ParkQuest</Text>
       {shownRanks.length > 0 ? (
-        <View style={styles.grid}>
-          {shownRanks.map(r => (
-            <View key={r.metric} style={[styles.tile, styles.rankTile]}>
-              <Text style={[styles.rankBig, { color: T.primary }]} numberOfLines={1} adjustsFontSizeToFit>{rankText(r)}</Text>
-              <Text style={styles.rankLabel} numberOfLines={1}>{RANK_LABELS[r.metric]}</Text>
-              {r.toNext ? <Text style={styles.rankNext}>{r.toNext} more to move up</Text> : null}
-            </View>
-          ))}
+        <View>
+          {shownRanks.map((r, i) => {
+            const [one, many] = RANK_UNITS[r.metric];
+            return (
+              <View key={r.metric} style={[styles.line, i > 0 && styles.lineSep]}>
+                <Text style={styles.lineLabel}>{RANK_LABELS[r.metric]}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.lineValue}>{rankText(r)}</Text>
+                  {r.toNext ? (
+                    <Text style={styles.rankNext}>{r.toNext} more {r.toNext === 1 ? one : many} to move up</Text>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : ranks.ranks.length > 0 ? (
         <Text style={styles.cardFoot}>Log a few more parks to climb the ranks.</Text>
       ) : null}
-      {rankFacts.map(f => (
-        <View key={f.icon} style={[styles.tile, styles.wideTile]}>
-          <Ionicons name={f.icon} size={20} color={T.primary} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.wideTitle}>{f.title}</Text>
-            <Text style={styles.wideText}>{f.text}</Text>
-          </View>
+      {rankFacts.length > 0 && (
+        <View style={[styles.factList, (shownRanks.length > 0 || ranks.ranks.length > 0) && styles.factListSep]}>
+          {rankFacts.map(f => <FactLine key={f.icon} fact={f} color={T.primary} />)}
         </View>
-      ))}
+      )}
     </View>
   ) : null;
 
@@ -257,14 +264,8 @@ export default function StatsScreen() {
         ) : (
           <>
             {stats.facts.length > 0 && (
-              <View style={styles.grid}>
-                {stats.facts.map(f => (
-                  <View key={f.icon} style={styles.tile}>
-                    <Ionicons name={f.icon} size={20} color={T.primary} style={{ marginBottom: 6 }} />
-                    <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{f.value}</Text>
-                    <Text style={styles.tileLabel}>{f.label}</Text>
-                  </View>
-                ))}
+              <View style={[styles.card, styles.factList]}>
+                {stats.facts.map(f => <FactLine key={f.icon} fact={f} color={T.primary} />)}
               </View>
             )}
 
@@ -291,7 +292,7 @@ export default function StatsScreen() {
               {stats.favSeason && <Text style={styles.cardFoot}>Your favorite season is {stats.favSeason.toLowerCase()}.</Text>}
             </View>
 
-            {rankSection}
+            {rankCard}
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Highlights</Text>
@@ -321,6 +322,16 @@ export default function StatsScreen() {
         )}
       </View>
     </ScrollView>
+  );
+}
+
+/** A fact as a sentence with its icon in front. */
+function FactLine({ fact, color }: { fact: Fact; color: string }) {
+  return (
+    <View style={styles.factRow}>
+      <Ionicons name={fact.icon} size={20} color={color} style={styles.factIcon} />
+      <Text style={styles.fact}>{fact.text}</Text>
+    </View>
   );
 }
 
@@ -364,13 +375,13 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
   content: { paddingTop: 12 },
   column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center', paddingHorizontal: 16, gap: 12 },
-  // Every block's text starts 16 in from its edge (Dan, Dec 11): the strip's
-  // 6 plus a cell's 10, the tiles' and cards' own 16.
+  // The totals sit centered in their cells (Dan, Dec 11), so a "28/64"
+  // has room on both sides instead of running into the next divider.
   strip: {
     flexDirection: 'row', borderRadius: 18, backgroundColor: C.surface,
-    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14, paddingHorizontal: 6,
+    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14, paddingHorizontal: 2,
   },
-  stripCell: { flex: 1, paddingHorizontal: 10, gap: 3 },
+  stripCell: { flex: 1, paddingHorizontal: 4, gap: 3, alignItems: 'center' },
   stripSep: { borderLeftWidth: 0.5, borderLeftColor: C.hairline },
   stripLabel: { fontSize: 12.5, fontWeight: '600', color: C.inkMute },
   stripValue: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: C.ink },
@@ -384,22 +395,12 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: '800', color: C.ink },
   cardNote: { fontSize: 14, fontWeight: '700' },
   cardFoot: { fontSize: 14, color: C.inkSoft },
-  // Tiles, two to a row; an odd one out takes the whole row.
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: {
-    flexGrow: 1, flexBasis: '40%', borderRadius: 16, backgroundColor: C.surface,
-    borderWidth: 0.5, borderColor: C.hairline, paddingVertical: 14, paddingHorizontal: 16,
-  },
-  tileValue: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
-  tileLabel: { fontSize: 14, lineHeight: 18, color: C.inkSoft, marginTop: 1 },
-  section: { gap: 10, marginTop: 6 },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2 },
-  rankTile: { alignItems: 'center', paddingVertical: 18, paddingHorizontal: 10 },
-  rankBig: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center' },
-  rankLabel: { fontSize: 15, fontWeight: '600', color: C.ink, marginTop: 2, textAlign: 'center' },
-  wideTile: { flexBasis: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  wideTitle: { fontSize: 14, color: C.inkMute },
-  wideText: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: C.ink },
+  // Facts: a sentence a line, each with its icon in front.
+  factList: { gap: 12 },
+  factListSep: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 12 },
+  factRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  factIcon: { marginTop: 1 },
+  fact: { flex: 1, fontSize: 16, lineHeight: 22, color: C.ink },
   yearScroller: { marginHorizontal: -16, minHeight: BAR_MAX + 34 },
   yearContent: { paddingHorizontal: 16, gap: YEAR_GAP, alignItems: 'flex-end', justifyContent: 'center' },
   yearCol: { alignItems: 'center', gap: 4 },
@@ -412,7 +413,7 @@ const styles = StyleSheet.create({
   lineSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
   lineLabel: { width: 112, fontSize: 15, color: C.inkMute },
   lineValue: { flex: 1, fontSize: 15, fontWeight: '600', color: C.ink },
-  rankNext: { fontSize: 13, color: C.inkMute, marginTop: 3, textAlign: 'center' },
+  rankNext: { fontSize: 13, color: C.inkMute, marginTop: 2 },
   regionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   regionName: { width: 132, fontSize: 15, color: C.ink },
   regionTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt, overflow: 'hidden' },

@@ -9,9 +9,9 @@ import { fullStateName } from "@/lib/stateNames";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
 
 // Your stats on the web (v3 redesign), the app's Your stats screen
-// (apps/mobile/app/(tabs)/profile/stats.tsx): totals, a few facts as tiles,
-// parks by year (scrolls back to your first year) and by month, how you rank
-// on ParkQuest as tiles, highlights and regions. Worked out here from your
+// (apps/mobile/app/(tabs)/profile/stats.tsx): totals, a few facts as lines
+// with icons, parks by year (scrolls back to your first year) and by month,
+// how you rank on ParkQuest, highlights and regions. Worked out here from your
 // visits and the park list; ranks come from /api/stats/ranks, which never
 // says how many explorers there are. Opened from the passport card.
 
@@ -41,6 +41,10 @@ const RANK_LABELS: Record<RankMetric, string> = {
   parks: "National Parks", areas: "Park Areas", states: "States",
   visits: "Visits", days: "Days in parks", badges: "Badges",
 };
+const RANK_UNITS: Record<RankMetric, [string, string]> = {
+  parks: ["national park", "national parks"], areas: ["Park Area", "Park Areas"], states: ["state", "states"],
+  visits: ["visit", "visits"], days: ["day", "days"], badges: ["badge", "badges"],
+};
 const ORDINALS = ["", "1st", "2nd", "3rd"];
 
 /** "Tied for 2nd", "Top 10%", or null when it isn't worth showing. */
@@ -53,8 +57,8 @@ function rankText(r: StatRank) {
 const SEASONS = ["Winter", "Winter", "Spring", "Spring", "Spring", "Summer", "Summer", "Summer", "Fall", "Fall", "Fall", "Winter"];
 
 type Icon = ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
-/** A number with a few words under it, e.g. "34" / "days in the parks". */
-type Fact = { key: string; icon: Icon; value: string; label: string };
+/** One line of a facts list, with its icon in front, e.g. "That's 34 days in the parks." */
+type Fact = { key: string; icon: Icon; text: string };
 
 function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 3958.8;
@@ -84,9 +88,6 @@ const shortPark = (name: string) => name.replace(
 const card: React.CSSProperties = {
   borderRadius: 18, background: "var(--surface)", border: "0.5px solid var(--hairline)",
   padding: 16, display: "flex", flexDirection: "column", gap: 10, minWidth: 0,
-};
-const tile: React.CSSProperties = {
-  borderRadius: 16, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: "14px 16px", minWidth: 0,
 };
 const cardTitle: React.CSSProperties = { fontSize: 17, fontWeight: 800, color: "var(--ink)", margin: 0 };
 
@@ -165,10 +166,10 @@ export default function StatsPage() {
     const totalNP = parks.filter(p => p.is_national_park).length || NATIONAL_PARK_COUNT_FALLBACK;
 
     const facts: Fact[] = [];
-    if (span && span.miles > 50) facts.push({ key: "span", icon: Navigation, value: Math.round(span.miles).toLocaleString(), label: `miles from ${nameOf(span.a)} to ${nameOf(span.b)}` });
-    if (topTen > 0) facts.push({ key: "busiest", icon: Users, value: `${topTen} of 10`, label: "busiest National Parks" });
-    if (totalDays > 1) facts.push({ key: "days", icon: Sun, value: `${totalDays}`, label: "days in the parks" });
-    if (npCodes.length) facts.push({ key: "progress", icon: Flag, value: `${Math.round((npCodes.length / totalNP) * 100)}%`, label: `of the way to all ${totalNP}` });
+    if (span && span.miles > 50) facts.push({ key: "span", icon: Navigation, text: `Your parks span ${Math.round(span.miles).toLocaleString()} miles, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
+    if (topTen > 0) facts.push({ key: "busiest", icon: Users, text: `You've seen ${topTen} of the 10 busiest national parks.` });
+    if (totalDays > 1) facts.push({ key: "days", icon: Sun, text: `That's ${totalDays} days in the parks.` });
+    if (npCodes.length) facts.push({ key: "progress", icon: Flag, text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
 
     return {
       totals: [
@@ -194,20 +195,20 @@ export default function StatsPage() {
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));
-  const rankFacts: { key: string; icon: Icon; title: string; text: string }[] = [];
+  const rankFacts: Fact[] = [];
   if (ranks?.firstsCount) {
     const names = ranks.firsts.map(f => shortPark(f.name));
     const more = ranks.firstsCount - names.length;
     const list = more > 0
       ? `${names.join(", ")} and ${more} more`
       : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
-    rankFacts.push({ key: "firsts", icon: Trophy, title: "First on ParkQuest to stamp", text: list });
+    rankFacts.push({ key: "firsts", icon: Trophy, text: `You were the first on ParkQuest to stamp ${list}.` });
   }
   if (ranks?.rarest) {
     const { name, explorers } = ranks.rarest;
     rankFacts.push({
-      key: "rarest", icon: Gem, title: "Your rarest stamp",
-      text: `${shortPark(name)}. ${
+      key: "rarest", icon: Gem,
+      text: `Your rarest stamp is ${shortPark(name)}. ${
         explorers <= 1 ? "Only you have it."
           : explorers === 2 ? "You and one other explorer have it."
           : `Only ${explorers} explorers have it.`}`,
@@ -236,7 +237,7 @@ export default function StatsPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", borderRadius: 18, background: "var(--surface)", border: "0.5px solid var(--hairline)", padding: "14px 2px" }}>
               {stats.totals.map((t, i) => (
-                <div key={t.label} style={{ flex: 1, padding: "0 14px", minWidth: 0, borderLeft: i > 0 ? "0.5px solid var(--hairline)" : "none" }}>
+                <div key={t.label} style={{ flex: 1, padding: "0 4px", minWidth: 0, textAlign: "center", borderLeft: i > 0 ? "0.5px solid var(--hairline)" : "none" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)" }}>{t.label}</div>
                   <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
                     {t.value}{t.of ? <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-mute)" }}>{t.of}</span> : null}
@@ -252,14 +253,8 @@ export default function StatsPage() {
             ) : (
               <>
                 {stats.facts.length > 0 && (
-                  <div className="pq-stat-grid">
-                    {stats.facts.map(f => (
-                      <div key={f.key} style={tile}>
-                        <f.icon size={20} strokeWidth={1.8} color="var(--primary)" />
-                        <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.value}</div>
-                        <div style={{ fontSize: 14, lineHeight: "18px", color: "var(--ink-soft)", marginTop: 1 }}>{f.label}</div>
-                      </div>
-                    ))}
+                  <div style={{ ...card, gap: 12 }}>
+                    {stats.facts.map(f => <FactLine key={f.key} fact={f} />)}
                   </div>
                 )}
 
@@ -288,30 +283,36 @@ export default function StatsPage() {
                 </div>
 
                 {showRanks && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 6 }}>
-                    <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--ink)", margin: "0 2px" }}>On ParkQuest</h2>
+                  <div style={card}>
+                    <h2 style={cardTitle}>On ParkQuest</h2>
                     {shownRanks.length > 0 ? (
-                      <div className="pq-stat-grid">
-                        {shownRanks.map(r => (
-                          <div key={r.metric} style={{ ...tile, textAlign: "center", padding: "18px 10px" }}>
-                            <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.6, color: "var(--primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{rankText(r)}</div>
-                            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)", marginTop: 2 }}>{RANK_LABELS[r.metric]}</div>
-                            {r.toNext ? <div style={{ fontSize: 13, color: "var(--ink-mute)", marginTop: 3 }}>{r.toNext} more to move up</div> : null}
-                          </div>
-                        ))}
+                      <div>
+                        {shownRanks.map((r, i) => {
+                          const [one, many] = RANK_UNITS[r.metric];
+                          return (
+                            <div key={r.metric} style={{ display: "flex", gap: 12, padding: "10px 0", borderTop: i > 0 ? "0.5px solid var(--hairline)" : "none" }}>
+                              <div style={{ width: 112, flexShrink: 0, fontSize: 15, color: "var(--ink-mute)" }}>{RANK_LABELS[r.metric]}</div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)" }}>{rankText(r)}</div>
+                                {r.toNext ? (
+                                  <div style={{ fontSize: 13, color: "var(--ink-mute)", marginTop: 2 }}>{r.toNext} more {r.toNext === 1 ? one : many} to move up</div>
+                                ) : null}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     ) : ranks!.ranks.length > 0 ? (
                       <div style={{ fontSize: 14, color: "var(--ink-soft)" }}>Log a few more parks to climb the ranks.</div>
                     ) : null}
-                    {rankFacts.map(f => (
-                      <div key={f.key} style={{ ...tile, display: "flex", alignItems: "flex-start", gap: 12 }}>
-                        <f.icon size={20} strokeWidth={1.8} color="var(--primary)" />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14, color: "var(--ink-mute)" }}>{f.title}</div>
-                          <div style={{ fontSize: 16, lineHeight: "21px", fontWeight: 600, color: "var(--ink)", marginTop: 2 }}>{f.text}</div>
-                        </div>
+                    {rankFacts.length > 0 && (
+                      <div style={{
+                        display: "flex", flexDirection: "column", gap: 12,
+                        ...(shownRanks.length > 0 || ranks!.ranks.length > 0 ? { borderTop: "0.5px solid var(--hairline)", paddingTop: 12 } : {}),
+                      }}>
+                        {rankFacts.map(f => <FactLine key={f.key} fact={f} />)}
                       </div>
-                    ))}
+                    )}
                   </div>
                 )}
 
@@ -346,19 +347,22 @@ export default function StatsPage() {
         )}
       </div>
       <style>{`
-        /* Tiles: two to a row on a phone, up to four on a wide screen. */
-        .pq-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        .pq-stat-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-        @media (min-width: 900px) {
-          .pq-stat-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-          .pq-stat-grid > :last-child:nth-child(odd) { grid-column: auto; }
-        }
         /* Two cards side by side on a wide screen, stacked on a phone. */
         .pq-stat-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
         @media (min-width: 900px) { .pq-stat-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         .pq-year-scroll { scrollbar-width: thin; }
       `}</style>
     </DesktopShell>
+  );
+}
+
+/** A fact as a sentence with its icon in front. */
+function FactLine({ fact }: { fact: Fact }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+      <span style={{ flexShrink: 0, marginTop: 1, display: "flex" }}><fact.icon size={20} strokeWidth={1.8} color="var(--primary)" /></span>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: "22px", color: "var(--ink)" }}>{fact.text}</div>
+    </div>
   );
 }
 
