@@ -655,14 +655,14 @@ export default function JournalPage() {
 
         {/* ── Header ── */}
         <div style={{ marginBottom: 22 }}>
-          <div style={{ ...mono, fontSize: 10, letterSpacing: 1.6, color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>COLLECTIONS</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)", marginBottom: 2 }}>Your passport</div>
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
             <div>
               <div style={{ fontWeight: 800, fontSize: 32, color: "var(--ink)", letterSpacing: -0.7, lineHeight: 1 }}>Journal</div>
               {!loading && (
                 <div style={{ fontSize: 13.5, color: "var(--ink-mute)", marginTop: 6 }}>
                   <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{entries.length}</strong> {entries.length === 1 ? "entry" : "entries"}
-                  {totalPhotos > 0 && <> · <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{totalPhotos}</strong> photos</>}
+                  {totalPhotos > 0 && <> · <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{totalPhotos}</strong> {totalPhotos === 1 ? "photo" : "photos"}</>}
                   {years.length > 0 && <> · spanning <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{years.length}</strong> {years.length === 1 ? "year" : "years"}</>}
                 </div>
               )}
