@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useUser, useClerk } from "@clerk/nextjs";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import {
   Compass, Map, Newspaper, Users, BookUser, NotebookPen, Award,
@@ -17,6 +17,7 @@ import { NotificationCenter } from "@/components/desktop/NotificationCenter";
 import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt";
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { LogVisitModal } from "@/components/LogVisitModal";
+import { hasNearBadge, rememberNearBadge } from "@/lib/nearBadge.client";
 import { onOpenLogVisit } from "@/lib/logVisit.client";
 import { MomentsHost } from "@/components/moments/MomentsHost";
 import { ADMIN_RETURN_KEY } from "@/components/admin/nav";
@@ -452,19 +453,24 @@ export function DesktopShell({
   onOpenSpotlight: onOpenSpotlightOverride,
 }: DesktopShellProps) {
   const { user } = useUser();
-  // The sidebar's counts, kept for the session so pages don't wait for them.
-  // Read after the first render: the server has no sessionStorage, and a
-  // different first render breaks hydration.
+  const uid = user?.id ?? null;
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
+  // The sidebar's counts, kept for the session so pages don't wait for them,
+  // per account (a second account in the same tab starts fresh). Read after
+  // the first render: the server has no sessionStorage, and a different
+  // first render breaks hydration.
   const [counts, setCounts] = useState<ShellCounts>({});
   useEffect(() => {
+    if (!uid) { setCounts({}); return; }
     try {
-      const saved = JSON.parse(sessionStorage.getItem("pq_shell_counts") ?? "{}") as ShellCounts;
-      setCounts(prev => ({ ...saved, ...prev }));
-    } catch { /* none yet */ }
-  }, []);
+      setCounts(JSON.parse(sessionStorage.getItem(`pq_shell_counts:${uid}`) ?? "{}") as ShellCounts);
+    } catch { setCounts({}); }
+  }, [uid]);
   const updateCounts = (patch: ShellCounts) => setCounts(prev => {
     const next = { ...prev, ...patch };
-    try { sessionStorage.setItem("pq_shell_counts", JSON.stringify(next)); } catch {}
+    const id = uidRef.current;
+    if (id) try { sessionStorage.setItem(`pq_shell_counts:${id}`, JSON.stringify(next)); } catch {}
     return next;
   });
   const [editOpen, setEditOpen] = useState(false);
@@ -503,6 +509,7 @@ export function DesktopShell({
   }, []);
 
   useEffect(() => {
+    if (!uid) return;
     // Journal: every logged visit (the Journal page lists them all).
     fetch("/api/visits")
       .then((r) => (r.ok ? r.json() : []))
@@ -510,18 +517,22 @@ export function DesktopShell({
         updateCounts({ journal: visits.filter((v) => !v.is_bucket_list && v.visited_date).length });
       })
       .catch(() => {});
-    // Badges: once a session. GET /api/badges also awards anything newly
-    // earned, so it isn't something to run on every page.
-    if (sessionStorage.getItem("pq_shell_badges_at")) return;
-    sessionStorage.setItem("pq_shell_badges_at", String(Date.now()));
+    // Badges: once a session per account. GET /api/badges also awards
+    // anything newly earned, so it isn't something to run on every page. It
+    // also leaves Explore the badge you're one park away from.
+    const badgesKey = `pq_shell_badges_at:${uid}`;
+    if (sessionStorage.getItem(badgesKey) && hasNearBadge(uid)) return;
+    sessionStorage.setItem(badgesKey, String(Date.now()));
     fetch("/api/badges")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { badges?: Array<{ earned: boolean }> } | null) => {
-        if (d?.badges) updateCounts({ badges: d.badges.filter((b) => b.earned).length });
+      .then((d: { badges?: Array<{ earned: boolean; name: string; progress_target?: number | null; progress_current?: number | null }> } | null) => {
+        if (!d?.badges) return;
+        updateCounts({ badges: d.badges.filter((b) => b.earned).length });
+        if (uidRef.current === uid) rememberNearBadge(uid, d.badges);
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [uid]);
 
   return (
     <div

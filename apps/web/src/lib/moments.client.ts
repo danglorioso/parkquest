@@ -1,5 +1,6 @@
 import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
+import { forgetNearBadges } from "@/lib/nearBadge.client";
 
 // Logging moments on the web (v3 redesign, session 37), the app's
 // lib/moments.ts: after a log, the Stamped moment (the stamp landing on a
@@ -67,6 +68,7 @@ export function onMoment(cb: (m: Moment) => void) {
  */
 export async function badgeOutcome(): Promise<{ badges: WebBadge[]; npVisited: number; npTotal: number }> {
   try {
+    forgetNearBadges();
     const res = await fetch("/api/badges");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json() as {
