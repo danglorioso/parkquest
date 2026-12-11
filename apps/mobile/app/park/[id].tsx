@@ -5,6 +5,7 @@ import {
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
@@ -262,6 +263,11 @@ function openNow(hours: { standardHours?: Record<string, string> } | undefined, 
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
 
+// The gap between a section's header and its content, which opens and closes
+// with it.
+const SECTION_GAP = 12;
+const SECTION_EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
+
 function Section({ title, children, defaultOpen = true, collapsedTag }: {
   title: string; children: React.ReactNode;
   /** Less-used sections start collapsed (Dan, Dec 5). */
@@ -271,33 +277,39 @@ function Section({ title, children, defaultOpen = true, collapsedTag }: {
 }) {
   const C = useColors();
   const [open, setOpen] = useState(defaultOpen);
-  // LayoutAnimation.configureNext (tried first) only reliably animates the
-  // chevron's own transform update — under the New Architecture / Fabric,
-  // it's a well-known gap that LayoutAnimation doesn't animate layout shifts
-  // caused by a child actually mounting/unmounting, which is exactly what
-  // `{open && children}` was doing. So: children stay permanently mounted
-  // (never conditionally removed) inside a clipped Animated.View whose
-  // height is driven by hand instead, between 0 and the content's own
-  // measured height — that's a real Animated.timing on an actual layout
-  // property, which always animates regardless of architecture.
-  const [contentHeight, setContentHeight] = useState(0);
-  const anim = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
-  const animating = useRef(false);
-  // Mirrors animating.current into real state — needed because the clip
-  // container's height style (below) has to CHOOSE, per render, between
-  // the measured/interpolated height (only while actively transitioning)
-  // and no clip at all (settled open — see that style's own comment for
-  // why); a ref alone can't drive that choice since changing it doesn't
-  // trigger a re-render.
-  const [transitioning, setTransitioning] = useState(false);
+  // Clips only while moving or closed: settled open, the forecast strip runs
+  // past the section's padding to the screen edge (its -16 margins).
+  const [clip, setClip] = useState(!defaultOpen);
+  const progress = useSharedValue(defaultOpen ? 1 : 0);
+  // The content's own height, measured live. The content is absolutely
+  // positioned inside the clip, so the clip's height never squeezes it and
+  // every reading is its natural size, including later growth (a PostCard's
+  // comment preview landing, a chip grid's Show more). That's what keeps the
+  // ends of the animation from jumping: the old JS-driven version had to
+  // snapshot a height when it started and swap to natural sizing when it
+  // finished, and the two rarely matched; it also re-laid out the whole park
+  // page on the JS thread every frame. This one runs on the UI thread.
+  const contentH = useSharedValue(0);
+
   const toggle = () => {
     const next = !open;
-    animating.current = true;
-    setTransitioning(true);
-    Animated.timing(anim, { toValue: next ? 1 : 0, duration: 300, useNativeDriver: false })
-      .start(() => { animating.current = false; setTransitioning(false); });
     setOpen(next);
+    setClip(true);
+    progress.value = withTiming(next ? 1 : 0, { duration: 300, easing: SECTION_EASE }, finished => {
+      if (finished && next) runOnJS(setClip)(false);
+    });
   };
+
+  const bodyStyle = useAnimatedStyle(() => ({
+    height: progress.value * (contentH.value + SECTION_GAP),
+    opacity: progress.value,
+  }));
+  // Up while open, down while closed, as designed.
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${progress.value * 180}deg` }],
+  }));
+  const tagStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+
   return (
     <View style={styles.section}>
       <TouchableOpacity
@@ -307,101 +319,30 @@ function Section({ title, children, defaultOpen = true, collapsedTag }: {
       >
         <Text style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
         {collapsedTag && (
-          <Animated.View
-            style={[styles.sectionTag, { backgroundColor: collapsedTag.bg, opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
-            pointerEvents="none"
-          >
-            <Text style={[styles.sectionTagText, { color: collapsedTag.color }]}>{collapsedTag.label}</Text>
-          </Animated.View>
+          // The tag's colors sit on a plain View: dynamic colors crash
+          // inside a Reanimated view's style.
+          <Reanimated.View style={tagStyle} pointerEvents="none">
+            <View style={[styles.sectionTag, { backgroundColor: collapsedTag.bg }]}>
+              <Text style={[styles.sectionTagText, { color: collapsedTag.color }]}>{collapsedTag.label}</Text>
+            </View>
+          </Reanimated.View>
         )}
-        {/* Up while open, down while closed, as designed. */}
-        <Animated.View
-          style={{
-            transform: [{
-              rotate: anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }),
-            }],
-          }}
-        >
+        <Reanimated.View style={chevronStyle}>
           <Ionicons name="chevron-down" size={18} color={C.inkMute} />
-        </Animated.View>
+        </Reanimated.View>
       </TouchableOpacity>
 
-      {/* Was a conditional marginBottom on the header, toggled instantly by
-          `open` while the content below was still 300ms into shrinking —
-          the gap vanished immediately but the (still tall) content didn't,
-          so it visibly crowded/overlapped the header for the rest of the
-          animation. An animated spacer in step with `anim` closes in time
-          with the content instead of snapping ahead of it. */}
-      <Animated.View style={{ height: anim.interpolate({ inputRange: [0, 1], outputRange: [0, 12] }) }} />
-
-      {/* Invisible, always-natural-size probe — measures content height
-          without ever being inside the animated/clipped container below.
-          That matters: this container's own height is mid-animation-driven,
-          and letting the *visible* copy's onLayout report back during its
-          own collapse was capturing transient near-zero readings (Fabric
-          propagates the shrinking ancestor's constraint down), corrupting
-          contentHeight into a sliver — which is why a closed section could
-          come back near-empty on reopen. Unmounts after the first
-          measurement; only content whose shape changes while genuinely
-          open (a chip grid's "show more") needs the gated re-measure below. */}
-      {contentHeight === 0 && (
-        <View
-          style={{ position: 'absolute', opacity: 0, left: 0, right: 0, zIndex: -1 }}
-          pointerEvents="none"
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            if (h > 0) setContentHeight(h);
-          }}
-        >
-          {children}
-        </View>
-      )}
-
-      <Animated.View
+      <Reanimated.View
         pointerEvents={open ? 'auto' : 'none'}
-        style={{
-          // Clips only while animating or closed: settled open, the
-          // forecast strip runs past the section's padding to the screen
-          // edge (its -16 margins).
-          overflow: transitioning || !open ? 'hidden' : 'visible',
-          opacity: anim,
-          // Measured/interpolated height ONLY while actively transitioning
-          // (the open/close animation itself needs a concrete number to
-          // interpolate between 0 and) — settled open, no clip at all
-          // (undefined = natural sizing), settled closed, a flat 0. This
-          // is the real fix for content that resizes itself well after
-          // Section's own contentHeight was captured, for reasons that
-          // have nothing to do with Section or any prop it's given —
-          // e.g. PostCard's own comment-preview fetch resolving ~1s after
-          // mount and growing the card taller. No remeasureKey, no probe
-          // reset, no forced re-render can pre-empt an arbitrary FUTURE
-          // resize from a grandchild's own async state; not clipping at
-          // all while settled open sidesteps needing to. Only the brief
-          // collapse/expand transition genuinely needs a precise height,
-          // and contentHeight only needs to be roughly right at the
-          // MOMENT a transition starts, not for the section's entire
-          // open lifetime.
-          height: transitioning
-            ? (contentHeight ? anim.interpolate({ inputRange: [0, 1], outputRange: [0, contentHeight] }) : undefined)
-            : (open ? undefined : 0),
-        }}
+        style={[{ overflow: clip ? 'hidden' : 'visible' }, bodyStyle]}
       >
         <View
-          // Only trusted while `open` is settled true AND no animation is
-          // running. `!open` alone covered the close animation, but during
-          // the *re-open* animation `open` is already true from frame one —
-          // the growing container's constraint propagates down (Fabric), so
-          // this was capturing a transient near-zero height, corrupting
-          // contentHeight and making a reopened section come back empty.
-          onLayout={(e) => {
-            if (!open || animating.current) return;
-            const h = e.nativeEvent.layout.height;
-            if (h > 0 && h !== contentHeight) setContentHeight(h);
-          }}
+          style={{ position: 'absolute', top: SECTION_GAP, left: 0, right: 0 }}
+          onLayout={e => { contentH.value = e.nativeEvent.layout.height; }}
         >
           {children}
         </View>
-      </Animated.View>
+      </Reanimated.View>
     </View>
   );
 }
