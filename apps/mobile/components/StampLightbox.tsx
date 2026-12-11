@@ -108,11 +108,13 @@ export function StampLightbox({
   const backdrop = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0)).current;
   const press = useRef(new Animated.Value(0)).current;
+  const ghost = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     let thud: ReturnType<typeof setTimeout> | undefined;
+    let haunt: Animated.CompositeAnimation | undefined;
     AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
       if (cancelled) return;
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }).start();
@@ -123,12 +125,23 @@ export function StampLightbox({
         press.setValue(1);
         return;
       }
+      // A stamp you don't have yet isn't pressed: no slam, no thud. It sits
+      // at rest, in gray, slowly fading in and out like a ghost (Dan, Dec 11).
+      if (unearned) {
+        press.setValue(1);
+        const breathe = (to: number) =>
+          Animated.timing(ghost, { toValue: to, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
+        haunt = Animated.loop(Animated.sequence([breathe(1), breathe(0)]));
+        haunt.start();
+        return;
+      }
       // The stamp lands at 60% of its press: a light thud there.
       Animated.timing(press, { toValue: 1, duration: 550, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
       thud = setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), 260);
     });
-    return () => { cancelled = true; if (thud) clearTimeout(thud); };
-  }, [backdrop, card, press]);
+    return () => { cancelled = true; if (thud) clearTimeout(thud); haunt?.stop(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backdrop, card, press, ghost]);
 
   // Fades out, then hands off (closing, or closing and going somewhere).
   const leave = useCallback((then: () => void) => {
@@ -153,7 +166,13 @@ export function StampLightbox({
     opacity: card,
     transform: [{ translateY: card.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
   };
-  const stampStyle = {
+  const stampStyle = unearned ? {
+    opacity: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.55] }),
+    transform: [
+      { scale: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.01] }) },
+      { rotate: '-8deg' },
+    ],
+  } : {
     opacity: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1] }),
     transform: [
       { scale: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1.8, 0.94, 1] }) },
@@ -176,7 +195,7 @@ export function StampLightbox({
               bounces={false}
               contentContainerStyle={styles.content}
             >
-              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle, unearned && { opacity: 0.35 }]}>
+              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
                 <ParkStamp
                   parkCode={stamp.park_code}
                   name={stamp.name}
@@ -187,6 +206,7 @@ export function StampLightbox({
                   idSuffix="-lightbox"
                   customGlyph={stamp.stamp_glyph}
                   dark={isDark}
+                  inkColor={unearned ? (isDark ? '#8C877C' : '#9A958A') : undefined}
                 />
               </Animated.View>
               <Text style={styles.name}>{stamp.name}</Text>
