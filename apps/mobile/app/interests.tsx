@@ -105,8 +105,10 @@ export default function InterestsSheet() {
 const styles = StyleSheet.create({
   screen: { backgroundColor: C.bg },
   content: { paddingBottom: 34 },
+  // 30, not Settings' 22: two lines of title sit higher in the row than one
+  // does, so 22 crowded the kicker under the grabber (Dan, Dec 11).
   header: {
-    paddingTop: 22, paddingHorizontal: 18,
+    paddingTop: 30, paddingHorizontal: 18,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
   kicker: { fontSize: 15, fontWeight: '600', color: C.inkMute },
