@@ -420,12 +420,22 @@ export default function FeedScreen() {
 
   // ── Empty / loading state ─────────────────────────────────────────────────
 
+  // Laid out like the posts: two columns on iPad (useFeedColumns), at the
+  // same 48% width and 16pt row gap, so the cards don't stretch across.
   const ListEmpty = loading ? (
-    <View style={styles.loadingContainer}>
-      <SkeletonCard />
-      <SkeletonCard />
-      <SkeletonCard />
-    </View>
+    columns === 2 ? (
+      <View style={styles.loadingGrid}>
+        {[0, 1, 2, 3].map(i => (
+          <View key={i} style={{ width: '48%' }}><SkeletonCard /></View>
+        ))}
+      </View>
+    ) : (
+      <View style={styles.loadingContainer}>
+        <SkeletonCard />
+        <SkeletonCard />
+        <SkeletonCard />
+      </View>
+    )
   ) : error ? (
     <View style={styles.emptyContainer}>
       <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
@@ -603,6 +613,7 @@ const styles = StyleSheet.create({
 
   // Empty state
   loadingContainer: { gap: 12 },
+  loadingGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
   emptyContainer: {
     alignItems: 'center', paddingTop: 60, paddingHorizontal: 32, gap: 8,
   },
