@@ -360,7 +360,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
                 collection={c}
                 codes={c.kind === 'near_you' ? nearYou : c.park_codes}
                 visited={visited}
-                onOpen={() => router.push({ pathname: '/collection/[slug]', params: { slug: c.slug } } as never)}
+                onOpen={() => router.push({ pathname: '/parks/collection/[slug]', params: { slug: c.slug } } as never)}
               />
             ))}
           </ScrollView>

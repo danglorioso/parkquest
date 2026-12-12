@@ -27,11 +27,13 @@ import { getParks } from '@/lib/api';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import { cachedCollections, loadCollection, loadCollections, nearYouCodes } from '@/lib/collections';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
+import { useTabBarSpace } from '@/lib/tabBar';
 
 // A collection's page (v3 redesign), styled like an App Store featured story:
 // a full-width banner under the status bar, the name and description, your
 // progress, All · To go · Stamped, and the parks. "Near you" works its parks
-// out from your location.
+// out from your location. It opens in the Explore tab's stack, so the iPad
+// sidebar and the iPhone tab bar stay, as on a journal entry (Dan, Dec 12).
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const BANNER_H = 300;
@@ -74,6 +76,7 @@ export default function CollectionScreen() {
   const bg = isDark ? '#171511' : '#F2EBDB';
   const insets = useSafeAreaInsets();
   const topInset = insets.top || initialWindowMetrics?.insets.top || 0;
+  const tabBarSpace = useTabBarSpace();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { getToken, isSignedIn } = useAuth();
   const getTokenRef = useRef(getToken);
@@ -218,7 +221,7 @@ export default function CollectionScreen() {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace + 28 }}
       >
         <View style={styles.banner}>
           {collection?.banner_image ? (
