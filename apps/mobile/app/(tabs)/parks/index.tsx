@@ -17,7 +17,7 @@ import { MenuView } from '@react-native-menu/menu';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
-import { fullStateName } from '@/lib/stateNames';
+import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
@@ -167,8 +167,9 @@ function ParkCard({
   const { primary } = useColors();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
-  const stateCode = park.states.split(',')[0].trim();
-  const stateName = fullStateName(stateCode);
+  // Every state; codes when the line is tight, tighter still beside a
+  // distance (lib/stateNames.ts).
+  const stateText = statesLabel(park.states, distance != null ? 12 : 22);
 
   return (
     <TouchableOpacity
@@ -201,7 +202,7 @@ function ParkCard({
             overlapping regardless. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
           <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 1 }]} numberOfLines={1}>
-            {distance != null && stateName.length > 12 ? stateCode : stateName}
+            {stateText}
           </Text>
           {distance != null && (
             <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 0 }]} numberOfLines={1}>{formatDistance(distance)}</Text>
@@ -266,9 +267,6 @@ function ParkListRow({
   const { primary } = useColors();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
-  const stateCode = park.states.split(',')[0].trim();
-  const stateName = fullStateName(stateCode);
-
   const statusLine =
     status === 'visited'    ? `Visited · ${visitCount} ${visitCount === 1 ? 'trip' : 'trips'}` :
     status === 'bucketList' ? 'On bucket list' :
@@ -305,7 +303,7 @@ function ParkListRow({
       </View>
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 }}>
-          <Text style={styles.cardState} numberOfLines={1}>{stateName}</Text>
+          <Text style={[styles.cardState, { flexShrink: 1 }]} numberOfLines={1}>{statesLabel(park.states, statusLine ? 26 : 40)}</Text>
           {statusLine && (
             <Text style={[styles.cardState, { color: statusColor, fontWeight: '600' }]} numberOfLines={1}>
               {statusLine}

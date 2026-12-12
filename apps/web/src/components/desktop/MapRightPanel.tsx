@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   X, Check, Bookmark, BookmarkCheck, ArrowRight, Pencil, ChevronLeft, ChevronRight, ChevronDown, Plus, Navigation,
 } from "lucide-react";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 import { LightboxModal, type LightboxImage } from "@/components/LightboxModal";
 import { ParkGuide } from "@/components/park/ParkGuide";
 import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
@@ -202,7 +202,7 @@ export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList,
   const total = allImages.length;
   const goPrev = (e: React.MouseEvent) => { e.stopPropagation(); setImgIdx(i => (i - 1 + total) % total); };
   const goNext = (e: React.MouseEvent) => { e.stopPropagation(); setImgIdx(i => (i + 1) % total); };
-  const firstState = fullStateName(park.states.split(",")[0].trim());
+  const stateText = statesLabel(park.states, 28);
   const sortedVisits = park.visits
     ? [...park.visits].sort((a, b) => new Date(b.visited_date).getTime() - new Date(a.visited_date).getTime())
     : [];
@@ -295,7 +295,7 @@ export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList,
               {park.name}
             </a>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
-              <span style={{ fontSize: 14.5, color: "var(--ink-mute)", fontWeight: 600 }}>{firstState}</span>
+              <span style={{ fontSize: 14.5, color: "var(--ink-mute)", fontWeight: 600 }}>{stateText}</span>
               <a href={`/parks/${park.park_code}`} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 14, fontWeight: 700, color: "var(--primary)", textDecoration: "none" }}>
                 Full guide <ArrowRight size={14} strokeWidth={2.4} />
               </a>

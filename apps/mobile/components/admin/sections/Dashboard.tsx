@@ -12,6 +12,7 @@ import {
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
+import { statesLabel } from '@/lib/stateNames';
 
 // The app's admin dashboard (v3 redesign, item 58), on the web dashboard's
 // data (/api/admin/dashboard) and words. The range control drives every
@@ -365,7 +366,7 @@ function TopParks({ d, go }: { d: AdminDashboard; go: (href: string) => void }) 
   return (
     <Panel flush title="Top parks" link="All parks" onLink={() => go('/admin/parks')}>
       {d.topParks.length === 0 ? <Text style={st.empty}>No visits in this range yet.</Text> : d.topParks.map((p, i) => {
-        const state = p.states.split(',')[0]?.trim();
+        const state = statesLabel(p.states, 20);
         return (
           <Row key={p.park_code} first={i === 0} onPress={() => go(`/park/${p.park_code}`)}>
             <View style={{ width: 44, height: 44, borderRadius: 10, overflow: 'hidden', backgroundColor: C.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>

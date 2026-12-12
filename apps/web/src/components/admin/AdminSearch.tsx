@@ -6,7 +6,7 @@ import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
 import { ADMIN_NAV } from "@/components/admin/nav";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 
 // The admin ⌘K palette (v3 redesign, session 41): admin sections, then
 // people, parks and posts from /api/admin/search.
@@ -113,7 +113,7 @@ export function AdminSearch({ open, onOpenChange }: { open: boolean; onOpenChang
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 650, color: "var(--ink)", ...ellipsis }}>{p.name}</div>
                   <div style={{ fontSize: 13, color: "var(--ink-mute)", ...ellipsis }}>
-                    {[p.designation, fullStateName(p.states.split(",")[0]?.trim() ?? "")].filter(Boolean).join(" · ")}
+                    {[p.designation, statesLabel(p.states, p.designation ? 18 : 34)].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <span style={{ fontSize: 12.5, color: "var(--ink-mute)", fontWeight: 600 }}>Edit</span>

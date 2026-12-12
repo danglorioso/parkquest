@@ -15,7 +15,7 @@ import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ToastProvider";
 import { npsSized, shortPark } from "@/components/explore/format";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -476,7 +476,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
                               <span style={{ position: "absolute", left: 9, right: 9, bottom: 8, color: "#FFFFFF" }}>
                                 <span style={{ display: "block", fontSize: 13.5, fontWeight: 800, lineHeight: 1.2 }}>{shortPark(s.name)}</span>
                                 <span style={{ display: "block", fontSize: 11.5, opacity: 0.85, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                  {fullStateName(s.states.split(",")[0].trim())}
+                                  {statesLabel(s.states, 14)}
                                 </span>
                               </span>
                             </Link>
@@ -521,7 +521,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
                       <span><ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={92} idSuffix="-person" customGlyph={s.stamp_glyph} /></span>
                       <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", textAlign: "center", lineHeight: 1.25 }}>{shortPark(s.name)}</span>
                       <span style={{ fontSize: 12.5, fontWeight: been ? 700 : 400, color: been ? "var(--visited)" : "var(--ink-mute)" }}>
-                        {been ? "You've been" : fullStateName(s.states.split(",")[0].trim())}
+                        {been ? "You've been" : statesLabel(s.states, 16)}
                       </span>
                     </button>
                   );

@@ -20,7 +20,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { fullStateName } from '@/lib/stateNames';
+import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { CompanionSearch, type CompanionUser } from '@/components/CompanionSearch';
 import { ActivityChips } from '@/components/ActivityChips';
 import { STATIC as C, dyn, useColors, useReassertThemeOnUnmount } from '@/lib/palette';
@@ -1265,7 +1265,7 @@ function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700', fontSize: 13.5, color: C.ink }}>{p.name}</Text>
                     <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1}>
-                      {fullStateName(p.states.split(',')[0].trim())}
+                      {statesLabel(p.states, !p.is_national_park && p.designation ? 18 : 34)}
                       {!p.is_national_park && p.designation ? ` · ${p.designation}` : ''}
                     </Text>
                   </View>
@@ -1636,7 +1636,7 @@ function StepWhere({
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
-                    <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }}>{fullStateName(park.states.split(',')[0].trim())}</Text>
+                    <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }} numberOfLines={1}>{statesLabel(park.states, 30)}</Text>
                   </View>
                   {/* Pill is always light cream, so its ink stays dark in both themes */}
                   <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,251,241,0.92)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100 }}>

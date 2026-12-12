@@ -20,7 +20,7 @@ import { shortPark } from '@/components/ExploreTop';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { showToast } from '@/lib/toast';
 import { setBucketListed } from '@/lib/bucketList';
 import { getParks } from '@/lib/api';
@@ -314,7 +314,7 @@ export default function CollectionScreen() {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.rowName} numberOfLines={1}>{shortPark(p.name)}</Text>
                     <Text style={styles.rowState} numberOfLines={1}>
-                      {p.states.split(',').map(s => fullStateName(s.trim())).join(', ')}
+                      {statesLabel(p.states, 36)}
                     </Text>
                     <Text style={[styles.rowStatus, { color: status.color }]} numberOfLines={1}>{status.text}</Text>
                   </View>

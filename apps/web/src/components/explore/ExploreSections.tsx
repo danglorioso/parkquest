@@ -14,7 +14,7 @@ import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { npsSized, shortPark } from "@/components/explore/format";
 import { cachedCollections, loadCollections } from "@/lib/collections.client";
 import { parkGradient } from "@/lib/parkGradient";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 
 // The middle of the web Explore (v3 redesign, session 33), under the
 // Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
@@ -230,7 +230,7 @@ function PickCard({ park, why, season, match, bucketed, onBucket }: {
           <Bookmark size={17} strokeWidth={1.9} color={bucketed ? "#F0C27A" : "#FFFBF1"} fill={bucketed ? "#F0C27A" : "none"} />
         </button>
         <div style={{ position: "absolute", left: 14, right: 14, bottom: 12 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: "rgba(255,251,241,0.85)" }}>{fullStateName(park.states.split(",")[0]?.trim())}</div>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: "rgba(255,251,241,0.85)" }}>{statesLabel(park.states, 30)}</div>
           <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, lineHeight: "25px", color: "#FFFBF1" }}>{shortPark(park.name)}</div>
         </div>
       </div>

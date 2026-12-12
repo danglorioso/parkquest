@@ -11,7 +11,7 @@ import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/Exp
 import { STATIC as C, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { showToast } from '@/lib/toast';
 import { setBucketListed } from '@/lib/bucketList';
 import { cachedCollections, loadCollections, nearYouCodes } from '@/lib/collections';
@@ -117,7 +117,7 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
         </GlassButton>
         <View style={styles.pickNameWrap}>
           <Text style={styles.pickState} numberOfLines={1}>
-            {park.states.split(',').map(s => fullStateName(s.trim())).join(', ')}
+            {statesLabel(park.states, 30)}
           </Text>
           <Text style={styles.pickName} numberOfLines={2}>{shortPark(park.name)}</Text>
         </View>

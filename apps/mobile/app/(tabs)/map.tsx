@@ -651,7 +651,7 @@ function MapSearchBar({
     const matchedParks = parks.filter(p =>
       p.name.toLowerCase().includes(lower) ||
       p.states.toLowerCase().includes(lower) ||
-      fullStateName(p.states.split(',')[0].trim()).toLowerCase().includes(lower)
+      fullStateName(p.states).toLowerCase().includes(lower)
     ).slice(0, 5);
     setParkResults(matchedParks);
     setOpen(matchedParks.length > 0);

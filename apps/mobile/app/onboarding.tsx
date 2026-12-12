@@ -309,7 +309,7 @@ export default function OnboardingScreen() {
                   )}
                   <View style={styles.tileText}>
                     <Text style={styles.tileName} numberOfLines={2}>{shortPark(p.name)}</Text>
-                    <Text style={styles.tileState}>{p.states.split(',')[0].trim()}</Text>
+                    <Text style={styles.tileState} numberOfLines={1}>{p.states.split(',').map(s => s.trim()).join(', ')}</Text>
                   </View>
                 </TouchableOpacity>
               );

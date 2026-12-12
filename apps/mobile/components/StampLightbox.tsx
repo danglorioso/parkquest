@@ -13,7 +13,7 @@ import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { fmtRange } from '@/lib/dates';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 
@@ -156,7 +156,7 @@ export function StampLightbox({
   const sorted = [...visits].sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''));
   const summary = sorted.length > 1 ? `Visited ${sorted.length} times` : 'Visited once';
   const place = [
-    stamp.states.split(',').map(s => fullStateName(s.trim())).filter(Boolean).join(', '),
+    statesLabel(stamp.states, 40),
     designation,
   ].filter(Boolean).join(' · ');
 

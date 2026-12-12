@@ -28,7 +28,7 @@ import { ColumnWidthContext } from '@/lib/tabBar';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { emitUserBlocked } from '@/lib/blocking';
 import { showToast } from '@/lib/toast';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 
@@ -549,7 +549,7 @@ export default function UserProfileScreen() {
                             <View style={styles.ideaText}>
                               <Text style={styles.ideaName} numberOfLines={2}>{shortPark(s.name)}</Text>
                               <Text style={styles.ideaState} numberOfLines={1}>
-                                {fullStateName(s.states.split(',')[0].trim())}
+                                {statesLabel(s.states, 16)}
                               </Text>
                             </View>
                           </TouchableOpacity>
@@ -602,7 +602,7 @@ export default function UserProfileScreen() {
                     />
                     <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
                     <Text style={[styles.cellSub, been && { color: C.visited }]}>
-                      {been ? "You've been" : fullStateName(s.states.split(',')[0].trim())}
+                      {been ? "You've been" : statesLabel(s.states, 12)}
                     </Text>
                   </TouchableOpacity>
                 );

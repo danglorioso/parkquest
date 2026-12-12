@@ -26,7 +26,7 @@ import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
 import { liquidGlassAvailable } from '@/lib/glass';
 import { MAP_PANEL_W, useFeedColumns } from '@/lib/responsive';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { parkColor, parkGradient } from '@/lib/parkColors';
@@ -1551,7 +1551,7 @@ export function ParkProfileScreen({
     </View>
   );
 
-  const stateName = fullStateName(park.states);
+  const stateName = statesLabel(park.states, 60);
 
   const distanceAway = (userLocation && park.latitude && park.longitude)
     ? distanceMiles(userLocation.lat, userLocation.lng, parseFloat(park.latitude), parseFloat(park.longitude))
@@ -1991,7 +1991,7 @@ export function ParkProfileScreen({
               park's states into a tall, narrow column. Half the width each,
               the states fit on a line or two. */}
           <View style={styles.statsRow}>
-            <StatCell label={park.states.includes(',') ? 'States' : 'State'} value={fullStateName(park.states)} />
+            <StatCell label={park.states.includes(',') ? 'States' : 'State'} value={statesLabel(park.states, 40)} />
             <View style={styles.statDivider} />
             <StatCell
               label="Status"

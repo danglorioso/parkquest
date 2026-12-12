@@ -9,7 +9,7 @@ import { activeInterests, cachedInterests, loadInterests, onInterestsChange } fr
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { fmtDate, npsSized, shortPark } from "@/components/explore/format";
 import { parkGradient } from "@/lib/parkGradient";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
 
 // The web Explore's right rail (v3 redesign, session 33; design doc: "the
@@ -85,7 +85,7 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
       <div style={{ paddingBottom: 6 }}>
         {picks.map((g, i) => {
           const park = byCode.get(g.park_code)!;
-          const sub = [seasonWord(g.crowd), fullStateName(park.states.split(",")[0]?.trim())].filter(Boolean).join(" · ");
+          const sub = [seasonWord(g.crowd), statesLabel(park.states, 18)].filter(Boolean).join(" · ");
           return (
             <Link
               key={g.park_code}

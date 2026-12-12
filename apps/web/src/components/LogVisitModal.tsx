@@ -6,7 +6,7 @@ import { Check, Pencil, Search, Trash2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SearchPalette } from "@/components/SearchPalette";
 import { useToast } from "@/components/ToastProvider";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 import { getDefaultVisibility } from "@/lib/settings";
 import { npsSized } from "@/components/explore/format";
 import { badgeOutcome, showMoment } from "@/lib/moments.client";
@@ -502,7 +502,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
             <span style={{ position: "relative", display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 19, fontWeight: 800, letterSpacing: -0.3, color: "#FFFBF1" }}>{park.name}</span>
-                <span style={{ display: "block", fontSize: 13, color: "rgba(255,251,241,0.8)", marginTop: 1 }}>{fullStateName(park.states.split(",")[0].trim())}</span>
+                <span style={{ display: "block", fontSize: 13, color: "rgba(255,251,241,0.8)", marginTop: 1 }}>{statesLabel(park.states, 30)}</span>
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,251,241,0.92)", color: "#1B1A16", padding: "5px 10px", borderRadius: 100, fontSize: 13, fontWeight: 700 }}>
                 <Pencil size={11} strokeWidth={2.4} /> Change

@@ -6,7 +6,7 @@ import { MOST_VISITED } from "@parkquest/types";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
-import { fullStateName } from "@/lib/stateNames";
+import { fullStateName, statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
 
 // The ⌘K search palette (v3 redesign, session 32): one centered CommandDialog
@@ -52,9 +52,7 @@ function haystack(p: Park) {
 }
 
 function stateLine(p: Park) {
-  const first = p.states.split(",")[0]?.trim();
-  const extra = p.states.split(",").length - 1;
-  return `${fullStateName(first)}${extra > 0 ? ` +${extra}` : ""}`;
+  return statesLabel(p.states, !p.is_national_park && p.designation ? 18 : 34);
 }
 
 export function SearchPalette({

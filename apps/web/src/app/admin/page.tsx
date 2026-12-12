@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
 import { getAdminDashboard, parseAdminRange, type AdminDashboard, type CheckStatus, type LatestEvent } from '@/lib/adminDashboard';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import {
   AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, dayLabel, fmt,
 } from '@/components/admin/kit';
@@ -181,7 +181,7 @@ function TopParks({ d }: { d: AdminDashboard }) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {d.topParks.map(p => {
-            const state = fullStateName(p.states.split(',')[0]?.trim() ?? '');
+            const state = statesLabel(p.states, 20);
             return (
               <Link key={p.park_code} href={`/admin/parks?edit=${p.park_code}`} style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', minWidth: 0 }}>
                 <div style={{ width: 44, height: 44, borderRadius: 10, overflow: 'hidden', flexShrink: 0, background: 'var(--surface-alt)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

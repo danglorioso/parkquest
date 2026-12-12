@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Check, Bookmark, Plus } from "lucide-react";
 import { parkGradient } from "@/lib/parkGradient";
-import { fullStateName } from "@/lib/stateNames";
+import { statesLabel } from "@/lib/stateNames";
 
 // The park card used by Explore's All parks grid and the collection pages
 // (design doc: on web, a collection page shows "the existing park card
@@ -71,8 +71,7 @@ export function CardSkeleton({ index }: { index: number }) {
 export function ParkCard({ park, status, showStatus = true }: { park: CardPark; status: "visited" | "bucketList" | "notVisited"; showStatus?: boolean }) {
   const [imgFailed, setImgFailed] = useState(false);
   const gradient = parkGradient(park.park_code);
-  const stateAbbr = park.states.split(",")[0]?.trim() ?? park.states;
-  const state = fullStateName(stateAbbr);
+  const state = statesLabel(park.states, 26);
 
   return (
     <Link href={`/parks/${park.park_code}`} style={{ textDecoration: "none", display: "block" }}>

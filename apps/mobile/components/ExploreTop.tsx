@@ -19,7 +19,7 @@ import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
 import { markLandingReady } from '@/lib/landingReady';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 
@@ -270,7 +270,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
           {weather ? <Text style={styles.weather} numberOfLines={1}>{weather}</Text> : null}
         </View>
         <View style={{ marginTop: 56 }}>
-          <Text style={styles.inParkState}>{fullStateName(park.states.split(',')[0].trim())}</Text>
+          <Text style={styles.inParkState} numberOfLines={1}>{statesLabel(park.states, 34)}</Text>
           <Text style={styles.inParkName}>{park.name}</Text>
         </View>
         <View style={styles.inParkBtns}>

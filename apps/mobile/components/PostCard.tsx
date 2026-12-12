@@ -27,7 +27,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { fmtDate, relTime } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
 import { PostActionIcon } from '@/components/PostActionIcon';
@@ -606,7 +606,7 @@ function ParkHeroBanner({ post, onPress }: { post: FeedPost; onPress?: () => voi
           </Text>
           {post.park_states ? (
             <Text style={styles.parkHeroStates} numberOfLines={1}>
-              {fullStateName(post.park_states)}
+              {statesLabel(post.park_states, 32)}
             </Text>
           ) : null}
         </View>

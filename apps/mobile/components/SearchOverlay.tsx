@@ -12,7 +12,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { TeamStar } from '@/components/AdminStar';
-import { fullStateName } from '@/lib/stateNames';
+import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
 
@@ -85,7 +85,7 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>{park.name}</Text>
         <Text style={styles.rowSub} numberOfLines={1}>
-          {fullStateName(park.states.split(',')[0].trim())}
+          {statesLabel(park.states, !park.is_national_park && park.designation ? 18 : 34)}
           {!park.is_national_park && park.designation ? ` · ${park.designation}` : ''}
         </Text>
       </View>

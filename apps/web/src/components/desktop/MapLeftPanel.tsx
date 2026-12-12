@@ -217,7 +217,7 @@ export function MapLeftPanel({
           visible.map((p) => {
             const isSel = p.park_code === selectedParkCode;
             const color = dotColor(p.status);
-            const firstState = p.states.split(",")[0].trim();
+            const stateCodes = p.states.split(",").map((s) => s.trim()).filter(Boolean).join(", ");
 
             return (
               <button
@@ -272,7 +272,7 @@ export function MapLeftPanel({
                       fontWeight: 600,
                     }}
                   >
-                    {firstState}
+                    {stateCodes}
                   </div>
                 </div>
               </button>

@@ -12,7 +12,7 @@ import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
 import { MONTHS, fmtDate } from '@/lib/dates';
 import { activeInterests, cachedInterests, onInterestsChange } from '@/lib/interests';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
@@ -232,7 +232,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
       <View style={[styles.greatCard, rail && styles.railPad0]}>
         {picks.map((g, i) => {
           const park = byCode.get(g.park_code)!;
-          const state = fullStateName(park.states.split(',')[0]?.trim());
+          const state = statesLabel(park.states, 16);
           const sub = [seasonWord(g.crowd), state].filter(Boolean).join(' · ');
           return (
             <TouchableOpacity
