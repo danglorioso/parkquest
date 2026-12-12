@@ -283,3 +283,29 @@ button, [role="button"], a {
 @media (prefers-reduced-motion: reduce) {
   .pq-menu[data-state="open"] { animation: none; }
 }
+
+/* Sheet-like open and close for web dialogs, standing in for the app's native
+   sheets (the web has no sheet physics): the dialog rises into place on
+   Apple's sheet curve and drops away faster on close, over a fading backdrop.
+   Add pq-sheet to a DialogContent and pq-sheet-overlay as its
+   overlayClassName. Radix keeps it mounted until the closing animation ends.
+   The keyframes animate transform, which stacks with Tailwind's centering
+   (the separate translate property). Reduced motion: a short fade only. */
+@keyframes pqSheetIn {
+  from { opacity: 0; transform: translateY(56px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pqSheetOut {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(40px) scale(0.98); }
+}
+@keyframes pqBackdropIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pqBackdropOut { from { opacity: 1; } to { opacity: 0; } }
+.pq-sheet[data-state="open"]           { animation: pqSheetIn 480ms cubic-bezier(0.32, 0.72, 0, 1); }
+.pq-sheet[data-state="closed"]         { animation: pqSheetOut 240ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.pq-sheet-overlay[data-state="open"]   { animation: pqBackdropIn 320ms ease-out; }
+.pq-sheet-overlay[data-state="closed"] { animation: pqBackdropOut 240ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pq-sheet[data-state="open"]   { animation: pqBackdropIn 150ms ease-out; }
+  .pq-sheet[data-state="closed"] { animation: pqBackdropOut 150ms ease-in forwards; }
+}

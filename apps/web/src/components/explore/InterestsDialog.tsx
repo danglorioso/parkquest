@@ -55,7 +55,8 @@ export function InterestsDialogHost() {
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) close(); }}>
       <DialogContent
-        className="max-h-[88vh] overflow-y-auto rounded-[20px] border-[var(--hairline)] bg-[var(--bg)] p-0 sm:max-w-[760px]"
+        className="pq-sheet max-h-[88vh] overflow-y-auto rounded-[20px] border-[var(--hairline)] bg-[var(--bg)] p-0 sm:max-w-[760px]"
+        overlayClassName="pq-sheet-overlay"
         showCloseButton={false}
       >
         <div style={{ padding: "26px 26px 0", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 }}>
