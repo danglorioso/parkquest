@@ -15,6 +15,7 @@ import { npsSized, shortPark } from "@/components/explore/format";
 import { cachedCollections, loadCollections } from "@/lib/collections.client";
 import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
+import { Bone } from "@/components/explore/Bone";
 
 // The middle of the web Explore (v3 redesign, session 33), under the
 // Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
@@ -22,9 +23,11 @@ import { statesLabel } from "@/lib/stateNames";
 // Edit", and the collections in a 4-column grid. "Near you" stays app-only:
 // the web doesn't ask for your location on Explore.
 
-export function ExploreSections({ parks, visits, tags }: {
+export function ExploreSections({ parks, visits, tags, loaded }: {
   parks: ExplorePark[];
   visits: ExploreVisit[];
+  /** False until parks and visits load: Picked for you shows a skeleton and the collections hide their counts. */
+  loaded: boolean;
   /** Each park's NPS activities and topics, for the newer interests. */
   tags: Map<string, Set<string>> | null;
 }) {
@@ -136,7 +139,26 @@ export function ExploreSections({ parks, visits, tags }: {
         </div>
       )}
 
-      {picks.length > 0 && (
+      {!loaded && (
+        <section aria-busy="true" aria-label="Loading picks">
+          <SectionTitle>Picked for you</SectionTitle>
+          <Bone w={260} h={14} r={6} style={{ margin: "6px 0 14px" }} />
+          <div style={{ display: "flex", gap: 14, overflow: "hidden" }}>
+            {[0, 1, 2].map(i => (
+              <div key={i} style={{ width: "calc((100% - 28px) / 3)", minWidth: 240, flexShrink: 0, borderRadius: 22, overflow: "hidden", background: "var(--surface)", border: "0.5px solid var(--hairline)" }}>
+                <Bone h={168} r={0} />
+                <div style={{ padding: "14px 14px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <Bone w="90%" h={12} r={5} />
+                  <Bone w="75%" h={12} r={5} />
+                  <Bone w={120} h={22} r={7} style={{ marginTop: 6 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {loaded && picks.length > 0 && (
         <section>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
             <SectionTitle>Picked for you</SectionTitle>
@@ -168,11 +190,13 @@ export function ExploreSections({ parks, visits, tags }: {
         </section>
       )}
 
-      {shown.length > 0 && (
+      {(shown.length > 0 || !collections) && (
         <section>
           <SectionTitle>Collections</SectionTitle>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginTop: 12 }}>
-            {shown.map(c => <CollectionTile key={c.slug} collection={c} visited={visited} />)}
+            {collections
+              ? shown.map(c => <CollectionTile key={c.slug} collection={c} visited={visited} loading={!loaded} />)
+              : Array.from({ length: 8 }, (_, i) => <Bone key={i} h={150} r={20} />)}
           </div>
         </section>
       )}
@@ -255,8 +279,8 @@ const chip = (bg: string, color: string): React.CSSProperties => ({
   padding: "3px 8px", borderRadius: 7, background: bg, color, fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap",
 });
 
-/** A collection tile: its gradient and icon, "N of M" stamped and a thin progress bar. */
-export function CollectionTile({ collection: c, visited }: { collection: Collection; visited: Set<string> }) {
+/** A collection tile: its gradient and icon, "N of M" stamped and a thin progress bar. While your visits load, the count pulses blank and the bar stays empty. */
+export function CollectionTile({ collection: c, visited, loading = false }: { collection: Collection; visited: Set<string>; loading?: boolean }) {
   const total = c.park_codes.length;
   const done = c.park_codes.filter(code => visited.has(code)).length;
   return (
@@ -272,8 +296,11 @@ export function CollectionTile({ collection: c, visited }: { collection: Collect
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <LineIcon name={c.icon} size={24} color="#FFFBF1" />
         {total > 0 && (
-          <span style={{ fontSize: 12.5, fontWeight: 700, padding: "3px 8px", borderRadius: 9, background: "rgba(0,0,0,0.25)" }}>
-            {done} of {total}
+          <span
+            className={loading ? "animate-pulse" : undefined}
+            style={{ fontSize: 12.5, fontWeight: 700, padding: "3px 8px", borderRadius: 9, background: "rgba(0,0,0,0.25)" }}
+          >
+            <span style={loading ? { visibility: "hidden" } : undefined}>{loading ? 0 : done} of {total}</span>
           </span>
         )}
       </div>
@@ -282,7 +309,7 @@ export function CollectionTile({ collection: c, visited }: { collection: Collect
         <div style={{ fontSize: 13, color: "rgba(255,251,241,0.8)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.subtitle}</div>
         {total > 0 && (
           <div style={{ height: 3, borderRadius: 2, background: "rgba(255,251,241,0.25)", marginTop: 8, overflow: "hidden" }}>
-            <div style={{ width: `${(done / total) * 100}%`, height: "100%", background: "#F3D9A4" }} />
+            <div style={{ width: loading ? 0 : `${(done / total) * 100}%`, height: "100%", background: "#F3D9A4" }} />
           </div>
         )}
       </div>

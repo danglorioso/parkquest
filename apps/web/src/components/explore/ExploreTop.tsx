@@ -9,6 +9,7 @@ import { chooseGreeting } from "@/lib/greeting.client";
 import { nearBadge } from "@/lib/nearBadge.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { shortPark } from "@/components/explore/format";
+import { Bone } from "@/components/explore/Bone";
 
 // The top of the web Explore (v3 redesign, session 33): the date over a
 // greeting that changes with context, season and time of day (the app's
@@ -17,6 +18,8 @@ import { shortPark } from "@/components/explore/format";
 // Explore). Stamped parks come first, solid green in the order you stamped
 // them, then bucket-list parks as gold rings, then the rest as outlines, so
 // the dots fill up from the top left (Dan, Dec 11); each dot opens its park.
+// Until your parks and visits load, the greeting, the count, "to go" and the
+// dots are a pulsing skeleton, so the card never says 0 first.
 
 export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded: boolean }) {
   const { user } = useUser();
@@ -43,7 +46,7 @@ export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[];
       toGo: nps.length ? nps.length - nps.filter(p => visited.has(p.park_code)).length : null,
       joinedAt: user?.createdAt ? new Date(user.createdAt).toISOString() : null,
       firstStamp: first && firstPark ? { date: first.visited_date!, park: shortPark(firstPark.name) } : null,
-    })).then(setGreeting);
+    })).then(setGreeting, () => setGreeting(DEFAULT_GREETING));
   }, [loaded, greeting, parks, visits, user, now]);
 
   return (
@@ -51,14 +54,20 @@ export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[];
       <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>
         {now ? now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }) : "\u00a0"}
       </div>
-      <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 0", minHeight: 42 }}>
-        {greeting ?? (loaded ? DEFAULT_GREETING : " ")}
+      {/* The skeleton keeps the heading's own line box, so nothing below moves when the greeting arrives. */}
+      <h1 style={{ position: "relative", fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 0", minHeight: 42 }}>
+        {greeting ?? (
+          <>
+            {" "}
+            <Bone w="min(420px, 70%)" h={30} r={10} style={{ position: "absolute", left: 0, top: "50%", transform: "translateY(-50%)" }} />
+          </>
+        )}
       </h1>
     </div>
   );
 }
 
-export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits: ExploreVisit[] }) {
+export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded: boolean }) {
   const visited = useMemo(
     () => new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)),
     [visits],
@@ -92,14 +101,20 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
     }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
         <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The Sixty-Four</div>
-        {total - stamped > 0 && (
+        {!loaded ? (
+          <Bone w={72} h={15} r={6} style={{ alignSelf: "center" }} />
+        ) : total - stamped > 0 && (
           <div style={{ fontSize: 15, fontWeight: 700, color: "var(--accent)" }}>{total - stamped} to go</div>
         )}
       </div>
       {/* The number over its label on the left, the dots on the right (design, Web → Explore). */}
       <div style={{ display: "flex", alignItems: "center", gap: 36, padding: "16px 0 22px", flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 170 }}>
-          <span style={{ fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.95, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{stamped}</span>
+          {loaded ? (
+            <span style={{ fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.95, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{stamped}</span>
+          ) : (
+            <Bone w={64} h={72} r={14} />
+          )}
           <span style={{ fontSize: 17, color: "var(--ink-soft)" }}>of {total} National Parks</span>
         </div>
         {/* The dots fill their columns, with gaps a third of a dot (the
@@ -113,7 +128,15 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
             role="list"
             aria-label="The National Parks, stamped and not"
           >
-            {nps.map(p => {
+            {!loaded && Array.from({ length: 64 }, (_, i) => (
+              <span
+                key={i}
+                aria-hidden
+                className="animate-pulse"
+                style={{ width: "100%", aspectRatio: "1", borderRadius: "50%", boxSizing: "border-box", border: "1.5px solid color-mix(in srgb, var(--ink) 17%, transparent)" }}
+              />
+            ))}
+            {loaded && nps.map(p => {
               const v = visited.has(p.park_code);
               const b = !v && bucket.has(p.park_code);
               return (
@@ -141,7 +164,7 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
       }}>
         {/* No "+ 0" (as in the app). */}
         <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
-          {areasLogged > 0 ? `+ ${areasLogged} Park ${areasLogged === 1 ? "Area" : "Areas"} logged` : ""}
+          {loaded && areasLogged > 0 ? `+ ${areasLogged} Park ${areasLogged === 1 ? "Area" : "Areas"} logged` : ""}
         </span>
         <Popover>
           <PopoverTrigger asChild>

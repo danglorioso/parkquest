@@ -650,11 +650,11 @@ function ParksPageContent() {
   // right rail; then All parks with search, Filters (a dialog like the app's
   // sheet) and sort.
   return (
-    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} />} railBorder={false}>
+    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} loaded={!loading} />} railBorder={false}>
       <div style={{ padding: "28px 32px 40px", maxWidth: 1040 }}>
         <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
-        <SixtyFourCard parks={parks} visits={visits} />
-        <ExploreSections parks={parks} visits={visits} tags={parkTags} />
+        <SixtyFourCard parks={parks} visits={visits} loaded={!loading} />
+        <ExploreSections parks={parks} visits={visits} tags={parkTags} loaded={!loading} />
         <FillPassport visits={visits} loaded={!loading} />
 
         <div id="all-parks" style={{ marginTop: 34, scrollMarginTop: 20 }}>

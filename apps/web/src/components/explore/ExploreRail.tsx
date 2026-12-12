@@ -11,6 +11,7 @@ import { fmtDate, npsSized, shortPark } from "@/components/explore/format";
 import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
+import { Bone } from "@/components/explore/Bone";
 
 // The web Explore's right rail (v3 redesign, session 33; design doc: "the
 // right rail keeps seasonal picks, recent trips and friends' plans"; trips
@@ -44,15 +45,45 @@ const rowStyle = (i: number): React.CSSProperties => ({
   borderTop: i ? "0.5px solid var(--hairline)" : "none",
 });
 
-export function ExploreRail({ parks, visits }: { parks: ExplorePark[]; visits: ExploreVisit[] }) {
+export function ExploreRail({ parks, visits, loaded = true }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded?: boolean }) {
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
   return (
     <div style={{ padding: "28px 20px 28px 0", display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{`.pq-rail-row { transition: background 120ms } .pq-rail-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
-      <GreatNowRail byCode={byCode} />
-      <RecentTrips visits={visits} byCode={byCode} />
-      <Trending byCode={byCode} />
+      {loaded ? (
+        <>
+          <GreatNowRail byCode={byCode} />
+          <RecentTrips visits={visits} byCode={byCode} />
+          <Trending byCode={byCode} />
+        </>
+      ) : (
+        // Until parks and visits load: two cards of rows, like Great in
+        // {month} and Your recent trips.
+        <>
+          <RailSkeleton rows={4} />
+          <RailSkeleton rows={2} />
+        </>
+      )}
     </div>
+  );
+}
+
+function RailSkeleton({ rows }: { rows: number }) {
+  return (
+    <section style={card} aria-busy="true" aria-label="Loading">
+      <div style={{ padding: "18px 16px 10px" }}><Bone w={150} h={16} r={6} /></div>
+      <div style={{ paddingBottom: 6 }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} style={rowStyle(i)}>
+            <Bone w={46} h={46} r={12} />
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 7 }}>
+              <Bone w="70%" h={13} r={5} />
+              <Bone w="45%" h={11} r={5} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
