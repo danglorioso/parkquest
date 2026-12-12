@@ -542,15 +542,40 @@ export default function JournalEntryScreen() {
   const photos = entry?.photos ?? [];
 
   if (loading) {
+    // Shaped like the entry (no header, the hero at the top), so the photo
+    // lands where its placeholder was. With the stack's header showing here,
+    // the page jumped up once the entry hid it (Dan, Dec 11). Opening
+    // straight into editing keeps the header.
+    if (edit === '1') {
+      return (
+        <SafeAreaView style={s.screen} edges={['bottom']}>
+          <Stack.Screen options={{ title: '', headerShown: true }} />
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ gap: 14, width: W - 32 }}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
+              ))}
+            </View>
+          </View>
+        </SafeAreaView>
+      );
+    }
     return (
       <SafeAreaView style={s.screen} edges={['bottom']}>
-        <Stack.Screen options={{ title: '' }} />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ gap: 14, width: W - 32 }}>
-            {Array.from({ length: 4 }).map((_, i) => (
-              <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
-            ))}
-          </View>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
+          <GlassButton
+            style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
+            onPress={() => router.back()}
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Back">
+            <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
+          </GlassButton>
+        </View>
+        <View style={{ height: HERO_H + topInset, backgroundColor: C.surfaceAlt }} />
+        <View style={{ gap: 14, padding: 16, paddingTop: 22 }}>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
+          ))}
         </View>
       </SafeAreaView>
     );
@@ -559,7 +584,7 @@ export default function JournalEntryScreen() {
   if (!entry) {
     return (
       <SafeAreaView style={s.screen} edges={['bottom']}>
-        <Stack.Screen options={{ title: 'Not found' }} />
+        <Stack.Screen options={{ title: 'Not found', headerShown: true }} />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="journal-outline" size={40} color={C.inkMute} />
           <Text style={{ fontSize: 16, color: C.inkMute }}>Entry not found</Text>
@@ -651,7 +676,7 @@ export default function JournalEntryScreen() {
           </GlassButton>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
           <JournalHero
             photos={photos}
             cover={entry.cover_photo}
@@ -745,6 +770,7 @@ export default function JournalEntryScreen() {
     <SafeAreaView style={s.screen} edges={['bottom']}>
       <Stack.Screen options={{
         title: 'Edit Entry',
+        headerShown: true,
         headerRight: () => (
           <TouchableOpacity onPress={() => { setEditing(false); setDraft(entryToDraft(entry)); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={{ fontSize: 15, color: C.inkMute }}>Cancel</Text>
