@@ -56,6 +56,39 @@ const INK_COLOR     = "#3D3726";
 // Same zoom the old GL text-symbol layer used to gate labels at.
 const LABEL_ZOOM_GATE = 7;
 
+// The National Park star, as on the app's map (DotStar in app/(tabs)/map.tsx):
+// a cream five-point star in the middle of each National Park's dot, its
+// outer points at 0.56 of the dot's radius and nudged down a little so it
+// looks centered. Drawn once onto a canvas at 4x and scaled per dot size.
+const STAR_IMAGE = "pq-np-star";
+const STAR_RATIO = 4;
+const STAR_R = 8; // outer radius in CSS px at icon-size 1
+const starSize = (dotR: number) => (dotR * 0.56) / STAR_R;
+
+function starImage(): ImageData | null {
+  const size = (STAR_R * 2 + 4) * STAR_RATIO;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const R = STAR_R * STAR_RATIO;
+  const r = R * 0.45;
+  const cx = size / 2;
+  const cy = size / 2 + R * 0.06;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? r : R;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const x = cx + rad * Math.cos(a);
+    const y = cy + rad * Math.sin(a);
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = LAND_FILL;
+  ctx.fill();
+  return ctx.getImageData(0, 0, size, size);
+}
+
 // Strips the designation suffix for map labels, where space is
 // tight — mirrors the mobile map's shortParkName.
 function shortParkName(name: string): string {
@@ -265,6 +298,27 @@ function buildStyle(): StyleSpecification {
         },
       },
 
+      // The star on National Park dots, sized with the dot (radius 10
+      // selected, 7.5 visited, 6 otherwise). Only parks that say they're
+      // National Parks: the profile's small map leaves the flag unset.
+      {
+        id: "parks-star",
+        type: "symbol",
+        source: "parks",
+        filter: ["==", ["get", "is_national_park"], true],
+        layout: {
+          "icon-image": STAR_IMAGE,
+          "icon-size": [
+            "case",
+            ["==", ["get", "selected"], true], starSize(10),
+            ["==", ["get", "status"], "visited"], starSize(7.5),
+            starSize(6),
+          ],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      },
+
     ],
   };
 }
@@ -453,6 +507,14 @@ export default function USAMapGL({
     } catch {
       return;
     }
+
+    // The star image is made in the browser, so add it when the star layer
+    // first asks for it.
+    map.on("styleimagemissing", (e) => {
+      if (e.id !== STAR_IMAGE || map.hasImage(STAR_IMAGE)) return;
+      const img = starImage();
+      if (img) map.addImage(STAR_IMAGE, img, { pixelRatio: STAR_RATIO });
+    });
 
     map.on("load", () => {
       loadedRef.current = true;
