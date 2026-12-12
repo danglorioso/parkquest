@@ -1,90 +1,111 @@
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect, useRouter, Stack } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
-import { AdminMenu } from '@/components/AdminMenu';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';
-import { getAdminPosts, type AdminPostRow } from '@/lib/api';
+import { getAdminPage, POST_FILTERS, useAdminRange, type AdminPost, type PostFilter } from '@/lib/adminPages';
+import {
+  AdminScreen, BAD, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
+  dayLabel, fmt, st, useAdminPaged, useIsWide,
+} from '@/components/admin/AdminKit';
+
+// The app's admin posts (v3 redesign, item 58), on the web admin's data
+// (/api/admin/pages/posts): everything shared in the range, newest first.
 
 export default function AdminPostsScreen() {
-  const { getToken } = useAuth();
-  // clerk-expo returns a new getToken every render — keep it out of dep arrays.
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
   const router = useRouter();
-  const [posts, setPosts] = useState<AdminPostRow[] | null>(null);
-  // The API was already paginated (returns has_more) but this screen only
-  // ever requested page 1 and threw the flag away — "showing only the
-  // first N" was that, not a server-side cap.
-  const pageRef = useRef(1);
-  const [hasMore, setHasMore] = useState(true);
-  const loadingMoreRef = useRef(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) return;
-    pageRef.current = 1;
-    setHasMore(true);
-    getAdminPosts(tok, 1).then(r => { setPosts(r.posts); setHasMore(r.has_more); }).catch(() => { setPosts([]); setHasMore(false); });
-  }, []);
-
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !hasMore) return;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    try {
-      const tok = await getTokenRef.current();
-      if (!tok) return;
-      const nextPage = pageRef.current + 1;
-      const r = await getAdminPosts(tok, nextPage);
-      pageRef.current = nextPage;
-      setPosts(prev => [...(prev ?? []), ...r.posts]);
-      setHasMore(r.has_more);
-    } catch (e) {
-      console.error('Admin posts load-more failed:', e);
-    } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [hasMore]);
+  const range = useAdminRange();
+  const [filter, setFilter] = useState<PostFilter>('all');
+  const res = useAdminPaged(
+    (tok, page) => getAdminPage(tok, 'posts', range, { filter, page }),
+    r => r.posts,
+    [range, filter],
+  );
+  const d = res.data;
+  const b = d?.bounds;
+  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+  const cols = useIsWide() ? 4 : 2;
 
   return (
-    <>
-      <Stack.Screen options={{ headerRight: () => <AdminMenu /> }} />
-      <View style={st.screen}>
-        <FlatList
-          data={posts ?? []}
-          keyExtractor={p => String(p.id)}
-          contentContainerStyle={{ padding: 16 }}
-          ListEmptyComponent={posts === null ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : null}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color={C.inkMute} style={{ marginVertical: 20 }} /> : null}
-          renderItem={({ item: p }) => (
-            <TouchableOpacity style={st.row} onPress={() => router.push(`/p/${p.id}` as never)}>
-              <Text style={st.name}>{p.username ? `@${p.username}` : p.display_name ?? '—'}</Text>
-              {p.caption ? <Text style={st.caption} numberOfLines={2}>{p.caption}</Text> : null}
-              <Text style={st.meta}>
-                {p.park_name ?? 'No park'} · {p.created_at ? new Date(p.created_at).toLocaleDateString() : ''}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      </View>
-    </>
+    <AdminScreen refreshing={res.refreshing} onRefresh={res.refresh} loading={res.loading} error={res.error}>
+      <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
+      {d && b && (
+        <>
+          <TileGrid>
+            <Tile label="Posts" value={fmt(d.tiles.posts.cur)} compare={<Comparison {...d.tiles.posts} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="People posting" value={fmt(d.tiles.posters.cur)} compare={<Comparison {...d.tiles.posters} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="Likes" value={fmt(d.tiles.likes.cur)} compare={<Comparison {...d.tiles.likes} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="Comments" value={fmt(d.tiles.comments.cur)} compare={<Comparison {...d.tiles.comments} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="Reported, open" value={fmt(d.openReported)} onPress={d.openReported ? () => router.push('/admin/reports' as never) : undefined}
+              compare={<Text style={[st.compareMute, d.openReported > 0 && { color: BAD, fontWeight: '600' }]}>{d.openReported ? 'Waiting in Reports' : 'All clear'}</Text>} />
+          </TileGrid>
+
+          <Chips items={POST_FILTERS.map(f => ({ key: f.key, label: f.label, count: d.counts[f.key] }))} value={filter} onChange={setFilter} />
+
+          <Panel>
+            {res.all.length === 0 ? (
+              <Text style={st.empty}>No posts here in {b.label.toLowerCase()}.</Text>
+            ) : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 18 }}>
+                {res.all.map(p => (
+                  <View key={p.id} style={{ width: `${(100 - (cols - 1) * 4) / cols}%` }}>
+                    <PostTile post={p} onPress={() => router.push(`/p/${p.id}` as never)} onPerson={u => router.push(`/u/${encodeURIComponent(u)}` as never)} />
+                  </View>
+                ))}
+              </View>
+            )}
+            <View style={{ marginTop: res.hasMore ? 16 : 0 }}>
+              <ShowMore hasMore={res.hasMore} loading={res.loadingMore} onPress={res.loadMore} />
+            </View>
+          </Panel>
+        </>
+      )}
+    </AdminScreen>
   );
 }
 
-const st = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  row: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline, padding: 12, marginBottom: 8,
-  },
-  name: { fontSize: 14, fontWeight: '700', color: C.ink },
-  caption: { fontSize: 13, color: C.inkSoft, marginTop: 3 },
-  meta: { fontSize: 12, color: C.inkMute, marginTop: 4 },
-});
+function PostTile({ post, onPress, onPerson }: { post: AdminPost; onPress: () => void; onPerson: (u: string) => void }) {
+  return (
+    <View>
+      <Pressable onPress={onPress} style={{ aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
+        {post.photo ? (
+          <Image source={{ uri: post.photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" recyclingKey={String(post.id)} />
+        ) : (
+          <View style={{ padding: 12, flex: 1 }}>
+            <Text style={{ fontSize: 14, lineHeight: 20, color: C.inkSoft }} numberOfLines={6}>
+              {post.badge
+                ? <>Shared the <Text style={{ fontWeight: '700', color: C.ink }}>{post.badge}</Text> badge</>
+                : post.caption || <Text style={st.mute}>{post.park ? `Logged ${post.park}` : 'No photo or caption'}</Text>}
+            </Text>
+          </View>
+        )}
+        {post.photo_count > 1 && (
+          <View style={{ position: 'absolute', top: 8, right: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+            <Ionicons name="images" size={11} color="#fff" />
+            <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#fff' }}>{post.photo_count}</Text>
+          </View>
+        )}
+        {post.reports > 0 && (
+          // Solid tag color goes on an inner plain View (dynamic colors).
+          <View style={{ position: 'absolute', top: 8, left: 8, borderRadius: 99, overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: post.open_reports ? BAD : 'rgba(0,0,0,0.45)' }}>
+              <Ionicons name="flag" size={10} color="#fff" />
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#fff' }}>{post.open_reports ? `${post.open_reports} open` : `${post.reports} resolved`}</Text>
+            </View>
+          </View>
+        )}
+      </Pressable>
+      <Text style={{ marginTop: 7, fontSize: 13, color: C.inkSoft }} numberOfLines={1}>
+        {post.username
+          ? <Text style={st.person} onPress={() => onPerson(post.username!)}>@{post.username}</Text>
+          : 'No profile'}
+        {post.park ? <Text style={st.mute}> · {post.park}</Text> : null}
+      </Text>
+      <Text style={{ fontSize: 12.5, color: C.inkMute }} numberOfLines={1}>
+        {dayLabel(post.created_at.slice(0, 10))} · {post.likes} {post.likes === 1 ? 'like' : 'likes'} · {post.comments} {post.comments === 1 ? 'comment' : 'comments'}
+        {post.visibility && post.visibility !== 'public' ? ` · ${post.visibility === 'friends' ? 'Friends' : 'Private'}` : ''}
+      </Text>
+    </View>
+  );
+}

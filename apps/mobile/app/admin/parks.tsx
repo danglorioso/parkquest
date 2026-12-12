@@ -1,87 +1,159 @@
-import {
-  ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View,
-} from 'react-native';
-import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect, Stack } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
-import { AdminMenu } from '@/components/AdminMenu';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
 import { STATIC as C } from '@/lib/palette';
-import { getAdminParks, type AdminParkRow } from '@/lib/api';
+import { npsImage } from '@/lib/npsImage';
+import { fullStateName } from '@/lib/stateNames';
+import { getAdminPage, useAdminRange, type AdminPark } from '@/lib/adminPages';
+import {
+  AdminScreen, Chips, Comparison, GOLD_INK, GOOD, Meter, Panel, RangeHeader, Row, SearchField, ShowMore, Tile, TileGrid,
+  dayLabel, fmt, st, useAdminData,
+} from '@/components/admin/AdminKit';
 
-const SORT_OPTIONS: { key: string; label: string }[] = [
-  { key: 'visit_count', label: 'Visits' },
-  { key: 'post_count', label: 'Posts' },
-  { key: 'avg_rating', label: 'Rating' },
-  { key: 'avg_crowd', label: 'Crowd' },
-  { key: 'avg_difficulty', label: 'Difficulty' },
-  { key: 'pct_would_return', label: '% return' },
-];
+// The app's admin parks (v3 redesign, item 58), on the web admin's data
+// (/api/admin/pages/parks): visits, ratings, crowds, difficulty and "would go
+// back" for every park. Editing parks and stamps stays on the web admin.
 
-export default function AdminParksScreen() {
-  const { getToken } = useAuth();
-  // clerk-expo returns a new getToken every render — keep it out of dep arrays.
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-  const [parks, setParks] = useState<AdminParkRow[] | null>(null);
-  const [sort, setSort] = useState('visit_count');
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'np', label: 'National Parks' },
+  { key: 'areas', label: 'Park areas' },
+  { key: 'custom', label: 'Custom stamp' },
+  { key: 'never', label: 'Never visited' },
+] as const;
+type Filter = (typeof FILTERS)[number]['key'];
 
-  const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) return;
-    getAdminParks(tok, sort, 'desc').then(r => setParks(r.parks)).catch(() => setParks([]));
-  }, [sort]);
+const SORTS = [
+  { key: 'visits', label: 'Most visits' },
+  { key: 'posts', label: 'Most posts' },
+  { key: 'rating', label: 'Rating' },
+  { key: 'return', label: 'Would go back' },
+  { key: 'name', label: 'A to Z' },
+] as const;
+type Sort = (typeof SORTS)[number]['key'];
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+const MATCH: Record<Filter, (p: AdminPark) => boolean> = {
+  all: () => true,
+  np: p => p.is_national_park,
+  areas: p => !p.is_national_park,
+  custom: p => p.custom_stamp,
+  never: p => p.visits === 0,
+};
 
-  return (
-    <>
-      <Stack.Screen options={{ headerRight: () => <AdminMenu /> }} />
-      <View style={st.screen}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.sortRow} contentContainerStyle={{ gap: 6, paddingHorizontal: 16 }}>
-          {SORT_OPTIONS.map(opt => (
-            <TouchableOpacity
-              key={opt.key}
-              onPress={() => setSort(opt.key)}
-              style={[st.chip, sort === opt.key && { backgroundColor: C.visited, borderColor: C.visited }]}
-            >
-              <Text style={[st.chipText, sort === opt.key && { color: '#fff' }]}>{opt.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <FlatList
-          data={parks ?? []}
-          keyExtractor={p => p.park_code}
-          contentContainerStyle={{ padding: 16 }}
-          ListEmptyComponent={parks === null ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : null}
-          renderItem={({ item: p }) => (
-            <View style={st.row}>
-              <Text style={st.name}>{p.name}</Text>
-              <Text style={st.meta}>
-                {p.visit_count} visits · {p.post_count} posts
-              </Text>
-              <Text style={st.meta}>
-                Rating {p.avg_rating ?? '—'} · Crowd {p.avg_crowd ?? '—'} · Difficulty {p.avg_difficulty ?? '—'} · Would return {p.pct_would_return != null ? `${p.pct_would_return}%` : '—'}
-              </Text>
-            </View>
-          )}
-        />
-      </View>
-    </>
-  );
+const SORT_FN: Record<Sort, (a: AdminPark, b: AdminPark) => number> = {
+  visits: (a, b) => b.visits - a.visits || b.bucket - a.bucket || a.name.localeCompare(b.name),
+  posts: (a, b) => b.posts - a.posts || b.visits - a.visits,
+  rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || b.visits - a.visits,
+  return: (a, b) => (b.would_return ?? -1) - (a.would_return ?? -1) || b.answered - a.answered,
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+
+/** "National Park · Utah", "National Monument · Arizona, New Mexico". */
+function placeLine(p: AdminPark) {
+  const kind = p.designation || (p.is_national_park ? 'National Park' : 'Park area');
+  const states = p.states.split(',').map(s => s.trim()).filter(Boolean);
+  const where = states.length > 3 ? `${states.length} states` : states.map(s => fullStateName(s)).join(', ');
+  return where ? `${kind} · ${where}` : kind;
 }
 
-const st = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  sortRow: { flexGrow: 0, marginTop: 12, marginBottom: 4 },
-  chip: {
-    borderRadius: 100, borderWidth: 0.5, borderColor: C.hairline,
-    backgroundColor: C.surface, paddingHorizontal: 12, paddingVertical: 6,
-  },
-  chipText: { fontSize: 12.5, fontWeight: '600', color: C.inkSoft },
-  row: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline, padding: 12, marginBottom: 8,
-  },
-  name: { fontSize: 14, fontWeight: '700', color: C.ink },
-  meta: { fontSize: 12, color: C.inkMute, marginTop: 3 },
-});
+// Crowds and difficulty are 1–5 averages; same words as a post's meters.
+const CROWD = ['Empty', 'Quiet', 'Moderate', 'Busy', 'Packed'];
+const DIFF = ['Easy', 'Light', 'Moderate', 'Hard', 'Strenuous'];
+const word = (labels: string[], v: number) => labels[Math.min(5, Math.max(1, Math.round(v))) - 1];
+
+const PAGE = 50;
+
+export default function AdminParksScreen() {
+  const router = useRouter();
+  const range = useAdminRange();
+  const res = useAdminData(tok => getAdminPage(tok, 'parks', range), [range]);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<Sort>('visits');
+  const [q, setQ] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const d = res.data;
+  const b = d?.bounds;
+  const all = d?.parks ?? [];
+
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return all
+      .filter(MATCH[filter])
+      .filter(p => !needle || p.name.toLowerCase().includes(needle) || p.park_code.includes(needle)
+        || p.states.toLowerCase().split(',').some(s => s.trim() === needle)
+        || p.states.split(',').some(s => fullStateName(s.trim()).toLowerCase().includes(needle)))
+      .sort(SORT_FN[sort]);
+  }, [all, filter, sort, q]);
+  const maxVisits = Math.max(1, ...all.map(p => p.visits));
+  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+
+  return (
+    <AdminScreen refreshing={res.refreshing} onRefresh={res.refresh} loading={res.loading} error={res.error}>
+      <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
+      {d && b && (
+        <>
+          <TileGrid>
+            <Tile label="Visits logged" value={fmt(d.visits.cur)} compare={<Comparison {...d.visits} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="Parks visited" value={fmt(d.parksVisited.cur)} compare={<Comparison {...d.parksVisited} priorLabel={b.priorLabel} fallback={since} />} />
+            <Tile label="Average rating" value={d.rating.cur != null ? d.rating.cur.toFixed(1) : '—'}
+              compare={<Text style={st.compareMute}>
+                {d.rating.cur != null && d.rating.prev != null && b.priorLabel ? `${d.rating.prev.toFixed(1)} ${b.priorLabel}` : `Of visits logged in ${b.label.toLowerCase()}`}
+              </Text>} />
+            <Tile label="Never visited" value={fmt(all.filter(MATCH.never).length)} onPress={() => setFilter('never')}
+              compare={<Text style={st.compareMute}>{fmt(all.filter(p => p.is_national_park && p.visits === 0).length)} of them National Parks</Text>} />
+            <Tile label="Custom stamps" value={fmt(all.filter(MATCH.custom).length)} onPress={() => setFilter('custom')}
+              compare={<Text style={st.compareMute}>The rest use the default art</Text>} />
+          </TileGrid>
+
+          <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, code or state" />
+          <Chips items={FILTERS.map(f => ({ key: f.key, label: f.label, count: all.filter(MATCH[f.key]).length }))} value={filter} onChange={f => { setFilter(f); setShown(PAGE); }} />
+          <Chips items={SORTS.map(s => ({ key: s.key, label: s.label }))} value={sort} onChange={setSort} />
+
+          <Panel flush title={`${fmt(list.length)} ${list.length === 1 ? 'park' : 'parks'}`}>
+            {list.length === 0 && <Text style={st.empty}>No parks match.</Text>}
+            {list.slice(0, shown).map((p, i) => (
+              <Row key={p.park_code} first={i === 0} onPress={() => router.push(`/park/${p.park_code}` as never)} style={{ alignItems: 'flex-start' }}>
+                <View style={{ width: 44, height: 44, borderRadius: 9, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
+                  {p.image_url && <Image source={{ uri: npsImage(p.image_url) }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                    <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{p.name}</Text>
+                    {p.custom_stamp && <Text style={{ fontSize: 12.5, fontWeight: '600', color: GOLD_INK }}>Custom stamp</Text>}
+                  </View>
+                  <Text style={st.rowMeta} numberOfLines={1}>{placeLine(p)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 }}>
+                    <Meter value={p.visits / maxVisits} width={70} />
+                    <Text style={[st.rowMeta, { marginTop: 0, flexShrink: 1 }]} numberOfLines={2}>
+                      <Text style={st.person}>{fmt(p.visits)}</Text> visit{p.visits === 1 ? '' : 's'}
+                      {p.bucket ? ` · ${fmt(p.bucket)} on bucket lists` : ''}
+                      {p.posts ? ` · ${fmt(p.posts)} post${p.posts === 1 ? '' : 's'}` : ''}
+                    </Text>
+                  </View>
+                  {(p.rating != null || p.crowd != null || p.difficulty != null || p.would_return != null) && (
+                    <Text style={[st.rowMeta, { marginTop: 4 }]} numberOfLines={2}>
+                      {[
+                        p.rating != null && `${p.rating.toFixed(1)}★`,
+                        p.crowd != null && `Crowds ${word(CROWD, p.crowd).toLowerCase()}`,
+                        p.difficulty != null && `Trails ${word(DIFF, p.difficulty).toLowerCase()}`,
+                      ].filter(Boolean).join(' · ')}
+                      {p.would_return != null && (
+                        <Text style={{ color: GOOD, fontWeight: '600' }}>
+                          {p.rating != null || p.crowd != null || p.difficulty != null ? ' · ' : ''}{Math.round(p.would_return)}% would go back
+                        </Text>
+                      )}
+                    </Text>
+                  )}
+                </View>
+              </Row>
+            ))}
+            <View style={{ paddingVertical: list.length > shown ? 10 : 0 }}>
+              <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
+            </View>
+          </Panel>
+        </>
+      )}
+    </AdminScreen>
+  );
+}

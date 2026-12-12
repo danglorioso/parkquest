@@ -2,7 +2,7 @@ import type { StatsRanks, EnrichedPost, EnrichedComment, PublicProfile, UserProf
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-async function req<T>(path: string, token: string | null, options: RequestInit = {}): Promise<T> {
+export async function req<T>(path: string, token: string | null, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
@@ -134,63 +134,8 @@ export const unblockUser = (token: string, userId: string) =>
 
 // ── Admin ──────────────────────────────────────────────────────────────────────
 
-export interface AdminStats {
-  total_users: number;
-  total_posts: number;
-  total_visits: number;
-  total_badges: number;
-  total_likes: number;
-  total_comments: number;
-  total_friendships: number;
-  active_users_15m: number;
-  active_users_1h: number;
-  active_users_today: number;
-  active_users_7d: number;
-  active_users_30d: number;
-  signups_by_day: { day: string; count: number }[];
-  dau_30d: { day: string; count: number }[];
-  activity_by_day: { day: string; count: number }[];
-  reports_by_status: { open: number; actioned: number; dismissed: number };
-  top_parks: { park_code: string; name: string; visit_count: number }[];
-  hourly_activity: { hour: number; active_users: number; posts: number; likes: number; comments: number; visits: number }[];
-  // Per-metric values are null (not zero) on days Apple hasn't published yet —
-  // charts must leave those blank rather than drawing a fake zero bar.
-  app_store_by_day: {
-    day: string; units: number | null; proceeds: number | null; impressions: number | null;
-    page_views: number | null; first_time_downloads: number | null; redownloads: number | null;
-    conversion: number | null;
-  }[];
-  app_store_units_30d: number;
-  app_store_proceeds_30d: number;
-  app_store_impressions_30d: number;
-  app_store_page_views_30d: number;
-  app_store_first_time_downloads_30d: number;
-  app_store_redownloads_30d: number;
-  app_store_conversion_30d: number | null;
-  app_store_devices_30d: { device: string; downloads: number }[];
-  deltas_24h: {
-    users: number; posts: number; visits: number;
-    badges: number; likes: number; comments: number; friendships: number; reports: number;
-  };
-  // Date-range-scoped fields — recomputed server-side for whichever range the
-  // dashboard's picker is set to (defaults to '7d'). range_deltas are percent
-  // change vs. the prior equivalent period (e.g. this 7d vs. the previous 7d).
-  range: AdminStatsRange;
-  range_totals: {
-    users: number; posts: number; visits: number; badges: number; likes: number; comments: number;
-    friendships: number; reports: number; active_users: number; app_store_units: number;
-  };
-  range_deltas: {
-    users: number; posts: number; visits: number; badges: number; likes: number; comments: number;
-    friendships: number; reports: number; active_users: number; app_store_units: number;
-  };
-  range_series: { bucket: string; signups: number; active_users: number; app_store_units: number | null }[];
-}
-
-export type AdminStatsRange = 'today' | '7d' | '30d' | 'year';
-
-export const getAdminStats = (token: string, range: AdminStatsRange = '7d') =>
-  req<AdminStats>(`/api/admin/stats?range=${range}`, token);
+// The v3 redesign's admin screens read lib/adminPages.ts; these are the live
+// endpoints they still share: storage usage, the report queue and bans.
 
 export interface AdminUsage {
   database: { used_bytes: number; limit_bytes: number; approximate: boolean };
@@ -206,85 +151,8 @@ export const getAdminReports = (token: string, status: 'open' | 'dismissed' | 'a
 export const actOnReport = (token: string, id: number, action: 'dismiss' | 'remove_content' | 'ban_user') =>
   req(`/api/admin/reports/${id}`, token, { method: 'PATCH', body: JSON.stringify({ action }) });
 
-export interface AdminUserRow {
-  clerk_user_id: string;
-  username: string;
-  display_name: string | null;
-  created_at: string;
-  parks_visited: number;
-  post_count: number;
-  last_active: string | null;
-  email: string | null;
-  login_method: 'apple' | 'google' | 'email';
-  banned: boolean;
-  deleted: boolean;
-}
-
-export type AdminUserSort = 'joined' | 'parks' | 'posts';
-
-export const getAdminUsers = (token: string, page = 1, activeWindow?: number, sort: AdminUserSort = 'joined') => {
-  const qs = new URLSearchParams({ page: String(page) });
-  if (activeWindow) qs.set('active', String(activeWindow));
-  if (sort !== 'joined') qs.set('sort', sort);
-  return req<{ users: AdminUserRow[]; has_more: boolean }>(`/api/admin/users?${qs}`, token);
-};
-
 export const setUserBanned = (token: string, userId: string, banned: boolean) =>
   req(`/api/admin/users/${userId}`, token, { method: 'PATCH', body: JSON.stringify({ action: banned ? 'ban' : 'unban' }) });
-
-export interface AdminPostRow {
-  id: number;
-  caption: string | null;
-  created_at: string;
-  clerk_user_id: string;
-  username: string | null;
-  display_name: string | null;
-  park_name: string | null;
-}
-
-export const getAdminPosts = (token: string, page = 1) =>
-  req<{ posts: AdminPostRow[]; has_more: boolean }>(`/api/admin/posts?page=${page}`, token);
-
-export interface AdminVisitRow {
-  id: number;
-  visited_date: string | null;
-  rating: number | null;
-  visibility: string | null;
-  is_bucket_list: boolean;
-  clerk_user_id: string;
-  username: string | null;
-  display_name: string | null;
-  park_name: string | null;
-}
-
-export const getAdminVisits = (token: string, page = 1) =>
-  req<{ visits: AdminVisitRow[]; has_more: boolean }>(`/api/admin/visits?page=${page}`, token);
-
-export interface AdminBadgeRow {
-  id: string;
-  name: string;
-  emoji: string;
-  tier: string;
-  count: number;
-  pct_of_active: number;
-}
-
-export const getAdminBadges = (token: string) =>
-  req<{ badges: AdminBadgeRow[]; active_users: number }>('/api/admin/badges', token);
-
-export interface AdminParkRow {
-  park_code: string;
-  name: string;
-  visit_count: number;
-  post_count: number;
-  avg_rating: string | null;
-  avg_crowd: string | null;
-  avg_difficulty: string | null;
-  pct_would_return: string | null;
-}
-
-export const getAdminParks = (token: string, sort = 'visit_count', dir: 'asc' | 'desc' = 'desc') =>
-  req<{ parks: AdminParkRow[] }>(`/api/admin/parks?sort=${sort}&dir=${dir}`, token);
 
 export const getMyReports = (token: string) =>
   req<Report[]>('/api/reports', token);
