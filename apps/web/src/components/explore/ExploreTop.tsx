@@ -102,32 +102,39 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
           <span style={{ fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.95, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{stamped}</span>
           <span style={{ fontSize: 17, color: "var(--ink-soft)" }}>of {total} National Parks</span>
         </div>
-        <div
-          style={{ flex: 1, minWidth: 280, display: "grid", gridTemplateColumns: "repeat(16, 1fr)", rowGap: 9, columnGap: 6, justifyItems: "center" }}
-          role="list"
-          aria-label="The National Parks, stamped and not"
-        >
-          {nps.map(p => {
-            const v = visited.has(p.park_code);
-            const b = !v && bucket.has(p.park_code);
-            return (
-              <Link
-                key={p.park_code}
-                href={`/parks/${p.park_code}`}
-                role="listitem"
-                title={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
-                className="pq-sixty-dot"
-                style={{
-                  width: 18, height: 18, borderRadius: "50%", display: "block", boxSizing: "border-box",
-                  background: v ? "var(--visited)" : "transparent",
-                  border: v ? "none" : b ? "2px solid var(--bucket)" : "1.5px solid color-mix(in srgb, var(--ink) 22%, transparent)",
-                }}
-              />
-            );
-          })}
+        {/* The dots fill their columns, with gaps a third of a dot (the
+            design's 31 and 10 at 1.4x), so they scale with the card: up to
+            460px wide on the right, shrinking on smaller screens and taking
+            their own row under the number on phones. The gap is in container
+            units so rows and columns stay evenly spaced at any size. */}
+        <div style={{ flex: "1 1 280px", minWidth: 0, maxWidth: 460, marginLeft: "auto", containerType: "inline-size" }}>
+          <div
+            style={{ display: "grid", gridTemplateColumns: "repeat(16, minmax(0, 1fr))", gap: "1.54cqw" }}
+            role="list"
+            aria-label="The National Parks, stamped and not"
+          >
+            {nps.map(p => {
+              const v = visited.has(p.park_code);
+              const b = !v && bucket.has(p.park_code);
+              return (
+                <Link
+                  key={p.park_code}
+                  href={`/parks/${p.park_code}`}
+                  role="listitem"
+                  title={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
+                  className="pq-sixty-dot"
+                  style={{
+                    width: "100%", aspectRatio: "1", borderRadius: "50%", display: "block", boxSizing: "border-box",
+                    background: v ? "var(--visited)" : "transparent",
+                    border: v ? "none" : b ? "2px solid var(--bucket)" : "1.5px solid color-mix(in srgb, var(--ink) 17%, transparent)",
+                  }}
+                />
+              );
+            })}
+          </div>
         </div>
       </div>
-      <style>{`.pq-sixty-dot { transition: transform 120ms } .pq-sixty-dot:hover { transform: scale(1.35) }`}</style>
+      <style>{`.pq-sixty-dot { transition: transform 120ms } .pq-sixty-dot:hover { transform: scale(1.2) }`}</style>
       <div style={{
         borderTop: "0.5px solid var(--hairline)", padding: "12px 0 14px",
         display: "flex", alignItems: "center", justifyContent: "space-between",
