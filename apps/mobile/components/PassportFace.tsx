@@ -1,5 +1,7 @@
-import { useRef, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { useCallback, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { DeviceMotion } from 'expo-sensors';
+import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -129,6 +131,9 @@ export interface PassportFaceProps {
   extra?: ReactNode;
   /** Fill the parent's height, with the MRZ at the bottom (the share image). */
   fill?: boolean;
+  /** Leave the band's space empty: the open passport draws it the screen's
+      width instead (PassportBand). */
+  bandless?: boolean;
 }
 
 /** Up to two initials, "Cliff Hanger" → "CH". */
@@ -153,6 +158,10 @@ function FoilText({ style, children }: { style: TextStyle | TextStyle[]; childre
 const EMBLEM_MTN = 'M-0.63 0.47 L-0.21 -0.26 L0 0.05 L0.24 -0.42 L0.63 0.47 Z';
 const EMBLEM_WATER = 'M-0.48 0.64 q0.12 -0.07 0.24 0 t0.24 0 t0.24 0 t0.24 0';
 const EMBLEM_TRACK = 3.2;
+const EMBLEM_SHEEN_MS = 50;
+// How far the sheen's band moves from the emblem's center at full tilt.
+const EMBLEM_SHEEN_TRAVEL = 70;
+const EMBLEM_SHEEN_W = 28;
 
 /** The emblem's ring, mountain and sun alone, in one color: the cover
     emblem's drawing, and the watermark on the open passport's pages. */
@@ -174,19 +183,85 @@ export function EmblemMark({ size, color }: { size: number; color: string }) {
  * It sits over the card on the open passport, where a real passport has its
  * cover crest. `size` is the ring's diameter.
  */
-export function PassportEmblem({ size = 40 }: { size?: number }) {
-  const lockup = (
+export function PassportEmblem({ size = 40, live = false }: { size?: number; live?: boolean }) {
+  const lockup = (color: string) => (
     <View style={st.emblem}>
-      <EmblemMark size={size} color="#000" />
-      <Text style={st.emblemWord}>PARKQUEST</Text>
+      <EmblemMark size={size} color={color} />
+      <Text style={[st.emblemWord, { color }]}>PARKQUEST</Text>
     </View>
   );
+
+  // The foil's sheen: a soft band of light across the gold that follows the
+  // phone's left-right tilt, as stamped foil catches the light. Only while
+  // `live` (the passport is open) and this screen has focus.
+  const sheen = useRef(new Animated.Value(0)).current;
+  useFocusEffect(useCallback(() => {
+    if (!live) return;
+    DeviceMotion.setUpdateInterval(EMBLEM_SHEEN_MS);
+    const sub = DeviceMotion.addListener(({ rotation }) => {
+      if (!rotation) return;
+      // About 25° either way takes it from one end of the emblem to the other.
+      const x = Math.max(-1, Math.min(1, rotation.gamma / 0.45));
+      Animated.timing(sheen, {
+        toValue: x, duration: EMBLEM_SHEEN_MS * 2, easing: Easing.out(Easing.quad), useNativeDriver: true,
+      }).start();
+    });
+    return () => sub.remove();
+  }, [live, sheen]));
+  const sheenX = sheen.interpolate({ inputRange: [-1, 1], outputRange: [-EMBLEM_SHEEN_TRAVEL, EMBLEM_SHEEN_TRAVEL] });
+
+  // Debossed: stamped into the cover, so each stroke has a dark edge above
+  // (the recess's shadow) and a faint light edge below (its lit lip), under
+  // the foil.
   return (
-    <MaskedView maskElement={lockup}>
-      <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-        <View style={{ opacity: 0 }}>{lockup}</View>
-      </LinearGradient>
-    </MaskedView>
+    <View>
+      <View style={[st.emblemEdge, { transform: [{ translateY: -0.8 }] }]}>{lockup('rgba(0,0,0,0.55)')}</View>
+      <View style={[st.emblemEdge, { transform: [{ translateY: 0.9 }] }]}>{lockup('rgba(255,236,190,0.22)')}</View>
+      <MaskedView maskElement={lockup('#000')}>
+        <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+          <View style={{ opacity: 0 }}>{lockup('#000')}</View>
+          <Animated.View pointerEvents="none" style={[st.emblemSheen, { transform: [{ translateX: sheenX }, { rotate: '18deg' }] }]}>
+            <LinearGradient
+              colors={['rgba(255,252,236,0)', 'rgba(255,252,236,0.85)', 'rgba(255,252,236,0)']}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
+        </LinearGradient>
+      </MaskedView>
+    </View>
+  );
+}
+
+/** The band and its rule's height together. */
+export const PASSPORT_BAND_H = BAND_H + 1;
+
+/**
+ * The microprint band and the dashed rule under it: static, starting
+ * mid-phrase on the left and running off the right edge. `textLeft` is
+ * where the line starts, from the band's left edge; the open passport's
+ * screen-wide band passes the card's left edge less the card's 150, so the
+ * part inside the card is the same as the card's own.
+ */
+export function PassportBand({ microprint, textLeft = -150 }: { microprint: string; textLeft?: number }) {
+  return (
+    <View>
+      <View style={st.band}>
+        <MaskedView
+          style={[st.bandText, { marginLeft: textLeft }]}
+          maskElement={<Text style={st.micro} numberOfLines={1}>{microprint}</Text>}
+        >
+          <LinearGradient
+            colors={BAND_FOIL}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </MaskedView>
+      </View>
+      <DashedRule />
+    </View>
   );
 }
 
@@ -201,7 +276,7 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, onStatsLayout, onAvatarLayout, extra, fill,
+  onShare, onStatsLayout, onAvatarLayout, extra, fill, bandless,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
@@ -240,22 +315,7 @@ export function PassportFace({
         reportAll();
       }}
     >
-      {/* Microprint band: static, starts mid-phrase on the left and runs
-          off the right edge. */}
-      <View style={st.band}>
-        <MaskedView
-          style={st.bandText}
-          maskElement={<Text style={st.micro} numberOfLines={1}>{microprint}</Text>}
-        >
-          <LinearGradient
-            colors={BAND_FOIL}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </MaskedView>
-      </View>
-      <DashedRule />
+      {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
 
       <View style={st.body}>
         <View style={st.holder}>
@@ -372,12 +432,14 @@ export function PassportFace({
 
 const st = StyleSheet.create({
   emblem: { alignItems: 'center' },
+  emblemEdge: { position: 'absolute', top: 0, left: 0, right: 0 },
+  emblemSheen: { position: 'absolute', top: -20, bottom: -20, left: '50%', width: EMBLEM_SHEEN_W, marginLeft: -EMBLEM_SHEEN_W / 2 },
   // Tracked like the card's own labels; the left padding evens out the
   // tracking RN adds after the last letter, so the word sits centered.
   emblemWord: { fontSize: 10.5, fontWeight: '800', letterSpacing: EMBLEM_TRACK, paddingLeft: EMBLEM_TRACK, marginTop: 6, color: '#000' },
   band: { height: BAND_H, overflow: 'hidden', justifyContent: 'center' },
   // Wider than any card, and pulled left so the line starts mid-phrase.
-  bandText: { width: 2400, height: 12, marginLeft: -150 },
+  bandText: { width: 3200, height: 12 },
   micro: { fontSize: 9, fontWeight: '800', letterSpacing: 2, color: '#000' },
   rule: { alignSelf: 'stretch' },
   body: { paddingHorizontal: PAD_H, paddingTop: PAD_TOP, paddingBottom: 26, gap: 28 },

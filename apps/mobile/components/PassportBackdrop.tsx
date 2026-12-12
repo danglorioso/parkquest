@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportBand, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
@@ -505,7 +505,8 @@ export function PassportBackdrop({
       first ? `FIRST STAMP ${String(first.park_name ?? first.park_code).toUpperCase()}` : null,
       `${stats.parksVisited} OF ${stats.parksTotal || 64}`,
     ].filter(Boolean);
-    return `${parts.join(' ✦ ')} ✦ `.repeat(3);
+    // Four times: enough to cross a landscape iPad on the open passport.
+    return `${parts.join(' ✦ ')} ✦ `.repeat(4);
   }, [rawVisits, profile.name, profile.username, profile.joinDate, stats.parksVisited, stats.parksTotal]);
 
   // The seal sits large and faint, partly off the card's right edge, and
@@ -578,7 +579,7 @@ export function PassportBackdrop({
               left: card.left, width: card.w,
             }]}
           >
-            <PassportEmblem size={EMBLEM_RING} />
+            <PassportEmblem size={EMBLEM_RING} live={active} />
           </View>
 
           {/* Pushes the card block down to line up with the profile's hole
@@ -606,7 +607,15 @@ export function PassportBackdrop({
               onShare={() => go('/passport-share')}
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
+              bandless
             />
+          </View>
+
+          {/* The band, the screen's width (Dan, Dec 11): the top edge of the
+              book, not just of the card. At the card's own band's place and
+              phase, so the closed card shows exactly the slice it always did. */}
+          <View pointerEvents="none" style={[st.bandWrap, { top: blockTopRest }]}>
+            <PassportBand microprint={microprint} textLeft={card.left - 150} />
           </View>
 
           <View style={{ height: CARD_GAP_BELOW }} />
@@ -709,6 +718,7 @@ const st = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   emblemWrap: { position: 'absolute', alignItems: 'center' },
+  bandWrap: { position: 'absolute', left: 0, right: 0 },
   edgeSwipeZone: {
     position: 'absolute', top: 0, bottom: 0, left: 0, width: 24, zIndex: 15,
   },
