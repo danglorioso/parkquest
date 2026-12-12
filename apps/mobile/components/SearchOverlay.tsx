@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   scopeText: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
   scopeTextOn: { color: C.onPrimary },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  tagVisited: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
+  tagVisited: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(93,181,130,0.18)') },
   tagBucket: { backgroundColor: 'rgba(224,164,74,0.16)' },
   tagText: { fontSize: 11, fontWeight: '700' },
   searchBar: {

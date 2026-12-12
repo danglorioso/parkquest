@@ -28,7 +28,7 @@ export const STATIC = {
   inkMute:      dyn('#7A746A', '#948D7E'),
   hairline:     dyn('rgba(27,26,22,0.10)', 'rgba(240,234,217,0.14)'),
   hairlineSoft: dyn('rgba(27,26,22,0.06)', 'rgba(240,234,217,0.08)'),
-  visited:      dyn('#2F7A4A', '#4FA76C'),
+  visited:      dyn('#2F7A4A', '#5DB582'),
   bucket:       dyn('#C48A20', '#D9A63E'),
   liked:        dyn('#D45040', '#E2685A'),
   // Text/icon color on primary- or accent-filled surfaces (all palettes are dark enough).

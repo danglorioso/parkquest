@@ -357,7 +357,7 @@ const PILL_FG: Record<PillTone, ColorValue> = {
   good: GOOD, info: dyn('#2F5D7A', '#7FB2D4'), warn: WARN, bad: BAD, plain: C.inkMute,
 };
 const PILL_BG: Record<PillTone, ColorValue> = {
-  good: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.16)'),
+  good: dyn('rgba(47,122,74,0.12)', 'rgba(93,181,130,0.16)'),
   info: dyn('rgba(47,93,122,0.12)', 'rgba(127,178,212,0.16)'),
   warn: dyn('rgba(183,121,31,0.13)', 'rgba(224,168,74,0.16)'),
   bad: dyn('rgba(192,57,43,0.12)', 'rgba(226,104,90,0.16)'),

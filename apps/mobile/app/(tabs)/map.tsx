@@ -231,7 +231,7 @@ function ParkClusterMarker({
   const dark = useColorScheme() === 'dark' && Platform.OS === 'ios';
   const anyVisited = cluster.parks.some(p => p.status === 'visited');
   const anyBucket = cluster.parks.some(p => p.status === 'bucketList');
-  const color = anyVisited ? (dark ? '#4FA76C' : '#2F7A4A') : anyBucket ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
+  const color = anyVisited ? (dark ? '#5DB582' : '#2F7A4A') : anyBucket ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
   const border = dark ? '#201D17' : '#FFFBF1';
   const size = 30;
   return (
@@ -327,7 +327,7 @@ function parkSheetProps(park: ParkForMap) {
 // the dot's corner (see ParkMarker) now, not size or color.
 function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNationalPark: boolean) {
   const color =
-    status === 'visited'    ? (dark ? '#4FA76C' : '#2F7A4A') :
+    status === 'visited'    ? (dark ? '#5DB582' : '#2F7A4A') :
     status === 'bucketList' ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
   // The ring says it too (Dan, Dec 5): a deeper shade of the status color
   // for visited and bucket list; the usual page-colored ring for to go.
@@ -930,7 +930,7 @@ function MapScreen() {
     count: counts[f.key],
     dot:
       f.key === 'all'        ? (isDarkScheme ? '#F0EAD9' : '#1B1A16') :
-      f.key === 'visited'    ? (isDarkScheme ? '#4FA76C' : '#2F7A4A') :
+      f.key === 'visited'    ? (isDarkScheme ? '#5DB582' : '#2F7A4A') :
       f.key === 'bucketList' ? (isDarkScheme ? '#D9A63E' : '#C48A20') :
       UNVISITED,
   }));

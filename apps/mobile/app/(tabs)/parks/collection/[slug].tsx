@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: C.surfaceAlt,
   },
-  rowBtnDone: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(79,167,108,0.18)') },
+  rowBtnDone: { backgroundColor: dyn('rgba(47,122,74,0.12)', 'rgba(93,181,130,0.18)') },
   rowBtnBucket: { backgroundColor: 'rgba(224,164,74,0.16)' },
   empty: { paddingVertical: 30, textAlign: 'center', fontSize: 14, color: C.inkMute },
   topBar: {
