@@ -212,7 +212,7 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
   onPress: (href: string) => void;
 }) {
   const items: { label: string; value: string; of?: string; href: string | null }[] = [
-    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: badgesLoaded ? `/${stats.parksTotal || 64}` : undefined, href: PASSPORT_STAT_LINKS[0] },
+    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: badgesLoaded ? String(stats.parksTotal || 64) : undefined, href: PASSPORT_STAT_LINKS[0] },
     { label: 'Park Areas', value: badgesLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
     { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
@@ -223,9 +223,11 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
         const body = (
           <View style={st.compactStat}>
             <Text style={st.compactStatLabel} numberOfLines={1}>{it.label}</Text>
-            <Text style={st.compactStatValue} numberOfLines={1}>
-              {it.value}{it.of ? <Text style={st.compactStatOf}>{it.of}</Text> : null}
-            </Text>
+            <View style={st.compactValueRow}>
+              <Text style={st.compactStatValue} numberOfLines={1}>{it.value}</Text>
+              {it.of ? <Text style={[st.compactStatOf, st.compactStatSlash]}>/</Text> : null}
+              {it.of ? <Text style={st.compactStatOf}>{it.of}</Text> : null}
+            </View>
           </View>
         );
         const cell = [st.compactStatTap, i > 0 && st.compactStatSep];
@@ -743,14 +745,18 @@ const st = StyleSheet.create({
     fontSize: 13, color: CREAM_SOFT, flexShrink: 1,
   },
   compactStatsRow: {
-    flexDirection: 'row', paddingHorizontal: 12, marginTop: 8,
+    // Clear of the close button, which hangs 4 below the name row.
+    flexDirection: 'row', paddingHorizontal: 12, marginTop: 18,
   },
   compactStatTap: { flex: 1, paddingHorizontal: 4 },
   compactStatSep: { borderLeftWidth: 0.5, borderLeftColor: 'rgba(255,252,242,0.14)' },
   compactStat: { alignItems: 'center', gap: 1 },
   compactStatLabel: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   compactStatValue: { fontSize: 18, fontWeight: '800', color: GOLD, letterSpacing: -0.3 },
+  compactValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   compactStatOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
+  // A thin gap each side of the slash, a little more before the total.
+  compactStatSlash: { marginLeft: 1.5, marginRight: 3 },
   topBar: {
     position: 'absolute', left: 12, right: 12, zIndex: 20,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
