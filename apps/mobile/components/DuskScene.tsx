@@ -229,7 +229,9 @@ function Meteor({ m, scale, offX, offY }: { m: typeof METEORS[number]; scale: nu
   );
 }
 
-export function DuskScene({ style, children }: { style?: ViewStyle; children?: React.ReactNode }) {
+// `still`: no shooting stars and no ripple drift, for a captured image
+// (the passport share background), so a frame never catches a meteor.
+export function DuskScene({ style, children, still = false }: { style?: ViewStyle; children?: React.ReactNode; still?: boolean }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(true);
   useEffect(() => {
@@ -246,9 +248,9 @@ export function DuskScene({ style, children }: { style?: ViewStyle; children?: R
   return (
     <View style={[styles.scene, style]} onLayout={onLayout}>
       <Art />
-      {size && <LakeReflection scale={scale} offX={offX} offY={offY} still={reduceMotion} />}
+      {size && <LakeReflection scale={scale} offX={offX} offY={offY} still={still || reduceMotion} />}
       <ArtFront />
-      {size && !reduceMotion && METEORS.map((m, i) => (
+      {size && !still && !reduceMotion && METEORS.map((m, i) => (
         <Meteor key={i} m={m} scale={scale} offX={offX} offY={offY} />
       ))}
       {children}

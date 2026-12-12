@@ -1,37 +1,42 @@
 import {
-  ActivityIndicator, Alert, Dimensions, Share, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, Share, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
+import * as SMS from 'expo-sms';
+import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
+import type { ExportStamp, PassportExportData } from '@/components/PassportExportCard';
 import {
-  EXPORT_H, EXPORT_W, PassportExportCard, type ExportVariant,
-  type ExportStamp, type PassportExportData,
-} from '@/components/PassportExportCard';
+  PassportShareCanvas, SHARE_BG_COLORS, SHARE_SIZES, type ShareBackground, type ShareSize,
+} from '@/components/PassportShareCanvas';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
-import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_INK } from '@/components/PassportFace';
-import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { PASSPORT_INK } from '@/components/PassportFace';
 import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
 
-// Pre-share screen (Flighty-style): a live preview of the exportable
-// passport image in the middle, an aspect toggle top-right, and share
-// destinations along the bottom. Presented as a modal over whatever opened
-// it (profile page's passport card or the passport screen itself).
+// Pre-share screen (v3 redesign; Dan, Dec 11, after Flighty's): the passport's
+// own olive on top, with the live preview, the sizes (Story, Post, Sticker)
+// and the backgrounds; then where it goes, on black along the bottom.
+// Presented as a modal over whatever opened it.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-// The passport's own colors (v3 redesign): a darker olive than the card's
-// cover, so the card stands out, and the card's cream type.
+// The passport's own colors: a darker olive than the card's cover, so the
+// card stands out, and the card's cream type.
 const SCREEN_BG = '#1E2A1F';
+const BOTTOM_BG = '#0A0D0B';
 const INK = PASSPORT_INK.cream;
 const INK_SOFT = PASSPORT_INK.soft;
+// The ring's size; seven fit across a 375pt phone.
+const OPTION = 46;
 
 interface Park {
   park_code: string;
@@ -49,12 +54,22 @@ interface Visit {
 
 const FILENAME = 'parkquest-passport.png';
 
+const SIZES: { key: ShareSize; label: string }[] = [
+  { key: 'story', label: 'Story, 9 by 16' },
+  { key: 'post', label: 'Post, 4 by 5' },
+  { key: 'sticker', label: 'Sticker, the card alone' },
+];
+const BACKGROUNDS: { key: ShareBackground; label: string }[] = [
+  { key: 'cream', label: 'Cream background' },
+  { key: 'forest', label: 'Forest background' },
+  { key: 'dusk', label: 'Night scene background' },
+  { key: 'none', label: 'No background' },
+];
+
 // Own SafeAreaProvider: the app-root provider reports the WINDOW's insets,
 // but this screen is a pageSheet modal that already sits below the status
-// bar — so paddingTop: insets.top (59pt) was a dead band of cover green
-// across the top of the sheet. A provider mounted here measures the
-// sheet's own view (top 0 on iPhone, the real bottom inset), so the
-// padding is only ever what the presentation actually needs.
+// bar. A provider mounted here measures the sheet's own view (top 0 on
+// iPhone, the real bottom inset).
 export default function PassportShareScreen() {
   return (
     <SafeAreaProvider>
@@ -72,18 +87,11 @@ function PassportShareInner() {
   const [data, setData] = useState<PassportExportData | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Post (4:5) or Story (9:16); both were built, only Post could be picked.
-  const [variant, setVariant] = useState<ExportVariant>('square');
-  const cardRef = useRef<View>(null);
-  // Measured instead of guessed — a flat fudge-factor left a big gap of dead
-  // green above/below the card on tall screens (previewZone centers its
-  // content, so any slack it doesn't need becomes visible padding).
-  // Real top-bar/destination-row heights let the card grow to fill it.
-  const [topBarH, setTopBarH] = useState(0);
-  const [destRowH, setDestRowH] = useState(0);
-  // The sheet's own height, not the window's — a pageSheet is shorter than
-  // the window by the status bar plus its top gap.
-  const [screenH, setScreenH] = useState(0);
+  const [size, setSize] = useState<ShareSize>('story');
+  const [background, setBackground] = useState<ShareBackground>('dusk');
+  const canvasRef = useRef<View>(null);
+  // The preview's own box, measured, so the canvas fills it.
+  const [zone, setZone] = useState<{ w: number; h: number } | null>(null);
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -163,26 +171,14 @@ function PassportShareInner() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Fit the fixed-size export card into the space between header and
-  // destination row — scaled visually, captured at full design size.
-  // Waits for the real top-bar/destination-row heights (see topBarH/destRowH
-  // above) rather than a guessed constant, so the card fills the space
-  // actually available instead of floating in a sea of dead cover green.
-  const winH = Dimensions.get('window').height;
-  const scale = useMemo(() => {
-    const availW = Dimensions.get('window').width - 32;
-    // destRowH already bakes in its own paddingBottom: insets.bottom + 18 (it's
-    // measured via onLayout, which includes padding) — don't subtract
-    // insets.bottom a second time here, only insets.top (consumed by the
-    // screen's own paddingTop, outside topBarH). screenH is measured with
-    // that paddingTop included.
-    const availH = (screenH || winH) - insets.top - topBarH - destRowH - 24;
-    return Math.min(availW / EXPORT_W, availH / EXPORT_H[variant], 1);
-  }, [screenH, winH, insets.top, topBarH, destRowH, variant]);
+  // Fit the fixed-size canvas into the preview's box: scaled on screen,
+  // captured at full design size.
+  const { w: canvasW, h: canvasH } = SHARE_SIZES[size];
+  const scale = zone ? Math.min((zone.w - 40) / canvasW, (zone.h - 24) / canvasH, 1) : 0;
 
   const capture = useCallback(async (): Promise<string | null> => {
     try {
-      return await captureRef(cardRef, { format: 'png', quality: 1, fileName: FILENAME });
+      return await captureRef(canvasRef, { format: 'png', quality: 1, fileName: FILENAME });
     } catch (e) {
       console.error('Passport capture:', e);
       Alert.alert('Export failed', 'Could not render the passport image. Please try again.');
@@ -207,14 +203,27 @@ function PassportShareInner() {
     try {
       await MediaLibrary.saveToLibraryAsync(uri);
     } catch (e) {
-      // Previously an unhandled rejection: the button just did nothing (build
-      // 174 shipped without NSPhotoLibraryAddUsageDescription). Tell the user,
-      // and keep reporting it now that it no longer reaches Sentry on its own.
+      // Build 174 shipped without NSPhotoLibraryAddUsageDescription and the
+      // button silently did nothing. Tell the user, and keep reporting it.
       Sentry.captureException(e);
       Alert.alert("Couldn't save to Photos", 'Try again, or use More to save it another way.');
       return;
     }
     showToast('Saved to Photos');
+  });
+
+  const sendMessage = () => withBusy(async () => {
+    if (!(await SMS.isAvailableAsync())) {
+      Alert.alert('Messages isn’t available', 'Use More to share it another way.');
+      return;
+    }
+    const uri = await capture();
+    if (!uri) return;
+    try {
+      await SMS.sendSMSAsync([], '', { attachments: { uri, mimeType: 'image/png', filename: FILENAME } });
+    } catch (e) {
+      Sentry.captureException(e);
+    }
   });
 
   const shareMore = () => withBusy(async () => {
@@ -227,167 +236,218 @@ function PassportShareInner() {
     }
   });
 
+  const pick = <T,>(set: (v: T) => void, v: T) => {
+    Haptics.selectionAsync().catch(() => {});
+    set(v);
+  };
+  const sticker = size === 'sticker';
+  const ready = !!data && !busy;
 
   return (
-    <View
-      style={[st.screen, { backgroundColor: SCREEN_BG, paddingTop: insets.top }]}
-      onLayout={e => setScreenH(e.nativeEvent.layout.height)}
-    >
+    <View style={[st.screen, { backgroundColor: BOTTOM_BG }]}>
       <StatusBar style="light" />
 
-      {/* Top bar: close / title / (spacer). The v3 redesign's share screen
-          (Dan, Dec 5: easier to use): one title, the preview, Post or Story,
-          then Share and Save to Photos as two clear buttons. */}
-      <View style={st.topBar} onLayout={e => setTopBarH(e.nativeEvent.layout.height)}>
-        <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close">
-          <Ionicons name="close" size={22} color={INK} />
-        </GlassButton>
-        <Text style={st.title}>Share your passport</Text>
-        {/* Spacer balances the X so the title stays centered */}
-        <View style={{ width: 44 }} />
-      </View>
+      {/* The top: the passport's olive, with rounded bottom corners over the
+          black destination row. */}
+      <View style={[st.top, { paddingTop: insets.top }]}>
+        <View style={st.topBar}>
+          <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close">
+            <Ionicons name="close" size={22} color={INK} />
+          </GlassButton>
+          <Text style={st.title}>Share passport</Text>
+          {/* Balances the X so the title stays centered */}
+          <View style={{ width: 44 }} />
+        </View>
 
-      {/* Preview */}
-      <View style={st.previewZone}>
-        {data ? (
-          // Two views (v3.1 §3.1.10): the outer one casts the shadow, the
-          // inner one clips the card to its corners. On one view the clip
-          // cut the shadow off.
-          <View
-            style={{
-              width: EXPORT_W * scale,
-              height: EXPORT_H[variant] * scale,
-              borderRadius: PASSPORT_CARD_RADIUS * scale,
-              backgroundColor: PASSPORT_COVER,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.4,
-              shadowRadius: 20,
-            }}
-          >
-            <View style={{ flex: 1, borderRadius: PASSPORT_CARD_RADIUS * scale, overflow: 'hidden' }}>
-              {/* Captured at full design size; only the on-screen preview is scaled */}
+        <View style={st.previewZone} onLayout={e => setZone({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+          {data && scale > 0 ? (
+            <View
+              style={[
+                { width: canvasW * scale, height: canvasH * scale },
+                // The canvas's own edge, faintly, so a clear or cream one
+                // still reads as the image's bounds.
+                !sticker && { borderRadius: 22, overflow: 'hidden', borderWidth: 0.5, borderColor: 'rgba(255,252,242,0.16)' },
+              ]}
+            >
+              {/* Captured at full design size; only the preview is scaled */}
               <View
-                ref={cardRef}
+                ref={canvasRef}
                 collapsable={false}
-                style={{
-                  position: 'absolute', top: 0, left: 0,
-                  transform: [{ scale }],
-                  transformOrigin: 'top left',
-                }}
+                style={{ position: 'absolute', top: 0, left: 0, transform: [{ scale }], transformOrigin: 'top left' }}
               >
-                <PassportExportCard data={data} variant={variant} />
+                <PassportShareCanvas data={data} size={size} background={background} />
               </View>
             </View>
-          </View>
-        ) : failed ? (
-          <View style={{ alignItems: 'center', gap: 12 }}>
-            <Ionicons name="cloud-offline-outline" size={32} color={INK_SOFT} />
-            <Text style={{ color: INK_SOFT, fontSize: 14, fontWeight: '600' }}>Failed to load</Text>
-            <TouchableOpacity onPress={load} style={st.retryBtn}>
-              <Text style={{ color: INK, fontWeight: '700', fontSize: 13 }}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <ActivityIndicator color={INK_SOFT} />
-        )}
+          ) : failed ? (
+            <View style={{ alignItems: 'center', gap: 12 }}>
+              <Ionicons name="cloud-offline-outline" size={32} color={INK_SOFT} />
+              <Text style={{ color: INK_SOFT, fontSize: 14, fontWeight: '600' }}>Failed to load</Text>
+              <TouchableOpacity onPress={load} style={st.retryBtn}>
+                <Text style={{ color: INK, fontWeight: '700', fontSize: 13 }}>Retry</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <ActivityIndicator color={INK_SOFT} />
+          )}
+        </View>
+
+        {/* Sizes, then backgrounds. A sticker is the card alone, so it has
+            no background to pick. */}
+        <View style={st.options}>
+          {SIZES.map(o => (
+            <Option key={o.key} selected={size === o.key} label={o.label} onPress={() => pick(setSize, o.key)}>
+              <SizeIcon size={o.key} />
+            </Option>
+          ))}
+          <View style={st.optionsSep} />
+          {BACKGROUNDS.map(o => (
+            <Option
+              key={o.key}
+              selected={!sticker && background === o.key}
+              disabled={sticker}
+              label={o.label}
+              onPress={() => pick(setBackground, o.key)}
+            >
+              <Swatch background={o.key} />
+            </Option>
+          ))}
+        </View>
       </View>
 
-      {/* Format, then the two actions */}
-      <View
-        style={[st.actions, { paddingBottom: insets.bottom + 16 }]}
-        onLayout={e => setDestRowH(e.nativeEvent.layout.height)}
-      >
-        <View style={st.formatWrap}>
-          <GlassScrubTabs
-            size="small"
-            segments={[{ key: 'square', label: 'Post' }, { key: 'story', label: 'Story' }]}
-            active={variant}
-            onChange={setVariant}
-          />
-        </View>
-        <TouchableOpacity
-          onPress={shareMore}
-          disabled={!data || busy}
-          activeOpacity={0.85}
-          style={[st.primaryBtn, (!data || busy) && { opacity: 0.5 }]}
-          accessibilityLabel="Share"
-        >
-          {busy ? <ActivityIndicator color="#1B1A16" /> : (
-            <>
-              <Ionicons name="share-outline" size={19} color="#1B1A16" />
-              <Text style={st.primaryText}>Share…</Text>
-            </>
-          )}
-        </TouchableOpacity>
-        <GlassButton
-          onPress={saveToPhotos}
-          disabled={!data || busy}
-          style={[st.secondaryBtn, (!data || busy) && { opacity: 0.5 }]}
-          onMedia
-          fallbackColor="rgba(8,16,12,0.45)"
-          accessibilityLabel="Save to Photos"
-        >
-          <Ionicons name="download-outline" size={19} color={INK} />
-          <Text style={st.secondaryText}>Save to Photos</Text>
-        </GlassButton>
+      {/* Where it goes */}
+      <View style={[st.dests, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+        <Destination label="Message" onPress={sendMessage} disabled={!ready} tint="#34C759">
+          <Ionicons name="chatbubble" size={28} color="#FFFFFF" />
+        </Destination>
+        <Destination label="Save" onPress={saveToPhotos} disabled={!ready}>
+          <Ionicons name="download-outline" size={27} color={INK} />
+        </Destination>
+        <Destination label="More" onPress={shareMore} disabled={!ready}>
+          <Ionicons name="share-outline" size={27} color={INK} />
+        </Destination>
       </View>
+      {busy && (
+        <View pointerEvents="none" style={st.busy}>
+          <ActivityIndicator color={INK} />
+        </View>
+      )}
     </View>
   );
 }
 
+/** A round option: a ring around it when picked. */
+function Option({ selected, disabled, label, onPress, children }: {
+  selected: boolean; disabled?: boolean; label: string; onPress: () => void; children: ReactNode;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+      style={[st.optionRing, selected && st.optionRingOn, disabled && { opacity: 0.35 }]}
+    >
+      <View style={st.option}>{children}</View>
+    </TouchableOpacity>
+  );
+}
+
+/** The sizes as shapes: a tall phone screen, a shorter post, a sticker. */
+function SizeIcon({ size }: { size: ShareSize }) {
+  if (size === 'sticker') return <MaterialCommunityIcons name="sticker-outline" size={22} color={INK} />;
+  const tall = size === 'story';
+  return <View style={{ width: tall ? 13 : 15, height: tall ? 23 : 19, borderRadius: 4, borderWidth: 2, borderColor: INK }} />;
+}
+
+function Swatch({ background }: { background: ShareBackground }) {
+  if (background === 'none') return <Ionicons name="ban-outline" size={26} color={INK} />;
+  if (background === 'dusk') {
+    // The night scene's own sky, top to bottom.
+    return (
+      <LinearGradient
+        colors={['#0E1B24', '#1B3A3A', '#3E5A48', '#C9895A', '#1A2A20']}
+        locations={[0, 0.35, 0.6, 0.78, 1]}
+        style={st.swatchFill}
+      />
+    );
+  }
+  return <View style={[st.swatchFill, { backgroundColor: SHARE_BG_COLORS[background] }]} />;
+}
+
+function Destination({ label, onPress, disabled, tint, children }: {
+  label: string; onPress: () => void; disabled?: boolean; tint?: string; children: ReactNode;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[st.dest, disabled && { opacity: 0.5 }]}
+    >
+      <View style={[st.destTile, tint ? { backgroundColor: tint } : null]}>{children}</View>
+      <Text style={st.destLabel}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const st = StyleSheet.create({
-  screen: {
-    flex: 1,
+  screen: { flex: 1 },
+  top: {
+    flex: 1, backgroundColor: SCREEN_BG,
+    borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden',
   },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingVertical: 10,
   },
+  // The app-wide round icon button size.
   roundBtn: {
-    // 44pt — the app-wide round icon button size (matches the park page /
-    // profile header buttons); GlassIconBg supplies the fill.
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 44, height: 44, borderRadius: 22, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center',
   },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '800',
-    color: INK,
-    letterSpacing: -0.2,
-  },
-  previewZone: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: INK, letterSpacing: -0.2 },
+  previewZone: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   retryBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(232,226,204,0.4)',
+    paddingHorizontal: 18, paddingVertical: 8, borderRadius: 10,
+    borderWidth: 1, borderColor: 'rgba(232,226,204,0.4)',
   },
-  actions: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
-  formatWrap: { width: 200, alignSelf: 'center', marginBottom: 4 },
-  // The main action: a cream pill, the clearest thing on the olive screen.
-  primaryBtn: {
-    height: 52, borderRadius: 26, backgroundColor: '#FFFCF2',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  options: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3,
+    paddingHorizontal: 12, paddingTop: 14, paddingBottom: 22,
+    borderTopWidth: 0.5, borderTopColor: 'rgba(255,252,242,0.12)',
   },
-  primaryText: { fontSize: 17, fontWeight: '800', color: '#1B1A16' },
-  secondaryBtn: {
-    height: 52, borderRadius: 26,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  optionsSep: { width: 0.5, height: 34, backgroundColor: 'rgba(255,252,242,0.2)', marginHorizontal: 4 },
+  // The ring sits 2pt outside the option, in the screen's own color, so a
+  // picked swatch reads as circled, not as a bigger swatch.
+  optionRing: {
+    width: OPTION, height: OPTION, borderRadius: OPTION / 2,
+    borderWidth: 2, borderColor: 'transparent',
+    alignItems: 'center', justifyContent: 'center',
   },
-  secondaryText: { fontSize: 16, fontWeight: '700', color: INK },
+  optionRingOn: { borderColor: 'rgba(255,252,242,0.55)' },
+  option: {
+    width: OPTION - 8, height: OPTION - 8, borderRadius: (OPTION - 8) / 2, overflow: 'hidden',
+    backgroundColor: 'rgba(255,252,242,0.09)', alignItems: 'center', justifyContent: 'center',
+    // A faint edge, so the forest swatch still shows on the olive.
+    borderWidth: 0.5, borderColor: 'rgba(255,252,242,0.18)',
+  },
+  swatchFill: { ...StyleSheet.absoluteFillObject },
+  dests: {
+    flexDirection: 'row', justifyContent: 'center', gap: 34,
+    paddingTop: 22, paddingHorizontal: 16,
+  },
+  dest: { alignItems: 'center', gap: 8 },
+  destTile: {
+    width: 60, height: 60, borderRadius: 16, backgroundColor: '#1D221E',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  destLabel: { fontSize: 14, fontWeight: '600', color: INK },
+  busy: {
+    ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
 });
