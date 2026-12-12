@@ -3,13 +3,16 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import {
-  Star, ChevronLeft, ChevronRight, X, Lock, Users, Globe,
-  MapPin, Image, PenLine, Search, SlidersHorizontal, Pencil, Trash2,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, X, PenLine, Search, SlidersHorizontal } from "lucide-react";
+import type { CustomStampGlyph } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { LightboxModal } from "@/components/LightboxModal";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
+import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { useTheme } from "@/components/ThemeProvider";
+import {
+  Avatar, Meter, CROWD_LABELS, DIFF_LABELS, STAR, WEATHER_CHIPS, parkStampColorIdx,
+} from "@/components/PostCard";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -37,6 +40,11 @@ interface JournalEntry {
   cover_photo: string | null;
   visibility: string | null;
   created_at: string | null;
+  stamp_glyph?: CustomStampGlyph | null;
+  distance_meters?: number | null;
+  duration_seconds?: number | null;
+  elevation_gain_meters?: number | null;
+  external_source?: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -57,13 +65,6 @@ const STATE_NAMES: Record<string, string> = {
   VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",
 };
 
-const WEATHER_LABELS: Record<string, string> = {
-  clear:"Clear", partly:"Partly cloudy", cloudy:"Cloudy", rain:"Rain",
-  storm:"Storms", snow:"Snow", fog:"Fog", wind:"Windy",
-};
-const CROWD_LABELS  = ["","Empty","Quiet","Moderate","Busy","Packed"];
-const DIFF_LABELS   = ["","Easy","Light","Moderate","Hard","Strenuous"];
-const RETURN_LABELS: Record<string, string> = { yes:"Definitely", maybe:"Maybe", no:"Probably not" };
 
 function stateLabel(code: string): string {
   return code.split("/").map(s => STATE_NAMES[s.trim()] ?? s.trim()).join(" / ");
@@ -128,126 +129,146 @@ function parkGradient(code: string): string {
   return GRADIENTS[idx];
 }
 
-const mono: React.CSSProperties = { fontFamily: "var(--font-mono)" };
+const VIS_LABELS: Record<string, string> = { private: "Only you", friends: "Friends", public: "Public" };
+const RETURN_ANSWERS: Record<string, string> = { yes: "Yes", maybe: "Maybe", no: "No" };
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// ── Sub-components ────────────────────────────────────────────────────────────
-
-function Stars({ value, size = 13 }: { value: number; size?: number }) {
-  if (!value) return null;
-  return (
-    <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} style={{ position: "relative", width: size, height: size }}>
-          <Star style={{ position: "absolute", inset: 0, width: size, height: size, color: "var(--ink-mute)" }} strokeWidth={1.6} fill="none" />
-          {value >= i + 0.5 && (
-            <Star style={{ position: "absolute", inset: 0, width: size, height: size, color: "var(--accent)", clipPath: value >= i + 1 ? "none" : "inset(0 50% 0 0)" }} strokeWidth={1.6} fill="var(--accent)" />
-          )}
-        </div>
-      ))}
-      <span style={{ ...mono, fontSize: size - 2, color: "var(--ink-mute)", marginLeft: 4 }}>{value}/5</span>
-    </div>
-  );
+function ratingText(r: number) {
+  return r % 1 === 0 ? r.toFixed(0) : r.toFixed(1);
 }
 
-function VisChip({ v }: { v: string | null }) {
-  const map: Record<string, { Icon: typeof Lock; color: string }> = {
-    private: { Icon: Lock,  color: "var(--ink-mute)" },
-    friends: { Icon: Users, color: "var(--primary)" },
-    public:  { Icon: Globe, color: "var(--visited)" },
-  };
-  const key = (v ?? "private").toLowerCase();
-  const { Icon, color } = map[key] ?? map.private;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 4, ...mono, fontSize: 9, letterSpacing: 0.8, fontWeight: 600, color, textTransform: "uppercase" }}>
-      <Icon style={{ width: 10, height: 10 }} strokeWidth={2} /> {key}
-    </div>
-  );
+function fmtMiles(m: number) { return `${(m / 1609.34).toFixed(m >= 16093.4 ? 0 : 1)} mi`; }
+function fmtDuration(sec: number) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
-
-function MetaChip({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "var(--surface-alt)", borderRadius: 100, padding: "4px 9px", fontSize: 12, color: "var(--ink-soft)", fontWeight: 600 }}>
-      {children}
-    </div>
-  );
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{ ...mono, fontSize: 9.5, letterSpacing: 1.2, color: "var(--ink-mute)", fontWeight: 600, textTransform: "uppercase", marginBottom: 8 }}>
-      {children}
-    </div>
-  );
-}
+function fmtFeet(m: number) { return `${Math.round(m * 3.28084).toLocaleString()} ft`; }
 
 // ── Entry card ────────────────────────────────────────────────────────────────
 
 function EntryCard({ entry, selected, onClick }: { entry: JournalEntry; selected: boolean; onClick: () => void }) {
   const imgs = photos(entry);
   const cover = entry.cover_photo ?? imgs[0] ?? null;
-  const days = dayCount(entry.visited_date, entry.end_date);
+  const days = entry.visited_date_precision && entry.visited_date_precision !== "day" ? 0 : dayCount(entry.visited_date, entry.end_date);
+  const line = [
+    fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision),
+    days > 1 ? plural(days, "day") : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <button
       onClick={onClick}
       style={{
         width: "100%", display: "flex", gap: 0,
-        background: selected ? "var(--surface)" : "transparent",
+        background: "var(--surface)",
         border: `0.5px solid ${selected ? "var(--primary)" : "var(--hairline)"}`,
-        borderRadius: 14, overflow: "hidden", cursor: "pointer", textAlign: "left",
-        transition: "border-color 120ms, background 120ms", fontFamily: "inherit",
+        borderRadius: 18, overflow: "hidden", cursor: "pointer", textAlign: "left",
+        transition: "border-color 120ms", fontFamily: "inherit",
         boxShadow: selected ? "0 0 0 1.5px var(--primary)" : "none",
       }}
     >
-      {/* Thumbnail */}
-      <div style={{ width: 80, flexShrink: 0, position: "relative", background: parkGradient(entry.park_code) }}>
+      <div style={{ width: 96, minHeight: 96, flexShrink: 0, position: "relative", background: parkGradient(entry.park_code) }}>
         {cover && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={cover} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
         )}
-        {imgs.length > 1 && (
-          <div style={{ position: "absolute", bottom: 6, right: 6, background: "rgba(0,0,0,0.55)", color: "#FFFBF1", ...mono, fontSize: 9, fontWeight: 600, padding: "2px 5px", borderRadius: 100, display: "flex", alignItems: "center", gap: 3 }}>
-            <Image style={{ width: 9, height: 9 }} strokeWidth={2} /> {imgs.length}
-          </div>
-        )}
       </div>
-
-      {/* Content */}
-      <div style={{ flex: 1, minWidth: 0, padding: "12px 14px 12px 13px", display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          <MapPin style={{ width: 10, height: 10, color: "var(--primary)", flexShrink: 0 }} strokeWidth={2.4} />
-          <span style={{ ...mono, fontSize: 9.5, letterSpacing: 0.8, color: "var(--primary)", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {entry.park_name?.toUpperCase() ?? entry.park_code.toUpperCase()}
-          </span>
+      <div style={{ flex: 1, minWidth: 0, padding: "13px 16px", display: "flex", flexDirection: "column", gap: 3 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {entry.park_name ?? entry.park_code}
         </div>
-        <div style={{ fontWeight: 800, fontSize: 14, color: "var(--ink)", letterSpacing: -0.2, lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontWeight: 800, fontSize: 16, color: "var(--ink)", letterSpacing: -0.3, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {entry.title || fmtDate(entry.visited_date, entry.visited_date_precision)}
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--ink-mute)", display: "flex", alignItems: "center", gap: 6 }}>
-          {fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}
-          {days > 1 && (
-            <span style={{ ...mono, fontSize: 9, background: "var(--surface-alt)", borderRadius: 100, padding: "1px 6px", color: "var(--accent)", fontWeight: 700 }}>{days}D</span>
-          )}
+        <div style={{ fontSize: 13, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {entry.title ? line : (days > 1 ? plural(days, "day") : null)}
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 2 }}>
-          {entry.rating ? <Stars value={entry.rating} size={11} /> : <span />}
-          <VisChip v={entry.visibility} />
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: "auto", paddingTop: 4, fontSize: 13, color: "var(--ink-mute)" }}>
+          {entry.rating ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontWeight: 700, color: "var(--ink)" }}>
+              <span style={{ color: STAR }}>★</span>{ratingText(entry.rating)}
+            </span>
+          ) : null}
+          {imgs.length > 0 && <span>{plural(imgs.length, "photo")}</span>}
+          <span style={{ marginLeft: "auto" }}>{VIS_LABELS[(entry.visibility ?? "private").toLowerCase()] ?? entry.visibility}</span>
         </div>
       </div>
     </button>
   );
 }
 
-// ── Detail overlay ────────────────────────────────────────────────────────────
+// ── Entry detail (v3 redesign, the app's journal entry page) ──────────────────
+
+interface EntryPost { id: number; caption: string | null; like_count: number; comment_count: number; visibility: string }
+interface Companion { clerk_user_id: string; username: string; display_name: string | null; avatar_url: string | null }
+
+// One of the park page's section cards.
+function Section({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
+  return (
+    <section style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: 16, overflow: "hidden" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
+        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "var(--ink)", letterSpacing: -0.3 }}>{title}</h3>
+        {aside && <span style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// A labelled line in a section: the label above, what was logged under.
+function Fact({ label, first, children }: { label: string; first?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 0", borderTop: first ? 0 : "0.5px solid var(--hairline)" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)" }}>{label}</div>
+      {children}
+    </div>
+  );
+}
+
+// A Strava-style strip: big numbers on one left edge, plain labels under.
+function StatStrip({ items }: { items: { value: string; label: string; star?: boolean }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", columnGap: 32, rowGap: 12 }}>
+      {items.map(it => (
+        <div key={it.label} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 28, lineHeight: "32px", fontWeight: 800, letterSpacing: -0.6, color: "var(--ink)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+            {it.star && <span style={{ color: STAR, fontSize: 20 }}>★</span>}
+            {it.value}
+          </span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)" }}>{it.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const chip: React.CSSProperties = {
+  display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 13px",
+  borderRadius: 16, background: "var(--surface-alt)", fontSize: 14, fontWeight: 500, color: "var(--ink)", whiteSpace: "nowrap",
+};
+
+function LinkRow({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, color: "inherit", textDecoration: "none" }}>
+      {children}
+      <ChevronRight style={{ width: 18, height: 18, color: "var(--ink-mute)", flexShrink: 0, marginLeft: "auto" }} strokeWidth={2} />
+    </a>
+  );
+}
 
 function EntryDetail({
-  entry, onClose, onEdit, onDelete,
+  entry, onClose, onEdit, onShare, onDelete,
 }: {
   entry: JournalEntry;
   onClose: () => void;
   onEdit: () => void;
+  /** A stamp with no post (onboarding, Add past trips): write it up as one. */
+  onShare: () => void;
   onDelete: () => void;
 }) {
+  const { dark } = useTheme();
   const imgs = photos(entry);
   const cover = entry.cover_photo ?? imgs[0] ?? null;
   const coverIdx = cover ? Math.max(0, imgs.indexOf(cover)) : 0;
@@ -255,24 +276,49 @@ function EntryDetail({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [companionProfiles, setCompanionProfiles] = useState<{ clerk_user_id: string; username: string; display_name: string | null; avatar_url: string | null }[]>([]);
-  const days = dayCount(entry.visited_date, entry.end_date);
+  const [people, setPeople] = useState<Companion[]>([]);
+  // undefined until known; null when the entry has no post.
+  const [post, setPost] = useState<EntryPost | null | undefined>(undefined);
 
   useEffect(() => { setPhotoIdx(coverIdx); setConfirmDelete(false); }, [entry.id, coverIdx]);
 
   useEffect(() => {
-    if (!entry.companions?.length) { setCompanionProfiles([]); return; }
-    fetch(`/api/users?ids=${entry.companions.join(',')}`)
+    if (!entry.companions?.length) { setPeople([]); return; }
+    fetch(`/api/users?ids=${entry.companions.join(",")}`)
       .then(r => r.ok ? r.json() : [])
-      .then(setCompanionProfiles)
+      .then(setPeople)
       .catch(() => {});
   }, [entry.companions]);
 
+  // Its post, if it's been shared as one: the caption, likes and comments.
   useEffect(() => {
-    const fn = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    let live = true;
+    setPost(undefined);
+    fetch(`/api/visits/${entry.id}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(async (v: { post_id?: number | null } | null) => {
+        if (!v?.post_id) { if (live) setPost(v && v.post_id === null ? null : undefined); return; }
+        const p = await fetch(`/api/posts/${v.post_id}`).then(r => r.ok ? r.json() : null);
+        if (live) setPost(p ? {
+          id: v.post_id, caption: p.caption ?? null,
+          like_count: Number(p.like_count ?? 0), comment_count: Number(p.comment_count ?? 0),
+          visibility: p.visibility ?? entry.visibility ?? "private",
+        } : undefined);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [entry.id, entry.visibility]);
+
+  useEffect(() => {
+    const fn = (e: KeyboardEvent) => {
+      if (lightboxOpen) return;
+      if (e.key === "Escape") onClose();
+      if (imgs.length > 1 && e.key === "ArrowRight") setPhotoIdx(i => (i + 1) % imgs.length);
+      if (imgs.length > 1 && e.key === "ArrowLeft") setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length);
+    };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
-  }, [onClose]);
+  }, [onClose, imgs.length, lightboxOpen]);
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -280,251 +326,269 @@ function EntryDetail({
     setDeleting(false);
   };
 
+  const precision = entry.visited_date_precision ?? "day";
+  const days = entry.visited_date && precision === "day" ? dayCount(entry.visited_date, entry.end_date) : 0;
+  const parkName = entry.park_name ?? entry.park_code;
+  const title = entry.title || fmtDate(entry.visited_date, precision);
+  const visKey = (post?.visibility ?? entry.visibility ?? "private").toLowerCase();
+  const hasHike = !!entry.external_source && entry.distance_meters != null;
+
+  // When, how long, and who can see it. The date is already the title when
+  // the trip has no name.
+  const metaLine = [
+    entry.title ? fmtRange(entry.visited_date, entry.end_date, precision) : null,
+    days > 1 ? plural(days, "day") : null,
+    VIS_LABELS[visKey] ?? visKey,
+  ].filter(Boolean).join(" · ");
+
+  const stats = [
+    ...(entry.rating ? [{ value: ratingText(entry.rating), label: "Rating", star: true }] : []),
+    ...(days > 0 ? [{ value: String(days), label: days === 1 ? "Day" : "Days" }] : []),
+    ...(hasHike ? [{ value: (entry.distance_meters! / 1609.34).toFixed(1), label: "Miles" }] : []),
+    ...(imgs.length > 0 ? [{ value: String(imgs.length), label: imgs.length === 1 ? "Photo" : "Photos" }] : []),
+  ];
+
+  const tripFacts: { label: string; node: React.ReactNode }[] = [
+    ...(entry.weather_conditions?.length ? [{
+      label: "Weather",
+      node: (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {entry.weather_conditions.map(w => {
+            const c = WEATHER_CHIPS[w];
+            return <span key={w} style={chip}>{c && <c.Icon size={14} strokeWidth={2} style={{ color: "var(--ink-soft)" }} />}{c?.label ?? w}</span>;
+          })}
+        </div>
+      ),
+    }] : []),
+    ...(entry.activities?.length ? [{
+      label: "Activities",
+      node: (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {entry.activities.map(a => <span key={a} style={chip}>{a.charAt(0).toUpperCase() + a.slice(1)}</span>)}
+        </div>
+      ),
+    }] : []),
+    ...(entry.crowd || entry.difficulty ? [{
+      label: "How it was",
+      node: (
+        <div style={{ display: "flex", flexWrap: "wrap", columnGap: 22, rowGap: 6 }}>
+          {entry.crowd ? <Meter label="Crowds" value={entry.crowd} labels={CROWD_LABELS} color="var(--bucket)" /> : null}
+          {entry.difficulty ? <Meter label="Trail" value={entry.difficulty} labels={DIFF_LABELS} color="var(--visited)" /> : null}
+        </div>
+      ),
+    }] : []),
+    ...(entry.would_return ? [{
+      label: "Would go back",
+      node: <div style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)" }}>{RETURN_ANSWERS[entry.would_return] ?? entry.would_return}</div>,
+    }] : []),
+  ];
+
+  const hike = hasHike ? [
+    { value: fmtMiles(entry.distance_meters!), label: "Distance" },
+    ...(entry.duration_seconds != null ? [{ value: fmtDuration(entry.duration_seconds), label: "Time" }] : []),
+    ...(entry.elevation_gain_meters != null ? [{ value: fmtFeet(entry.elevation_gain_meters), label: "Elevation" }] : []),
+  ] : [];
+
+  const roundBtn: React.CSSProperties = {
+    width: 36, height: 36, borderRadius: "50%", border: 0, cursor: "pointer",
+    background: "rgba(20,17,12,0.5)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
+    display: "flex", alignItems: "center", justifyContent: "center",
+  };
+
   return (
     <div
       onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
     >
       <style>{`@keyframes pqDetailIn { from { transform: scale(0.97); opacity: 0 } to { transform: scale(1); opacity: 1 } }`}</style>
       <div
+        role="dialog"
+        aria-label={title}
         onClick={e => e.stopPropagation()}
         style={{
-          width: 700, maxHeight: "90vh", background: "var(--bg)", borderRadius: 18,
+          width: 720, maxWidth: "100%", maxHeight: "92vh", background: "var(--bg)", borderRadius: 22,
           border: "0.5px solid var(--hairline)", boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
           display: "flex", flexDirection: "column", overflow: "hidden",
           animation: "pqDetailIn 200ms cubic-bezier(.2,.7,.3,1)",
         }}
       >
-        {/* ── Photo section ── */}
-        {imgs.length > 0 ? (
-          <div style={{ flexShrink: 0 }}>
-
-            {/* Hero — full-width, no radius (modal clips top corners) */}
-            <div style={{ position: "relative", height: 360, background: parkGradient(entry.park_code) }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+        <div style={{ flex: 1, overflowY: "auto" }}>
+          {/* The photos with the park and title over the bottom, as in the app. */}
+          <div style={{ position: "relative", height: 380, background: parkGradient(entry.park_code), flexShrink: 0 }}>
+            {imgs.length > 0 && (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={imgs[photoIdx]}
                 alt=""
                 onClick={() => setLightboxOpen(true)}
                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", cursor: "zoom-in" }}
               />
-              {/* subtle vignette so close button is readable */}
-              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, transparent 40%)" }} />
-
-              {/* Close */}
-              <button onClick={onClose} style={{ position: "absolute", top: 12, right: 12, width: 30, height: 30, borderRadius: "50%", background: "rgba(20,17,12,0.55)", border: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10 }}>
-                <X style={{ width: 13, height: 13, color: "#FFFBF1" }} strokeWidth={2.4} />
-              </button>
-
-              {/* Prev / next */}
+            )}
+            <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%", background: "linear-gradient(to bottom, transparent, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0.72))", pointerEvents: "none" }} />
+            <button onClick={onClose} aria-label="Close" style={{ ...roundBtn, position: "absolute", top: 14, right: 14 }}>
+              <X style={{ width: 16, height: 16, color: "#FFFBF1" }} strokeWidth={2.4} />
+            </button>
+            {imgs.length > 1 && (
+              <>
+                <button onClick={() => setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length)} aria-label="Previous photo" style={{ ...roundBtn, position: "absolute", left: 14, top: "42%" }}>
+                  <ChevronLeft style={{ width: 18, height: 18, color: "#FFFBF1" }} strokeWidth={2.4} />
+                </button>
+                <button onClick={() => setPhotoIdx(i => (i + 1) % imgs.length)} aria-label="Next photo" style={{ ...roundBtn, position: "absolute", right: 14, top: "42%" }}>
+                  <ChevronRight style={{ width: 18, height: 18, color: "#FFFBF1" }} strokeWidth={2.4} />
+                </button>
+              </>
+            )}
+            <div style={{ position: "absolute", left: 24, right: 24, bottom: 22, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>
+              <a href={`/park/${entry.park_code}`} style={{ alignSelf: "flex-start", pointerEvents: "auto", fontSize: 15, fontWeight: 700, color: "rgba(255,251,241,0.88)", textDecoration: "none" }}>
+                {parkName} ›
+              </a>
+              <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: -0.8, lineHeight: "36px", color: "#FFFBF1", textShadow: "0 1px 8px rgba(0,0,0,0.3)" }}>
+                {title}
+              </div>
               {imgs.length > 1 && (
-                <>
-                  <button onClick={() => setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length)} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 34, height: 34, borderRadius: "50%", background: "rgba(255,251,241,0.88)", border: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <ChevronLeft style={{ width: 16, height: 16, color: "var(--ink)" }} strokeWidth={2.4} />
-                  </button>
-                  <button onClick={() => setPhotoIdx(i => (i + 1) % imgs.length)} style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", width: 34, height: 34, borderRadius: "50%", background: "rgba(255,251,241,0.88)", border: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    <ChevronRight style={{ width: 16, height: 16, color: "var(--ink)" }} strokeWidth={2.4} />
-                  </button>
-                </>
+                <div style={{ display: "flex", gap: 5, marginTop: 8 }}>
+                  {imgs.slice(0, 9).map((_, i) => (
+                    <span key={i} style={{ width: i === Math.min(photoIdx, 8) ? 26 : 14, height: 4, borderRadius: 2, background: i === Math.min(photoIdx, 8) ? "#FFFBF1" : "rgba(255,251,241,0.45)", transition: "width 160ms" }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ padding: "18px 20px 8px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 4px 6px" }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>{metaLine}</div>
+              {post?.caption && <div style={{ fontSize: 17, lineHeight: "24px", color: "var(--ink)" }}>{post.caption}</div>}
+              <StatStrip items={stats} />
+              {entry.highlight && (
+                <div style={{ borderLeft: "3px solid var(--accent)", paddingLeft: 14, display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-mute)" }}>Highlight</div>
+                  <div style={{ fontSize: 19, lineHeight: "26px", fontWeight: 600, fontStyle: "italic", color: "var(--ink)" }}>{entry.highlight}</div>
+                </div>
               )}
             </div>
 
-            {/* Thumbnail strip — only when there are multiple images */}
-            {imgs.length > 1 && (
-              <div style={{ display: "flex", gap: 3, padding: "6px 8px", overflowX: "auto", background: "rgba(0,0,0,0.7)", scrollbarWidth: "none" }}>
-                {imgs.map((url, i) => (
-                  <button
-                    key={url}
-                    onClick={() => setPhotoIdx(i)}
-                    style={{
-                      flexShrink: 0, padding: 0,
-                      border: `2px solid ${i === photoIdx ? "#FFFBF1" : "transparent"}`,
-                      borderRadius: 5, overflow: "hidden", cursor: "pointer", background: "none",
-                      opacity: i === photoIdx ? 1 : 0.55,
-                      transition: "opacity 120ms, border-color 120ms",
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" style={{ width: 60, height: 44, objectFit: "cover", display: "block" }} />
-                  </button>
-                ))}
-              </div>
+            {entry.notes && (
+              <Section title="Notes">
+                <div style={{ fontSize: 16, lineHeight: "24px", color: "var(--ink)", whiteSpace: "pre-wrap" }}>{entry.notes}</div>
+              </Section>
             )}
-          </div>
-        ) : (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px 0" }}>
-            <div />
-            <button onClick={onClose} style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <X style={{ width: 14, height: 14, color: "var(--ink-soft)" }} strokeWidth={2.4} />
-            </button>
-          </div>
-        )}
 
-        {/* ── Body ── */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px 24px" }}>
-
-          {/* Park + state */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
-            <MapPin style={{ width: 13, height: 13, color: "var(--primary)", flexShrink: 0 }} strokeWidth={2.4} />
-            <span style={{ ...mono, fontSize: 10.5, letterSpacing: 1, color: "var(--primary)", fontWeight: 700, textTransform: "uppercase" }}>
-              {entry.park_name ?? entry.park_code}
-            </span>
-            {entry.states && (
-              <span style={{ ...mono, fontSize: 10, color: "var(--ink-mute)", fontWeight: 500 }}>· {stateLabel(entry.states)}</span>
+            {tripFacts.length > 0 && (
+              <Section title="The trip">
+                <div style={{ margin: "-12px 0 -12px" }}>
+                  {tripFacts.map((f, i) => <Fact key={f.label} label={f.label} first={i === 0}>{f.node}</Fact>)}
+                </div>
+              </Section>
             )}
-          </div>
 
-          {/* Title */}
-          {entry.title && (
-            <div style={{ fontWeight: 800, fontSize: 22, color: "var(--ink)", letterSpacing: -0.4, lineHeight: 1.15, marginBottom: 10 }}>
-              {entry.title}
-            </div>
-          )}
-
-          {/* Date + duration + visibility */}
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18, paddingBottom: 16, borderBottom: "0.5px solid var(--hairline-soft)" }}>
-            <span style={{ fontSize: 13, color: "var(--ink-soft)", fontWeight: 600 }}>
-              {fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}
-            </span>
-            {days > 1 && (
-              <span style={{ ...mono, fontSize: 10, background: "rgba(197,107,61,0.12)", color: "var(--accent)", borderRadius: 100, padding: "2px 7px", fontWeight: 700 }}>{days} DAYS</span>
-            )}
-            {entry.rating != null && entry.rating > 0 && <Stars value={entry.rating} size={15} />}
-            <VisChip v={entry.visibility} />
-          </div>
-
-          {/* Highlight */}
-          {entry.highlight && (
-            <div style={{ marginBottom: 18 }}>
-              <SectionLabel>Highlight</SectionLabel>
-              <div style={{ fontSize: 15, color: "var(--ink)", fontWeight: 600, lineHeight: 1.5, fontStyle: "italic" }}>
-                &ldquo;{entry.highlight}&rdquo;
-              </div>
-            </div>
-          )}
-
-          {/* Conditions row: crowd, difficulty, weather, would return */}
-          {(entry.crowd || entry.difficulty || (entry.weather_conditions?.length) || entry.would_return) && (
-            <div style={{ marginBottom: 18 }}>
-              <SectionLabel>Conditions</SectionLabel>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-                {entry.crowd != null && entry.crowd > 0 && (
-                  <MetaChip>👥 {CROWD_LABELS[entry.crowd]}</MetaChip>
-                )}
-                {entry.difficulty != null && entry.difficulty > 0 && (
-                  <MetaChip>🥾 {DIFF_LABELS[entry.difficulty]}</MetaChip>
-                )}
-                {entry.weather_conditions?.map(w => (
-                  <MetaChip key={w}>🌤 {WEATHER_LABELS[w] ?? w}</MetaChip>
-                ))}
-                {entry.would_return && (
-                  <MetaChip>
-                    {entry.would_return === "yes" ? "❤️" : entry.would_return === "maybe" ? "🤔" : "☁️"}
-                    {" "}Return: {RETURN_LABELS[entry.would_return] ?? entry.would_return}
-                  </MetaChip>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Activities */}
-          {entry.activities && entry.activities.length > 0 && (
-            <div style={{ marginBottom: 18 }}>
-              <SectionLabel>Activities</SectionLabel>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-                {entry.activities.map(a => (
-                  <MetaChip key={a}>{a.charAt(0).toUpperCase() + a.slice(1)}</MetaChip>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Companions */}
-          {companionProfiles.length > 0 && (
-            <div style={{ marginBottom: 18 }}>
-              <SectionLabel>Went with</SectionLabel>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {companionProfiles.map(u => {
-                  const name = u.display_name ?? u.username;
-                  return (
-                    <div key={u.clerk_user_id} style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--surface-alt)", borderRadius: 100, padding: "5px 10px 5px 5px" }}>
-                      {u.avatar_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={u.avatar_url} alt={name} style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
-                      ) : (
-                        <div style={{ width: 24, height: 24, borderRadius: "50%", background: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700, color: "#FFFBF1", flexShrink: 0 }}>
-                          {name[0]?.toUpperCase()}
+            {people.length > 0 && (
+              <Section title="Who came along">
+                <div style={{ margin: "-10px 0" }}>
+                  {people.map((u, i) => {
+                    const name = u.display_name ?? u.username;
+                    return (
+                      <a key={u.clerk_user_id} href={`/u/${u.username}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: i === 0 ? 0 : "0.5px solid var(--hairline)", color: "inherit", textDecoration: "none" }}>
+                        <Avatar url={u.avatar_url} name={name} size={40} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>{name}</div>
+                          <div style={{ fontSize: 14, color: "var(--ink-mute)" }}>@{u.username}</div>
                         </div>
-                      )}
-                      <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{name}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                        <ChevronRight style={{ width: 18, height: 18, color: "var(--ink-mute)" }} strokeWidth={2} />
+                      </a>
+                    );
+                  })}
+                </div>
+              </Section>
+            )}
 
-          {/* Notes */}
-          {entry.notes ? (
-            <div style={{ marginBottom: 18 }}>
-              <SectionLabel>Notes</SectionLabel>
-              <div style={{ fontSize: 14, color: "var(--ink-soft)", lineHeight: 1.65, whiteSpace: "pre-wrap" }}>
-                {entry.notes}
-              </div>
-            </div>
-          ) : !entry.highlight && (
-            <div style={{ fontSize: 13, color: "var(--ink-mute)", fontStyle: "italic", marginBottom: 18 }}>No notes for this visit.</div>
-          )}
+            {hike.length > 0 && (
+              <Section title="Hike">
+                <StatStrip items={hike} />
+              </Section>
+            )}
 
-          {/* Photo thumbnails */}
-          {imgs.length > 1 && (
-            <div>
-              <SectionLabel>Photos · {imgs.length}</SectionLabel>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {imgs.map((url, i) => (
-                  <button
-                    key={url}
-                    onClick={() => { setPhotoIdx(i); setLightboxOpen(true); }}
-                    style={{ padding: 0, border: `2px solid ${i === photoIdx ? "var(--primary)" : "transparent"}`, borderRadius: 9, overflow: "hidden", cursor: "zoom-in", background: "none", transition: "border-color 120ms" }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" style={{ width: 60, height: 60, objectFit: "cover", display: "block" }} />
-                  </button>
-                ))}
+            {imgs.length > 1 && (
+              <Section title="Photos" aside={String(imgs.length)}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+                  {imgs.map((url, i) => (
+                    <button
+                      key={url + i}
+                      onClick={() => { setPhotoIdx(i); setLightboxOpen(true); }}
+                      aria-label={`Photo ${i + 1} of ${imgs.length}`}
+                      style={{ padding: 0, border: 0, borderRadius: 10, overflow: "hidden", cursor: "zoom-in", background: "var(--surface-alt)", aspectRatio: "1" }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                    </button>
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {post && (
+              <LinkRow href={`/p/${post.id}`}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>Your post</div>
+                  <div style={{ fontSize: 14, color: "var(--ink-mute)" }}>
+                    {[VIS_LABELS[post.visibility] ?? post.visibility, plural(post.like_count, "like"), plural(post.comment_count, "comment")].join(" · ")}
+                  </div>
+                </div>
+              </LinkRow>
+            )}
+
+            <LinkRow href={`/park/${entry.park_code}`}>
+              <ParkStamp
+                parkCode={entry.park_code}
+                name={parkName}
+                states={entry.states ?? ""}
+                colorIdx={parkStampColorIdx(entry.park_code)}
+                size={56}
+                idSuffix="-entry"
+                customGlyph={entry.stamp_glyph ?? null}
+                dark={dark}
+              />
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>{parkName}</div>
+                {entry.states && <div style={{ fontSize: 14, color: "var(--ink-mute)" }}>{stateLabel(entry.states)}</div>}
               </div>
-            </div>
-          )}
+            </LinkRow>
+
+            {entry.created_at && (
+              <div style={{ fontSize: 13, color: "var(--ink-mute)", padding: "2px 4px 0" }}>Logged {fmtDate(entry.created_at)}</div>
+            )}
+          </div>
         </div>
 
-        {/* ── Footer: edit / delete ── */}
-        <div style={{ padding: "12px 20px", borderTop: "0.5px solid var(--hairline-soft)", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, gap: 8 }}>
-
+        {/* Edit and delete stay in reach while the entry scrolls. */}
+        <div style={{ padding: "12px 20px", borderTop: "0.5px solid var(--hairline)", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, gap: 8, background: "var(--bg)" }}>
           {confirmDelete ? (
             <>
-              <span style={{ fontSize: 13, color: "var(--ink-soft)", fontWeight: 500 }}>Delete this entry?</span>
+              <span style={{ fontSize: 14, color: "var(--ink-soft)", fontWeight: 600 }}>Delete this entry? This can&rsquo;t be undone.</span>
               <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={() => setConfirmDelete(false)} style={{ padding: "7px 14px", borderRadius: 9, border: "0.5px solid var(--hairline)", background: "transparent", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "var(--ink-soft)", fontFamily: "inherit" }}>
+                <button onClick={() => setConfirmDelete(false)} style={{ padding: "9px 16px", borderRadius: 12, border: "0.5px solid var(--hairline)", background: "transparent", cursor: "pointer", fontSize: 14, fontWeight: 600, color: "var(--ink-soft)", fontFamily: "inherit" }}>
                   Cancel
                 </button>
-                <button onClick={handleDelete} disabled={deleting} style={{ padding: "7px 14px", borderRadius: 9, border: 0, background: "#C04040", color: "#FFFBF1", cursor: deleting ? "default" : "pointer", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", opacity: deleting ? 0.7 : 1 }}>
+                <button onClick={handleDelete} disabled={deleting} style={{ padding: "9px 16px", borderRadius: 12, border: 0, background: "#C0392B", color: "#FFFBF1", cursor: deleting ? "default" : "pointer", fontSize: 14, fontWeight: 700, fontFamily: "inherit", opacity: deleting ? 0.7 : 1 }}>
                   {deleting ? "Deleting…" : "Delete"}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <button
-                onClick={() => setConfirmDelete(true)}
-                style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, border: "0.5px solid var(--hairline)", background: "transparent", cursor: "pointer", fontSize: 12.5, fontWeight: 600, color: "var(--ink-mute)", fontFamily: "inherit" }}
-              >
-                <Trash2 style={{ width: 13, height: 13 }} strokeWidth={2} /> Delete
+              <button onClick={() => setConfirmDelete(true)} style={{ padding: "9px 4px", border: 0, background: "transparent", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "#C0392B", fontFamily: "inherit" }}>
+                Delete entry
               </button>
-              <button
-                onClick={onEdit}
-                style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 9, border: 0, background: "var(--primary)", color: "#FFFBF1", cursor: "pointer", fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}
-              >
-                <Pencil style={{ width: 13, height: 13 }} strokeWidth={2.2} /> Edit entry
-              </button>
+              <div style={{ display: "flex", gap: 8 }}>
+                {post === null && (
+                  <button onClick={onShare} style={{ padding: "9px 16px", borderRadius: 12, border: "0.5px solid var(--hairline)", background: "var(--surface)", cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--ink)", fontFamily: "inherit" }}>
+                    Share as a post
+                  </button>
+                )}
+                <button onClick={onEdit} style={{ padding: "9px 18px", borderRadius: 12, border: 0, background: "var(--primary)", color: "#FFFBF1", cursor: "pointer", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>
+                  Edit entry
+                </button>
+              </div>
             </>
           )}
         </div>
@@ -625,8 +689,8 @@ export default function JournalPage() {
 
   // ── Open edit modal ──
   // The dialog loads the whole visit itself.
-  const openEdit = useCallback((entry: JournalEntry) => {
-    setLogVisitDraft({ visitId: entry.id, parkCode: entry.park_code });
+  const openEdit = useCallback((entry: JournalEntry, shareAsPost = false) => {
+    setLogVisitDraft({ visitId: entry.id, parkCode: entry.park_code, ...(shareAsPost ? { shareAsPost: true } : {}) });
     setLogVisitOpen(true);
     setSelected(null);
   }, []);
@@ -691,7 +755,7 @@ export default function JournalPage() {
             {years.length > 1 && (
               <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
                 {[null, ...years].map(y => (
-                  <button key={y ?? "all"} onClick={() => setYearFilter(y)} style={{ padding: "7px 11px", borderRadius: 9, border: `0.5px solid ${yearFilter === y ? "var(--primary)" : "var(--hairline)"}`, background: yearFilter === y ? "var(--primary)" : "var(--surface)", color: yearFilter === y ? "#FFFBF1" : "var(--ink-soft)", ...mono, fontSize: 10.5, fontWeight: 700, cursor: "pointer", letterSpacing: 0.4 }}>
+                  <button key={y ?? "all"} onClick={() => setYearFilter(y)} style={{ padding: "7px 11px", borderRadius: 9, border: `0.5px solid ${yearFilter === y ? "var(--primary)" : "var(--hairline)"}`, background: yearFilter === y ? "var(--primary)" : "var(--surface)", color: yearFilter === y ? "#FFFBF1" : "var(--ink-soft)", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
                     {y ?? "All"}
                   </button>
                 ))}
@@ -752,6 +816,7 @@ export default function JournalPage() {
           entry={selected}
           onClose={() => setSelected(null)}
           onEdit={() => openEdit(selected)}
+          onShare={() => openEdit(selected, true)}
           onDelete={handleDelete}
         />
       )}

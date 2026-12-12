@@ -29,7 +29,7 @@ import { openLogVisit } from "@/lib/logVisit.client";
 // Deterministic 0-4 index into the stamp ink palette, hashed from park_code —
 // mirrors parkGradient's hash so a given park's stamp color stays stable
 // without needing a list-position colorIdx (there's no list here, just one post).
-function parkStampColorIdx(code: string): number {
+export function parkStampColorIdx(code: string): number {
   return code.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
 }
 
@@ -1045,9 +1045,9 @@ const WEATHER_LABELS: Record<string, string> = {
 const WOULD_RETURN_LABELS: Record<string, string> = {
   yes: "Would go back", maybe: "Might go back", no: "Wouldn't go back",
 };
-const CROWD_LABELS = ["Empty", "Quiet", "Moderate", "Busy", "Packed"];
-const DIFF_LABELS  = ["Easy", "Light", "Moderate", "Hard", "Strenuous"];
-const STAR = "#C49A28";
+export const CROWD_LABELS = ["Empty", "Quiet", "Moderate", "Busy", "Packed"];
+export const DIFF_LABELS  = ["Easy", "Light", "Moderate", "Hard", "Strenuous"];
+export const STAR = "#C49A28";
 
 /** "Jun 12" this year, "Jun 12, 2024" otherwise; "June 2023" or "2023" when rough. */
 function stripDate(iso: string, precision: "day" | "month" | "year" = "day") {
@@ -1127,7 +1127,7 @@ function VisitFacts({ post }: { post: FeedPost }) {
   );
 }
 
-const WEATHER_CHIPS: Record<string, { label: string; Icon: typeof Sun }> = {
+export const WEATHER_CHIPS: Record<string, { label: string; Icon: typeof Sun }> = {
   clear: { label: "Clear", Icon: Sun }, partly: { label: "Partly cloudy", Icon: CloudSun },
   cloudy: { label: "Cloudy", Icon: Cloud }, rain: { label: "Rain", Icon: CloudRain },
   storm: { label: "Storms", Icon: CloudLightning }, snow: { label: "Snow", Icon: Snowflake },
@@ -1162,7 +1162,7 @@ function VisitChips({ post }: { post: FeedPost }) {
   );
 }
 
-function Meter({ label, value, labels, color }: { label: string; value: number; labels: string[]; color: string }) {
+export function Meter({ label, value, labels, color }: { label: string; value: number; labels: string[]; color: string }) {
   const n = Math.max(1, Math.min(5, Math.round(value)));
   return (
     <span role="img" aria-label={`${label}: ${labels[n - 1]}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13, whiteSpace: "nowrap" }}>
