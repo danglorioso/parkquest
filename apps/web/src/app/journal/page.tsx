@@ -564,7 +564,7 @@ function EntryDetail({
         <div style={{ padding: "12px 20px", borderTop: "0.5px solid var(--hairline)", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0, gap: 8, background: "var(--bg)" }}>
           {confirmDelete ? (
             <>
-              <span style={{ fontSize: 14, color: "var(--ink-soft)", fontWeight: 600 }}>Delete this entry? This can&rsquo;t be undone.</span>
+              <span style={{ fontSize: 14, color: "var(--ink-soft)", fontWeight: 600 }}>Delete this visit? This can&rsquo;t be undone.</span>
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => setConfirmDelete(false)} style={{ padding: "9px 16px", borderRadius: 12, border: "0.5px solid var(--hairline)", background: "transparent", cursor: "pointer", fontSize: 14, fontWeight: 600, color: "var(--ink-soft)", fontFamily: "inherit" }}>
                   Cancel
@@ -577,7 +577,7 @@ function EntryDetail({
           ) : (
             <>
               <button onClick={() => setConfirmDelete(true)} style={{ padding: "9px 4px", border: 0, background: "transparent", cursor: "pointer", fontSize: 15, fontWeight: 700, color: "#C0392B", fontFamily: "inherit" }}>
-                Delete entry
+                Delete visit
               </button>
               <div style={{ display: "flex", gap: 8 }}>
                 {post === null && (
@@ -586,7 +586,7 @@ function EntryDetail({
                   </button>
                 )}
                 <button onClick={onEdit} style={{ padding: "9px 18px", borderRadius: 12, border: 0, background: "var(--primary)", color: "#FFFBF1", cursor: "pointer", fontSize: 14, fontWeight: 700, fontFamily: "inherit" }}>
-                  Edit entry
+                  Edit visit
                 </button>
               </div>
             </>
@@ -614,10 +614,10 @@ function EmptyState({ filtered }: { filtered: boolean }) {
         <PenLine style={{ width: 22, height: 22, color: "var(--ink-mute)" }} strokeWidth={1.8} />
       </div>
       <div style={{ fontWeight: 800, fontSize: 17, color: "var(--ink)", letterSpacing: -0.2 }}>
-        {filtered ? "No matching entries" : "No journal entries yet"}
+        {filtered ? "No matching visits" : "No visits yet"}
       </div>
       <div style={{ fontSize: 13, color: "var(--ink-mute)", maxWidth: 260, lineHeight: 1.5 }}>
-        {filtered ? "Try adjusting your search or filters." : "Each visit you log becomes an entry here."}
+        {filtered ? "Try adjusting your search or filters." : "Each visit you log shows up here."}
       </div>
     </div>
   );
@@ -725,7 +725,7 @@ export default function JournalPage() {
               <div style={{ fontWeight: 800, fontSize: 32, color: "var(--ink)", letterSpacing: -0.7, lineHeight: 1 }}>Journal</div>
               {!loading && (
                 <div style={{ fontSize: 13.5, color: "var(--ink-mute)", marginTop: 6 }}>
-                  <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{entries.length}</strong> {entries.length === 1 ? "entry" : "entries"}
+                  <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{entries.length}</strong> {entries.length === 1 ? "visit" : "visits"}
                   {totalPhotos > 0 && <> · <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{totalPhotos}</strong> {totalPhotos === 1 ? "photo" : "photos"}</>}
                   {years.length > 0 && <> · spanning <strong style={{ color: "var(--ink)", fontWeight: 700 }}>{years.length}</strong> {years.length === 1 ? "year" : "years"}</>}
                 </div>

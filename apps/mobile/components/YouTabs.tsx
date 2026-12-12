@@ -216,8 +216,8 @@ export function YouTabs({
           ) : entries.length === 0 ? (
             <EmptyState
               icon="journal-outline"
-              title="No journal entries yet"
-              subtitle="Each visit you log becomes an entry here."
+              title="No visits yet"
+              subtitle="Each visit you log shows up here."
               action={{ label: 'Log a visit', onPress: () => router.push('/(modals)/log-visit' as never) }}
             />
           ) : (
@@ -238,7 +238,7 @@ export function YouTabs({
                 activeOpacity={0.6}
               >
                 <Text style={[styles.seeAllText, { color: T.primary }]}>
-                  {entries.length > JOURNAL_PREVIEW ? `See all ${entries.length} entries` : 'Search and sort entries'}
+                  {entries.length > JOURNAL_PREVIEW ? `See all ${entries.length} visits` : 'Search and sort visits'}
                 </Text>
                 <Ionicons name="chevron-forward" size={15} color={T.primary} />
               </TouchableOpacity>

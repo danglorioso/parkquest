@@ -97,7 +97,7 @@ export default function JournalScreen() {
       {/* Page header */}
       <View style={styles.pageHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={styles.title}>Visits</Text>
+          <Text style={styles.title}>Journal</Text>
           <MenuView
             onOpenMenu={() => setShowViewMenu(true)}
             onCloseMenu={() => setShowViewMenu(false)}
@@ -123,7 +123,7 @@ export default function JournalScreen() {
         {!loading && (
           <Text style={styles.subtitle}>
             <Text style={{ fontWeight: '700', color: C.ink }}>{entries.length}</Text>
-            {' '}{entries.length === 1 ? 'entry' : 'entries'}
+            {' '}{entries.length === 1 ? 'visit' : 'visits'}
             {totalPhotos > 0 ? <> · <Text style={{ fontWeight: '700', color: C.ink }}>{totalPhotos}</Text> {totalPhotos === 1 ? 'photo' : 'photos'}</> : null}
             {years.length > 0 ? <> · spanning <Text style={{ fontWeight: '700', color: C.ink }}>{years.length}</Text> {years.length === 1 ? 'year' : 'years'}</> : null}
           </Text>
@@ -201,7 +201,7 @@ export default function JournalScreen() {
             <Ionicons name="journal-outline" size={22} color={C.inkMute} />
           </View>
           <Text style={styles.emptyTitle}>
-            {entries.length === 0 ? 'No visits yet' : 'No matching entries'}
+            {entries.length === 0 ? 'No visits yet' : 'No matching visits'}
           </Text>
           <Text style={styles.emptySub}>
             {entries.length === 0

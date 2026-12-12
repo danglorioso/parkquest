@@ -267,7 +267,7 @@ export default function JournalEntryScreen() {
   function confirmDelete() {
     if (!entry) return;
     Alert.alert(
-      'Delete entry',
+      'Delete visit',
       `Delete your ${entry.park_name ?? entry.park_code} visit? This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -279,7 +279,7 @@ export default function JournalEntryScreen() {
               { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
             );
             if (res.ok) router.back();
-            else Alert.alert('Delete failed', 'Could not delete entry.');
+            else Alert.alert('Delete failed', 'Could not delete this visit.');
           },
         },
       ],
@@ -318,7 +318,7 @@ export default function JournalEntryScreen() {
         <Stack.Screen options={{ title: 'Not found', headerShown: true }} />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="journal-outline" size={40} color={C.inkMute} />
-          <Text style={{ fontSize: 16, color: C.inkMute }}>Entry not found</Text>
+          <Text style={{ fontSize: 16, color: C.inkMute }}>Visit not found</Text>
           <TouchableOpacity onPress={() => router.back()} style={s.ctaBtn}>
             <Text style={s.ctaBtnText}>Go back</Text>
           </TouchableOpacity>
@@ -527,10 +527,10 @@ export default function JournalEntryScreen() {
 
           <View style={s.footer}>
             <TouchableOpacity onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
-              <Text style={[s.footerText, { color: T.primary }]}>Edit entry</Text>
+              <Text style={[s.footerText, { color: T.primary }]}>Edit visit</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
-              <Text style={[s.footerText, { color: DANGER }]}>Delete entry</Text>
+              <Text style={[s.footerText, { color: DANGER }]}>Delete visit</Text>
             </TouchableOpacity>
           </View>
           {loggedOn ? <Text style={s.logged}>Logged {loggedOn}</Text> : null}

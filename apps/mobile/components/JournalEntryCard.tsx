@@ -25,7 +25,7 @@ export function confirmDeleteJournalEntry(
   onDeleted: () => void,
 ) {
   Alert.alert(
-    'Delete entry',
+    'Delete visit',
     `Delete your ${entry.park_name ?? entry.park_code} visit? This cannot be undone.`,
     [
       { text: 'Cancel', style: 'cancel' },
@@ -39,7 +39,7 @@ export function confirmDeleteJournalEntry(
             { method: 'DELETE', headers: { Authorization: `Bearer ${tok}` } },
           );
           if (res.ok) onDeleted();
-          else Alert.alert('Delete failed', 'Could not delete entry.');
+          else Alert.alert('Delete failed', 'Could not delete this visit.');
         },
       },
     ],
@@ -208,8 +208,8 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
             else if (nativeEvent.event === 'delete') onDelete();
           }}
           actions={[
-            { id: 'edit', title: 'Edit entry', image: 'pencil' },
-            { id: 'delete', title: 'Delete entry', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
+            { id: 'edit', title: 'Edit visit', image: 'pencil' },
+            { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
           <GlassButton style={styles.entryMenuBtn} hitSlop={8} radius={12} fallbackColor={colorStr(C.surface)}>
@@ -286,8 +286,8 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
             else if (nativeEvent.event === 'delete') onDelete();
           }}
           actions={[
-            { id: 'edit', title: 'Edit entry', image: 'pencil' },
-            { id: 'delete', title: 'Delete entry', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
+            { id: 'edit', title: 'Edit visit', image: 'pencil' },
+            { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
           <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)">

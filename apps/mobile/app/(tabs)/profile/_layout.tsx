@@ -17,9 +17,9 @@ export default function ProfileStackLayout() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="badges"   options={{ title: 'Badges' }} />
         {/* Route/folder name (journal/*) is unchanged internally — this is a
-            user-facing rename only ("Journal" → "Visits"). */}
-        <Stack.Screen name="journal/index" options={{ title: 'Visits' }} />
-        <Stack.Screen name="journal/[id]" options={{ headerBackTitle: 'Visits' }} />
+            user-facing name: "Journal", each entry in it a visit (Dan, Dec 12). */}
+        <Stack.Screen name="journal/index" options={{ title: 'Journal' }} />
+        <Stack.Screen name="journal/[id]" options={{ headerBackTitle: 'Journal' }} />
         {/* Plain default back — arrow only, no label. headerBackTitle: '' falls
             back to the previous screen's route name ("index") instead of
             hiding the label, so this needs headerBackButtonDisplayMode
