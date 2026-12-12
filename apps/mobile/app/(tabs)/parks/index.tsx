@@ -1,5 +1,5 @@
 import {
-  Animated, DeviceEventEmitter, Dimensions, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
+  Animated, DeviceEventEmitter, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
@@ -38,9 +38,7 @@ import { GlassButton } from '@/components/GlassButton';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const CARD_GAP = 14;
-const SCREEN_W = Dimensions.get('window').width;
 const H_PAD = 16;
-const CARD_W = (SCREEN_W - H_PAD * 2 - CARD_GAP) / 2;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -122,7 +120,7 @@ async function apiFetch<T>(path: string, token: string): Promise<T> {
 function SkeletonCard() {
   const [g1, g2] = ['#1F3D2E', '#2F7A4A'];
   return (
-    <View style={[styles.card, { width: CARD_W }]}>
+    <View style={[styles.card, { flex: 1 }]}>
       <View style={[styles.cardImg, { backgroundColor: g1 }]} />
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 7 }}>
         <View style={{ width: 40, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
@@ -178,7 +176,7 @@ function ParkCard({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
       } as never)}
-      style={[styles.card, { width: CARD_W }]}
+      style={[styles.card, { flex: 1 }]}
       activeOpacity={0.85}
     >
       <View style={[styles.cardImg, { backgroundColor: g1 }]}>
@@ -255,7 +253,7 @@ function ParkCardRow({
             priority={imagePriority(startIndex + 1)}
           />
         )
-        : <View style={{ width: CARD_W }} />
+        : <View style={{ flex: 1 }} />
       }
     </View>
   );
@@ -763,7 +761,10 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const exploreRail = useExploreRail();
   const mainColumnW = contentW - EXPLORE_RAIL_W;
   const [railTop, setRailTop] = useState(0);
+  const railSide = exploreRail && !onlyType;
+  const railRef = useRef<ScrollView>(null);
   useScrollToTop(flatListRef);
+  useScrollToTop(railRef);
 
   const fetchLocation = useCallback(async () => {
     try {
@@ -936,40 +937,15 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       {/* Explore (v3 redesign): the greeting and the top card, then the
           interests check-in, Picked for you and Collections, above the park
           list. The designation pages reuse this screen without them. */}
-      {!onlyType && (exploreRail ? (
-        // iPad, wide enough: the main column, and the rail on the right
-        // (lib/responsive.ts) starting level with the Sixty-Four card.
-        <View style={styles.exploreRow}>
-          {/* Drawn EXPLORE_RAIL_PAD.left wider than it shows, so its cards end
-              20pt before the rail and its sideways rows stop short of it. */}
-          <View style={{ width: mainColumnW, overflow: 'hidden' }}>
-          <ColumnWidthContext.Provider value={mainColumnW + EXPLORE_RAIL_PAD.left}>
-            <View style={{ width: mainColumnW + EXPLORE_RAIL_PAD.left }}>
-              <ExploreTop
-                parks={parks}
-                visits={visits}
-                loaded={!loading}
-                userLocation={userLocation}
-                onHeaderHeight={h => { if (h !== railTop) setRailTop(h); }}
-              />
-              <ExploreSections
-                parks={parks}
-                visits={visits}
-                userLocation={userLocation}
-                primary={primary}
-                onVisitsChanged={() => loadDataRef.current()}
-              />
-              <ExploreFillPassport visits={visits} />
-            </View>
-          </ColumnWidthContext.Provider>
-          </View>
-          <View style={[styles.exploreRail, { paddingTop: railTop + 12 }]}>
-            <ExploreMore parks={parks} visits={visits} rail />
-          </View>
-        </View>
-      ) : (
+      {!onlyType && (
         <>
-          <ExploreTop parks={parks} visits={visits} loaded={!loading} userLocation={userLocation} />
+          <ExploreTop
+            parks={parks}
+            visits={visits}
+            loaded={!loading}
+            userLocation={userLocation}
+            onHeaderHeight={exploreRail ? (h => { if (h !== railTop) setRailTop(h); }) : undefined}
+          />
           <ExploreSections
             parks={parks}
             visits={visits}
@@ -977,9 +953,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
             primary={primary}
             onVisitsChanged={() => loadDataRef.current()}
           />
-          <ExploreMore parks={parks} visits={visits} />
+          {/* With the iPad rail, its sections are in the rail beside the
+              list (below) and only the passport nudge stays here. */}
+          {exploreRail ? <ExploreFillPassport visits={visits} /> : <ExploreMore parks={parks} visits={visits} />}
         </>
-      ))}
+      )}
 
       {/* Page header */}
       <View style={[styles.header, !onlyType && styles.listHeader]}>
@@ -1137,10 +1115,10 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     );
   }
 
-  return (
-    <View style={styles.screen}>
+  const list = (
       <FlatList
         ref={flatListRef}
+        style={railSide ? { width: mainColumnW + EXPLORE_RAIL_PAD.left } : undefined}
         onScroll={e => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
         scrollEventThrottle={32}
         data={rows}
@@ -1174,6 +1152,33 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         windowSize={7}
         maxToRenderPerBatch={8}
       />
+  );
+
+  return (
+    <View style={styles.screen}>
+      {railSide ? (
+        // iPad, wide enough (lib/responsive.ts), as on the web: the list, All
+        // parks included, is the main column, and the rail beside it scrolls
+        // on its own, so a short column never leaves a gap above All parks.
+        <View style={styles.exploreRow}>
+          {/* Drawn EXPLORE_RAIL_PAD.left wider than it shows, so its cards end
+              20pt before the rail's and its sideways rows stop short of it. */}
+          <View style={{ width: mainColumnW, overflow: 'hidden' }}>
+            <ColumnWidthContext.Provider value={mainColumnW + EXPLORE_RAIL_PAD.left}>
+              {list}
+            </ColumnWidthContext.Provider>
+          </View>
+          {/* Starts level with the Sixty-Four card. */}
+          <ScrollView
+            ref={railRef}
+            style={{ width: EXPLORE_RAIL_W }}
+            contentContainerStyle={[styles.exploreRail, { paddingTop: topInset + railTop + 12, paddingBottom: tabBarSpace + 8 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            <ExploreMore parks={parks} visits={visits} rail />
+          </ScrollView>
+        </View>
+      ) : list}
       <TopFade />
     </View>
   );
@@ -1199,8 +1204,8 @@ const styles = StyleSheet.create({
   },
   // Under Explore's top card: a section header, not the page title.
   listHeader: { paddingTop: 22, paddingBottom: 10 },
-  exploreRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  exploreRail: { width: EXPLORE_RAIL_W, paddingLeft: EXPLORE_RAIL_PAD.left, paddingRight: EXPLORE_RAIL_PAD.right },
+  exploreRow: { flex: 1, flexDirection: 'row' },
+  exploreRail: { paddingLeft: EXPLORE_RAIL_PAD.left, paddingRight: EXPLORE_RAIL_PAD.right },
   sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
   title: {
     fontSize: 30,
