@@ -131,7 +131,6 @@ const H_PAD = 16;
 // PARKQUEST under it (6 gap + ~13 text).
 const EMBLEM_RING = 40;
 const EMBLEM_H = EMBLEM_RING + 19;
-const OPEN_TOTALS = ['visits', 'states'] as const;
 // The emblem watermark on the open passport's page.
 const PAGE_MARK = Math.min(320, Math.round(SCREEN_W * 0.78));
 
@@ -661,8 +660,8 @@ export function PassportBackdrop({
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
-            // Only the totals the cover right above doesn't have (Dan, Dec 11).
-            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={OPEN_TOTALS} paper />
+            // All four totals, though the cover above has two of them (Dan, Dec 11).
+            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} paper />
           )}
         </View>
         </Animated.View>
