@@ -334,7 +334,23 @@ function StarRating({ value, onChange, onDragChange }: {
           sheet's own swipe-to-dismiss gesture. */}
       {/* Room to drag around the stars, mostly below them, so Your rating
           sits close above (Dan, Dec 5). */}
-      <View style={{ paddingTop: 4, paddingBottom: 24, paddingHorizontal: 20 }} {...panResponder.panHandlers}>
+      {/* VoiceOver can't drag: it's an adjustable control there, a half star
+          per swipe up or down. A double tap does nothing, rather than landing
+          a touch in the middle of the stars. */}
+      <View
+        style={{ paddingTop: 4, paddingBottom: 24, paddingHorizontal: 20 }}
+        {...panResponder.panHandlers}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Rating"
+        accessibilityValue={{ text: value > 0 ? `${value} out of 5, ${HALF_LABELS[value]}` : 'Not rated' }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={e => {
+          const step = e.nativeEvent.actionName === 'increment' ? 0.5 : e.nativeEvent.actionName === 'decrement' ? -0.5 : 0;
+          if (step) change(Math.min(5, Math.max(0, value + step)));
+        }}
+        onAccessibilityTap={() => {}}
+      >
         <View
           ref={r => {
             if (r) r.measure((_x, _y, _w, _h, px) => { containerX.current = px; });
@@ -365,8 +381,10 @@ const SLIDER_TRACK_H = 12;
 // and springing back on every snap.
 const SLIDER_SPRING = { damping: 22, stiffness: 260, overshootClamping: true };
 
-function ScaleRow({ value, onChange, labels, onDragChange, color }: {
+function ScaleRow({ value, onChange, labels, a11yLabel, onDragChange, color }: {
   value: number; onChange: (v: number) => void; labels: string[];
+  /** What VoiceOver calls the control ("Crowds", "Trail"). */
+  a11yLabel: string;
   /** Fill and thumb color: gold for crowd, visited green for trail (v3.1 §3.1.1). */
   color?: ColorValue;
   // See StarRating — reports active-drag state so the parent sheet can disable its
@@ -490,7 +508,22 @@ function ScaleRow({ value, onChange, labels, onDragChange, color }: {
     // comment on the same pattern: it's the starting margin, not exact
     // touch-to-thumb precision, that keeps a wobbly drag from being grabbed by
     // the sheet's own swipe-to-dismiss gesture instead.
-    <View style={{ paddingHorizontal: 16, paddingVertical: 28 }} {...panResponder.panHandlers}>
+    // VoiceOver: an adjustable control, a step per swipe up or down, and down
+    // from the first step clears it (see StarRating).
+    <View
+      style={{ paddingHorizontal: 16, paddingVertical: 28 }}
+      {...panResponder.panHandlers}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={a11yLabel}
+      accessibilityValue={{ text: value > 0 ? labels[value - 1] : 'Not set' }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={e => {
+        const step = e.nativeEvent.actionName === 'increment' ? 1 : e.nativeEvent.actionName === 'decrement' ? -1 : 0;
+        if (step) change(Math.min(steps, Math.max(0, value + step)));
+      }}
+      onAccessibilityTap={() => {}}
+    >
       <View
         ref={r => { if (r) r.measure((_x, _y, _w, _h, px) => { containerX.current = px; }); }}
         onLayout={e => {
@@ -1725,7 +1758,7 @@ function StepCrowd({ draft, set, onSliderDragChange }: {
       title="How crowded was it?"
       subtitle={v > 0 ? CROWD_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} onDragChange={onSliderDragChange} color={C.bucket} />
+      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} a11yLabel="How crowded it was" onDragChange={onSliderDragChange} color={C.bucket} />
     </HeroSlide>
   );
 }
@@ -1745,7 +1778,7 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
       title="How tough was the trail?"
       subtitle={v > 0 ? DIFF_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} onDragChange={onSliderDragChange} color={C.visited} />
+      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} a11yLabel="How tough the trail was" onDragChange={onSliderDragChange} color={C.visited} />
 
       {/* Trail GPX import lives here rather than on Where & when — it pairs
           naturally with rating the trail's difficulty. See lib/gpx.ts. */}
