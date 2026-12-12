@@ -3,11 +3,10 @@ import {
   useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Stack, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
-import { AdminMenu } from '@/components/AdminMenu';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { ADMIN_RANGES, setAdminRange, type AdminRange } from '@/lib/adminPages';
 
@@ -183,7 +182,6 @@ export function AdminScreen({ children, refreshing, onRefresh, loading, error }:
 }) {
   return (
     <>
-      <Stack.Screen options={{ headerRight: () => <AdminMenu /> }} />
       <View style={st.screen}>
         <AdminBar />
         <ScrollView

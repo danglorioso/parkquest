@@ -291,34 +291,6 @@ function RootStack() {
         name="admin/index"
         options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Profile' }}
       />
-      <Stack.Screen
-        name="admin/activity"
-        options={{ ...HEADER, title: 'Activity', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/reports"
-        options={{ ...HEADER, title: 'Reports', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/users"
-        options={{ ...HEADER, title: 'Users', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/posts"
-        options={{ ...HEADER, title: 'Posts', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/visits"
-        options={{ ...HEADER, title: 'Visits', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/badges"
-        options={{ ...HEADER, title: 'Badges', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/parks"
-        options={{ ...HEADER, title: 'Parks', headerBackTitle: 'Admin' }}
-      />
     </Stack>
   );
 }

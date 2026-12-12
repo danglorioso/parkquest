@@ -1,42 +1,28 @@
 import { TouchableOpacity } from 'react-native';
-import { useRouter, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { useColors } from '@/lib/palette';
+import { SECTIONS, isSection, type AdminSection } from '@/components/admin/AdminNav';
 
-// The web admin's sidebar (components/admin/nav.ts) as a native
-// dropdown menu: the same screens the app has, in the same order, with a
-// checkmark on whichever one is open.
-const ITEMS: { path: string; label: string; icon: string }[] = [
-  { path: '/admin',          label: 'Dashboard', icon: 'square.grid.2x2' },
-  { path: '/admin/activity', label: 'Activity',  icon: 'waveform.path.ecg' },
-  { path: '/admin/parks',    label: 'Parks',     icon: 'tree' },
-  { path: '/admin/posts',    label: 'Posts',     icon: 'photo' },
-  { path: '/admin/users',    label: 'Users',     icon: 'person.2' },
-  { path: '/admin/badges',   label: 'Badges',    icon: 'rosette' },
-  { path: '/admin/visits',   label: 'Visits',    icon: 'mappin.and.ellipse' },
-  { path: '/admin/reports',  label: 'Reports',   icon: 'flag' },
-];
-
-export function AdminMenu() {
-  const router = useRouter();
-  const pathname = usePathname();
+// The web admin's sidebar as a native dropdown menu: the admin sections in the
+// same order, with a checkmark on the open one. Picking one swaps the admin
+// screen's section in place (see components/admin/AdminNav.tsx).
+export function AdminMenu({ value, onChange }: { value: AdminSection; onChange: (s: AdminSection) => void }) {
   const T = useColors();
 
   return (
     <MenuView
       onPressAction={({ nativeEvent }) => {
-        router.navigate(nativeEvent.event as never);
+        if (isSection(nativeEvent.event)) onChange(nativeEvent.event);
       }}
-      actions={ITEMS.map(item => ({
-        id: item.path,
+      actions={SECTIONS.map(item => ({
+        id: item.key,
         title: item.label,
         image: item.icon,
         // Explicit imageColor — the menu lib's new-arch bridge tints unset
         // icons transparent (see the same note on the parks-tab view toggle).
         imageColor: T.primary,
-        state: pathname === item.path ? 'on' : 'off',
-        attributes: { disabled: pathname === item.path },
+        state: value === item.key ? 'on' : 'off',
       }))}
     >
       <TouchableOpacity

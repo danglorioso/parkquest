@@ -20,7 +20,7 @@ const TILES: { key: string; label: string }[] = [
   { key: 'joined', label: 'New members' },
 ];
 
-export default function AdminActivityScreen() {
+export default function Activity() {
   const range = useAdminRange();
   const [type, setType] = useState('all');
   const res = useAdminPaged(

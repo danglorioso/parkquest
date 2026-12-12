@@ -29,7 +29,7 @@ const MATCH: Record<Filter, (b: AdminBadge) => boolean> = {
 
 const FAMILY_LABEL: Record<string, string> = { forest: 'Forest', canyon: 'Canyon', glacier: 'Glacier', gold: 'Gold', ember: 'Ember', legend: 'Legend' };
 
-export default function AdminBadgesScreen() {
+export default function Badges() {
   const range = useAdminRange();
   const res = useAdminData(tok => getAdminPage(tok, 'badges', range), [range]);
   const [filter, setFilter] = useState<Filter>('all');

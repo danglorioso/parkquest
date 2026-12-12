@@ -48,7 +48,7 @@ const matches = (u: AdminUser, f: Filter) => (f === 'all' ? true : f === 'privat
 
 const PAGE = 40;
 
-export default function AdminUsersScreen() {
+export default function Users() {
   const router = useRouter();
   const T = useColors();
   const range = useAdminRange();

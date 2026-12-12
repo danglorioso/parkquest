@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr } from '@/lib/palette';
 import type { ActivityEvent, ActivityType, LatestEvent } from '@/lib/adminPages';
+import { useAdminLink } from '@/components/admin/AdminNav';
 import { BAD, Row, dayHeading, etTime, fmt, listOf, st, todayET } from '@/components/admin/AdminKit';
 
 // The admin activity log's rows (v3 redesign, item 58), after the web's
@@ -143,7 +144,7 @@ function target(g: ActivityEvent[]): string | null {
 
 /** One folded row: the sentence, then the park and the time. */
 export function ActivityRow({ g, first, when = 'time' }: { g: ActivityEvent[]; first: boolean; when?: 'time' | 'ago' }) {
-  const router = useRouter();
+  const link = useAdminLink();
   const e = g[0];
   const lead = g.find(x => x.type === 'visit') ?? e;
   const href = target(g);
@@ -158,7 +159,7 @@ export function ActivityRow({ g, first, when = 'time' }: { g: ActivityEvent[]; f
     time,
   ].filter(Boolean).join(' · ');
   return (
-    <Row first={first} onPress={href ? () => router.push(href as never) : undefined} style={{ alignItems: 'flex-start' }}>
+    <Row first={first} onPress={href ? () => link(href) : undefined} style={{ alignItems: 'flex-start' }}>
       <Ionicons
         name={ICON[lead.type]} size={17} style={{ marginTop: 2 }}
         color={colorStr(lead.type === 'report' ? BAD : C.inkMute)}

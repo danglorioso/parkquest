@@ -43,7 +43,7 @@ function batches(visits: AdminVisit[]): AdminVisit[][] {
   return out;
 }
 
-export default function AdminVisitsScreen() {
+export default function Visits() {
   const range = useAdminRange();
   const [filter, setFilter] = useState<VisitFilter>('all');
   const res = useAdminPaged(

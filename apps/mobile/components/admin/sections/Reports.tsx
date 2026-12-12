@@ -31,7 +31,7 @@ function duration(hours: number) {
 
 const kind = (t: string) => (t === 'user' ? 'Profile' : t === 'post' ? 'Post' : 'Comment');
 
-export default function AdminReportsScreen() {
+export default function Reports() {
   const range = useAdminRange();
   const [status, setStatus] = useState<Status>('open');
   const sum = useAdminData(tok => getAdminPage(tok, 'reports', range), [range]);

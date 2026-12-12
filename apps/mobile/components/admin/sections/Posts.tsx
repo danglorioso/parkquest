@@ -9,12 +9,14 @@ import {
   AdminScreen, BAD, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
   dayLabel, fmt, st, useAdminPaged, useIsWide,
 } from '@/components/admin/AdminKit';
+import { useAdminLink } from '@/components/admin/AdminNav';
 
 // The app's admin posts (v3 redesign, item 58), on the web admin's data
 // (/api/admin/pages/posts): everything shared in the range, newest first.
 
-export default function AdminPostsScreen() {
+export default function Posts() {
   const router = useRouter();
+  const link = useAdminLink();
   const range = useAdminRange();
   const [filter, setFilter] = useState<PostFilter>('all');
   const res = useAdminPaged(
@@ -37,7 +39,7 @@ export default function AdminPostsScreen() {
             <Tile label="People posting" value={fmt(d.tiles.posters.cur)} compare={<Comparison {...d.tiles.posters} priorLabel={b.priorLabel} fallback={since} />} />
             <Tile label="Likes" value={fmt(d.tiles.likes.cur)} compare={<Comparison {...d.tiles.likes} priorLabel={b.priorLabel} fallback={since} />} />
             <Tile label="Comments" value={fmt(d.tiles.comments.cur)} compare={<Comparison {...d.tiles.comments} priorLabel={b.priorLabel} fallback={since} />} />
-            <Tile label="Reported, open" value={fmt(d.openReported)} onPress={d.openReported ? () => router.push('/admin/reports' as never) : undefined}
+            <Tile label="Reported, open" value={fmt(d.openReported)} onPress={d.openReported ? () => link('/admin/reports') : undefined}
               compare={<Text style={[st.compareMute, d.openReported > 0 && { color: BAD, fontWeight: '600' }]}>{d.openReported ? 'Waiting in Reports' : 'All clear'}</Text>} />
           </TileGrid>
 

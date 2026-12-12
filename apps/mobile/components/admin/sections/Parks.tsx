@@ -64,7 +64,7 @@ const word = (labels: string[], v: number) => labels[Math.min(5, Math.max(1, Mat
 
 const PAGE = 50;
 
-export default function AdminParksScreen() {
+export default function Parks() {
   const router = useRouter();
   const range = useAdminRange();
   const res = useAdminData(tok => getAdminPage(tok, 'parks', range), [range]);
