@@ -94,6 +94,53 @@ export function FindAParkButton({ onClick }: { onClick: () => void }) {
 
 export interface StatusChoice { key: string; label: string; count: number; dot: string }
 
+/**
+ * The status filter at the top left (design, Web → Map): one glass bar of
+ * "64 All · 16 Visited · 1 Bucket list · 48 To go", each with its dot, the
+ * chosen one on a lighter segment. The same choice as Map options' Show.
+ * On a narrow screen it scrolls sideways rather than wrapping.
+ */
+export function MapStatusBar({ statuses, status, onStatus }: {
+  statuses: StatusChoice[];
+  status: string;
+  onStatus: (key: string) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Show"
+      className="pq-status-bar"
+      style={{
+        ...glass, height: 40, boxSizing: "border-box", borderRadius: 14, padding: 4,
+        display: "flex", gap: 2, maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none",
+      }}
+    >
+      {statuses.map(s => {
+        const on = s.key === status;
+        return (
+          <button
+            key={s.key}
+            role="radio"
+            aria-checked={on}
+            data-on={on || undefined}
+            onClick={() => { if (!on) onStatus(s.key); }}
+            className="pq-status-seg"
+            style={{
+              display: "flex", alignItems: "center", gap: 7, padding: "0 11px", borderRadius: 10, border: 0, flexShrink: 0,
+              cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap",
+              background: on ? "color-mix(in srgb, var(--ink) 10%, transparent)" : "transparent",
+            }}
+          >
+            <span style={{ width: 9, height: 9, borderRadius: 5, background: s.dot, flexShrink: 0 }} />
+            <span><span style={{ fontVariantNumeric: "tabular-nums" }}>{s.count}</span> {s.label}</span>
+          </button>
+        );
+      })}
+      <style>{`.pq-status-bar::-webkit-scrollbar { display: none } .pq-status-seg:not([data-on]):hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important }`}</style>
+    </div>
+  );
+}
+
 export function MapOptionsPopover({
   statuses, status, onStatus, labelsEnabled, onLabelsEnabled, labelSize, onLabelSize,
 }: {

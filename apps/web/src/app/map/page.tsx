@@ -10,7 +10,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { type FilterStatus } from "@/components/desktop/MapLeftPanel";
 import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
 import { SearchPalette } from "@/components/SearchPalette";
-import { FindAParkButton, MapLegend, MapOptionsPopover, MapShowingMenu } from "@/components/desktop/MapControls";
+import { FindAParkButton, MapLegend, MapOptionsPopover, MapShowingMenu, MapStatusBar, type StatusChoice } from "@/components/desktop/MapControls";
 import { LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
 import { PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
 import { LogVisitModal } from "@/components/LogVisitModal";
@@ -322,6 +322,17 @@ function SignedInMap() {
 
   const bucketListCount = visibleParks.filter(p => p.status === 'bucketList').length;
 
+  // The status choices for the top-left bar and Map options' Show. To go is
+  // every park not yet visited, bucket list included, as the filter shows it
+  // (so the counts add up: 16 visited + 48 to go = 64).
+  const statusChoices: StatusChoice[] = [
+    { key: "all", label: "All", count: visibleParks.length, dot: "var(--ink)" },
+    { key: "visited", label: "Visited", count: visibleParks.filter(p => p.status === "visited").length, dot: "var(--visited)" },
+    { key: "bucketList", label: "Bucket list", count: bucketListCount, dot: "var(--bucket)" },
+    { key: "notVisited", label: "To go", count: visibleParks.filter(p => p.status !== "visited").length, dot: "#A8A29A" },
+  ];
+  const chooseStatus = (k: string) => { setFilterStatus(k as FilterStatus); deselectPark(); };
+
   const filteredParks = filterStatus === 'all'
     ? visibleParks
     : filterStatus === 'notVisited'
@@ -350,14 +361,9 @@ function SignedInMap() {
             rightInset={selectedPark && !isMobile ? PANEL_SPACE + 12 : 16}
             extraControls={
               <MapOptionsPopover
-                statuses={[
-                  { key: "all", label: "All", count: visibleParks.length, dot: "var(--ink)" },
-                  { key: "visited", label: "Visited", count: visibleParks.filter(p => p.status === "visited").length, dot: "var(--visited)" },
-                  { key: "bucketList", label: "Bucket list", count: bucketListCount, dot: "var(--bucket)" },
-                  { key: "notVisited", label: "To go", count: visibleParks.filter(p => p.status === "notVisited").length, dot: "var(--unvisited)" },
-                ]}
+                statuses={statusChoices}
                 status={filterStatus}
-                onStatus={k => { setFilterStatus(k as FilterStatus); deselectPark(); }}
+                onStatus={chooseStatus}
                 labelsEnabled={labelsEnabled}
                 onLabelsEnabled={setLabelsEnabled}
                 labelSize={labelFontSize}
@@ -366,10 +372,12 @@ function SignedInMap() {
             }
           />
 
-          {/* Top left: which designations are on the map, then Find a park
-              (the ⌘K palette, flying to the park it picks). One row, so the
-              two never collide with each other or the park panel. */}
+          {/* Top left: the status filter, which designations are on the map,
+              then Find a park (the ⌘K palette, flying to the park it picks).
+              One row that wraps, so they never collide with each other or the
+              park panel. */}
           <div style={{ position: "absolute", top: 16, left: 16, zIndex: 20, display: "flex", gap: 8, flexWrap: "wrap", maxWidth: selectedPark && !isMobile ? `calc(100% - ${PANEL_SPACE + 32}px)` : "calc(100% - 32px)" }}>
+            <MapStatusBar statuses={statusChoices} status={filterStatus} onStatus={chooseStatus} />
             <MapShowingMenu
               enabled={enabledParkTypes}
               counts={parkTypeCounts}
