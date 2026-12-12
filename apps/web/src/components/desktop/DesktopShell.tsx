@@ -210,6 +210,11 @@ function NavLink({ item, count, onNavigate }: { item: NavItem; count?: number; o
   );
 }
 
+// The app's Log a visit colors (PadSidebar, the iPhone +): a fixed orange,
+// top to bottom, with a light inner top edge and a warm drop shadow.
+const LOG_GRADIENT = "linear-gradient(180deg, #D97A47, #C2602F)";
+const LOG_SHADOW = "inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 14px rgba(197,107,61,0.35)";
+
 function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNavigate }: {
   counts: ShellCounts;
   onLogVisit: () => void;
@@ -223,7 +228,9 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
         .pq-nav-link:not([data-on]):hover, .pq-account-row:hover, .pq-account-row[data-state="open"] {
           background: color-mix(in srgb, var(--primary) 6%, transparent) !important;
         }
+        .pq-log-btn { transition: transform 120ms ease, filter 120ms ease; }
         .pq-log-btn:hover { filter: brightness(1.06); }
+        .pq-log-btn:active { transform: scale(0.97); }
       `}</style>
 
       {/* Search: the same ⌘K palette as everywhere else. */}
@@ -242,19 +249,20 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
         </button>
       </div>
 
-      {/* Log a visit: orange, as on mobile. */}
+      {/* Log a visit: the app's orange pill (iPad sidebar, iPhone +), the same
+          fixed gradient in every palette and in dark mode. */}
       <div style={{ padding: "0 14px 16px" }}>
         <button
           onClick={() => { onNavigate?.(); onLogVisit(); }}
           className="pq-log-btn"
           style={{
-            width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-            background: "var(--accent)", color: "#FFFBF1", fontSize: 14.5, fontWeight: 700,
-            padding: "10px 12px", borderRadius: 12, border: "none", cursor: "pointer",
-            boxShadow: "0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent)", fontFamily: "inherit",
+            width: "100%", height: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            background: LOG_GRADIENT, color: "#FFFBF1", fontSize: 15, fontWeight: 700,
+            padding: "0 14px", borderRadius: 999, border: "none", cursor: "pointer",
+            boxShadow: LOG_SHADOW, fontFamily: "inherit",
           }}
         >
-          <Plus style={{ width: 16, height: 16, flexShrink: 0 }} strokeWidth={2.5} />
+          <Plus style={{ width: 17, height: 17, flexShrink: 0 }} strokeWidth={2.5} />
           Log a visit
         </button>
       </div>
@@ -364,9 +372,9 @@ function MobileHeader({
           onClick={onLogVisit}
           aria-label="Log a visit"
           style={{
-            background: "var(--accent)", color: "#FFFBF1",
-            border: "none", borderRadius: 10,
-            padding: "7px 12px", cursor: "pointer",
+            background: LOG_GRADIENT, color: "#FFFBF1",
+            border: "none", borderRadius: 999, boxShadow: LOG_SHADOW,
+            padding: "7px 13px", cursor: "pointer",
             display: "flex", alignItems: "center", gap: 5,
             fontSize: 13.5, fontWeight: 700, fontFamily: "inherit",
           }}
