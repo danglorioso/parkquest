@@ -8,6 +8,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ExploreHeader, SixtyFourCard } from "@/components/explore/ExploreTop";
 import { ExploreSections, SectionTitle } from "@/components/explore/ExploreSections";
 import { ExploreRail } from "@/components/explore/ExploreRail";
+import { FillPassport } from "@/components/explore/FillPassport";
 import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
 import { ParkCard, CardSkeleton } from "@/components/ParkCard";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
@@ -654,6 +655,7 @@ function ParksPageContent() {
         <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
         <SixtyFourCard parks={parks} visits={visits} />
         <ExploreSections parks={parks} visits={visits} tags={parkTags} />
+        <FillPassport visits={visits} loaded={!loading} />
 
         <div id="all-parks" style={{ marginTop: 34, scrollMarginTop: 20 }}>
           <SectionTitle>All parks</SectionTitle>
