@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
-import { Image as ImageIcon, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { monthPart, rankGreatNow, seasonWord, type GreatNow } from "@parkquest/types";
 import { activeInterests, cachedInterests, loadInterests, onInterestsChange } from "@/lib/interests.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
@@ -20,23 +20,35 @@ import { TeamStar } from "@/components/AdminStar";
 
 let greatCache: GreatNow | null = null;
 
-function RailTitle({ title, right }: { title: string; right?: React.ReactNode }) {
+// Each rail section is one card with its title inside (design, Web → Explore).
+function RailCard({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
-      <h2 style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)", margin: 0 }}>{title}</h2>
-      {right}
-    </div>
+    <section style={card}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, padding: "16px 16px 6px" }}>
+        <h2 style={{ fontSize: 17, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{title}</h2>
+        {right}
+      </div>
+      {children}
+    </section>
   );
 }
 
 const card: React.CSSProperties = {
-  background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, overflow: "hidden",
+  background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 20, overflow: "hidden",
 };
+
+const railLink: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: "var(--visited)", textDecoration: "none", whiteSpace: "nowrap" };
+
+const rowStyle = (i: number): React.CSSProperties => ({
+  display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", textDecoration: "none",
+  borderTop: i ? "0.5px solid var(--hairline)" : "none",
+});
 
 export function ExploreRail({ parks, visits }: { parks: ExplorePark[]; visits: ExploreVisit[] }) {
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
   return (
-    <div style={{ padding: "28px 22px", display: "flex", flexDirection: "column", gap: 28 }}>
+    <div style={{ padding: "28px 20px 28px 0", display: "flex", flexDirection: "column", gap: 16 }}>
+      <style>{`.pq-rail-row { transition: background 120ms } .pq-rail-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
       <GreatNowRail byCode={byCode} />
       <RecentTrips visits={visits} byCode={byCode} />
       <Trending byCode={byCode} />
@@ -66,12 +78,11 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
   const now = new Date();
 
   return (
-    <section>
-      <RailTitle
-        title={`Great in ${monthPart(now)} ${now.toLocaleDateString("en-US", { month: "long" })}`}
-        right={<span style={{ fontSize: 13.5, color: "var(--ink-mute)" }}>This week</span>}
-      />
-      <div style={card}>
+    <RailCard
+      title={`Great in ${monthPart(now)} ${now.toLocaleDateString("en-US", { month: "long" })}`}
+      right={<span style={{ fontSize: 13.5, color: "var(--ink-mute)" }}>This week</span>}
+    >
+      <div style={{ paddingBottom: 6 }}>
         {picks.map((g, i) => {
           const park = byCode.get(g.park_code)!;
           const sub = [seasonWord(g.crowd), fullStateName(park.states.split(",")[0]?.trim())].filter(Boolean).join(" · ");
@@ -80,10 +91,7 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
               key={g.park_code}
               href={`/parks/${g.park_code}`}
               className="pq-rail-row"
-              style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", textDecoration: "none",
-                borderTop: i ? "0.5px solid var(--hairline)" : "none",
-              }}
+              style={rowStyle(i)}
             >
               <div style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", flexShrink: 0, background: parkGradient(g.park_code) }}>
                 {park.image_url && <img src={npsSized(park.image_url, 200)!} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
@@ -97,8 +105,7 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
           );
         })}
       </div>
-      <style>{`.pq-rail-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
-    </section>
+    </RailCard>
   );
 }
 
@@ -106,45 +113,35 @@ function RecentTrips({ visits, byCode }: { visits: ExploreVisit[]; byCode: Map<s
   const recent = useMemo(
     () => visits.filter(v => !v.is_bucket_list && v.visited_date)
       .sort((a, b) => (b.visited_date ?? "").localeCompare(a.visited_date ?? ""))
-      .slice(0, 4),
+      .slice(0, 3),
     [visits],
   );
   if (!recent.length) return null;
   return (
-    <section>
-      <RailTitle
-        title="Your recent trips"
-        right={<Link href="/journal" style={{ fontSize: 14, fontWeight: 700, color: "var(--visited)", textDecoration: "none" }}>Journal</Link>}
-      />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+    <RailCard title="Your recent trips" right={<Link href="/journal" style={railLink}>Open journal →</Link>}>
+      <div style={{ paddingBottom: 6 }}>
         {recent.map((v, i) => {
           const park = byCode.get(v.park_code);
-          const src = v.cover_photo ?? v.photos?.[0] ?? npsSized(park?.image_url, 500);
+          const src = v.cover_photo ?? v.photos?.[0] ?? npsSized(park?.image_url, 200);
           const n = v.photos?.length ?? 0;
+          const line = [fmtDate(v.visited_date, v.visited_date_precision), n ? `${n} ${n === 1 ? "photo" : "photos"}` : null]
+            .filter(Boolean).join(" · ");
           return (
-            <Link key={v.id ?? i} href="/journal" className="pq-lift" style={{ ...card, display: "block", textDecoration: "none" }}>
-              <div style={{ position: "relative", height: 82, background: parkGradient(v.park_code) }}>
+            <Link key={v.id ?? i} href="/journal" className="pq-rail-row" style={rowStyle(i)}>
+              <div style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", flexShrink: 0, background: parkGradient(v.park_code) }}>
                 {src && <img src={src} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-                {n > 0 && (
-                  <span style={{
-                    position: "absolute", left: 8, bottom: 8, display: "flex", alignItems: "center", gap: 3,
-                    padding: "2px 7px", borderRadius: 8, background: "rgba(0,0,0,0.45)", color: "#FFFBF1", fontSize: 12, fontWeight: 700,
-                  }}>
-                    <ImageIcon size={11} strokeWidth={2.2} /> {n}
-                  </span>
-                )}
               </div>
-              <div style={{ padding: "8px 10px 10px" }}>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {park ? shortPark(park.name) : v.park_code}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {park?.name ?? v.park_code}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--ink-mute)" }}>{fmtDate(v.visited_date, v.visited_date_precision)}</div>
+                <div style={{ fontSize: 13, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line}</div>
               </div>
             </Link>
           );
         })}
       </div>
-    </section>
+    </RailCard>
   );
 }
 
@@ -186,17 +183,13 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
   }, [user]);
   if (!posts || posts.length < 2) return null;
   return (
-    <section>
-      <RailTitle
-        title="Trending in the community"
-        right={<Link href="/feed" style={{ fontSize: 14, fontWeight: 700, color: "var(--visited)", textDecoration: "none" }}>Feed</Link>}
-      />
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {posts.map(p => {
+    <RailCard title="Trending in the community" right={<Link href="/feed" style={railLink}>Feed →</Link>}>
+      <div style={{ paddingBottom: 6 }}>
+        {posts.map((p, i) => {
           const name = p.display_name || p.username || "Explorer";
           const park = p.park_code ? byCode.get(p.park_code) : undefined;
           return (
-            <Link key={p.id} href={`/p/${p.id}`} className="pq-lift" style={{ ...card, display: "block", padding: 14, textDecoration: "none" }}>
+            <Link key={p.id} href={`/p/${p.id}`} className="pq-rail-row" style={{ display: "block", padding: "12px 16px", textDecoration: "none", borderTop: i ? "0.5px solid var(--hairline)" : "none" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                 {p.avatar_url ? (
                   <img src={p.avatar_url} alt="" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} />
@@ -218,6 +211,6 @@ function Trending({ byCode }: { byCode: Map<string, ExplorePark> }) {
           );
         })}
       </div>
-    </section>
+    </RailCard>
   );
 }

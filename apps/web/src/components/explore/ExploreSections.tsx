@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
-import { pickParks, parkHook, type Collection } from "@parkquest/types";
+import { Bookmark, X } from "lucide-react";
+import { pickParks, parkHook, parkSuitsInterest, type Collection } from "@parkquest/types";
 import { LineIcon } from "@/components/LineIcon";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -56,6 +56,45 @@ export function ExploreSections({ parks, visits, tags }: {
     [collections, parks, active.join(), visited, bucket, now, tags],
   );
 
+  // The bookmark on each pick, ahead of the server (as in the app).
+  const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
+  const isBucketed = useCallback(
+    (code: string) => bucketOverrides[code] ?? bucket.has(code),
+    [bucketOverrides, bucket],
+  );
+  const toggleBucket = useCallback(async (park: ExplorePark) => {
+    const next = !isBucketed(park.park_code);
+    setBucketOverrides(o => ({ ...o, [park.park_code]: next }));
+    try {
+      const res = next
+        ? await fetch("/api/visits", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ park_code: park.park_code, is_bucket_list: true }),
+          })
+        // Picks are parks you haven't visited, so this removes just the bucket-list row.
+        : await fetch(`/api/visits?park_code=${encodeURIComponent(park.park_code)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      toast(next ? `${shortPark(park.name)} added to your bucket list` : "Removed from your bucket list");
+    } catch {
+      setBucketOverrides(o => ({ ...o, [park.park_code]: !next }));
+      toast("Could not update your bucket list", "error");
+    }
+  }, [isBucketed, toast]);
+
+  // "90% match": the share of your interests a park suits (the park guide's rule).
+  const matchPct = useMemo(() => {
+    if (!active.length || !collections) return (_code: string) => null as number | null;
+    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
+    return (code: string) => {
+      const tagSet = new Set([...(tags?.get(code) ?? [])].map(t => t.toLowerCase()));
+      const hits = active.filter(id => parkSuitsInterest(id, code, bySlug, tagSet)).length;
+      return hits ? Math.round((hits / active.length) * 100) : null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active.join(), collections, tags]);
+  // Everything you haven't been to, for "See all": the All parks list's Not yet filter.
+  const notYet = useMemo(() => parks.filter(p => !visited.has(p.park_code)).length, [parks, visited]);
+
   const showCheckIn = !!interests && interests.saved === null
     && !interests.checkInDismissed && interests.suggested.length > 0;
   const answerCheckIn = async (looksGood: boolean) => {
@@ -99,7 +138,14 @@ export function ExploreSections({ parks, visits, tags }: {
 
       {picks.length > 0 && (
         <section>
-          <SectionTitle>Picked for you</SectionTitle>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+            <SectionTitle>Picked for you</SectionTitle>
+            {notYet > 0 && (
+              <Link href="/parks?status=notVisited#all-parks" style={{ fontSize: 14.5, fontWeight: 700, color: "var(--visited)", textDecoration: "none", whiteSpace: "nowrap" }}>
+                See all {notYet.toLocaleString()} you haven&rsquo;t been to →
+              </Link>
+            )}
+          </div>
           <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 2, marginBottom: 12, display: "flex", gap: 4, minWidth: 0 }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
               {active.length ? `Based on ${basedOnLine(active)}` : "Tailor these to you"}
@@ -111,7 +157,12 @@ export function ExploreSections({ parks, visits, tags }: {
           </div>
           <div className="pq-rail" style={{ display: "flex", gap: 14, overflowX: "auto", scrollSnapType: "x mandatory", paddingBottom: 6 }}>
             {picks.map(p => (
-              <PickCard key={p.park.park_code} park={p.park} why={p.why} season={p.season} />
+              <PickCard
+                key={p.park.park_code} park={p.park} why={p.why} season={p.season}
+                match={matchPct(p.park.park_code)}
+                bucketed={isBucketed(p.park.park_code)}
+                onBucket={() => toggleBucket(p.park)}
+              />
             ))}
           </div>
         </section>
@@ -140,8 +191,9 @@ export function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 style={{ fontSize: 21, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: 0 }}>{children}</h2>;
 }
 
-function PickCard({ park, why, season }: {
+function PickCard({ park, why, season, match, bucketed, onBucket }: {
   park: ExplorePark; why: string[]; season: { label: string; now: boolean } | null;
+  match: number | null; bucketed: boolean; onBucket: () => void;
 }) {
   const photo = npsSized(park.image_url, 900);
   return (
@@ -149,13 +201,34 @@ function PickCard({ park, why, season }: {
       href={`/parks/${park.park_code}`}
       className="pq-lift"
       style={{
-        width: 272, flexShrink: 0, scrollSnapAlign: "start", textDecoration: "none",
+        // Three fill the column; more scroll in from the right.
+        width: "calc((100% - 28px) / 3)", minWidth: 240, flexShrink: 0, scrollSnapAlign: "start", textDecoration: "none",
         borderRadius: 22, overflow: "hidden", background: "var(--surface)", border: "0.5px solid var(--hairline)",
       }}
     >
       <div style={{ position: "relative", height: 168, background: parkGradient(park.park_code) }}>
         {photo && <img src={photo} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.55), transparent 55%)" }} />
+        {match != null && (
+          <span style={{
+            position: "absolute", top: 12, left: 12, padding: "5px 11px", borderRadius: 999,
+            background: "rgba(255,251,241,0.94)", color: "#1B1A16", fontSize: 13, fontWeight: 800,
+          }}>
+            {match}% match
+          </span>
+        )}
+        <button
+          onClick={e => { e.preventDefault(); e.stopPropagation(); onBucket(); }}
+          aria-label={bucketed ? "Remove from bucket list" : "Add to bucket list"}
+          aria-pressed={bucketed}
+          style={{
+            position: "absolute", top: 10, right: 10, width: 36, height: 36, borderRadius: "50%", border: 0, cursor: "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            background: "rgba(20,17,12,0.38)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
+          }}
+        >
+          <Bookmark size={17} strokeWidth={1.9} color={bucketed ? "#F0C27A" : "#FFFBF1"} fill={bucketed ? "#F0C27A" : "none"} />
+        </button>
         <div style={{ position: "absolute", left: 14, right: 14, bottom: 12 }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: "rgba(255,251,241,0.85)" }}>{fullStateName(park.states.split(",")[0]?.trim())}</div>
           <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, lineHeight: "25px", color: "#FFFBF1" }}>{shortPark(park.name)}</div>
@@ -165,10 +238,10 @@ function PickCard({ park, why, season }: {
         <div style={{ fontSize: 14, lineHeight: "19px", color: "var(--ink-soft)", minHeight: 57, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {parkHook(park.description)}
         </div>
-        <div style={{ display: "flex", gap: 6, overflow: "hidden" }}>
-          {why.map(w => (
-            <span key={w} style={chip("color-mix(in srgb, var(--visited) 14%, transparent)", "var(--visited)")}>{w}</span>
-          ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {why.length > 0 && (
+            <span style={chip("color-mix(in srgb, var(--visited) 14%, transparent)", "var(--visited)")}>{why.join(" · ")}</span>
+          )}
           {season && (
             <span style={chip(season.now ? "rgba(217,115,63,0.16)" : "var(--surface-alt)", season.now ? "var(--accent)" : "var(--ink-soft)")}>{season.label}</span>
           )}

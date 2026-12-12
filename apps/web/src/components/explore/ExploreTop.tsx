@@ -14,8 +14,9 @@ import { shortPark } from "@/components/explore/format";
 // greeting that changes with context, season and time of day (the app's
 // rules; web lines and the first name allowed), then the Sixty-Four card:
 // the number on the left, the 16×4 dots on the right (design doc, Web →
-// Explore). Stamped parks are solid green, bucket-list parks a gold ring,
-// the rest thin outlines; each dot opens its park.
+// Explore). Stamped parks come first, solid green in the order you stamped
+// them, then bucket-list parks as gold rings, then the rest as outlines, so
+// the dots fill up from the top left (Dan, Dec 11); each dot opens its park.
 
 export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded: boolean }) {
   const { user } = useUser();
@@ -58,15 +59,28 @@ export function ExploreHeader({ parks, visits, loaded }: { parks: ExplorePark[];
 }
 
 export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits: ExploreVisit[] }) {
-  const nps = useMemo(
-    () => parks.filter(p => p.is_national_park).sort((a, b) => a.name.localeCompare(b.name)),
-    [parks],
-  );
   const visited = useMemo(
     () => new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code)),
     [visits],
   );
   const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
+  // Each park's first stamp, for the order the green dots fill in.
+  const firstStamp = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const v of visits) {
+      if (v.is_bucket_list || !v.visited_date) continue;
+      const cur = m.get(v.park_code);
+      if (!cur || v.visited_date < cur) m.set(v.park_code, v.visited_date);
+    }
+    return m;
+  }, [visits]);
+  const nps = useMemo(() => {
+    const rank = (code: string) => (firstStamp.has(code) ? 0 : bucket.has(code) ? 1 : 2);
+    return parks.filter(p => p.is_national_park).sort((a, b) =>
+      rank(a.park_code) - rank(b.park_code)
+      || (firstStamp.get(a.park_code) ?? "").localeCompare(firstStamp.get(b.park_code) ?? "")
+      || a.name.localeCompare(b.name));
+  }, [parks, firstStamp, bucket]);
   const total = nps.length || 64;
   const stamped = nps.filter(p => visited.has(p.park_code)).length;
   const areasLogged = [...visited].filter(code => !nps.some(p => p.park_code === code)).length;
@@ -74,7 +88,7 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
   return (
     <div style={{
       background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 22,
-      padding: "18px 22px 0", marginBottom: 26,
+      padding: "22px 26px 0", marginBottom: 30,
     }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
         <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The Sixty-Four</div>
@@ -82,13 +96,14 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
           <div style={{ fontSize: 15, fontWeight: 700, color: "var(--accent)" }}>{total - stamped} to go</div>
         )}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 28, padding: "12px 0 18px", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 180 }}>
-          <span style={{ fontSize: 64, fontWeight: 800, letterSpacing: -2.5, lineHeight: 1, color: "var(--ink)" }}>{stamped}</span>
+      {/* The number over its label on the left, the dots on the right (design, Web → Explore). */}
+      <div style={{ display: "flex", alignItems: "center", gap: 36, padding: "16px 0 22px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 170 }}>
+          <span style={{ fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.95, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{stamped}</span>
           <span style={{ fontSize: 17, color: "var(--ink-soft)" }}>of {total} National Parks</span>
         </div>
         <div
-          style={{ flex: 1, minWidth: 280, display: "grid", gridTemplateColumns: "repeat(16, 1fr)", gap: 6, justifyItems: "center" }}
+          style={{ flex: 1, minWidth: 280, display: "grid", gridTemplateColumns: "repeat(16, 1fr)", rowGap: 9, columnGap: 6, justifyItems: "center" }}
           role="list"
           aria-label="The National Parks, stamped and not"
         >
@@ -103,9 +118,9 @@ export function SixtyFourCard({ parks, visits }: { parks: ExplorePark[]; visits:
                 title={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
                 className="pq-sixty-dot"
                 style={{
-                  width: 15, height: 15, borderRadius: "50%", display: "block",
+                  width: 18, height: 18, borderRadius: "50%", display: "block", boxSizing: "border-box",
                   background: v ? "var(--visited)" : "transparent",
-                  border: v ? "none" : b ? "2px solid var(--bucket)" : "1px solid var(--hairline)",
+                  border: v ? "none" : b ? "2px solid var(--bucket)" : "1.5px solid color-mix(in srgb, var(--ink) 22%, transparent)",
                 }}
               />
             );

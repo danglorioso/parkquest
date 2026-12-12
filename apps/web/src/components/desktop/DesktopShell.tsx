@@ -441,6 +441,8 @@ interface DesktopShellProps {
   children: React.ReactNode;
   fullbleed?: boolean;
   rightRail?: React.ReactNode;
+  /** The rule between the page and its rail. Explore's rail is cards on the page, with none (design, Web → Explore). */
+  railBorder?: boolean;
   onLogVisit?: () => void;
   onOpenSpotlight?: () => void;
 }
@@ -449,6 +451,7 @@ export function DesktopShell({
   children,
   fullbleed = false,
   rightRail,
+  railBorder = true,
   onLogVisit,
   onOpenSpotlight: onOpenSpotlightOverride,
 }: DesktopShellProps) {
@@ -594,7 +597,7 @@ export function DesktopShell({
                 className="hidden md:block shrink-0 overflow-y-auto"
                 style={{
                   width: 340,
-                  borderLeft: "0.5px solid var(--hairline-soft)",
+                  borderLeft: railBorder ? "0.5px solid var(--hairline-soft)" : "none",
                   background: "var(--bg)",
                 }}
               >
