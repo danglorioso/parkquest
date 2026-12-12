@@ -292,6 +292,10 @@ function RootStack() {
         options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Profile' }}
       />
       <Stack.Screen
+        name="admin/activity"
+        options={{ ...HEADER, title: 'Activity', headerBackTitle: 'Admin' }}
+      />
+      <Stack.Screen
         name="admin/reports"
         options={{ ...HEADER, title: 'Reports', headerBackTitle: 'Admin' }}
       />

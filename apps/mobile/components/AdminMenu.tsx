@@ -4,17 +4,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { useColors } from '@/lib/palette';
 
-// Mirrors the desktop admin dashboard's AdminNav (apps/web/src/app/admin/AdminNav.tsx)
-// as a native dropdown menu instead of a link bar — same destinations, plus a
-// checkmark on whichever admin screen is currently open.
+// The web admin's sidebar (components/admin/nav.ts) as a native
+// dropdown menu: the same screens the app has, in the same order, with a
+// checkmark on whichever one is open.
 const ITEMS: { path: string; label: string; icon: string }[] = [
-  { path: '/admin',         label: 'Dashboard', icon: 'square.grid.2x2' },
-  { path: '/admin/parks',   label: 'Parks',     icon: 'tree' },
-  { path: '/admin/posts',   label: 'Posts',     icon: 'photo' },
-  { path: '/admin/users',   label: 'Users',     icon: 'person.2' },
-  { path: '/admin/badges',  label: 'Badges',    icon: 'rosette' },
-  { path: '/admin/visits',  label: 'Visits',    icon: 'mappin.and.ellipse' },
-  { path: '/admin/reports', label: 'Reports',   icon: 'flag' },
+  { path: '/admin',          label: 'Dashboard', icon: 'square.grid.2x2' },
+  { path: '/admin/activity', label: 'Activity',  icon: 'waveform.path.ecg' },
+  { path: '/admin/parks',    label: 'Parks',     icon: 'tree' },
+  { path: '/admin/posts',    label: 'Posts',     icon: 'photo' },
+  { path: '/admin/users',    label: 'Users',     icon: 'person.2' },
+  { path: '/admin/badges',   label: 'Badges',    icon: 'rosette' },
+  { path: '/admin/visits',   label: 'Visits',    icon: 'mappin.and.ellipse' },
+  { path: '/admin/reports',  label: 'Reports',   icon: 'flag' },
 ];
 
 export function AdminMenu() {
