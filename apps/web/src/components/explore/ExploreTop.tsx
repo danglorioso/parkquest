@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { DEFAULT_GREETING } from "@parkquest/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -10,6 +9,8 @@ import { nearBadge } from "@/lib/nearBadge.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
 import { shortPark } from "@/components/explore/format";
 import { Bone } from "@/components/explore/Bone";
+import { StampLightbox } from "@/components/passport/StampLightbox";
+import { openLogVisit } from "@/lib/logVisit.client";
 
 // The top of the web Explore (v3 redesign, session 33): the date over a
 // greeting that changes with context, season and time of day (the app's
@@ -17,7 +18,8 @@ import { Bone } from "@/components/explore/Bone";
 // the number on the left, the 16×4 dots on the right (design doc, Web →
 // Explore). Stamped parks come first, solid green in the order you stamped
 // them, then bucket-list parks as gold rings, then the rest as outlines, so
-// the dots fill up from the top left (Dan, Dec 11); each dot opens its park.
+// the dots fill up from the top left (Dan, Dec 11). Each dot opens that
+// park's stamp lightbox, earned or not, as in the app (Dan, Dec 5 and 12).
 // Until your parks and visits load, the greeting, the count, "to go" and the
 // dots are a pulsing skeleton, so the card never says 0 first.
 
@@ -90,6 +92,14 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
       || (firstStamp.get(a.park_code) ?? "").localeCompare(firstStamp.get(b.park_code) ?? "")
       || a.name.localeCompare(b.name));
   }, [parks, firstStamp, bucket]);
+  // The stamp's color follows the park's place among the National Parks in
+  // /api/parks order, as on the Passport page, so a stamp looks the same in both.
+  const colorIdx = useMemo(
+    () => new Map(parks.filter(p => p.is_national_park).map((p, i) => [p.park_code, i])),
+    [parks],
+  );
+  const [openCode, setOpenCode] = useState<string | null>(null);
+  const openPark = openCode ? nps.find(p => p.park_code === openCode) ?? null : null;
   const total = nps.length || 64;
   const stamped = nps.filter(p => visited.has(p.park_code)).length;
   const areasLogged = [...visited].filter(code => !nps.some(p => p.park_code === code)).length;
@@ -140,14 +150,17 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
               const v = visited.has(p.park_code);
               const b = !v && bucket.has(p.park_code);
               return (
-                <Link
+                <button
                   key={p.park_code}
-                  href={`/parks/${p.park_code}`}
+                  type="button"
                   role="listitem"
+                  onClick={() => setOpenCode(p.park_code)}
                   title={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
+                  aria-label={`${shortPark(p.name)}${v ? ", stamped" : b ? ", on your bucket list" : ""}`}
                   className="pq-sixty-dot"
                   style={{
                     width: "100%", aspectRatio: "1", borderRadius: "50%", display: "block", boxSizing: "border-box",
+                    padding: 0, cursor: "pointer",
                     background: v ? "var(--visited)" : "transparent",
                     border: v ? "none" : b ? "2px solid var(--bucket)" : "1.5px solid color-mix(in srgb, var(--ink) 17%, transparent)",
                   }}
@@ -178,6 +191,19 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
           </PopoverContent>
         </Popover>
       </div>
+      <StampLightbox
+        stamp={openPark ? {
+          park_code: openPark.park_code, name: openPark.name, states: openPark.states,
+          colorIdx: colorIdx.get(openPark.park_code) ?? 0, stamp_glyph: openPark.stamp_glyph,
+        } : null}
+        visits={openPark
+          ? visits.filter(v => v.park_code === openPark.park_code && !v.is_bucket_list && v.visited_date && v.id != null)
+            .map(v => ({ ...v, id: v.id! }))
+          : []}
+        bucketListed={!!openPark && bucket.has(openPark.park_code)}
+        onClose={() => setOpenCode(null)}
+        onLogVisit={(code) => { setOpenCode(null); openLogVisit(code); }}
+      />
     </div>
   );
 }
