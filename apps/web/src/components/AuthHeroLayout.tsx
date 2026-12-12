@@ -557,7 +557,7 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
         </div>
         <div
           className="w-full md:w-[460px] md:flex-shrink-0 flex flex-col justify-center px-6 py-10 md:px-[52px]"
-          style={{ background: "var(--bg)", borderLeft: "0.5px solid var(--hairline)" }}
+          style={{ background: "var(--surface)", borderLeft: "0.5px solid var(--hairline)", borderBottom: "0.5px solid var(--hairline)" }}
         >
           {forcedMode === "username" ? (
             // Apple and Google sign-ups: the same step as email sign-ups after Verify.
