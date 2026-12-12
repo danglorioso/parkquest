@@ -13,11 +13,15 @@ import { openAuth } from "@/lib/authModal.client";
 // action with the guilloche seal, and the landing-only footer.
 
 const GUILLOCHE = (() => {
-  // Fine horizontal waves, tiled; the footer drifts them downward.
+  // Fine horizontal waves, tiled; the footer drifts them downward. Every row
+  // is the same wave (one phase), so they stay evenly spaced and never touch,
+  // and each starts on its wave: a move to the bare row then a line to the
+  // wave drew a short vertical tick at every tile's left edge.
   let d = "";
   for (let y = 4; y < 120; y += 8) {
-    d += `M0 ${y}`;
-    for (let x = 0; x <= 240; x += 8) d += ` L${x} ${(y + 3 * Math.sin((x / 60) * Math.PI * 2 + y * 0.08)).toFixed(1)}`;
+    for (let x = 0; x <= 240; x += 4) {
+      d += `${x === 0 ? "M" : " L"}${x} ${(y + 3 * Math.sin((x / 60) * Math.PI * 2)).toFixed(2)}`;
+    }
   }
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><path d='${d}' fill='none' stroke='rgba(222,190,128,0.16)' stroke-width='0.8'/></svg>`;
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
