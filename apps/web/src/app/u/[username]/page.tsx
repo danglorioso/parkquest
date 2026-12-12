@@ -1,4 +1,4 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -8,9 +8,9 @@ import { PersonPage } from './PersonPage';
 
 // /u/{handle}: the share link for a person, and since the v3 redesign
 // (session 36) the web profile itself. On iOS with ParkQuest installed the
-// app opens /u/* before this page loads. Signed in, it's the v3 person page;
-// signed out, it goes to the public profile at /profile/{handle} until the
-// public pages are redone. Blocked either way: not found.
+// app opens /u/* before this page loads. Signed in or out it's the v3 person
+// page; signed out it sits in the public header and reads only what the
+// public sees (Dan, Dec 12). Blocked: not found.
 export default async function PersonRoute({
   params,
 }: {
@@ -19,7 +19,6 @@ export default async function PersonRoute({
   const { username } = await params;
   const handle = decodeURIComponent(username);
   const { userId } = await auth();
-  if (!userId) redirect(`/profile/${encodeURIComponent(handle)}`);
 
   const [profile] = await db
     .select({ clerk_user_id: userProfiles.clerk_user_id, username: userProfiles.username })
@@ -27,6 +26,7 @@ export default async function PersonRoute({
     .where(eq(userProfiles.username, handle))
     .limit(1);
   if (!profile) notFound();
+  if (!userId) return <PersonPage userId={profile.clerk_user_id} username={profile.username ?? handle} isOwn={false} signedOut />;
   if (profile.clerk_user_id !== userId && (await getBlockedIds(userId)).includes(profile.clerk_user_id)) notFound();
 
   return <PersonPage userId={profile.clerk_user_id} username={profile.username ?? handle} isOwn={profile.clerk_user_id === userId} />;

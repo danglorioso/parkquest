@@ -6,6 +6,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
 import { profileUrl, type CustomStampGlyph, type DatePrecision } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { PublicNav } from "@/components/public/PublicNav";
+import { PublicFooter } from "@/components/public/PublicFooter";
+import { SignUpBanner } from "@/components/public/SignUpBanner";
+import { OpenInAppOverlay } from "@/components/OpenInAppOverlay";
+import { APP_STORE_URL } from "@/components/AppStoreBadge";
+import { openAuth } from "@/lib/authModal.client";
+import { isMobileBrowser } from "@/lib/device";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, type LightboxStamp, type LightboxVisit } from "@/components/passport/StampLightbox";
@@ -29,6 +36,10 @@ import {
 // A private profile you're not friends with keeps the card and its totals;
 // the compare card and tabs give way to a lock card. Blocked: not found
 // (the server page checks before this renders, and the API returns 404).
+// Signed out (Dan, Dec 12) it's the same page in the public header and
+// footer, read from the public /api/users/{handle} (public visits and posts
+// only): no Back, Add friend and the + buttons open Create account, no
+// Report or Block, and a sign-up card where "You and {name}" would be.
 
 type FriendshipStatus = "none" | "pending_sent" | "pending_received" | "accepted";
 type Tab = "stamps" | "journal" | "badges";
@@ -95,7 +106,7 @@ const shortName = (p: { display_name: string | null; username: string | null }) 
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
 };
 
-export function PersonPage({ userId, username, isOwn }: { userId: string; username: string; isOwn: boolean }) {
+export function PersonPage({ userId, username, isOwn, signedOut = false }: { userId: string; username: string; isOwn: boolean; signedOut?: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
 
@@ -115,6 +126,26 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
   const [badgeOpen, setBadgeOpen] = useState<PersonBadge | null>(null);
 
   const load = useCallback(async () => {
+    if (signedOut) {
+      try {
+        const [res, parksRes] = await Promise.all([
+          fetch(`/api/users/${encodeURIComponent(username)}`),
+          fetch("/api/parks"),
+        ]);
+        if (res.status === 404) { setNotFound(true); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setPerson({ ...data, is_locked: !!data.is_locked, mutual_friends: 0, mutual_preview: [], friendship_status: "none" });
+        setPosts(data.recent_posts ?? []);
+        if (parksRes.ok) {
+          const parks: { park_code: string; is_national_park: boolean }[] = await parksRes.json();
+          setNpIndex(new Map(parks.filter(p => p.is_national_park).map((p, i) => [p.park_code, i])));
+        }
+      } catch {
+        setNotFound(true);
+      }
+      return;
+    }
     try {
       const [res, postsRes, visitsRes, badgesRes, parksRes] = await Promise.all([
         fetch(`/api/profile/${encodeURIComponent(userId)}`),
@@ -140,7 +171,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
     } catch {
       setNotFound(true);
     }
-  }, [userId]);
+  }, [userId, username, signedOut]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -176,6 +207,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
+    if (signedOut) { openAuth("signup"); return; }
     const next = !isBucketed(s.park_code);
     setBucketOverrides(o => ({ ...o, [s.park_code]: next }));
     try {
@@ -192,7 +224,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
       setBucketOverrides(o => ({ ...o, [s.park_code]: !next }));
       toast("Could not update your bucket list", "error");
     }
-  }, [isBucketed, toast]);
+  }, [isBucketed, toast, signedOut]);
 
   // ── Friend button ──────────────────────────────────────────────────────────
 
@@ -248,6 +280,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
   };
 
   const handleLike = async (postId: number, liked: boolean) => {
+    if (signedOut) { openAuth("signup"); return; }
     const flip = (on: boolean) => setPosts(list => list.map(p => p.id === postId
       ? { ...p, liked_by_me: on, like_count: p.like_count + (on ? 1 : -1) } : p));
     flip(!liked);
@@ -265,13 +298,13 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
 
   if (notFound) {
     return (
-      <DesktopShell>
+      <Shell signedOut={signedOut} username={username} name={username}>
         <div style={{ padding: "80px 32px", textAlign: "center" }}>
           <div style={{ fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>This profile isn&apos;t available</div>
           <p style={{ fontSize: 15, color: "var(--ink-mute)", margin: "6px 0 18px" }}>The link may be wrong, or the account may be gone.</p>
-          <Link href="/feed" style={{ fontSize: 15, fontWeight: 700, color: "var(--primary)" }}>Back to Feed</Link>
+          <Link href={signedOut ? "/parks" : "/feed"} style={{ fontSize: 15, fontWeight: 700, color: "var(--primary)" }}>{signedOut ? "Explore the parks" : "Back to Feed"}</Link>
         </div>
-      </DesktopShell>
+      </Shell>
     );
   }
 
@@ -305,16 +338,16 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
   } : null;
 
   return (
-    <DesktopShell>
+    <Shell signedOut={signedOut} username={person?.username ?? username} name={name}>
       <div style={{ padding: "20px 32px 56px", maxWidth: 1120 }}>
         {/* Back · @handle · Joined … · friend button · ··· */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, minHeight: 40 }}>
-          <button onClick={goBack} style={{
+          {!signedOut && <button onClick={goBack} style={{
             display: "inline-flex", alignItems: "center", gap: 2, height: 36, padding: "0 12px 0 6px", borderRadius: 18, cursor: "pointer",
             fontFamily: "inherit", fontSize: 14.5, fontWeight: 600, color: "var(--ink)", background: "var(--surface)", border: "0.5px solid var(--hairline)",
           }}>
             <ChevronLeft size={18} strokeWidth={2.2} /> Back
-          </button>
+          </button>}
           <div style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             <span style={{ fontWeight: 700, color: "var(--ink-soft)" }}>@{person?.username ?? username}</span>
             {joined ? ` · ${joined}` : ""}
@@ -331,7 +364,8 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
               <button
                 disabled={friendBusy}
                 onClick={() => {
-                  if (status === "none") runFriend("POST", "pending_sent", `Friend request sent to ${first}`);
+                  if (signedOut) openAuth("signup");
+                  else if (status === "none") runFriend("POST", "pending_sent", `Friend request sent to ${first}`);
                   else setConfirm(status === "pending_sent" ? "cancel" : "unfriend");
                 }}
                 style={friendBtn(status === "none" ? "green" : "neutral")}
@@ -353,7 +387,7 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
                 <DropdownMenuItem onSelect={sharePassport}>
                   <Share /> Share passport
                 </DropdownMenuItem>
-                {!isOwn && (
+                {!isOwn && !signedOut && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" disabled={reported} onSelect={() => setReportOpen(true)}>
@@ -418,6 +452,14 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
                   <p style={{ fontSize: 14.5, lineHeight: 1.5, color: "var(--ink-soft)", margin: "4px 0 0" }}>
                     Once you&apos;re friends you&apos;ll see their stamps, journal and badges.
                   </p>
+                </div>
+              ) : signedOut ? (
+                <div style={card}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>Start your own passport</div>
+                  <p style={{ fontSize: 14.5, lineHeight: 1.5, color: "var(--ink-soft)", margin: "4px 0 14px" }}>
+                    Stamp every park you visit, and see which ones you and {first} have in common.
+                  </p>
+                  <button type="button" onClick={() => openAuth("signup")} style={friendBtn("green")}>Create free account</button>
                 </div>
               ) : (
                 <div style={card}>
@@ -625,7 +667,40 @@ export function PersonPage({ userId, username, isOwn }: { userId: string; userna
         destructive
         onConfirm={block}
       />
-    </DesktopShell>
+    </Shell>
+  );
+}
+
+/** Signed in: the app's shell. Signed out: the public header, the page, a
+ *  sign-up banner and the footer, and on phones the same "open in the app"
+ *  offer the old public profile made. */
+function Shell({ signedOut, username, name, children }: { signedOut: boolean; username: string; name: string; children: React.ReactNode }) {
+  const [appOffer, setAppOffer] = useState(false);
+  const openApp = useCallback(() => { window.location.href = `parkquest://u/${username}`; }, [username]);
+  useEffect(() => {
+    if (!signedOut || !isMobileBrowser()) return;
+    setAppOffer(true);
+    openApp();
+  // Once per page, not again when the name arrives.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedOut]);
+  if (!signedOut) return <DesktopShell>{children}</DesktopShell>;
+  return (
+    <div style={{ minHeight: "100dvh", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
+      <PublicNav redirectTo={`/u/${username}`} />
+      <div style={{ flex: 1 }}>{children}</div>
+      <SignUpBanner title={`Join ${name} on ParkQuest`} sub="Stamp a passport for every park you visit, earn badges, and see where your friends have been." />
+      <PublicFooter />
+      {appOffer && (
+        <OpenInAppOverlay
+          title="Open this profile in the app"
+          description="See their stamps, badges and posts, and add them as a friend, in the ParkQuest app."
+          onDismiss={() => setAppOffer(false)}
+          onOpenApp={openApp}
+          appStoreUrl={APP_STORE_URL}
+        />
+      )}
+    </div>
   );
 }
 

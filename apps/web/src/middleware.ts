@@ -26,7 +26,7 @@ const withClerk = clerkMiddleware(async (auth, req) => {
     return NextResponse.next();
   }
 
-  // Allow public profile pages (logged-out visitors see a sign-up nudge)
+  // Old public profile links, which redirect to /u/<username>
   if (req.nextUrl.pathname.startsWith('/profile/')) {
     return NextResponse.next();
   }

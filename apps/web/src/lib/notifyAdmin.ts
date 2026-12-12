@@ -87,7 +87,7 @@ export async function notifyAdminNewUser(alert: NewUserAlert) {
       `New signup: @${alert.username}${alert.displayName ? ` (${alert.displayName})` : ''}`,
       `Clerk ID: ${alert.clerkUserId}`,
       '',
-      `Profile: https://www.parkquest.me/profile/${alert.username}`,
+      `Profile: https://parkquest.me/u/${alert.username}`,
     ].join('\n'),
   });
 }
