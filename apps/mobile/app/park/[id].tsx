@@ -1,7 +1,7 @@
 import {
   ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
   PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
-  useColorScheme,
+  useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -89,9 +89,12 @@ const visitorsCache = new Map<string, ParkVisitorsSummary>();
 // Any other host uses the photo itself.
 const inkSampleUrl = (url: string) =>
   /[?&]width=\d+/.test(url) ? url.replace(/([?&]width=)\d+/, '$1200') : url;
-// The hero's height before the status bar: 320, or taller on wide screens.
-const heroBaseFor = (inSheet: boolean, winW: number) =>
-  inSheet ? HERO_MAX : Math.round(Math.min(Math.max(winW * 0.62, HERO_MAX), 460));
+// The hero's height before the status bar: 320 on phones and in the map's
+// sheet. On wide screens (iPad) 30% of the window's height, 260 to 380: a
+// full-width photo that tall showed little of itself and pushed the page
+// below the fold (Dan, Dec 11), so the strip, the stats and Info show at once.
+const heroBaseFor = (inSheet: boolean, winW: number, winH: number) =>
+  inSheet || winW < 600 ? HERO_MAX : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
 
 function blurhashLumaAt(hash: string, x: number, y: number): number {
   const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
@@ -490,6 +493,7 @@ export function ParkProfileScreen({
   const insets = useSafeAreaInsets();
   // For the hero's height on wide screens (see heroBase).
   const winW = useContentWidth();
+  const winH = useWindowDimensions().height;
   // Only relevant inSheet: the pushed page is a root-stack screen the tab
   // navigator doesn't render chrome around at all, so FloatingTabBar
   // genuinely isn't there to clear (see the pinned action bar below).
@@ -924,7 +928,7 @@ export function ParkProfileScreen({
         if (cancelled) return;
         // The hero box, and where the photo sits in it (cover, top-aligned).
         const boxW = sidePanel ? MAP_PANEL_W : winW;
-        const boxH = heroBaseFor(inSheet, winW) + (sidePanel ? 0 : insets.top);
+        const boxH = heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top);
         const nat = heroNatural?.url === heroImage ? heroNatural : { w: 3, h: 2 };
         const scale = Math.max(boxW / nat.w, boxH / nat.h);
         const dispW = nat.w * scale, dispH = nat.h * scale;
@@ -1564,7 +1568,7 @@ export function ParkProfileScreen({
   // locked (see `barAnim` below), not tied 1:1 to the image's shrink.
   // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
-  const heroBase = heroBaseFor(inSheet, winW);
+  const heroBase = heroBaseFor(inSheet, winW, winH);
   const heroMax = heroBase + (sidePanel ? 0 : insets.top);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
