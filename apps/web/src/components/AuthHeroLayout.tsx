@@ -6,30 +6,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSignIn } from "@clerk/nextjs";
-import { Map, Mountain, ArrowRight } from "lucide-react";
+import { Map, Leaf, ArrowRight } from "lucide-react";
+import { DuskScene } from "@/components/landing/DuskScene";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// Seamless tile: each wave's period is the tile width (300) and the 50-unit line
-// spacing divides the tile height, so edges match in both directions. Paths
-// run a half-period past each side so strokes aren't clipped at the seam.
-function topoPattern(color: string, opacity: number): string {
-  const lines = [25, 75, 125, 175, 225, 275]
-    .map((y) => `<path d='M-150 ${y} Q -75 ${y + 30} 0 ${y} T 150 ${y} T 300 ${y} T 450 ${y}'/>`)
-    .join("");
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 300 300'><g fill='none' stroke='${color}' stroke-opacity='${opacity}' stroke-width='1'>${lines}</g></svg>`;
-  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
-}
-
 const ANIMATIONS = `
-  @keyframes pqStarTwinkle    { 0%,100% { opacity: var(--o,0.7) } 50% { opacity: calc(var(--o,0.7) * 0.35) } }
-  @keyframes pqMountainDriftA { 0%,100% { transform: translateX(0) translateY(0) } 50% { transform: translateX(-1.2%) translateY(0.3%) } }
-  @keyframes pqMountainDriftB { 0%,100% { transform: translateX(0) } 50% { transform: translateX(1%) } }
-  @keyframes pqMountainDriftC { 0%,100% { transform: translateX(0) } 50% { transform: translateX(-0.5%) } }
-  @keyframes pqSunGlow        { 0%,100% { opacity: 0.55; transform: scale(1) } 50% { opacity: 0.85; transform: scale(1.04) } }
-  @keyframes pqTopoDrift      { 0% { background-position: 0 0 } 100% { background-position: calc(var(--topo-tile) * 2) var(--topo-tile) } }
   @keyframes pqScrollHint     { 0%,100% { transform: translateX(-50%) translateY(0); opacity: 0.7 } 50% { transform: translateX(-50%) translateY(6px); opacity: 1 } }
-  @keyframes pqCloud          { 0% { transform: translateX(-110%) } 100% { transform: translateX(800%) } }
   /* Meteors (v3 redesign): each flies at a constant speed (linear, one move
      from 0% to 10% of its cycle), its streak grows in behind the head, and it
      fades to nothing while still moving. The rest of the cycle is the wait. */
@@ -49,16 +32,16 @@ const ANIMATIONS = `
   .pq-hero-link {
     display: inline-flex; align-items: center; gap: 7px;
     color: #FFFBF1; font-weight: 600; text-decoration: none; line-height: 1;
-    padding: 8px 13px; border-radius: 10px;
-    border: 1px solid rgba(255,251,241,0.32);
-    background: rgba(255,251,241,0.08);
+    padding: 12px 17px; border-radius: 999px;
+    border: 1px solid rgba(255,251,241,0.24);
+    background: rgba(255,251,241,0.10);
     -webkit-backdrop-filter: blur(10px) saturate(140%);
     backdrop-filter: blur(10px) saturate(140%);
     transition: background 150ms, border-color 150ms;
   }
+  .pq-hero-link--compact { padding: 9px 14px }
   .pq-hero-link svg { opacity: 0.8; transition: opacity 150ms }
-  .pq-hero-link--icon { border-color: transparent }
-  .pq-hero-link:hover { background: rgba(255,251,241,0.18); border-color: rgba(255,251,241,0.6) }
+  .pq-hero-link:hover { background: rgba(255,251,241,0.18); border-color: rgba(255,251,241,0.45) }
   .pq-hero-link:hover svg { opacity: 1 }
   .pq-hero-link:focus-visible { outline: 2px solid #FFFBF1; outline-offset: 2px }
   .pq-screens-row::-webkit-scrollbar { display: none }
@@ -72,12 +55,6 @@ const ANIMATIONS = `
 `;
 
 // ── Static data ───────────────────────────────────────────────────────────────
-
-const STARS: [number, number, number, number][] = [
-  [80,80,0.8,0],[160,60,0.7,0.5],[240,120,0.6,1.1],[320,80,0.85,1.8],[440,100,0.75,0.3],
-  [520,140,0.6,2.2],[120,180,0.65,1.5],[280,180,0.7,0.8],[380,200,0.55,2.6],[480,180,0.7,1.3],
-  [80,220,0.6,0.9],[200,260,0.65,2.1],[60,140,0.55,3.2],[600,90,0.7,1.0],[700,170,0.6,0.4],
-];
 
 // Six meteors, each its own (design doc, landing page): brightness, head size,
 // speed, streak length and direction, shallow and steep, left-to-right and
@@ -146,34 +123,23 @@ function Meteors({ scale = 1, count = METEORS.length }: { scale?: number; count?
   );
 }
 
-const CLOUDS: Array<{ width: string; top: string; opacity: number; duration: number; delay: number; variant: number }> = [
-  { width: "42%", top: "13%", opacity: 0.16, duration: 60,  delay: 0,  variant: 0 },
-  { width: "24%", top: "22%", opacity: 0.10, duration: 95,  delay: 15, variant: 1 },
-  { width: "54%", top: "7%",  opacity: 0.08, duration: 45,  delay: 30, variant: 2 },
-  { width: "32%", top: "18%", opacity: 0.13, duration: 75,  delay: 6,  variant: 0 },
-  { width: "16%", top: "29%", opacity: 0.11, duration: 110, delay: 42, variant: 1 },
-  { width: "38%", top: "3%",  opacity: 0.07, duration: 68,  delay: 54, variant: 2 },
-  { width: "28%", top: "25%", opacity: 0.12, duration: 88,  delay: 22, variant: 0 },
-];
-
 // Browsing needs no account — the parks list, park pages, and the map all have
 // signed-out views (see middleware.ts). Two links, top-right of the hero,
 // opposite the wordmark: enough to find them without turning the landing page
 // into a site nav.
 const BROWSE_LINKS = [
-  { label: "Browse parks", href: "/parks", Icon: Mountain },
+  { label: "Browse parks", href: "/parks", Icon: Leaf },
   { label: "Map", href: "/map", Icon: Map },
 ];
 
-// Frosted buttons (styles: .pq-hero-link in ANIMATIONS) so they read as
+// Frosted pills (styles: .pq-hero-link in ANIMATIONS) so they read as
 // tappable over the hero art. Icons only on desktop — on a phone the two
-// labels already fill the space beside the wordmark. With an icon the outline
-// only appears on hover; without one it stays, since it's the only cue.
+// labels already fill the space beside the wordmark.
 function HeroBrowseLinks({ top, right, fontSize, icons }: { top: number; right: number; fontSize: number; icons: boolean }) {
   return (
     <nav aria-label="Browse" style={{ position: "absolute", top, right, zIndex: 3, display: "flex", gap: 8 }}>
       {BROWSE_LINKS.map(({ label, href, Icon }) => (
-        <Link key={href} href={href} className={icons ? "pq-hero-link pq-hero-link--icon" : "pq-hero-link"} style={{ fontSize }}>
+        <Link key={href} href={href} className={icons ? "pq-hero-link" : "pq-hero-link pq-hero-link--compact"} style={{ fontSize }}>
           {icons && <Icon size={fontSize} strokeWidth={2.2} aria-hidden />}
           {label}
         </Link>
@@ -403,6 +369,8 @@ function AppleGlyph({ size = 17 }: { size?: number }) {
   );
 }
 
+// The design's cream App Store pill (landing spec: "a cream Download on the
+// App Store pill"), not Apple's black badge, which the footer has.
 function AppStorePill({ compact = false }: { compact?: boolean }) {
   return (
     <a
@@ -412,150 +380,57 @@ function AppStorePill({ compact = false }: { compact?: boolean }) {
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 6,
-        marginTop: compact ? 12 : 18,
-        padding: compact ? "5px 10px" : "7px 13px",
+        gap: compact ? 7 : 9,
+        marginTop: compact ? 14 : 28,
+        padding: compact ? "9px 15px" : "13px 22px 13px 19px",
         borderRadius: 999,
-        background: "rgba(255,251,241,0.14)",
-        border: "0.5px solid rgba(255,251,241,0.30)",
-        fontSize: compact ? 12 : 13.5,
-        fontWeight: 600,
-        color: "#FFFBF1",
+        background: "#FFFBF1",
+        fontSize: compact ? 13.5 : 16,
+        fontWeight: 700,
+        lineHeight: 1,
+        color: "#10201A",
         textDecoration: "none",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
       }}
     >
-      <AppleGlyph size={compact ? 11 : 13} />
-      Available now on iOS
+      <AppleGlyph size={compact ? 14 : 18} />
+      Download on the App Store
     </a>
   );
 }
 
-function CloudShape({ variant }: { variant: number }) {
-  if (variant === 1) return <>
-    <ellipse cx="30" cy="25" rx="22" ry="6" fill="#FFFBF1" />
-    <ellipse cx="75" cy="23" rx="45" ry="9" fill="#FFFBF1" />
-    <ellipse cx="140" cy="24" rx="48" ry="8" fill="#FFFBF1" />
-    <ellipse cx="183" cy="26" rx="18" ry="5" fill="#FFFBF1" />
-  </>;
-  if (variant === 2) return <>
-    <ellipse cx="28" cy="27" rx="20" ry="10" fill="#FFFBF1" />
-    <ellipse cx="62" cy="21" rx="28" ry="16" fill="#FFFBF1" />
-    <ellipse cx="102" cy="19" rx="32" ry="17" fill="#FFFBF1" />
-    <ellipse cx="143" cy="22" rx="28" ry="13" fill="#FFFBF1" />
-    <ellipse cx="170" cy="26" rx="18" ry="9" fill="#FFFBF1" />
-  </>;
-  return <>
-    <ellipse cx="40" cy="24" rx="32" ry="12" fill="#FFFBF1" />
-    <ellipse cx="82" cy="22" rx="38" ry="13" fill="#FFFBF1" />
-    <ellipse cx="128" cy="25" rx="28" ry="10" fill="#FFFBF1" />
-  </>;
+/** The logo on the hero: the mountain mark with its gold sun, in cream. */
+function HeroWordmark({ size, text }: { size: number; text: number }) {
+  return (
+    <>
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: -3 }}>
+        <path d="M3 20L9 9l3 5 3-7 6 13H3z" />
+        <circle cx="20" cy="4" r="3.5" fill="#D89A3A" stroke="none" />
+      </svg>
+      <span style={{ fontWeight: 800, fontSize: text, letterSpacing: -0.4, lineHeight: 1 }}>
+        Park<span style={{ fontWeight: 500 }}>Quest</span>
+      </span>
+    </>
+  );
 }
 
 function MobileHeroSection() {
   return (
     <div
       className="flex flex-col justify-end md:hidden relative overflow-hidden"
-      style={{
-        height: "40svh",
-        minHeight: 240,
-        background: "linear-gradient(180deg, var(--primary-deep) 0%, var(--primary) 100%)",
-      }}
+      style={{ height: "40svh", minHeight: 260, background: "#0E1B24" }}
     >
-      {/* Animated topo overlay */}
-      <div style={{
-        position: "absolute", inset: 0, pointerEvents: "none",
-        backgroundImage: topoPattern("#FFFBF1", 0.14),
-        backgroundSize: "214px 214px",
-        ["--topo-tile" as string]: "214px",
-        animation: "pqTopoDrift 90s linear infinite",
-      }} />
-
-      {/* Sun glow */}
-      <div style={{
-        position: "absolute",
-        right: "10%",
-        top: "16%",
-        width: 160,
-        height: 160,
-        borderRadius: "50%",
-        background: "radial-gradient(circle, var(--accent-2) 0%, rgba(216,154,58,0.53) 30%, transparent 70%)",
-        filter: "blur(8px)",
-        animation: "pqSunGlow 8s ease-in-out infinite",
-      }} />
-
-      {/* Drifting clouds */}
-      <div style={{
-        position: "absolute", inset: 0, pointerEvents: "none",
-        maskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
-        WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
-      }}>
-        {CLOUDS.slice(0, 5).map((c, i) => (
-          <div key={`mcloud-${i}`} style={{
-            position: "absolute", top: c.top, left: 0, right: 0, opacity: c.opacity,
-          }}>
-            <svg viewBox="0 0 200 44" style={{
-              display: "block", width: c.width, height: "auto",
-              animation: `pqCloud ${c.duration}s ${c.delay}s linear infinite`,
-              animationFillMode: "backwards",
-            }}>
-              <CloudShape variant={c.variant} />
-            </svg>
-          </div>
-        ))}
-      </div>
-
-      {/* Mountains */}
-      <svg
-        viewBox="0 0 600 800"
-        preserveAspectRatio="xMidYMax slice"
-        style={{ position: "absolute", top: 0, bottom: 0, left: "-5%", width: "110%", height: "100%", animation: "pqMountainDriftC 24s ease-in-out infinite" }}
-      >
-        <g style={{ animation: "pqMountainDriftA 18s ease-in-out infinite", transformOrigin: "center" }}>
-          <path d="M0 800 L0 540 L80 430 L160 500 L240 340 L320 440 L400 300 L480 420 L560 360 L600 390 L600 800 Z" fill="rgba(0,0,0,0.20)" />
-        </g>
-        <g style={{ animation: "pqMountainDriftB 22s ease-in-out infinite", transformOrigin: "center" }}>
-          <path d="M0 800 L0 620 L100 540 L200 580 L280 500 L380 560 L460 500 L560 560 L600 540 L600 800 Z" fill="rgba(0,0,0,0.34)" />
-        </g>
-        <path d="M0 800 L0 700 L120 660 L240 680 L360 650 L480 680 L600 660 L600 800 Z" fill="rgba(0,0,0,0.48)" />
-      </svg>
-
-      {/* Stars */}
-      {STARS.map(([x, y, o, delay], i) => (
-        <div
-          key={`ms-${i}`}
-          style={{
-            position: "absolute",
-            top: `${(y / 420) * 90}%`,
-            left: `${(x / 750) * 100}%`,
-            width: 2 + (i % 3),
-            height: 2 + (i % 3),
-            borderRadius: "50%",
-            background: "#FFFBF1",
-            opacity: o,
-            animation: `pqStarTwinkle ${3 + (i % 5)}s ${delay}s ease-in-out infinite`,
-            "--o": o,
-          } as React.CSSProperties}
-        />
-      ))}
-
-      {/* Meteors */}
+      <DuskScene />
       <Meteors scale={0.65} count={4} />
 
-      {/* Wordmark */}
       <div style={{ position: "absolute", top: 28, left: 24, color: "#FFFBF1", zIndex: 2, display: "inline-flex", alignItems: "center", gap: 6 }}>
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: -2 }}>
-          <path d="M3 20L9 9l3 5 3-7 6 13H3z" />
-          <circle cx="20" cy="4" r="3.5" fill="#FFFBF1" stroke="none" />
-        </svg>
-        <span style={{ fontWeight: 800, fontSize: 20, letterSpacing: -0.4 }}>
-          Park<span style={{ fontWeight: 500 }}>Quest</span>
-        </span>
+        <HeroWordmark size={24} text={20} />
       </div>
-      <HeroBrowseLinks top={24} right={14} fontSize={14} icons={false} />
+      <HeroBrowseLinks top={22} right={14} fontSize={14} icons={false} />
 
       {/* Tagline anchored to bottom */}
-      <div style={{ position: "relative", padding: "0 24px 32px", color: "#FFFBF1", zIndex: 2 }}>
-        <div style={{ fontWeight: 800, fontSize: 34, letterSpacing: -1, lineHeight: 1.05 }}>
+      <div style={{ position: "relative", padding: "0 24px 30px", color: "#FFFBF1", zIndex: 2 }}>
+        <div style={{ fontWeight: 800, fontSize: 36, letterSpacing: -1.2, lineHeight: 1 }}>
           Every park.<br />One journal.
         </div>
         <AppStorePill compact />
@@ -574,190 +449,48 @@ function HeroSection({ onScroll }: { onScroll: () => void }) {
         display: "flex",
         flexDirection: "column",
         justifyContent: "flex-end",
+        background: "#0E1B24",
       }}
     >
-      {/* Animated topo overlay */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage: topoPattern("#FFFBF1", 0.16),
-          backgroundSize: "300px 300px",
-          ["--topo-tile" as string]: "300px",
-          animation: "pqTopoDrift 128s linear infinite",
-        }}
-      />
-
-      {/* Sun glow */}
-      <div
-        style={{
-          position: "absolute",
-          right: "14%",
-          top: "22%",
-          width: 220,
-          height: 220,
-          borderRadius: "50%",
-          background: "radial-gradient(circle, var(--accent-2) 0%, rgba(216,154,58,0.53) 30%, transparent 70%)",
-          filter: "blur(8px)",
-          animation: "pqSunGlow 8s ease-in-out infinite",
-        }}
-      />
-
-      {/* Drifting clouds — mask fades edges so clouds never pop in/out */}
-      <div style={{
-        position: "absolute",
-        inset: 0,
-        pointerEvents: "none",
-        maskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
-        WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
-      }}>
-        {CLOUDS.map((c, i) => (
-          <div
-            key={`cloud-${i}`}
-            style={{
-              position: "absolute",
-              top: c.top,
-              left: 0,
-              right: 0,
-              opacity: c.opacity,
-            }}
-          >
-            {/* Scales with its width (no preserveAspectRatio="none"), so wide
-                desktop clouds keep their shape instead of stretching flat. */}
-            <svg
-              viewBox="0 0 200 44"
-              style={{
-                display: "block",
-                width: c.width,
-                height: "auto",
-                animation: `pqCloud ${c.duration}s ${c.delay}s linear infinite`,
-                animationFillMode: "backwards",
-              }}
-            >
-              <CloudShape variant={c.variant} />
-            </svg>
-          </div>
-        ))}
-      </div>
-
-      {/* Mountains — 3 parallax layers */}
-      <svg
-        viewBox="0 0 600 800"
-        preserveAspectRatio="xMidYMax slice"
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: "-5%",
-          width: "110%",
-          height: "100%",
-          animation: "pqMountainDriftC 24s ease-in-out infinite",
-        }}
-      >
-        <g
-          style={{
-            animation: "pqMountainDriftA 18s ease-in-out infinite",
-            transformOrigin: "center",
-          }}
-        >
-          <path
-            d="M0 800 L0 540 L80 430 L160 500 L240 340 L320 440 L400 300 L480 420 L560 360 L600 390 L600 800 Z"
-            fill="rgba(0,0,0,0.20)"
-          />
-        </g>
-        <g
-          style={{
-            animation: "pqMountainDriftB 22s ease-in-out infinite",
-            transformOrigin: "center",
-          }}
-        >
-          <path
-            d="M0 800 L0 620 L100 540 L200 580 L280 500 L380 560 L460 500 L560 560 L600 540 L600 800 Z"
-            fill="rgba(0,0,0,0.34)"
-          />
-        </g>
-        <path
-          d="M0 800 L0 700 L120 660 L240 680 L360 650 L480 680 L600 660 L600 800 Z"
-          fill="rgba(0,0,0,0.48)"
-        />
-      </svg>
-
-      {/* 15 stars */}
-      {STARS.map(([x, y, o, delay], i) => (
-        <div
-          key={i}
-          style={
-            {
-              position: "absolute",
-              top: y,
-              left: x,
-              width: 2 + (i % 3),
-              height: 2 + (i % 3),
-              borderRadius: "50%",
-              background: "#FFFBF1",
-              opacity: o,
-              animation: `pqStarTwinkle ${3 + (i % 5)}s ${delay}s ease-in-out infinite`,
-              "--o": o,
-            } as React.CSSProperties
-          }
-        />
-      ))}
-
-      {/* Meteors */}
+      <DuskScene />
       <Meteors />
 
-      {/* Wordmark */}
       <div
         style={{
           position: "absolute",
-          top: 36,
-          left: 40,
+          top: 40,
+          left: 44,
           color: "#FFFBF1",
           zIndex: 2,
           display: "inline-flex",
           alignItems: "center",
-          gap: 6,
+          gap: 8,
         }}
       >
-        <svg
-          width="26"
-          height="26"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{ marginTop: -3 }}
-        >
-          <path d="M3 20L9 9l3 5 3-7 6 13H3z" />
-          <circle cx="20" cy="4" r="3.5" fill="#FFFBF1" stroke="none" />
-        </svg>
-        <div style={{ fontWeight: 800, fontSize: 22, letterSpacing: -0.4 }}>
-          Park<span style={{ fontWeight: 500 }}>Quest</span>
-        </div>
+        <HeroWordmark size={27} text={23} />
       </div>
-      <HeroBrowseLinks top={32} right={30} fontSize={15} icons />
+      <HeroBrowseLinks top={34} right={44} fontSize={15} icons />
 
       {/* Tagline */}
-      <div style={{ position: "relative", padding: "0 40px 100px", color: "#FFFBF1", zIndex: 2 }}>
-        <div
+      <div style={{ position: "relative", padding: "0 44px 100px", color: "#FFFBF1", zIndex: 2 }}>
+        <h1
           style={{
+            margin: 0,
             fontWeight: 800,
-            fontSize: 64,
-            letterSpacing: -1.6,
+            fontSize: "clamp(44px, 5.4vw, 72px)",
+            letterSpacing: "-0.035em",
             lineHeight: 1,
           }}
         >
-          Every park.<br />One journal.<br />
-        </div>
+          Every park.<br />One journal.
+        </h1>
         <div
           style={{
-            fontSize: 16,
+            fontSize: 17,
             color: "rgba(255,251,241,0.85)",
-            maxWidth: 480,
-            marginTop: 18,
-            lineHeight: 1.5,
+            maxWidth: 490,
+            marginTop: 24,
+            lineHeight: 1.6,
           }}
         >
           Log every U.S. national park you&apos;ve visited, plan the next one,
@@ -786,25 +519,10 @@ function HeroSection({ onScroll }: { onScroll: () => void }) {
           animation: "pqScrollHint 2.2s ease-in-out infinite",
         }}
       >
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            opacity: 0.85,
-          }}
-        >
-          Learn more
-        </div>
-        <svg width="22" height="22" viewBox="0 0 22 22">
-          <circle cx="11" cy="11" r="10" fill="none" stroke="#FFFBF1" strokeWidth="1" opacity="0.4" />
-          <path
-            d="M7 9 L 11 14 L 15 9"
-            stroke="#FFFBF1"
-            strokeWidth="1.6"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.85 }}>Learn more</div>
+        <svg width="28" height="28" viewBox="0 0 28 28">
+          <circle cx="14" cy="14" r="13" fill="none" stroke="#FFFBF1" strokeWidth="1" opacity="0.4" />
+          <path d="M10 12 L 14 16 L 18 12" stroke="#FFFBF1" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
     </div>
@@ -834,7 +552,7 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
       <div className="flex flex-col md:flex-row" style={{ minHeight: "100dvh" }}>
         {/* Mobile-only hero */}
         <MobileHeroSection />
-        <div className="hidden md:block" style={{ flex: "1.2", minWidth: 0, background: "linear-gradient(180deg, var(--primary-deep) 0%, var(--primary) 100%)" }}>
+        <div className="hidden md:block" style={{ flex: "1.2", minWidth: 0, background: "#0E1B24" }}>
           <HeroSection onScroll={scrollToAbout} />
         </div>
         <div
