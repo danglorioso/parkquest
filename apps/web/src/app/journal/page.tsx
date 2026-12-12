@@ -439,7 +439,7 @@ function EntryDetail({
               </>
             )}
             <div style={{ position: "absolute", left: 24, right: 24, bottom: 22, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>
-              <a href={`/park/${entry.park_code}`} style={{ alignSelf: "flex-start", pointerEvents: "auto", fontSize: 15, fontWeight: 700, color: "rgba(255,251,241,0.88)", textDecoration: "none" }}>
+              <a href={`/parks/${entry.park_code}`} style={{ alignSelf: "flex-start", pointerEvents: "auto", fontSize: 15, fontWeight: 700, color: "rgba(255,251,241,0.88)", textDecoration: "none" }}>
                 {parkName} ›
               </a>
               <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: -0.8, lineHeight: "36px", color: "#FFFBF1", textShadow: "0 1px 8px rgba(0,0,0,0.3)" }}>
@@ -537,7 +537,7 @@ function EntryDetail({
               </LinkRow>
             )}
 
-            <LinkRow href={`/park/${entry.park_code}`}>
+            <LinkRow href={`/parks/${entry.park_code}`}>
               <ParkStamp
                 parkCode={entry.park_code}
                 name={parkName}
