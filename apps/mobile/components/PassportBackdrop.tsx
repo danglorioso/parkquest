@@ -636,7 +636,7 @@ export function PassportBackdrop({
               fold's shadow and a row of stitches, and the page is security
               paper, faint wavy print with the emblem big behind it, as on a
               real passport's visa pages. */}
-          <PassportWatermark dark={isDark} />
+          <PassportWatermark dark={isDark} width={winW} />
           <View pointerEvents="none" style={st.pageMark}>
             <EmblemMark size={PAGE_MARK} color={isDark ? 'rgba(232,220,192,0.05)' : 'rgba(58,46,28,0.05)'} />
           </View>
@@ -645,9 +645,11 @@ export function PassportBackdrop({
             colors={isDark ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] : ['rgba(40,30,10,0.13)', 'rgba(40,30,10,0)']}
             style={st.fold}
           />
-          <Svg pointerEvents="none" width="100%" height={2} style={st.stitches}>
+          {/* winW, not 100%: an absolute child's percentage resolves against
+              the sheet's padded width, so the row stopped short of the right. */}
+          <Svg pointerEvents="none" width={winW} height={2} style={st.stitches}>
             <Line
-              x1="0" y1="1" x2="100%" y2="1"
+              x1="0" y1="1" x2={winW} y2="1"
               stroke={isDark ? 'rgba(232,220,192,0.24)' : 'rgba(58,46,28,0.28)'}
               strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
             />
