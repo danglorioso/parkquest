@@ -26,6 +26,7 @@ import type { CustomStampGlyph } from '@parkquest/types';
 // Pre-share screen (v3 redesign; Dan, Dec 11, after Flighty's): the passport's
 // own olive on top, with the live preview, the sizes (Story, Post, Sticker)
 // and the backgrounds; then where it goes, on black along the bottom.
+// Instagram Story comes later: it needs a Meta App ID (docs/redesign-v3-tasks.md).
 // Presented as a modal over whatever opened it.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -226,6 +227,28 @@ function PassportShareInner() {
     }
   });
 
+  // Loaded when used, not at import: a build from before expo-clipboard
+  // was added has no native module, and importing it there would crash
+  // this screen instead of just this button.
+  const copyImage = () => withBusy(async () => {
+    let Clipboard: typeof import('expo-clipboard');
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      Clipboard = require('expo-clipboard');
+    } catch {
+      Alert.alert('Update ParkQuest to copy', 'This version can’t copy images yet. Use Save or More for now.');
+      return;
+    }
+    try {
+      const b64 = await captureRef(canvasRef, { format: 'png', quality: 1, result: 'base64' });
+      await Clipboard.setImageAsync(b64);
+      showToast('Copied');
+    } catch (e) {
+      Sentry.captureException(e);
+      Alert.alert("Couldn't copy", 'Try again, or use Save or More.');
+    }
+  });
+
   const shareMore = () => withBusy(async () => {
     const uri = await capture();
     if (!uri) return;
@@ -318,6 +341,9 @@ function PassportShareInner() {
       <View style={[st.dests, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
         <Destination label="Message" onPress={sendMessage} disabled={!ready} tint="#34C759">
           <Ionicons name="chatbubble" size={28} color="#FFFFFF" />
+        </Destination>
+        <Destination label="Copy" onPress={copyImage} disabled={!ready}>
+          <Ionicons name="copy-outline" size={26} color={INK} />
         </Destination>
         <Destination label="Save" onPress={saveToPhotos} disabled={!ready}>
           <Ionicons name="download-outline" size={27} color={INK} />
@@ -437,7 +463,7 @@ const st = StyleSheet.create({
   },
   swatchFill: { ...StyleSheet.absoluteFillObject },
   dests: {
-    flexDirection: 'row', justifyContent: 'center', gap: 34,
+    flexDirection: 'row', justifyContent: 'center', gap: 26,
     paddingTop: 22, paddingHorizontal: 16,
   },
   dest: { alignItems: 'center', gap: 8 },
