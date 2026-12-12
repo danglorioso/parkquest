@@ -71,8 +71,8 @@ function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number })
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// "Zion National Park" → "Zion", "… National Historical Park" → "…", etc.
-const shortPark = (name: string) => name.replace(
+/** "Zion National Park" → "Zion", "… National Historical Park" → "…", etc. */
+export const shortPark = (name: string) => name.replace(
   /\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, '');
 
 type TotalKey = 'parks' | 'areas' | 'states' | 'visits';

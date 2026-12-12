@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import {
   ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet,
-  Text, TouchableOpacity, View, useColorScheme,
+  Text, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,11 +14,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportBand, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportBand, PassportEmblem, PassportFace, passportSeal, type PassportFaceParts, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
+import { PassportOpenStats, passportHandoff, type PassportOpenFact, type PassportOpenStamp } from '@/components/PassportOpenStats';
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
-import { YourStats } from '@/components/YourStats';
+import { YourStats, shortPark } from '@/components/YourStats';
+import { dayCount, fmtDate } from '@/lib/dates';
 import { PassportWatermark } from '@/components/PassportWatermark';
 import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
@@ -152,6 +154,10 @@ export interface PassportBackdropProps {
   /** Reports the card block's rendered height so the profile screen can
       size its hole to match. */
   onCardHeight: (h: number) => void;
+  /** The profile screen's open value (0 closed, 1 open, native-driven):
+      the open page's stats move out of the card with it
+      (PassportOpenStats). */
+  openProgress: Animated.Value;
   /** Reports the cover's 2×2 stat grid rect (relative to the card block =
       the hole) so the profile screen can float its own tap targets over the
       stats while the passport is closed — its hole tap target otherwise
@@ -182,6 +188,7 @@ export interface PassportBackdropProps {
       until their own data has actually arrived. */
   badgesLoaded: boolean;
   friendsLoaded: boolean;
+  visitsLoaded: boolean;
   mrzLine1: string;
   mrzLine2: string;
 }
@@ -241,8 +248,8 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
 }
 
 export function PassportBackdrop({
-  active, onRequestClose, holeTop, shiftY, onCardHeight, onStatsLayout, onAvatarLayout,
-  getToken, rawVisits, profile, stats, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2,
+  active, onRequestClose, holeTop, shiftY, onCardHeight, openProgress, onStatsLayout, onAvatarLayout,
+  getToken, rawVisits, profile, stats, badgesLoaded, friendsLoaded, visitsLoaded, mrzLine1, mrzLine2,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
@@ -251,11 +258,25 @@ export function PassportBackdrop({
   const router = useRouter();
   const tabBarSpace = useTabBarSpace();
   const isDark = useColorScheme() === 'dark';
+  const winH = useWindowDimensions().height;
 
   const [allParks, setAllParks] = useState<ParkDetail[]>([]);
   const [parksLoading, setParksLoading] = useState(true);
   const [ranks, setRanks] = useState<StatsRanks | null>(null);
   const [cardH, setCardH] = useState(0);
+  // The open page (PassportOpenStats): where the card's parts are, how tall
+  // the page came out, the hero's and the compact bar's heights (for the
+  // arrow's scroll).
+  const [faceParts, setFaceParts] = useState<PassportFaceParts | null>(null);
+  const handleParts = useCallback((p: PassportFaceParts) => {
+    const key = (r: PassportStatsRect) => `${Math.round(r.x * 2)},${Math.round(r.y * 2)},${Math.round(r.width * 2)},${Math.round(r.height * 2)}`;
+    const sig = (q: PassportFaceParts) => [q.holder, q.ticks, q.mrz, ...q.labels, ...q.values].map(key).join('|');
+    setFaceParts(prev => (prev && sig(prev) === sig(p) ? prev : p));
+  }, []);
+  const [openH, setOpenH] = useState(0);
+  const [heroLaidH, setHeroLaidH] = useState(0);
+  const [compactH, setCompactH] = useState(0);
+  const partsOpacity = useMemo(() => passportHandoff(openProgress), [openProgress]);
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -490,6 +511,39 @@ export function PassportBackdrop({
     return href ? { ...item, onPress: () => go(href) } : item;
   });
 
+  // The open page's own facts: days in parks, visits and states, and the
+  // first and latest stamp.
+  const opened = useMemo(() => {
+    const dated = rawVisits
+      .filter((v: any) => !v.is_bucket_list && v.visited_date)
+      .sort((a: any, b: any) => String(a.visited_date).localeCompare(String(b.visited_date)));
+    const byCode = new Map(allParks.map(p => [p.park_code, p]));
+    const states = new Set<string>();
+    new Set<string>(dated.map((v: any) => v.park_code)).forEach(code => {
+      (byCode.get(code)?.states ?? '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => states.add(x));
+    });
+    const days = dated.reduce((n: number, v: any) => n + dayCount(v.visited_date, v.end_date), 0);
+    const stamp = (label: string, v: any): PassportOpenStamp => ({
+      label,
+      park: shortPark(String(v.park_name ?? byCode.get(v.park_code)?.name ?? v.park_code)),
+      date: fmtDate(v.visited_date, v.visited_date_precision ?? 'day'),
+    });
+    const small: PassportOpenFact[] = [
+      { label: 'Days in parks', value: visitsLoaded ? String(days) : '–' },
+      { label: 'Visits', value: visitsLoaded ? String(dated.length) : '–', onPress: () => go('/profile/journal') },
+      { label: 'States', value: visitsLoaded && !parksLoading ? String(states.size) : '–' },
+    ];
+    const stamps: PassportOpenStamp[] = dated.length
+      ? [stamp('First stamp', dated[0]), ...(dated.length > 1 ? [stamp('Latest stamp', dated[dated.length - 1])] : [])]
+      : [];
+    return { small, stamps };
+  }, [rawVisits, allParks, parksLoading, visitsLoaded, go]);
+
+  // The arrow: Your stats up under the compact bar.
+  const scrollToStats = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, heroLaidH - insets.top - compactH), animated: true });
+  }, [heroLaidH, insets.top, compactH]);
+
   // The band's microprint, personal to the holder:
   // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦"
   const microprint = useMemo(() => {
@@ -509,6 +563,10 @@ export function PassportBackdrop({
     // Four times: enough to cross a landscape iPad on the open passport.
     return `${parts.join(' ✦ ')} ✦ `.repeat(4);
   }, [rawVisits, profile.name, profile.username, profile.joinDate, stats.parksVisited, stats.parksTotal]);
+
+  // Where the pattern starts fading out: its last 240pt, never above the
+  // card's bottom.
+  const patternFadeTop = Math.min(PATTERN_H, Math.max(PATTERN_H - 240, blockTopRest + cardH + CARD_GAP_BELOW));
 
   // The seal sits large and faint, partly off the card's right edge, and
   // centered on the card's height. That's about 280pt; a constant rather than
@@ -558,7 +616,14 @@ export function PassportBackdrop({
         {/* Cover — ordinary scroll content, no pin, no collapsing height.
             It just scrolls away like anything else; the compact bar
             (below, outside this ScrollView) is what stays on screen. */}
-        <View style={[st.hero, { marginTop: -insets.top, backgroundColor: PASSPORT_COVER }]}>
+        <View
+          style={[st.hero, {
+            marginTop: -insets.top, backgroundColor: PASSPORT_COVER,
+            // The open page fills the screen; the sheet starts at its bottom.
+            minHeight: Math.max(insets.top + winH, openH ? blockTopRest + openH + tabBarSpace : 0),
+          }]}
+          onLayout={e => setHeroLaidH(e.nativeEvent.layout.height)}
+        >
           <View style={{ position: 'absolute', top: 0, left: 0, width: PATTERN_W, height: PATTERN_H }}>
             <HolographicShine
               staticSize={{ w: PATTERN_W, h: PATTERN_H }}
@@ -568,6 +633,14 @@ export function PassportBackdrop({
               {...PASSPORT_LINES}
             />
           </View>
+          {/* The open page runs past the pattern's bottom: the line work
+              fades into the plain cover there instead of stopping on a line.
+              Below the card, so the closed card looks the same. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[`${PASSPORT_COVER}00`, PASSPORT_COVER]}
+            style={{ position: 'absolute', left: 0, width: PATTERN_W, top: patternFadeTop, height: PATTERN_H + 2 - patternFadeTop }}
+          />
 
           {/* The cover emblem, centered over the card in the space above
               it (the status bar's bottom to the hole's top). Hidden behind
@@ -608,6 +681,8 @@ export function PassportBackdrop({
               onShare={() => go('/passport-share')}
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
+              onPartsLayout={handleParts}
+              partsOpacity={partsOpacity}
               bandless
             />
           </View>
@@ -618,6 +693,25 @@ export function PassportBackdrop({
           <View pointerEvents="none" style={[st.bandWrap, { top: blockTopRest }]}>
             <PassportBand microprint={microprint} textLeft={card.left - 150} />
           </View>
+
+          {/* The open page, over the card block: the card's stats, ticks and
+              MRZ move out into it as the page zooms away. */}
+          <PassportOpenStats
+            progress={openProgress}
+            closed={faceParts}
+            top={blockTopRest}
+            left={card.left}
+            width={card.w}
+            minHeight={Math.max(0, winH - tabBarSpace - holeTop)}
+            stats={faceStats}
+            ticksFilled={badgesLoaded ? stats.parksVisited : 0}
+            small={opened.small}
+            stamps={opened.stamps}
+            mrzLine1={mrzLine1}
+            mrzLine2={mrzLine2}
+            onScrollDown={scrollToStats}
+            onHeight={setOpenH}
+          />
 
           <View style={{ height: CARD_GAP_BELOW }} />
         </View>
@@ -680,6 +774,7 @@ export function PassportBackdrop({
       <Animated.View
         style={[st.compactBar, { paddingTop: insets.top, backgroundColor: PASSPORT_COVER, opacity: compactAnim }]}
         pointerEvents={compactVisible ? 'auto' : 'none'}
+        onLayout={e => setCompactH(e.nativeEvent.layout.height)}
       >
         <View style={st.compactIdRow}>
           <Avatar url={profile.avatarUrl} name={profile.name ?? 'Explorer'} size={30} />

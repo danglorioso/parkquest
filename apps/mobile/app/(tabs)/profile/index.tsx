@@ -658,6 +658,7 @@ export default function ProfileScreen() {
         holeTop={HOLE_TOP}
         shiftY={backdropShift}
         onCardHeight={handleCardHeight}
+        openProgress={passportForeground}
         onStatsLayout={handleStatsLayout}
         onAvatarLayout={handleAvatarLayout}
         getToken={getToken}
@@ -666,6 +667,7 @@ export default function ProfileScreen() {
         stats={{ parksVisited, parksTotal, areasVisited, badgesEarned, friendCount }}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
+        visitsLoaded={visitsLoaded}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
       />
