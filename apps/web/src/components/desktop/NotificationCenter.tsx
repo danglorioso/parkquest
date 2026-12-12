@@ -242,7 +242,12 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array([...rawData].map((c) => c.charCodeAt(0)));
 }
 
-export function NotificationCenter({ compact = false }: { compact?: boolean } = {}) {
+export function NotificationCenter({ compact = false, side = "top", align = "end" }: {
+  compact?: boolean;
+  /** Where the popover opens from the bell: above it by default; to the right from the sidebar's top (as on iPad). */
+  side?: "top" | "right" | "bottom";
+  align?: "start" | "end";
+} = {}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -355,6 +360,7 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
       <PopoverPrimitive.Trigger asChild>
         <button
           title="Notifications"
+          aria-label={displayCount > 0 ? `Notifications, ${displayCount} unread` : "Notifications"}
           style={{
             position: "relative",
             width: compact ? "auto" : 36,
@@ -400,9 +406,9 @@ export function NotificationCenter({ compact = false }: { compact?: boolean } = 
 
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          side="top"
-          align="end"
-          sideOffset={8}
+          side={side}
+          align={align}
+          sideOffset={side === "right" ? 12 : 8}
           avoidCollisions
           collisionPadding={{ left: 12 }}
           style={{

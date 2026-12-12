@@ -275,14 +275,40 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
         ))}
       </nav>
 
-      {/* You, and the bell beside you. */}
+      {/* You, and Settings beside you (as on the iPad sidebar; the bell is up by the logo). */}
       <div style={{ marginTop: "auto", padding: "8px 10px 0", borderTop: "0.5px solid var(--hairline)", display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <AccountMenu onEditAccount={() => { onNavigate?.(); onEditAccount(); }} />
         </div>
-        <NotificationCenter />
+        <SettingsButton onNavigate={onNavigate} />
       </div>
     </>
+  );
+}
+
+/** The gear at the bottom of the sidebar: opens the Settings page. Same box as the bell. */
+function SettingsButton({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const on = pathname === "/settings" || pathname.startsWith("/settings/");
+  return (
+    <Link
+      href="/settings"
+      onClick={onNavigate}
+      aria-label="Settings"
+      title="Settings"
+      className="pq-settings-btn"
+      data-on={on || undefined}
+      style={{
+        width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        border: `0.5px solid ${on ? "var(--hairline)" : "var(--hairline-soft)"}`,
+        background: on ? "color-mix(in srgb, var(--primary) 8%, transparent)" : "transparent",
+        color: on ? "var(--primary)" : "var(--ink-soft)", transition: "background 120ms",
+      }}
+    >
+      <Settings style={{ width: 16, height: 16 }} strokeWidth={2} />
+      <style>{`.pq-settings-btn:not([data-on]):hover { background: color-mix(in srgb, var(--primary) 6%, transparent) !important }`}</style>
+    </Link>
   );
 }
 
@@ -308,10 +334,12 @@ function DesktopSidebar(props: SidebarProps) {
         padding: "14px 0 10px",
       }}
     >
-      <div style={{ height: 52, display: "flex", alignItems: "center", padding: "0 20px", marginBottom: 6 }}>
+      {/* The logo and the bell beside it, as on the iPad sidebar. Notifications open to the right. */}
+      <div style={{ height: 52, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "0 14px 0 20px", marginBottom: 6 }}>
         <Link href="/parks" style={{ textDecoration: "none" }} aria-label="ParkQuest, Explore">
           <Wordmark />
         </Link>
+        <NotificationCenter side="right" align="start" />
       </div>
       <SidebarBody {...props} />
     </aside>
