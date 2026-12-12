@@ -90,8 +90,15 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
 }) {
   const T = useColors();
   const isDark = useColorScheme() === 'dark';
-  // C.surface at 60%. Plain rgba: a dynamic color can't take an alpha.
-  const paperBg = paper ? { backgroundColor: isDark ? 'rgba(32,29,23,0.6)' : 'rgba(255,251,241,0.6)' } : null;
+  // C.surface at 85%, just enough for the print to show at the edges.
+  // Plain rgba: a dynamic color can't take an alpha.
+  const paperBg = paper ? { backgroundColor: isDark ? 'rgba(32,29,23,0.85)' : 'rgba(255,251,241,0.85)' } : null;
+  // C.hairline's own values, as plain rgba: on the open passport the
+  // dynamic color drew no border at all, so the cards' edges, the strip's
+  // divider and the row rules all went missing.
+  const hair = isDark ? 'rgba(240,234,217,0.14)' : 'rgba(27,26,22,0.10)';
+  const card = [styles.card, { borderColor: hair }, paperBg];
+  const sepTop = { borderTopColor: hair };
 
   const stats = useMemo(() => {
     const byCode = new Map(parks.map(p => [p.park_code, p]));
@@ -205,14 +212,14 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
   // One card (Dan, Dec 11): a row per rank, what it ranks on the left and
   // where you stand on the right, then the firsts and rarest stamp lines.
   const rankCard = ranks && (shownRanks.length > 0 || rankFacts.length > 0 || ranks.ranks.length > 0) ? (
-    <View style={[styles.card, paperBg]}>
+    <View style={card}>
       <Text style={styles.cardTitle}>On ParkQuest</Text>
       {shownRanks.length > 0 ? (
         <View>
           {shownRanks.map((r, i) => {
             const [one, many] = RANK_UNITS[r.metric];
             return (
-              <View key={r.metric} style={[styles.line, i > 0 && styles.lineSep]}>
+              <View key={r.metric} style={[styles.line, i > 0 && [styles.lineSep, sepTop]]}>
                 <Text style={styles.lineLabel}>{RANK_LABELS[r.metric]}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.lineValue}>{rankText(r)}</Text>
@@ -228,7 +235,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
         <Text style={styles.cardFoot}>Log a few more parks to climb the ranks.</Text>
       ) : null}
       {rankFacts.length > 0 && (
-        <View style={[styles.factList, (shownRanks.length > 0 || ranks.ranks.length > 0) && styles.factListSep]}>
+        <View style={[styles.factList, (shownRanks.length > 0 || ranks.ranks.length > 0) && [styles.factListSep, sepTop]]}>
           {rankFacts.map(f => <FactLine key={f.icon} fact={f} color={T.primary} />)}
         </View>
       )}
@@ -241,9 +248,9 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
   return (
       <View style={styles.column}>
         {totals.length > 0 && (
-          <View style={[styles.strip, paperBg]}>
+          <View style={[styles.strip, { borderColor: hair }, paperBg]}>
             {totals.map(k => stats.totals[k]).map((t, i) => (
-              <View key={t.label} style={[styles.stripCell, i > 0 && styles.stripSep]}>
+              <View key={t.label} style={[styles.stripCell, i > 0 && [styles.stripSep, { borderLeftColor: hair }]]}>
                 <Text style={styles.stripLabel} numberOfLines={1}>{t.label}</Text>
                 <Text style={styles.stripValue}>
                   {t.value}{t.of ? <Text style={styles.stripOf}>{t.of}</Text> : null}
@@ -258,17 +265,17 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
         ) : (
           <>
             {stats.facts.length > 0 && (
-              <View style={[styles.card, paperBg, styles.factList]}>
+              <View style={[card, styles.factList]}>
                 {stats.facts.map(f => <FactLine key={f.icon} fact={f} color={T.primary} />)}
               </View>
             )}
 
-            <View style={[styles.card, paperBg]}>
+            <View style={card}>
               <Text style={styles.cardTitle}>Parks by year</Text>
               <YearBars years={stats.yearList} color={T.primary} />
             </View>
 
-            <View style={[styles.card, paperBg]}>
+            <View style={card}>
               <View style={styles.cardHead}>
                 <Text style={styles.cardTitle}>By month</Text>
                 {stats.busiestMonth >= 0 && (
@@ -288,10 +295,10 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
 
             {rankCard}
 
-            <View style={[styles.card, paperBg]}>
+            <View style={card}>
               <Text style={styles.cardTitle}>Highlights</Text>
               {stats.highlights.map((h, i) => (
-                <View key={h.label} style={[styles.line, i > 0 && styles.lineSep]}>
+                <View key={h.label} style={[styles.line, i > 0 && [styles.lineSep, sepTop]]}>
                   <Text style={styles.lineLabel}>{h.label}</Text>
                   <Text style={styles.lineValue}>{h.value}</Text>
                 </View>
@@ -299,7 +306,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
             </View>
 
             {stats.regions.length > 0 && (
-              <View style={[styles.card, paperBg]}>
+              <View style={card}>
                 <Text style={styles.cardTitle}>Regions</Text>
                 {stats.regions.map(([name, n]) => (
                   <View key={name} style={styles.regionRow}>
