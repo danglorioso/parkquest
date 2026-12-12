@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The enter/exit classes the shadcn dialogs, alert dialogs and popovers use
+   (animate-in, fade-in-0, zoom-in-95, slide-in-from-*). */
+@import "tw-animate-css";
 @import "react-day-picker/style.css";
 @import "./design-tokens.css";
 
