@@ -227,7 +227,7 @@ export function YouTabs({
                   key={e.id}
                   entry={e}
                   onPress={() => router.push(`/profile/journal/${e.id}` as never)}
-                  onEdit={() => router.push(`/profile/journal/${e.id}?edit=1` as never)}
+                  onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(e.id) } } as never)}
                   onDelete={() => confirmDeleteJournalEntry(e, getToken, onChanged)}
                 />
               ))}

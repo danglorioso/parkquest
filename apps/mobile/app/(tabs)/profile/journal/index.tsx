@@ -231,7 +231,7 @@ export default function JournalScreen() {
               <JournalGridCard
                 entry={item}
                 onPress={() => router.push(`/profile/journal/${item.id}` as never)}
-                onEdit={() => router.push(`/profile/journal/${item.id}?edit=1` as never)}
+                onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(item.id) } } as never)}
                 onDelete={() => confirmDeleteEntry(item)}
               />
             </View>
@@ -240,7 +240,7 @@ export default function JournalScreen() {
               <JournalEntryCard
                 entry={item}
                 onPress={() => router.push(`/profile/journal/${item.id}` as never)}
-                onEdit={() => router.push(`/profile/journal/${item.id}?edit=1` as never)}
+                onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(item.id) } } as never)}
                 onDelete={() => confirmDeleteEntry(item)}
               />
             </View>
