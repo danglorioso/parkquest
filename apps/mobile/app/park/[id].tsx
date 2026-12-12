@@ -2518,26 +2518,34 @@ export function ParkProfileScreen({
               the photos pushed the title up a beat after the page opened).
               Until NPS's photos are in, the cover's dash shows alone (or the
               offline cache's count); the rest join it in the same row. */}
-          {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) && (() => {
-            const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
-            const idx = nps === null ? 0 : heroIdx;
-            const shown = Math.min(count, 9);
-            const start = Math.min(Math.max(idx - 4, 0), count - shown);
-            return (
-              <View style={styles.heroDashes}>
-                {Array.from({ length: shown }, (_, i) => (
-                  <View key={start + i} style={[styles.heroDash, start + i === idx && styles.heroDashOn]} />
-                ))}
-              </View>
-            );
-          })()}
-          {/* A cue that the photo opens full screen (Dan, Dec 5); the whole
-              photo is the tap target. A plain dark circle, not glass: this
-              layer fades as the title collapses, and glass under a fade
-              renders no material. */}
-          {lightboxImages.length > 0 && (
-            <View style={styles.heroExpand} pointerEvents="none">
-              <Ionicons name="expand" size={16} color="#FFFBF1" />
+          {/* The dashes and the full-screen cue share one row under the
+              name, so a long name never runs under the cue (Dan, Dec 11:
+              Shenandoah National Park did). The row's negative margins keep
+              the name where the dashes alone put it. */}
+          {((nps === null ? cachedStripCount !== 0 : totalImgs > 1) || lightboxImages.length > 0) && (
+            <View style={styles.heroFoot}>
+              {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) ? (() => {
+                const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
+                const idx = nps === null ? 0 : heroIdx;
+                const shown = Math.min(count, 9);
+                const start = Math.min(Math.max(idx - 4, 0), count - shown);
+                return (
+                  <View style={styles.heroDashes}>
+                    {Array.from({ length: shown }, (_, i) => (
+                      <View key={start + i} style={[styles.heroDash, start + i === idx && styles.heroDashOn]} />
+                    ))}
+                  </View>
+                );
+              })() : <View />}
+              {/* A cue that the photo opens full screen (Dan, Dec 5); the
+                  whole photo is the tap target. A plain dark circle, not
+                  glass: this layer fades as the title collapses, and glass
+                  under a fade renders no material. */}
+              {lightboxImages.length > 0 && (
+                <View style={styles.heroExpand} pointerEvents="none">
+                  <Ionicons name="expand" size={16} color="#FFFBF1" />
+                </View>
+              )}
             </View>
           )}
         </Animated.View>
@@ -3006,8 +3014,14 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 22,
   },
+  // 34 tall (the cue's size) with the dashes centered, pulled up 3 and
+  // back 15, so the dashes sit 12 under the name and 22 over the bottom,
+  // as they did alone.
+  heroFoot: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    height: 34, marginTop: -3, marginBottom: -15,
+  },
   heroExpand: {
-    position: 'absolute', right: 20, bottom: 22,
     width: 34, height: 34, borderRadius: 17,
     backgroundColor: 'rgba(0,0,0,0.38)',
     borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.35)',
@@ -3020,7 +3034,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,251,241,0.85)',
     marginBottom: 2,
   },
-  heroDashes: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12 },
+  heroDashes: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heroDash: { width: 8, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
   heroDashOn: { width: 22, backgroundColor: '#FFFBF1' },
   heroName: {
