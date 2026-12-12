@@ -22,6 +22,7 @@ import SignInModal from "@/components/SignInModal";
 import SignUpModal from "@/components/SignUpModal";
 import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
 import { ParkGuide } from "@/components/park/ParkGuide";
+import { statesLabel } from "@/lib/stateNames";
 import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
 
@@ -71,23 +72,6 @@ function topoPattern(color: string, opacity: number): string {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'><g fill='none' stroke='${color}' stroke-opacity='${opacity}' stroke-width='1'><path d='M-20 60 Q 60 30 130 60 T 280 60 T 440 60'/><path d='M-20 110 Q 60 80 130 110 T 280 110 T 440 110'/><path d='M-20 160 Q 60 130 130 160 T 280 160 T 440 160'/><path d='M-20 210 Q 60 180 130 210 T 280 210 T 440 210'/><path d='M-20 260 Q 60 230 130 260 T 280 260 T 440 260'/><path d='M-20 310 Q 60 280 130 310 T 280 310 T 440 310'/><path d='M-20 360 Q 60 330 130 360 T 280 360 T 440 360'/><path d='M-20 410 Q 60 380 130 410 T 280 410 T 440 410'/></g></svg>`;
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
 }
-
-// ── State name lookup ─────────────────────────────────────────────────────────
-
-const STATE_NAMES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
-  CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
-  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
-  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
-  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
-  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
-  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
-  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
-  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont",
-  VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
-  DC: "Washington D.C.", AS: "American Samoa", GU: "Guam", MP: "Northern Mariana Islands",
-  PR: "Puerto Rico", VI: "U.S. Virgin Islands",
-};
 
 // ── Skeleton ──────────────────────────────────────────────────────────────────
 
@@ -1029,6 +1013,37 @@ function ParkInfoContent({
     return () => clearInterval(tid);
   }, [heroLoaded, nps]);
 
+  // Distance, as in the app's stat row — but only when the browser already
+  // allows location. The page never asks (the parks list asks when you sort
+  // by closest).
+  const [distanceMi, setDistanceMi] = useState<number | null>(null);
+  useEffect(() => {
+    setDistanceMi(null);
+    const lat = parseFloat(park.latitude ?? "");
+    const lng = parseFloat(park.longitude ?? "");
+    if (!isSignedIn || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!navigator.permissions?.query || !navigator.geolocation) return;
+    let cancelled = false;
+    navigator.permissions.query({ name: "geolocation" }).then((perm) => {
+      if (cancelled || perm.state !== "granted") return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (cancelled) return;
+          const toRad = (d: number) => (d * Math.PI) / 180;
+          const dLat = toRad(lat - pos.coords.latitude);
+          const dLng = toRad(lng - pos.coords.longitude);
+          const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(pos.coords.latitude)) * Math.cos(toRad(lat)) * Math.sin(dLng / 2) ** 2;
+          setDistanceMi(3958.8 * 2 * Math.asin(Math.sqrt(a)));
+        },
+        () => {},
+        { maximumAge: 300000, timeout: 10000 },
+      );
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [park.latitude, park.longitude, isSignedIn]);
+  const distanceLabel = distanceMi == null ? null
+    : distanceMi < 10 ? `${distanceMi.toFixed(1)} mi` : `${Math.round(distanceMi).toLocaleString()} mi`;
+
   // Hero image and strip computation
   const totalImgs = nps?.images?.length ?? 0;
   const heroImg = nps && totalImgs > 0 ? nps.images[heroIdx] : undefined;
@@ -1040,8 +1055,6 @@ function ParkInfoContent({
     return { img: nps.images[actualIdx], actualIdx };
   });
 
-  const stateLabel = park.states.split(",")[0]?.trim() ?? park.states;
-  const stateName = STATE_NAMES[stateLabel] ?? stateLabel;
   const gradient = parkGradient(park.park_code);
 
   return (
@@ -1086,7 +1099,7 @@ function ParkInfoContent({
           <div style={{ position: "absolute", bottom: 18, left: 22, right: 22, color: "#FFFBF1", pointerEvents: "none" }}>
             <div style={{ marginBottom: 6 }}>
               <div style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "rgba(255,251,241,0.92)", letterSpacing: "1.4px", textTransform: "uppercase", textShadow: "0 1px 3px rgba(0,0,0,0.6)" }}>
-                {stateName}
+                {statesLabel(park.states, 60)}
               </div>
             </div>
             <div style={{ fontWeight: 800, fontSize: 44, letterSpacing: -1, lineHeight: 1 }}>{park.name}</div>
@@ -1125,11 +1138,14 @@ function ParkInfoContent({
       {/* Quick stats — only for signed-in users */}
       {isSignedIn && (
         <div style={{ padding: "0 32px 24px" }}>
-          <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 0", display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-            <StatTile label="State" value={stateName} />
-            <StatTile label="Status" value={status === "visited" ? "Visited" : status === "bucketList" ? "Bucket list" : "Not visited"} border />
-            <StatTile label="Visits" value={visits.filter((v) => !v.is_bucket_list && v.visited_date).length.toString()} unit="trips" border />
-            <StatTile label="Photos" value={visits.flatMap((v) => v.photos ?? []).length.toString()} unit="saved" border />
+          {/* Same tiles, in the same order, as the app's stat row: Distance
+              only when it's known. A multi-state park's states fall back to
+              codes ("WY, MT, ID") where the full names won't fit a tile. */}
+          <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 0", display: "grid", gridTemplateColumns: `repeat(${distanceLabel ? 4 : 3}, 1fr)` }}>
+            <StatTile label={park.states.includes(",") ? "States" : "State"} value={statesLabel(park.states, distanceLabel ? 14 : 20)} />
+            <StatTile label="Status" value={status === "visited" ? "Visited" : status === "bucketList" ? "Bucket list" : "Not yet"} border />
+            <StatTile label="Visits" value={visits.filter((v) => !v.is_bucket_list && v.visited_date).length.toString()} border />
+            {distanceLabel && <StatTile label="Distance" value={distanceLabel} border />}
           </div>
         </div>
       )}
@@ -1185,189 +1201,185 @@ function ParkInfoContent({
         )}
       </div>
 
-      {/* ── Two-column info section ── */}
-      <div style={{ padding: "0 32px 28px", display: "grid", gridTemplateColumns: "1fr 300px", gap: 24, alignItems: "start" }}>
+      {/* ── Info sections, in the app's order, open or closed as there ── */}
+      <div style={{ padding: "0 32px 28px", display: "flex", flexDirection: "column", gap: 24 }}>
 
-        {/* Left: activities, topics, hours, directions */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-
-          {/* Activities */}
-          {nps?.activities && nps.activities.length > 0 && (() => {
-            const LIMIT = 8;
-            const shown = activitiesExpanded ? nps.activities : nps.activities.slice(0, LIMIT);
-            const hidden = nps.activities.length - LIMIT;
-            return (
-              <CollapsibleSection
-                label="ACTIVITIES"
-                icon={<Footprints size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
-              >
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                  {shown.map((a, i) => <InfoChip key={i} href={`/parks?activity=${encodeURIComponent(a)}`}>{a}</InfoChip>)}
-                  {!activitiesExpanded && hidden > 0 && (
-                    <button onClick={() => setActivitiesExpanded(true)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 600, color: "var(--primary)", cursor: "pointer" }}>
-                      +{hidden} more
-                    </button>
-                  )}
-                  {activitiesExpanded && nps.activities.length > LIMIT && (
-                    <button onClick={() => setActivitiesExpanded(false)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 500, color: "var(--ink-mute)", cursor: "pointer" }}>
-                      Show less
-                    </button>
-                  )}
-                </div>
-              </CollapsibleSection>
-            );
-          })()}
-
-          {/* Topics */}
-          {nps?.topics && nps.topics.length > 0 && (() => {
-            const LIMIT = 8;
-            const shown = topicsExpanded ? nps.topics : nps.topics.slice(0, LIMIT);
-            const hidden = nps.topics.length - LIMIT;
-            return (
-              <CollapsibleSection
-                label="TOPICS"
-                icon={<Tag size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
-              >
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                  {shown.map((t, i) => <InfoChip key={i} muted href={`/parks?topic=${encodeURIComponent(t)}`}>{t}</InfoChip>)}
-                  {!topicsExpanded && hidden > 0 && (
-                    <button onClick={() => setTopicsExpanded(true)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 600, color: "var(--primary)", cursor: "pointer" }}>
-                      +{hidden} more
-                    </button>
-                  )}
-                  {topicsExpanded && nps.topics.length > LIMIT && (
-                    <button onClick={() => setTopicsExpanded(false)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 500, color: "var(--ink-mute)", cursor: "pointer" }}>
-                      Show less
-                    </button>
-                  )}
-                </div>
-              </CollapsibleSection>
-            );
-          })()}
-
-          {/* Operating hours */}
-          {nps?.operatingHours && nps.operatingHours.length > 0 && (
+        {/* Activities */}
+        {nps?.activities && nps.activities.length > 0 && (() => {
+          const LIMIT = 8;
+          const shown = activitiesExpanded ? nps.activities : nps.activities.slice(0, LIMIT);
+          const hidden = nps.activities.length - LIMIT;
+          return (
             <CollapsibleSection
-              label="HOURS"
-              icon={<Clock size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+              label="ACTIVITIES"
+              icon={<Footprints size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
             >
-              {nps.operatingHours.map((h, i, hours) => {
-                const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-                const dayLabels: Record<string, string> = { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" };
-                return (
-                  <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 18px", marginBottom: i < hours.length - 1 ? 8 : 0 }}>
-                    {hours.length > 1 && <div style={{ fontWeight: 700, fontSize: 13, color: "var(--ink)", marginBottom: 10 }}>{h.name}</div>}
-                    <div style={{ display: "grid", gridTemplateColumns: "48px 1fr", rowGap: 6, columnGap: 12 }}>
-                      {days.map((day) => h.standardHours[day] != null && (
-                        <React.Fragment key={day}>
-                          <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, fontWeight: 700, color: "var(--ink-mute)", letterSpacing: "0.6px", paddingTop: 1 }}>{dayLabels[day]}</span>
-                          <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{h.standardHours[day]}</span>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                    {h.description && <div style={{ fontSize: 12, color: "var(--ink-mute)", marginTop: 10, lineHeight: 1.5 }}>{h.description}</div>}
-                  </div>
-                );
-              })}
-            </CollapsibleSection>
-          )}
-
-          {/* Directions */}
-          {nps?.directionsInfo && (
-            <CollapsibleSection
-              label="DIRECTIONS"
-              icon={<Navigation size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
-            >
-              <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 18px" }}>
-                <div style={{ fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.6, marginBottom: nps.directionsUrl ? 12 : 0 }}>
-                  {nps.directionsInfo}
-                </div>
-                {nps.directionsUrl && (
-                  <a href={nps.directionsUrl} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "var(--primary)", textDecoration: "none" }}>
-                    <ExternalLink size={12} strokeWidth={2.2} /> Get directions
-                  </a>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                {shown.map((a, i) => <InfoChip key={i} href={`/parks?activity=${encodeURIComponent(a)}`}>{a}</InfoChip>)}
+                {!activitiesExpanded && hidden > 0 && (
+                  <button onClick={() => setActivitiesExpanded(true)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 600, color: "var(--primary)", cursor: "pointer" }}>
+                    +{hidden} more
+                  </button>
+                )}
+                {activitiesExpanded && nps.activities.length > LIMIT && (
+                  <button onClick={() => setActivitiesExpanded(false)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 500, color: "var(--ink-mute)", cursor: "pointer" }}>
+                    Show less
+                  </button>
                 )}
               </div>
             </CollapsibleSection>
-          )}
-        </div>
+          );
+        })()}
 
-        {/* Right: map, fees, contact */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-
-          {/* Location map */}
-          {park.latitude && park.longitude && (
+        {/* Topics */}
+        {nps?.topics && nps.topics.length > 0 && (() => {
+          const LIMIT = 8;
+          const shown = topicsExpanded ? nps.topics : nps.topics.slice(0, LIMIT);
+          const hidden = nps.topics.length - LIMIT;
+          return (
             <CollapsibleSection
-              label="LOCATION"
-              icon={<MapPin size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+              label="TOPICS"
+              defaultOpen={false}
+              icon={<Tag size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
             >
-              <div style={{ height: 220, borderRadius: 12, overflow: "hidden", border: "0.5px solid var(--hairline)" }}>
-                <ParkMiniMap
-                  parkCode={park.park_code}
-                  lat={parseFloat(park.latitude)}
-                  lng={parseFloat(park.longitude)}
-                  allParks={allParks}
-                />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                {shown.map((t, i) => <InfoChip key={i} muted href={`/parks?topic=${encodeURIComponent(t)}`}>{t}</InfoChip>)}
+                {!topicsExpanded && hidden > 0 && (
+                  <button onClick={() => setTopicsExpanded(true)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 600, color: "var(--primary)", cursor: "pointer" }}>
+                    +{hidden} more
+                  </button>
+                )}
+                {topicsExpanded && nps.topics.length > LIMIT && (
+                  <button onClick={() => setTopicsExpanded(false)} style={{ display: "inline-flex", alignItems: "center", padding: "4px 10px", borderRadius: 100, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)", fontSize: 11.5, fontWeight: 500, color: "var(--ink-mute)", cursor: "pointer" }}>
+                    Show less
+                  </button>
+                )}
               </div>
-              {isSignedIn && (
-                <Link href={`/map?park=${park.park_code}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, padding: "7px 0", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 8, fontSize: 11.5, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
-                  <ArrowUpRight size={12} strokeWidth={2.2} /> Open full map
-                </Link>
+            </CollapsibleSection>
+          );
+        })()}
+
+        {/* Operating hours */}
+        {nps?.operatingHours && nps.operatingHours.length > 0 && (
+          <CollapsibleSection
+            label="OPERATING HOURS"
+            defaultOpen={false}
+            icon={<Clock size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+          >
+            {nps.operatingHours.map((h, i, hours) => {
+              const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+              const dayLabels: Record<string, string> = { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" };
+              return (
+                <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 18px", marginBottom: i < hours.length - 1 ? 8 : 0 }}>
+                  {hours.length > 1 && <div style={{ fontWeight: 700, fontSize: 13, color: "var(--ink)", marginBottom: 10 }}>{h.name}</div>}
+                  <div style={{ display: "grid", gridTemplateColumns: "48px 1fr", rowGap: 6, columnGap: 12 }}>
+                    {days.map((day) => h.standardHours[day] != null && (
+                      <React.Fragment key={day}>
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, fontWeight: 700, color: "var(--ink-mute)", letterSpacing: "0.6px", paddingTop: 1 }}>{dayLabels[day]}</span>
+                        <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{h.standardHours[day]}</span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                  {h.description && <div style={{ fontSize: 12, color: "var(--ink-mute)", marginTop: 10, lineHeight: 1.5 }}>{h.description}</div>}
+                </div>
+              );
+            })}
+          </CollapsibleSection>
+        )}
+
+        {/* Location map */}
+        {park.latitude && park.longitude && (
+          <CollapsibleSection
+            label="LOCATION"
+            icon={<MapPin size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+          >
+            <div style={{ height: 220, borderRadius: 12, overflow: "hidden", border: "0.5px solid var(--hairline)" }}>
+              <ParkMiniMap
+                parkCode={park.park_code}
+                lat={parseFloat(park.latitude)}
+                lng={parseFloat(park.longitude)}
+                allParks={allParks}
+              />
+            </div>
+            {isSignedIn && (
+              <Link href={`/map?park=${park.park_code}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, padding: "7px 0", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 8, fontSize: 11.5, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
+                <ArrowUpRight size={12} strokeWidth={2.2} /> Open full map
+              </Link>
+            )}
+          </CollapsibleSection>
+        )}
+
+        {/* Entrance fees */}
+        {nps?.entranceFees && nps.entranceFees.length > 0 && (
+          <CollapsibleSection
+            label="ENTRANCE FEES"
+            defaultOpen={false}
+            icon={<DollarSign size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {nps.entranceFees.map((fee, i) => (
+                <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "12px 14px", display: "flex", alignItems: "flex-start", gap: 10 }}>
+                  <div style={{ fontWeight: 900, fontSize: 18, color: "var(--primary)", letterSpacing: -0.5, lineHeight: 1, flexShrink: 0, paddingTop: 2 }}>
+                    ${parseFloat(fee.cost).toFixed(0)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ink)", marginBottom: 2, overflowWrap: "break-word" }}>{fee.title}</div>
+                    {fee.description && <div style={{ fontSize: 11.5, color: "var(--ink-mute)", lineHeight: 1.5, overflowWrap: "break-word" }}>{fee.description}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CollapsibleSection>
+        )}
+
+        {/* Directions */}
+        {nps?.directionsInfo && (
+          <CollapsibleSection
+            label="DIRECTIONS"
+            defaultOpen={false}
+            icon={<Navigation size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+          >
+            <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 18px" }}>
+              <div style={{ fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.6, marginBottom: nps.directionsUrl ? 12 : 0 }}>
+                {nps.directionsInfo}
+              </div>
+              {nps.directionsUrl && (
+                <a href={nps.directionsUrl} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "var(--primary)", textDecoration: "none" }}>
+                  <ExternalLink size={12} strokeWidth={2.2} /> Get directions
+                </a>
               )}
-            </CollapsibleSection>
-          )}
+            </div>
+          </CollapsibleSection>
+        )}
 
-          {/* Entrance fees */}
-          {nps?.entranceFees && nps.entranceFees.length > 0 && (
-            <CollapsibleSection
-              label="ENTRANCE FEES"
-              icon={<DollarSign size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {nps.entranceFees.map((fee, i) => (
-                  <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "12px 14px", display: "flex", alignItems: "flex-start", gap: 10 }}>
-                    <div style={{ fontWeight: 900, fontSize: 18, color: "var(--primary)", letterSpacing: -0.5, lineHeight: 1, flexShrink: 0, paddingTop: 2 }}>
-                      ${parseFloat(fee.cost).toFixed(0)}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--ink)", marginBottom: 2, overflowWrap: "break-word" }}>{fee.title}</div>
-                      {fee.description && <div style={{ fontSize: 11.5, color: "var(--ink-mute)", lineHeight: 1.5, overflowWrap: "break-word" }}>{fee.description}</div>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CollapsibleSection>
-          )}
-
-          {/* Contact */}
-          {(nps?.phone || nps?.email || nps?.url) && (
-            <CollapsibleSection label="CONTACT">
-              <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-                {nps.phone && (
-                  <a href={`tel:${nps.phone}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--ink)" }}>
-                    <Phone size={13} strokeWidth={2} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
-                    <span style={{ fontSize: 12.5 }}>{nps.phone}</span>
-                  </a>
-                )}
-                {nps.email && (
-                  <a href={`mailto:${nps.email}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--ink)" }}>
-                    <Mail size={13} strokeWidth={2} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
-                    <span style={{ fontSize: 12.5 }}>{nps.email}</span>
-                  </a>
-                )}
-                {nps.url && (
-                  <a href={nps.url} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--primary)" }}>
-                    <ExternalLink size={13} strokeWidth={2} style={{ flexShrink: 0 }} />
-                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>Official NPS page</span>
-                  </a>
-                )}
-              </div>
-            </CollapsibleSection>
-          )}
-        </div>
+        {/* Contact */}
+        {(nps?.phone || nps?.email || nps?.url) && (
+          <CollapsibleSection label="CONTACT" defaultOpen={false}>
+            <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+              {nps.phone && (
+                <a href={`tel:${nps.phone}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--ink)" }}>
+                  <Phone size={13} strokeWidth={2} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
+                  <span style={{ fontSize: 12.5 }}>{nps.phone}</span>
+                </a>
+              )}
+              {nps.email && (
+                <a href={`mailto:${nps.email}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--ink)" }}>
+                  <Mail size={13} strokeWidth={2} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
+                  <span style={{ fontSize: 12.5 }}>{nps.email}</span>
+                </a>
+              )}
+              {nps.url && (
+                <a href={nps.url} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "var(--primary)" }}>
+                  <ExternalLink size={13} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: 12.5, fontWeight: 600 }}>Official NPS page</span>
+                </a>
+              )}
+            </div>
+          </CollapsibleSection>
+        )}
       </div>
 
-      {/* Weather — full width below the 2-col section */}
+      {/* Weather — last, as in the app */}
       {(forecast || nps?.weatherInfo) && (
         <div style={{ padding: "0 32px 40px" }}>
           <CollapsibleSection
