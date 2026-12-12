@@ -2,9 +2,10 @@
 // security seal on a passport page: concentric rings, two rosette rings, a
 // woven band and an outer band, centered on the sun. Only its top half shows,
 // arching over the sun, faded out just below the sun's center. Drawn inside
-// DuskScene's SVG after the sun and before the first ridge, so every ridge,
-// the mist and the shore sit in front of it. Static. To remove it, delete its
-// one line in DuskScene (or revert its commit).
+// DuskScene's SVG after the sun and before the first ridge, and clipped to
+// the sky above the far ridge, so it never shows on a mountain (Dan, Dec 11;
+// it used to show faintly through the see-through far ridge). Static. To
+// remove it, delete its one line in DuskScene (or revert its commit).
 
 const CX = 610;
 const CY = 395;
@@ -54,9 +55,11 @@ const WOVEN = Array.from({ length: 6 }, (_, k) => sineArc(206, 9, 36, (k * Math.
 // 4. The outer band: two sine rings, half a wave apart.
 const OUTER = [sineArc(262, 5, 60, 0), sineArc(262, 5, 60, Math.PI)];
 
-export function LandingSeal({ idPrefix }: { idPrefix: string }) {
+/** `clip`: the sky above the mountains, so no ridge has the seal on it. */
+export function LandingSeal({ idPrefix, clip }: { idPrefix: string; clip: string }) {
   const fade = `${idPrefix}sealFade`;
   const mask = `${idPrefix}sealMask`;
+  const sky = `${idPrefix}sealSky`;
   return (
     <g>
       <defs>
@@ -65,11 +68,14 @@ export function LandingSeal({ idPrefix }: { idPrefix: string }) {
           <stop offset="0" stopColor="#fff" />
           <stop offset="1" stopColor="#000" />
         </linearGradient>
+        <clipPath id={sky}>
+          <path d={clip} />
+        </clipPath>
         <mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="880">
           <rect x="0" y="0" width="960" height="880" fill={`url(#${fade})`} />
         </mask>
       </defs>
-      <g mask={`url(#${mask})`} fill="none" stroke={INK}>
+      <g clipPath={`url(#${sky})`}><g mask={`url(#${mask})`} fill="none" stroke={INK}>
         {RINGS.map(({ r, o }) => (
           <circle key={r} cx={CX} cy={CY} r={r} strokeWidth="0.5" strokeOpacity={o.toFixed(3)} />
         ))}
@@ -85,7 +91,7 @@ export function LandingSeal({ idPrefix }: { idPrefix: string }) {
         <g strokeWidth="0.6" strokeOpacity="0.07">
           {OUTER.map((d, i) => <path key={i} d={d} />)}
         </g>
-      </g>
+      </g></g>
     </g>
   );
 }
