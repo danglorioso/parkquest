@@ -279,7 +279,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
 
       <View style={styles.gridHead}>
         <Text style={styles.gridTitle}>{results ? `${results.length} ${results.length === 1 ? 'match' : 'matches'}` : 'Tap every park you\'ve been to'}</Text>
-        <Text style={styles.gridCount}>{picked.length ? `${picked.length} selected` : 'None yet'}</Text>
+        {picked.length > 0 && <Text style={styles.gridCount}>{picked.length} selected</Text>}
       </View>
       <View style={styles.grid} onLayout={e => setGridW(e.nativeEvent.layout.width)}>
         {tiles.map(p => {
