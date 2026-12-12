@@ -3,7 +3,7 @@ import {
   Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
-import { useContentWidth } from '@/lib/tabBar';
+import { SIDEBAR_HEADER_MID, useContentWidth, usePadSidebar } from '@/lib/tabBar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -31,6 +31,10 @@ import { parkColor } from '@/lib/parkColors';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
+// The date line's height, and how far the date and greeting drop below their
+// place in the layout (styles.drop).
+const DATE_LINE = 18;
+const DROP = 6;
 const H_PAD = 20;
 // Close enough to a National Park's center to count as being in it. Parks
 // have no boundaries in our data; this catches the big parks' main areas.
@@ -353,6 +357,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
   onHeaderHeight?: (h: number) => void;
 }) {
   const router = useRouter();
+  const sidebar = usePadSidebar();
   const { user } = useUser();
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
@@ -459,7 +464,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
     <View style={styles.wrap}>
       {/* The bell and avatar sit beside the date, so the greeting gets the
           full width: a 28-character line doesn't fit next to them at 31pt. */}
-      <View style={styles.header} onLayout={onHeaderHeight ? e => onHeaderHeight(Math.round(e.nativeEvent.layout.height)) : undefined}>
+      <View style={[styles.header, sidebar === 'full' && styles.headerBesideSidebar]} onLayout={onHeaderHeight ? e => onHeaderHeight(Math.round(e.nativeEvent.layout.height)) : undefined}>
         <View style={styles.headerRow}>
           <Text style={[styles.date, styles.drop]}>{dateLine}</Text>
           {/* iPad: the sidebar has the bell and you (components/PadSidebar.tsx). */}
@@ -535,10 +540,13 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: H_PAD, paddingTop: 8, paddingBottom: 6 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  date: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  date: { fontSize: 15, lineHeight: DATE_LINE, fontWeight: '600', color: C.inkMute },
   // The date and greeting sit 6 lower than their place in the layout, closer
   // to the card below, while the bell, avatar and card stay put (Dan, Dec 11).
-  drop: { top: 6 },
+  drop: { top: DROP },
+  // iPad: the date level with the sidebar's logo row (Dan, Dec 12), both
+  // measured from the top safe inset.
+  headerBesideSidebar: { paddingTop: SIDEBAR_HEADER_MID - DROP - DATE_LINE / 2 },
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },

@@ -14,6 +14,12 @@ const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 export const SIDEBAR_W = 272;
 export const RAIL_W = 64;
 export const SIDEBAR_INSET = 12;
+// The sidebar's logo row: the column's top padding and the row's height
+// (components/PadSidebar.tsx), so a page's first line can sit level with it.
+export const SIDEBAR_HEADER_TOP = 14;
+export const SIDEBAR_HEADER_H = 40;
+/** From the top safe inset to the middle of the sidebar's logo row. */
+export const SIDEBAR_HEADER_MID = SIDEBAR_INSET + SIDEBAR_HEADER_TOP + SIDEBAR_HEADER_H / 2;
 // Below this the sidebar is a rail (parkquest-design-details.md: "at ≥700pt").
 const SIDEBAR_MIN_WIDTH = 700;
 

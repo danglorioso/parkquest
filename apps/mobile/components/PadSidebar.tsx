@@ -19,7 +19,7 @@ import { STATIC, usePalette, useColors } from '@/lib/palette';
 import { theme } from '@/lib/theme';
 import { hasDrafts, onDraftsChanged } from '@/lib/drafts';
 import { refreshSidebarCounts, useSidebarCounts } from '@/lib/sidebarCounts';
-import { RAIL_W, SIDEBAR_INSET, SIDEBAR_W, usePadSidebar } from '@/lib/tabBar';
+import { RAIL_W, SIDEBAR_HEADER_H, SIDEBAR_HEADER_TOP, SIDEBAR_INSET, SIDEBAR_W, usePadSidebar } from '@/lib/tabBar';
 
 // The iPad sidebar (v3 redesign; parkquest-design-details.md, Dan, Dec 11):
 // a floating Liquid Glass panel on the left in place of the tab bar, with the
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   column: {
     flex: 1,
     paddingHorizontal: 12,
-    paddingTop: 14,
+    paddingTop: SIDEBAR_HEADER_TOP,
     paddingBottom: 12,
   },
   columnRail: {
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingLeft: 6,
     marginBottom: 14,
-    height: 40,
+    height: SIDEBAR_HEADER_H,
   },
   headerRail: {
     flexDirection: 'column',
