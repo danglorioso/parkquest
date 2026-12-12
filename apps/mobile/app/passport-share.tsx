@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Alert, Share, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -22,11 +22,13 @@ import { showToast } from '@/lib/toast';
 import { PASSPORT_INK } from '@/components/PassportFace';
 import { GlassButton } from '@/components/GlassButton';
 import type { CustomStampGlyph } from '@parkquest/types';
+import { canShareToInstagramStory, shareToInstagramStory } from '@/modules/instagram-stories';
 
 // Pre-share screen (v3 redesign; Dan, Dec 11, after Flighty's): the passport's
 // own olive on top, with the live preview, the sizes (Story, Post, Sticker)
 // and the backgrounds; then where it goes, on black along the bottom.
-// Instagram Story comes later: it needs a Meta App ID (docs/redesign-v3-tasks.md).
+// Instagram shows only where Instagram is installed and the build has the
+// native module (modules/instagram-stories); older builds just don't show it.
 // Presented as a modal over whatever opened it.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -54,6 +56,17 @@ interface Visit {
 }
 
 const FILENAME = 'parkquest-passport.png';
+// Meta's public identifier for ParkQuest. Instagram names the app on the
+// story with it; it isn't a secret (the App Secret never goes in the app).
+const META_APP_ID = '1885234859327047';
+// What Instagram paints behind a sticker, top to bottom: the background's own
+// colors, so a post or a card alone sits on the scene it was made on.
+const IG_COLORS: Record<ShareBackground, [string, string]> = {
+  cream: [SHARE_BG_COLORS.cream, SHARE_BG_COLORS.cream],
+  forest: [SHARE_BG_COLORS.forest, SHARE_BG_COLORS.forest],
+  dusk: ['#0E1B24', '#1A2A20'],
+  none: [SCREEN_BG, BOTTOM_BG],
+};
 
 const SIZES: { key: ShareSize; label: string }[] = [
   { key: 'story', label: 'Story, 9 by 16' },
@@ -90,7 +103,13 @@ function PassportShareInner() {
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState<ShareSize>('story');
   const [background, setBackground] = useState<ShareBackground>('dusk');
+  const [instagram, setInstagram] = useState(false);
   const canvasRef = useRef<View>(null);
+  const { width: winW } = useWindowDimensions();
+
+  useEffect(() => {
+    canShareToInstagramStory().then(setInstagram, () => {});
+  }, []);
   // The preview's own box, measured, so the canvas fills it.
   const [zone, setZone] = useState<{ w: number; h: number } | null>(null);
 
@@ -249,6 +268,23 @@ function PassportShareInner() {
     }
   });
 
+  // A story with a background fills Instagram's story as its background.
+  // Anything else (a post, the card alone, no background) goes on as a
+  // sticker people can move and size, over the background's own colors.
+  const shareInstagram = () => withBusy(async () => {
+    const uri = await capture();
+    if (!uri) return;
+    const asSticker = size !== 'story' || background === 'none';
+    const [topColor, bottomColor] = IG_COLORS[size === 'sticker' ? 'none' : background];
+    try {
+      const opened = await shareToInstagramStory(META_APP_ID, uri, { asSticker, topColor, bottomColor });
+      if (!opened) Alert.alert('Instagram isn’t available', 'Use More to share it another way.');
+    } catch (e) {
+      Sentry.captureException(e);
+      Alert.alert("Couldn't open Instagram", 'Try again, or use Save or More.');
+    }
+  });
+
   const shareMore = () => withBusy(async () => {
     const uri = await capture();
     if (!uri) return;
@@ -265,6 +301,10 @@ function PassportShareInner() {
   };
   const sticker = size === 'sticker';
   const ready = !!data && !busy;
+  // Five destinations don't fit a 375pt phone at the usual gap, so the gap
+  // between the 60pt tiles gives way first.
+  const destCount = instagram ? 5 : 4;
+  const destGap = Math.min(26, Math.max(10, (winW - 32 - destCount * 60) / (destCount - 1)));
 
   return (
     <View style={[st.screen, { backgroundColor: BOTTOM_BG }]}>
@@ -338,7 +378,12 @@ function PassportShareInner() {
       </View>
 
       {/* Where it goes */}
-      <View style={[st.dests, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+      <View style={[st.dests, { gap: destGap, paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+        {instagram && (
+          <Destination label="Instagram" onPress={shareInstagram} disabled={!ready}>
+            <Ionicons name="logo-instagram" size={28} color={INK} />
+          </Destination>
+        )}
         <Destination label="Message" onPress={sendMessage} disabled={!ready} tint="#34C759">
           <Ionicons name="chatbubble" size={28} color="#FFFFFF" />
         </Destination>
@@ -415,7 +460,7 @@ function Destination({ label, onPress, disabled, tint, children }: {
       style={[st.dest, disabled && { opacity: 0.5 }]}
     >
       <View style={[st.destTile, tint ? { backgroundColor: tint } : null]}>{children}</View>
-      <Text style={st.destLabel}>{label}</Text>
+      <Text style={st.destLabel} numberOfLines={1}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -471,7 +516,9 @@ const st = StyleSheet.create({
     width: 60, height: 60, borderRadius: 16, backgroundColor: '#1D221E',
     alignItems: 'center', justifyContent: 'center',
   },
-  destLabel: { fontSize: 14, fontWeight: '600', color: INK },
+  // Wider than the tile with negative margins, so each destination is the
+  // tile's width and the tiles space evenly; a long label spills into the gap.
+  destLabel: { width: 80, marginHorizontal: -10, textAlign: 'center', fontSize: 14, fontWeight: '600', color: INK },
   busy: {
     ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.25)',
