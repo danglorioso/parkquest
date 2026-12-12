@@ -97,10 +97,13 @@ const SWIPE_SPRING = { damping: 24, stiffness: 280, mass: 0.8 };
 const UNREAD_BLUE = '#2F6FD6';
 const DELETE_RED = '#D9534F';
 
-function SwipeableRow({ children, onDismiss, onMarkUnread }: {
+// Swiping right toggles read: an unread one is marked read, a read one
+// unread (Dan, Dec 11: it offered Unread on rows already unread).
+function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
   children: React.ReactNode;
+  read: boolean;
   onDismiss: () => void;
-  onMarkUnread: () => void;
+  onToggleRead: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [rowW, setRowW] = useState(0);
@@ -126,7 +129,7 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
     tx.value = withSpring(0, SWIPE_SPRING);
     setOpen(false);
   }, [tx]);
-  const markUnread = useCallback(() => { onMarkUnread(); close(); }, [onMarkUnread, close]);
+  const toggleRead = useCallback(() => { onToggleRead(); close(); }, [onToggleRead, close]);
   const remove = useCallback(() => {
     tx.value = withTiming(-(width.value || 500), { duration: 200 }, done => { if (done) runOnJS(onDismiss)(); });
   }, [tx, width, onDismiss]);
@@ -151,7 +154,7 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
       const full = width.value * FULL_SWIPE;
       armed.value = 0;
       if (x > full) {
-        runOnJS(onMarkUnread)();
+        runOnJS(onToggleRead)();
         tx.value = withSpring(0, SWIPE_SPRING);
         runOnJS(setOpen)(false);
       } else if (x < -full) {
@@ -181,9 +184,9 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
       {rowW > 0 && (
         <>
           <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
-            <TouchableOpacity style={styles.swipeAction} onPress={markUnread} activeOpacity={0.8} accessibilityLabel="Mark unread">
-              <Ionicons name="mail-unread" size={20} color="#fff" />
-              <Text style={styles.swipeActionText}>Unread</Text>
+            <TouchableOpacity style={styles.swipeAction} onPress={toggleRead} activeOpacity={0.8} accessibilityLabel={read ? 'Mark unread' : 'Mark read'}>
+              <Ionicons name={read ? 'mail-unread' : 'mail-open'} size={20} color="#fff" />
+              <Text style={styles.swipeActionText}>{read ? 'Unread' : 'Read'}</Text>
             </TouchableOpacity>
           </Reanimated.View>
           <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
@@ -630,12 +633,12 @@ export function NotificationsSheet() {
     } catch { /* already removed from the list */ }
   }, []);
 
-  const handleMarkUnread = useCallback(async (id: number) => {
-    setItems(prev => prev.map(n => (n.id === id ? { ...n, read: false } : n)));
+  const handleSetRead = useCallback(async (id: number, read: boolean) => {
+    setItems(prev => prev.map(n => (n.id === id ? { ...n, read } : n)));
     try {
       const tok = await getTokenRef.current();
-      if (tok) { await setNotificationRead(tok, id, false); refreshUnreadCount(); }
-    } catch { /* keep the optimistic unread state */ }
+      if (tok) { await setNotificationRead(tok, id, read); refreshUnreadCount(); }
+    } catch { /* keep the optimistic state */ }
   }, []);
 
   // The sheet is Liquid Glass (see SHEET.mediumLargeGlass), so the header
@@ -670,7 +673,7 @@ export function NotificationsSheet() {
           </View>
         )}
         renderItem={({ item }) => (
-          <SwipeableRow onDismiss={() => handleDismiss(item.id)} onMarkUnread={() => handleMarkUnread(item.id)}>
+          <SwipeableRow read={item.read} onDismiss={() => handleDismiss(item.id)} onToggleRead={() => handleSetRead(item.id, !item.read)}>
             <NotificationRow
               n={item}
               status={item.metadata?.friendship_id != null
