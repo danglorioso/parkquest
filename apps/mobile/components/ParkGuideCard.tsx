@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 import { useAuth } from '@clerk/clerk-expo';
 import {
   INTERESTS, busyLevel, parkSuitsInterest, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
@@ -15,7 +17,8 @@ import { cachedCollections, loadCollections } from '@/lib/collections';
 // - A line for where you stand with the park.
 // - "When people visit": NPS visitor counts by month (Dan, Dec 4: busy
 //   season for now; the curated "best time to go" score is in the backlog),
-//   with this month outlined.
+//   with this month outlined. Tap a month, or slide a finger along the
+//   bars (Dan, Dec 13), for its visitor count; each new month ticks.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // Each park's visitor counts, kept for the session: they change yearly.
@@ -48,6 +51,9 @@ export function ParkGuideCard({ parkCode, status, tags }: {
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
   // A tapped month shows its visitor count (Dan, Dec 5); none by default.
   const [picked, setPicked] = useState<number | null>(null);
+  const pickedRef = useRef<number | null>(null);
+  pickedRef.current = picked;
+  const barsWidth = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +91,38 @@ export function ParkGuideCard({ parkCode, status, tags }: {
   const max = months ? Math.max(...months) : 0;
   const ranges = months ? busyRanges(months) : '';
   const nowLevel = months ? busyLevel(months, now) : null;
+  // The month under a finger at x across the bars row.
+  const monthAt = (x: number) =>
+    barsWidth.current > 0 ? Math.min(11, Math.max(0, Math.floor((x / barsWidth.current) * 12))) : null;
+  const scrubTo = (x: number) => {
+    const i = monthAt(x);
+    if (i == null || i === pickedRef.current) return;
+    pickedRef.current = i;
+    setPicked(i);
+    Haptics.selectionAsync();
+  };
+  // Scrubbing: claims the drag only once it's clearly sideways, and lets the
+  // page scroll when it's clearly up or down (same recipe as GlassScrubTabs).
+  // Lifting the finger keeps the last month shown, as a tap does.
+  const scrub = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-10, 10])
+    .failOffsetY([-10, 10])
+    .onStart(e => scrubTo(e.x))
+    .onUpdate(e => scrubTo(e.x));
+  // A tap (no slide) picks that month, or clears it if it's already picked.
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .onEnd(e => {
+      const i = monthAt(e.x);
+      if (i == null) return;
+      setPicked(p => (p === i ? null : i));
+      Haptics.selectionAsync();
+    });
+  const barsGesture = Gesture.Exclusive(scrub, tap);
+  // VoiceOver: the chart is one adjustable control; swipe up or down to move a month.
+  const step = (d: 1 | -1) => setPicked(p => Math.min(11, Math.max(0, (p ?? now) + d)));
+
   const yearsLine = visitation?.years.length
     ? (visitation.years.length > 1 ? `${visitation.years[0]}–${visitation.years[visitation.years.length - 1]}` : String(visitation.years[0]))
     : '';
@@ -107,21 +145,24 @@ export function ParkGuideCard({ parkCode, status, tags }: {
               {ranges === 'all year' ? 'Busy all year' : `Busiest ${ranges}`}
             </Text>
           </View>
-          <View style={styles.bars}>
+          <GestureDetector gesture={barsGesture}>
+          <View
+            style={styles.bars}
+            onLayout={(e: LayoutChangeEvent) => { barsWidth.current = e.nativeEvent.layout.width; }}
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel="Visitors by month"
+            accessibilityValue={{ text: `${MONTHS[picked ?? now]}, about ${months[picked ?? now].toLocaleString()} visitors` }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={e => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+          >
             {months.map((v, i) => {
               const level = busyLevel(months, i);
               const h = Math.max(BAR_MIN, Math.round((v / max) * BAR_MAX));
               const isNow = i === now;
               const isPicked = i === picked;
               return (
-                <Pressable
-                  key={i}
-                  style={styles.barCol}
-                  onPress={() => setPicked(p => (p === i ? null : i))}
-                  hitSlop={{ top: 8, bottom: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${MONTHS[i]}, about ${v.toLocaleString()} visitors`}
-                >
+                <View key={i} style={styles.barCol}>
                   <View style={styles.barSlot}>
                     <View style={[styles.bar, { height: h, opacity: LEVEL_OPACITY[level], backgroundColor: T.primary }]} />
                     {/* This month: an outline over the bar, so its shade still shows. */}
@@ -129,10 +170,11 @@ export function ParkGuideCard({ parkCode, status, tags }: {
                     {isPicked && <View style={[styles.barNow, { height: h, borderColor: C.ink }]} />}
                   </View>
                   <Text style={[styles.letter, isNow && { color: T.accent, fontWeight: '800' }, isPicked && { color: C.ink, fontWeight: '800' }]}>{LETTERS[i]}</Text>
-                </Pressable>
+                </View>
               );
             })}
           </View>
+          </GestureDetector>
           {picked != null ? (
             <Text style={styles.nowLine}>
               <Text style={styles.pickedNum}>{months[picked].toLocaleString()}</Text>
@@ -140,7 +182,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
             </Text>
           ) : (
             <Text style={styles.nowLine}>
-              It&apos;s {nowLevel} season now.{ranges === 'all year' ? '' : ` Busiest ${ranges}.`} Tap a month for its visitors.
+              It&apos;s {nowLevel} season now.{ranges === 'all year' ? '' : ` Busiest ${ranges}.`} Tap or slide along the months for their visitors.
             </Text>
           )}
           <Text style={styles.source}>NPS visitor counts, {yearsLine} average</Text>
@@ -162,7 +204,8 @@ const styles = StyleSheet.create({
   chartHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   chartTitle: { fontSize: 17, fontWeight: '800', color: C.ink },
   busiest: { fontSize: 14, fontWeight: '700' },
-  bars: { flexDirection: 'row', gap: 4 },
+  // Padded so the touch area reaches past the bars; the margin cancels it out.
+  bars: { flexDirection: 'row', gap: 4, paddingVertical: 8, marginVertical: -8 },
   barCol: { flex: 1, alignItems: 'center', gap: 6 },
   barSlot: { height: BAR_MAX, width: '100%', justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: 6 },

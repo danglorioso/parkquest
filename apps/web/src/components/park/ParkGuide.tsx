@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   INTERESTS, busyLevel, busyRanges, parkSuitsInterest, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
 } from "@parkquest/types";
@@ -10,8 +10,9 @@ import { cachedCollections, loadCollections } from "@/lib/collections.client";
 // The park guide on the web (v3 redesign, session 34), the app's guide card
 // (apps/mobile/components/ParkGuideCard.tsx): "N% match · Big hikes" when
 // your interests fit (signed in, not stamped yet), then "When people visit":
-// NPS visitor counts by month, this month outlined; clicking a month shows
-// its visitors. Used by the map's park panel ("Best time") and the park page.
+// NPS visitor counts by month, this month outlined; clicking a month, or
+// dragging along the bars (a finger or the mouse; Dan, Dec 13), shows its
+// visitors. Used by the map's park panel ("Best time") and the park page.
 
 const visitationCache = new Map<string, ParkVisitation>();
 const LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -37,6 +38,11 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
   const [picked, setPicked] = useState<number | null>(null);
+  const barsRef = useRef<HTMLDivElement>(null);
+  // The drag in progress: it scrubs once it has moved sideways, and the
+  // click that ends a scrub is ignored so it doesn't toggle the month off.
+  const drag = useRef<{ id: number; x: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +86,17 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
 
   if (!match && !months) return null;
 
+  const monthAt = (clientX: number) => {
+    const r = barsRef.current?.getBoundingClientRect();
+    if (!r || !r.width) return null;
+    return Math.min(11, Math.max(0, Math.floor(((clientX - r.left) / r.width) * 12)));
+  };
+  const endDrag = (e: React.PointerEvent) => {
+    if (drag.current?.id !== e.pointerId) return;
+    skipClick.current = drag.current.moved;
+    drag.current = null;
+  };
+
   const guide = (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {match && (
@@ -96,7 +113,29 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
               {ranges === "all year" ? "Busy all year" : `Busiest ${ranges}`}
             </span>
           </div>
-          <div style={{ display: "flex", gap: 4 }}>
+          <div
+            ref={barsRef}
+            // pan-y: on a phone, up and down still scroll the page; sideways scrubs.
+            style={{ display: "flex", gap: 4, touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none" }}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              skipClick.current = false;
+              drag.current = { id: e.pointerId, x: e.clientX, moved: false };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d || d.id !== e.pointerId) return;
+              if (!d.moved) {
+                if (Math.abs(e.clientX - d.x) < 6) return;
+                d.moved = true;
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }
+              const i = monthAt(e.clientX);
+              if (i != null) setPicked(i);
+            }}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+          >
             {months.map((v, i) => {
               const level = busyLevel(months, i);
               const h = Math.max(BAR_MIN, Math.round((v / max) * BAR_MAX));
@@ -105,7 +144,10 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
               return (
                 <button
                   key={i}
-                  onClick={() => setPicked(p => (p === i ? null : i))}
+                  onClick={() => {
+                    if (skipClick.current) { skipClick.current = false; return; }
+                    setPicked(p => (p === i ? null : i));
+                  }}
                   aria-label={`${MONTHS[i]}, about ${v.toLocaleString()} visitors`}
                   aria-pressed={isPicked}
                   style={{ flex: 1, background: "none", border: 0, padding: 0, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontFamily: "inherit" }}
@@ -125,7 +167,7 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
             {picked != null ? (
               <><b style={{ color: "var(--ink)" }}>{months[picked].toLocaleString()}</b> visitors in {MONTHS[picked]}, on average</>
             ) : (
-              <>It&apos;s {nowLevel} season now.{ranges === "all year" ? "" : ` Busiest ${ranges}.`} Click a month for its visitors.</>
+              <>It&apos;s {nowLevel} season now.{ranges === "all year" ? "" : ` Busiest ${ranges}.`} Click or drag along the months for their visitors.</>
             )}
           </div>
           <div style={{ fontSize: 12, color: "var(--ink-mute)" }}>NPS visitor counts, {yearsLine} average</div>
