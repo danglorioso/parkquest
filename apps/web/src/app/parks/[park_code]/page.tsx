@@ -1155,15 +1155,18 @@ function ParkInfoContent({
       <div style={{ padding: "0 32px 20px" }}>
         <VisitorsRow parkCode={park.park_code} signedOut={!isSignedIn} />
       </div>
-      <div style={{ padding: "0 32px 24px" }}>
-        <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
-          <ParkGuide
-            parkCode={park.park_code}
-            showMatch={!!isSignedIn && status !== "visited"}
-            tags={nps ? [...nps.activities, ...nps.topics] : undefined}
-          />
-        </div>
-      </div>
+      <ParkGuide
+        parkCode={park.park_code}
+        showMatch={!!isSignedIn && status !== "visited"}
+        tags={nps ? [...nps.activities, ...nps.topics] : undefined}
+        frame={(guide) => (
+          <div style={{ padding: "0 32px 24px" }}>
+            <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
+              {guide}
+            </div>
+          </div>
+        )}
+      />
 
       {/* Quick actions */}
       <div style={{ padding: "0 32px 32px", display: "flex", gap: 10 }}>

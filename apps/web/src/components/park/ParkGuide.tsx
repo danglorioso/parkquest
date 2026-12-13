@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   INTERESTS, busyLevel, busyRanges, parkSuitsInterest, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
 } from "@parkquest/types";
@@ -20,7 +20,7 @@ const BAR_MAX = 52;
 const BAR_MIN = 6;
 const LEVEL_OPACITY: Record<BusyLevel, number> = { busy: 1, shoulder: 0.5, quiet: 0.2 };
 
-export function ParkGuide({ parkCode, showMatch, tags, compact = false }: {
+export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }: {
   parkCode: string;
   /** Signed in and not stamped yet. */
   showMatch: boolean;
@@ -28,6 +28,10 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false }: {
   tags?: string[];
   /** The map panel's narrower version. */
   compact?: boolean;
+  /** The card or section around the guide. Only drawn when there's something
+   *  to show, so a park with no match and no NPS numbers (or NPS down) leaves
+   *  no empty box behind. */
+  frame?: (guide: ReactNode) => ReactNode;
 }) {
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
@@ -76,7 +80,7 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false }: {
 
   if (!match && !months) return null;
 
-  return (
+  const guide = (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {match && (
         <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
@@ -129,4 +133,5 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false }: {
       )}
     </div>
   );
+  return frame ? frame(guide) : guide;
 }

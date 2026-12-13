@@ -303,9 +303,13 @@ export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList,
           </div>
 
           {/* Match and Best time (when people visit) */}
-          <Section>
-            <ParkGuide compact parkCode={park.park_code} showMatch={!guest && park.status !== "visited"} tags={tags} />
-          </Section>
+          <ParkGuide
+            compact
+            parkCode={park.park_code}
+            showMatch={!guest && park.status !== "visited"}
+            tags={tags}
+            frame={(guide) => <Section>{guide}</Section>}
+          />
 
           {park.description && (
             <Section title="About this park">
