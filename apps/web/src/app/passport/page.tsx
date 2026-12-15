@@ -185,6 +185,16 @@ export default function PassportPage() {
                 mrzLine1={mrzLine1}
                 mrzLine2={mrzLine2}
               />
+              {/* The app's "See your stats" caption under the card: a labeled
+                  rule, so it's clear the card opens your stats. */}
+              <span className="pq-card-hint" style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
+                <span style={{ flex: 1, height: 0.5, background: "var(--hairline)" }} />
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 14, fontWeight: 700, color: "var(--ink-mute)", transition: "color 120ms" }}>
+                  See your stats <ChevronRight size={15} strokeWidth={2.4} />
+                </span>
+                <span style={{ flex: 1, height: 0.5, background: "var(--hairline)" }} />
+              </span>
+              <style>{`a:hover > .pq-card-hint > span:nth-child(2) { color: var(--primary) !important; }`}</style>
               </Link>
             )}
           </div>
