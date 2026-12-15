@@ -341,7 +341,9 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
   if (step === "create" || step === "verify") {
     return (
       <div>
-        {back(step === "verify" ? "create" : "welcome")}
+        {/* Create has no Back (Dan, Dec 14): the dialog's X closes it, and
+            "Already have an account? Sign in" covers the other way out. */}
+        {step === "verify" && back("create")}
         {step === "verify" ? (
           <>
             <Title title="Check your email" sub={`Enter the 6-digit code we sent to ${email}. Check your spam folder if it's not there.`} />
