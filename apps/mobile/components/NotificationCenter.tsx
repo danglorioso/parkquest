@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
@@ -74,9 +75,7 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
 }
 
 // "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
-function shortPark(name: string) {
-  return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
-}
+const shortPark = shortParkName;
 
 // Swipe like Apple Mail (Dan, Dec 5): the row follows your finger, and on
 // release it snaps open to one button (Unread on the left, Delete on the

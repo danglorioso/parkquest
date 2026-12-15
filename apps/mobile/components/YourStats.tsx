@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
+import { shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
 import type { ParkDetail, VisitEntry } from '@/lib/api';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { dayCount, fmtDate } from '@/lib/dates';
@@ -72,8 +72,7 @@ function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number })
 }
 
 /** "Zion National Park" → "Zion", "… National Historical Park" → "…", etc. */
-export const shortPark = (name: string) => name.replace(
-  /\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, '');
+export const shortPark = shortParkName;
 
 type TotalKey = 'parks' | 'areas' | 'states' | 'visits';
 const ALL_TOTALS: readonly TotalKey[] = ['parks', 'areas', 'states', 'visits'];

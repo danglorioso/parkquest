@@ -1,3 +1,4 @@
+import { shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -83,7 +84,7 @@ function shortName(u: { display_name: string | null; username: string | null }) 
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
 }
 
-const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+const shortPark = shortParkName;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const DAY = 86400000;

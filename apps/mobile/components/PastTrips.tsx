@@ -13,7 +13,7 @@ import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
-import type { CustomStampGlyph } from '@parkquest/types';
+import { shortParkName, type CustomStampGlyph } from '@parkquest/types';
 
 // Add past trips (v3 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": a search field first (every Park Area), then
@@ -59,7 +59,7 @@ async function loadPastDrafts(): Promise<PastDraft[]> {
   });
 }
 
-const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+const shortPark = shortParkName;
 const newId = () => `past-${Date.now().toString(36)}`;
 
 function draftAge(iso: string) {

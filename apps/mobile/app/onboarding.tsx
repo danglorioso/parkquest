@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import type { Badge, CustomStampGlyph, InterestId } from '@parkquest/types';
+import { shortParkName, type Badge, type CustomStampGlyph, type InterestId } from '@parkquest/types';
 import { PassportCard } from '@/components/PassportCard';
 import { InterestTiles } from '@/components/InterestTiles';
 import { LineIcon } from '@/components/LineIcon';
@@ -47,7 +47,7 @@ interface ObPark {
   visitId?: number;
 }
 
-const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+const shortPark = shortParkName;
 
 function Bars({ step }: { step: Step }) {
   const T = useColors();

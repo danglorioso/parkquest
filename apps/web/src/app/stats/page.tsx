@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { ChevronLeft, Flag, Gem, Navigation, Sun, Trophy, Users } from "lucide-react";
-import { MOST_VISITED, type RankMetric, type StatRank, type StatsRanks } from "@parkquest/types";
+import { MOST_VISITED, shortParkName, type RankMetric, type StatRank, type StatsRanks } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { fullStateName } from "@/lib/stateNames";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
@@ -82,8 +82,7 @@ const fmtDate = (iso: string | null) => {
 };
 
 // "Zion National Park" → "Zion", "… National Historical Park" → "…", etc.
-const shortPark = (name: string) => name.replace(
-  /\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, "");
+const shortPark = shortParkName;
 
 const card: React.CSSProperties = {
   borderRadius: 18, background: "var(--surface)", border: "0.5px solid var(--hairline)",

@@ -10,7 +10,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { profileUrl, type BadgeDesign, type CustomStampGlyph } from '@parkquest/types';
+import { profileUrl, shortParkName, type BadgeDesign, type CustomStampGlyph } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
@@ -110,7 +110,7 @@ function shortName(p: { display_name: string | null; username: string }) {
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
 }
 
-const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+const shortPark = shortParkName;
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

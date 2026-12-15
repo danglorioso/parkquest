@@ -28,7 +28,7 @@ import { useIsOnline } from '@/lib/network';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, syncDefaultMapView } from '@/lib/settings';
-import type { MapShow } from '@parkquest/types';
+import { shortParkName, type MapShow } from '@parkquest/types';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
@@ -343,21 +343,7 @@ function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNa
   return { color, border, dotR, haloR, haloOpacity, dotOpacity, borderWidth };
 }
 
-// Strips the designation suffix for map labels, where space is tight —
-// "Grand Canyon National Park" → "Grand Canyon", "Coltsville National
-// Historical Park" → "Coltsville", and the same for every other Park Area
-// designation (Dan, Dec 5): "Lake Mead National Recreation Area" → "Lake
-// Mead", "Cape Cod National Seashore" → "Cape Cod". Handles the "X National
-// Park & Preserve" / "National and State Parks" variants and the one park
-// named "National Park of American Samoa" (designation is a prefix, not a
-// suffix).
-function shortParkName(name: string): string {
-  return name
-    .replace(/^National Park of /i, '')
-    .replace(/ National (?:Historical )?(?:and State )?Parks?(?: (?:&|and) Preserve)?$/i, '')
-    .replace(/ National (?:Monument|Historic Site|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield(?: Park| Site)?|Military Park|Parkway|Scenic Riverways?|Scenic River|Wild and Scenic River|River|Reserve)(?: (?:&|and) Preserve)?$/i, '')
-    .trim();
-}
+// Map labels drop the designation (shortParkName, shared with the web map).
 
 // ── ParkMarker ────────────────────────────────────────────────────────────────
 

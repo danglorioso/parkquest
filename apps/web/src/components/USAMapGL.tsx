@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { shortParkName } from "@parkquest/types";
 import { Home, LocateFixed, Minus, Plus } from "lucide-react";
 import { MAP_BUTTON } from "@/components/desktop/MapControls";
 import * as maplibregl from "maplibre-gl";
@@ -89,15 +90,6 @@ function starImage(): ImageData | null {
   return ctx.getImageData(0, 0, size, size);
 }
 
-// Strips the designation suffix for map labels, where space is
-// tight — mirrors the mobile map's shortParkName.
-function shortParkName(name: string): string {
-  return name
-    .replace(/^National Park of /i, "")
-    .replace(/ National (?:Historical )?(?:and State )?Parks?(?: (?:&|and) Preserve)?$/i, "")
-    .replace(/ National Monument$/i, "")
-    .trim();
-}
 
 function waveBg() {
   const color = WAVE_COLOR;

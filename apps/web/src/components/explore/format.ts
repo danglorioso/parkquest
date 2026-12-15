@@ -1,4 +1,4 @@
-import type { DatePrecision } from "@parkquest/types";
+import { shortParkName, type DatePrecision } from "@parkquest/types";
 
 // Small formatting helpers for the web Explore and collection pages, matching
 // the app's (apps/mobile/lib/dates.ts, ExploreMore's shortPark).
@@ -15,10 +15,8 @@ export function fmtDate(iso: string | null, precision: DatePrecision = "day"): s
   return `${MONTHS_ABB[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
-/** "Zion National Park" → "Zion", "Abraham Lincoln Birthplace National Historical Park" → "Abraham Lincoln Birthplace". */
-export const shortPark = (name: string) => name
-  .replace(/^National Park of /i, "")
-  .replace(/\s+National(\s+and\s+State)?\s+(Parks?|Historical Parks?|Historic Sites?|Monument|Preserve|Recreation Area|Seashore|Lakeshore|Memorial|Battlefield|River|Parkway)(\s+(&|and)\s+Preserve)?$/i, "");
+/** "Zion National Park" → "Zion", "Saugus Iron Works National Historic Site" → "Saugus Iron Works" (shortParkName, shared with the app). */
+export const shortPark = shortParkName;
 
 /** NPS photos come at camera size; ask nps.gov for a smaller copy (same trick as the app). */
 export function npsSized(url: string | null | undefined, width = 1200): string | null {

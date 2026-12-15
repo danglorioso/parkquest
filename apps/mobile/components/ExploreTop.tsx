@@ -14,7 +14,7 @@ import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { StampLightbox } from '@/components/StampLightbox';
-import type { CustomStampGlyph } from '@parkquest/types';
+import { shortParkName, type CustomStampGlyph } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -61,7 +61,7 @@ export interface ExploreVisit {
   visited_date: string | null;
 }
 
-export const shortPark = (name: string) => name.replace(/\s+National( and State)? Parks?(\s+(&|and)\s+Preserve)?$/, '');
+export const shortPark = shortParkName;
 
 function miles(lat1: number, lng1: number, lat2: number, lng2: number) {
   const R = 3958.8;
