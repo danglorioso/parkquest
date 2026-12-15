@@ -12,7 +12,7 @@ import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
 import { SearchPalette } from "@/components/SearchPalette";
 import { FindAParkButton, MapLegend, MapOptionsPopover, MapShowingMenu, MapStatusBar, type StatusChoice } from "@/components/desktop/MapControls";
 import { LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
-import { PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
+import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { LogVisitModal } from "@/components/LogVisitModal";
 import type { VisitDraft } from "@/components/LogVisitModal";
 import type { NpsSummary } from "@/app/api/parks/nps-all/route";
@@ -75,9 +75,9 @@ function SignedInMap() {
   const [logVisitDraft, setLogVisitDraft] = useState<Partial<VisitDraft> | undefined>(undefined);
   const [logVisitEditMode, setLogVisitEditMode] = useState(false);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
-  // Map defaults to National Parks (the curated 64) — everything else (the
-  // new Historical Parks, and whatever gets added later) is opt-in.
-  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(DEFAULT_PARK_TYPES);
+  // Every park type until a saved Default map view says otherwise (the app
+  // opens on National Parks; a big screen has room for all the dots).
+  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(WEB_DEFAULT_MAP_VIEW.park_types));
   const [labelsEnabled, setLabelsEnabled] = useState(true);
   const [labelFontSize, setLabelFontSize] = useState(LABEL_FONT_DEFAULT);
   const [selectedParkCode, setSelectedParkCode] = useState<string | null>(null);

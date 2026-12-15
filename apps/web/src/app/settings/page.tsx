@@ -9,7 +9,7 @@ import {
   ShieldCheck, Sparkles, UserRound, Users,
 } from "lucide-react";
 import {
-  DEFAULT_MAP_VIEW, DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_PRIVACY_PREFERENCES,
+  DEFAULT_NOTIFICATION_PREFERENCES, DEFAULT_PRIVACY_PREFERENCES,
   type MapShow, type MapView, type NotificationPreferences, type PrivacyPreferences, type UserPreferences,
 } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
@@ -20,7 +20,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { Group, Pill, RadioRow, Row, SwitchRow, settingsCss } from "@/components/settings/kit";
 import { SignInSecurity } from "@/components/settings/SignInSecurity";
-import { PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
+import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from "@/lib/settings";
 import { interestList, loadInterests, openInterestsDialog, type InterestsState } from "@/lib/interests.client";
 import { browserPushState, enableWebPush, type BrowserPush } from "@/lib/webPush.client";
@@ -405,7 +405,8 @@ function MapViewSection({ prefs, setPrefs }: PrefsProps) {
   const counts = useMemo(() => Object.fromEntries(PARK_TYPES.map(t => [t.key, parks.filter(t.match).length])), [parks]);
   const total = PARK_TYPES.reduce((n, t) => n + (counts[t.key] ?? 0), 0);
   if (!prefs) return <Group><Row label="Loading…" /></Group>;
-  const view = prefs.map_view ?? DEFAULT_MAP_VIEW;
+  // Never saved: what the web map opens on (every park type).
+  const view = prefs.map_view ?? WEB_DEFAULT_MAP_VIEW;
   const all = view.park_types.length === PARK_TYPES.length;
   const setTypes = (types: string[]) => save({ map_view: { show: view.show, park_types: types } });
   const toggle = (key: string) => {
