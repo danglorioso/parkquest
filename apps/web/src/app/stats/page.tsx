@@ -172,7 +172,7 @@ export default function StatsPage() {
 
     return {
       totals: [
-        { label: "Parks", value: `${npCodes.length}`, of: `/${totalNP}` },
+        { label: "Parks", value: `${npCodes.length}`, of: `${totalNP}` },
         { label: "Areas", value: `${parkCodes.size}` },
         { label: "States", value: `${states.size}` },
         { label: "Visits", value: `${dated.length}` },
@@ -239,7 +239,7 @@ export default function StatsPage() {
                 <div key={t.label} style={{ flex: 1, padding: "0 4px", minWidth: 0, textAlign: "center", borderLeft: i > 0 ? "0.5px solid var(--hairline)" : "none" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-mute)" }}>{t.label}</div>
                   <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
-                    {t.value}{t.of ? <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-mute)" }}>{t.of}</span> : null}
+                    {t.value}{t.of ? <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-mute)", marginLeft: 5 }}>/<span style={{ marginLeft: 4 }}>{t.of}</span></span> : null}
                   </div>
                 </div>
               ))}
@@ -347,7 +347,7 @@ export default function StatsPage() {
       </div>
       <style>{`
         /* Two cards side by side on a wide screen, stacked on a phone. */
-        .pq-stat-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+        .pq-stat-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
         @media (min-width: 900px) { .pq-stat-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         .pq-year-scroll { scrollbar-width: thin; }
       `}</style>
