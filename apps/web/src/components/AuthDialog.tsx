@@ -18,7 +18,7 @@ export function AuthDialog({ open, onOpenChange, initial, redirectTo }: {
         <DialogTitle className="sr-only">{initial === "create" ? "Create an account" : "Sign in"}</DialogTitle>
         <DialogDescription className="sr-only">Sign in to ParkQuest or create a free account.</DialogDescription>
         {/* Remounts on each open, so it starts at the right step. */}
-        {open && <AuthFlow initial={initial} redirectTo={redirectTo ?? (typeof window !== "undefined" ? window.location.pathname : undefined)} onDone={() => onOpenChange(false)} />}
+        {open && <AuthFlow initial={initial} redirectTo={redirectTo ?? (typeof window !== "undefined" ? window.location.pathname + window.location.search : undefined)} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );

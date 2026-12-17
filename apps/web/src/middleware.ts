@@ -83,9 +83,14 @@ const withClerk = clerkMiddleware(async (auth, req) => {
   }
   
   // For ALL other routes, require auth
+  // Signed out: the landing page signs you in, then sends you back to the
+  // page you asked for (AuthHeroLayout reads ?redirect=, query included).
   if (!userId) {
     const url = req.nextUrl.clone();
+    const wanted = req.nextUrl.pathname + req.nextUrl.search;
     url.pathname = '/';
+    url.search = '';
+    url.searchParams.set('redirect', wanted);
     return NextResponse.redirect(url);
   }
   
