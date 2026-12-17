@@ -89,9 +89,11 @@ export function SyncBanner() {
         {check.state === "done" && waiting && (
           <button type="button" onClick={() => setOpen(true)} style={{ ...headerBtn, padding: "5px 12px", color: "var(--admin-gold-ink)", fontWeight: 700 }}>Review changes</button>
         )}
-        {check.state !== "checking" && (
-          <button type="button" onClick={again} style={{ ...headerBtn, padding: "5px 12px" }}>Check again</button>
-        )}
+        {/* Always there (disabled while checking) so the banner keeps one height. */}
+        <button
+          type="button" onClick={again} disabled={check.state === "checking"}
+          style={{ ...headerBtn, padding: "5px 12px", ...(check.state === "checking" && { opacity: 0.5, cursor: "default" }) }}
+        >Check again</button>
       </div>
       <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) { router.refresh(); again(); } }}>
         <DialogContent className={contentClass}>
