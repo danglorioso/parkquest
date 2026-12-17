@@ -6,7 +6,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
@@ -84,7 +84,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 // The entry's photos, full width and swipeable, with the park page's photo
 // dashes, and the park and title over the bottom (v3 redesign; Dan, Dec 5).
-// A tap opens the photo viewer; no photos shows the park's color.
+// Like the park page, the photo changes on its own every 5 seconds, and the
+// strip under it shows every photo with the current one ringed: a tap on
+// another shows it up top, a tap on the ringed one opens the photo viewer.
+// No photos shows the park's color.
+const HERO_CYCLE_MS = 5000;
+const THUMB_W = 110;
+const THUMB_GAP = 8;
+
 function JournalHero({ photos, cover, color, park, title, height, width, onPark }: {
   photos: string[]; cover: string | null; color: string; park: string; title: string;
   height: number; width: number; onPark: () => void;
@@ -92,45 +99,108 @@ function JournalHero({ photos, cover, color, park, title, height, width, onPark 
   const s = useThemedStyles(makeStyles);
   const start = Math.max(0, cover ? photos.indexOf(cover) : 0);
   const [idx, setIdx] = useState(start);
+  const idxRef = useRef(start);
+  idxRef.current = idx;
+  const heroRef = useRef<ScrollView>(null);
+  const stripRef = useRef<ScrollView>(null);
+  const [stripW, setStripW] = useState(0);
+  // Bumped on every swipe or strip tap, so the timer restarts and never
+  // moves the photo right after you picked one.
+  const [epoch, setEpoch] = useState(0);
+  const n = photos.length;
+  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} });
+
+  const show = useCallback((i: number) => {
+    heroRef.current?.scrollTo({ x: i * width, y: 0, animated: true });
+    setIdx(i);
+  }, [width]);
+
+  useEffect(() => {
+    if (n < 2) return;
+    const tid = setInterval(() => show((idxRef.current + 1) % n), HERO_CYCLE_MS);
+    return () => clearInterval(tid);
+  }, [n, show, epoch]);
+
+  // Keep the shown photo in view in the strip, centered where it can be.
+  useEffect(() => {
+    if (!stripW || n < 2) return;
+    const contentW = 16 * 2 + n * THUMB_W + (n - 1) * THUMB_GAP;
+    const center = 16 + idx * (THUMB_W + THUMB_GAP) + THUMB_W / 2;
+    stripRef.current?.scrollTo({ x: Math.max(0, Math.min(center - stripW / 2, contentW - stripW)), animated: true });
+  }, [idx, stripW, n]);
+
   return (
-    <View style={{ height, backgroundColor: color }}>
-      {photos.length > 0 && (
+    <View>
+      <View style={{ height, backgroundColor: color }}>
+        {n > 0 && (
+          <ScrollView
+            ref={heroRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            contentOffset={{ x: start * width, y: 0 }}
+            onScrollBeginDrag={() => setEpoch(e => e + 1)}
+            onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
+          >
+            {photos.map((uri, i) => (
+              <Pressable
+                key={i}
+                onPress={() => open(i)}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${i + 1} of ${n}`}
+              >
+                <Image source={{ uri }} style={{ width, height }} contentFit="cover" cachePolicy="memory-disk" />
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.72)']}
+          locations={[0, 0.45, 1]}
+          style={s.heroFade}
+          pointerEvents="none"
+        />
+        <View style={s.heroText} pointerEvents="box-none">
+          <TouchableOpacity onPress={onPark} activeOpacity={0.7} style={{ alignSelf: 'flex-start' }} accessibilityRole="link">
+            <Text style={s.heroPark}>{park} ›</Text>
+          </TouchableOpacity>
+          <Text style={s.heroTitle} numberOfLines={3}>{title}</Text>
+          {n > 1 && (
+            <View style={s.heroDashes} pointerEvents="none">
+              {photos.slice(0, 9).map((_, i) => <View key={i} style={[s.heroDash, i === Math.min(idx, 8) && s.heroDashOn]} />)}
+            </View>
+          )}
+        </View>
+      </View>
+
+      {n > 1 && (
         <ScrollView
+          ref={stripRef}
           horizontal
-          pagingEnabled
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: start * width, y: 0 }}
-          onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
+          contentContainerStyle={s.thumbStrip}
+          onLayout={e => setStripW(e.nativeEvent.layout.width)}
         >
-          {photos.map((uri, i) => (
-            <Pressable
-              key={i}
-              onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} })}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
-            >
-              <Image source={{ uri }} style={{ width, height }} contentFit="cover" cachePolicy="memory-disk" />
-            </Pressable>
-          ))}
+          {photos.map((uri, i) => {
+            const on = i === idx;
+            return (
+              <TouchableOpacity
+                key={i}
+                onPress={() => { if (on) open(i); else { show(i); setEpoch(e => e + 1); } }}
+                activeOpacity={0.85}
+                style={[s.thumbRing, on && s.thumbRingOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Photo ${i + 1} of ${n}`}
+              >
+                <View style={[s.thumbPhoto, { backgroundColor: color }, !on && s.thumbPhotoOff]}>
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       )}
-      <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.72)']}
-        locations={[0, 0.45, 1]}
-        style={s.heroFade}
-        pointerEvents="none"
-      />
-      <View style={s.heroText} pointerEvents="box-none">
-        <TouchableOpacity onPress={onPark} activeOpacity={0.7} style={{ alignSelf: 'flex-start' }} accessibilityRole="link">
-          <Text style={s.heroPark}>{park} ›</Text>
-        </TouchableOpacity>
-        <Text style={s.heroTitle} numberOfLines={3}>{title}</Text>
-        {photos.length > 1 && (
-          <View style={s.heroDashes} pointerEvents="none">
-            {photos.slice(0, 9).map((_, i) => <View key={i} style={[s.heroDash, i === Math.min(idx, 8) && s.heroDashOn]} />)}
-          </View>
-        )}
-      </View>
     </View>
   );
 }
@@ -409,6 +479,23 @@ export default function JournalEntryScreen() {
         />
 
         <View style={[s.body, { paddingHorizontal: bodyPad }]}>
+          {/* The park's stamp, big and faint, tilted and cropped by the
+              screen's right edge, behind the words (first child = bottom of
+              the stack). One ink, like the feed card's watermark. */}
+          <View style={[s.watermark, { opacity: isDark ? 0.16 : 0.1 }]} pointerEvents="none">
+            <ParkStamp
+              parkCode={entry.park_code}
+              name={parkName}
+              states={entry.states ?? ''}
+              colorIdx={stampSeed(entry.park_code)}
+              size={210}
+              rotated={false}
+              inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
+              customGlyph={entry.stamp_glyph ?? null}
+              idSuffix="-entry-wm"
+              dark={isDark}
+            />
+          </View>
           <View style={s.lead}>
             <Text style={s.meta}>{metaLine}</Text>
             {post?.caption ? <Text style={s.caption}>{post.caption}</Text> : null}
@@ -556,6 +643,12 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   heroDashes: { flexDirection: 'row', gap: 5, marginTop: 8 },
   heroDash: { width: 14, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
   heroDashOn: { width: 26, backgroundColor: '#FFFBF1' },
+  // The photo strip under the hero: park/[id]'s stripRing recipe.
+  thumbStrip: { paddingHorizontal: 16, paddingTop: 12, gap: THUMB_GAP, flexDirection: 'row' },
+  thumbRing: { width: THUMB_W, height: 72, borderRadius: 13, borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  thumbRingOn: { borderColor: C.ink },
+  thumbPhoto: { flex: 1, borderRadius: 9, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden' },
+  thumbPhotoOff: { opacity: 0.5 },
   // Floating header — 44pt circle recipe shared with park/[id]'s backBtn.
   floatBtn: {
     position: 'absolute',
@@ -565,6 +658,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
 
   // Body
   body: { paddingTop: 16 },
+  watermark: { position: 'absolute', top: -4, right: -48, transform: [{ rotate: '-14deg' }] },
   lead: { paddingHorizontal: 20, gap: 14, marginBottom: 18 },
   meta: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   caption: { fontSize: 17, lineHeight: 24, color: C.ink },

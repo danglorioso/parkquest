@@ -273,6 +273,9 @@ function EntryDetail({
   const cover = entry.cover_photo ?? imgs[0] ?? null;
   const coverIdx = cover ? Math.max(0, imgs.indexOf(cover)) : 0;
   const [photoIdx, setPhotoIdx] = useState(coverIdx);
+  // Bumped whenever you pick a photo, so the slideshow restarts its wait.
+  const [pickEpoch, setPickEpoch] = useState(0);
+  const pickPhoto = useCallback((i: number) => { setPhotoIdx(i); setPickEpoch(e => e + 1); }, []);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -281,6 +284,14 @@ function EntryDetail({
   const [post, setPost] = useState<EntryPost | null | undefined>(undefined);
 
   useEffect(() => { setPhotoIdx(coverIdx); setConfirmDelete(false); }, [entry.id, coverIdx]);
+
+  // The park page's slideshow: a new photo every 5 seconds, held while the
+  // photo viewer is open.
+  useEffect(() => {
+    if (imgs.length < 2 || lightboxOpen) return;
+    const tid = setInterval(() => setPhotoIdx(i => (i + 1) % imgs.length), 5000);
+    return () => clearInterval(tid);
+  }, [imgs.length, lightboxOpen, pickEpoch, entry.id]);
 
   useEffect(() => {
     if (!entry.companions?.length) { setPeople([]); return; }
@@ -313,8 +324,8 @@ function EntryDetail({
     const fn = (e: KeyboardEvent) => {
       if (lightboxOpen) return;
       if (e.key === "Escape") onClose();
-      if (imgs.length > 1 && e.key === "ArrowRight") setPhotoIdx(i => (i + 1) % imgs.length);
-      if (imgs.length > 1 && e.key === "ArrowLeft") setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length);
+      if (imgs.length > 1 && e.key === "ArrowRight") { setPhotoIdx(i => (i + 1) % imgs.length); setPickEpoch(n => n + 1); }
+      if (imgs.length > 1 && e.key === "ArrowLeft") { setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length); setPickEpoch(n => n + 1); }
     };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
@@ -400,7 +411,7 @@ function EntryDetail({
       onClick={onClose}
       style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
     >
-      <style>{`@keyframes pqDetailIn { from { transform: scale(0.97); opacity: 0 } to { transform: scale(1); opacity: 1 } }`}</style>
+      <style>{`@keyframes pqDetailIn { from { transform: scale(0.97); opacity: 0 } to { transform: scale(1); opacity: 1 } } @keyframes pqThumbIn { from { opacity: 0 } to { opacity: 1 } }`}</style>
       <div
         role="dialog"
         aria-label={title}
@@ -412,28 +423,35 @@ function EntryDetail({
           animation: "pqDetailIn 200ms cubic-bezier(.2,.7,.3,1)",
         }}
       >
-        <div style={{ flex: 1, overflowY: "auto" }}>
+        <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
           {/* The photos with the park and title over the bottom, as in the app. */}
           <div style={{ position: "relative", height: 380, background: parkGradient(entry.park_code), flexShrink: 0 }}>
-            {imgs.length > 0 && (
+            {/* Every photo stays mounted and cross-fades by opacity, as on the
+                park page, so a change never blanks to the park's color. */}
+            {imgs.map((url, i) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={imgs[photoIdx]}
+                key={url + i}
+                src={url}
                 alt=""
+                aria-hidden={i !== photoIdx}
                 onClick={() => setLightboxOpen(true)}
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", cursor: "zoom-in" }}
+                style={{
+                  position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", cursor: "zoom-in",
+                  opacity: i === photoIdx ? 1 : 0, transition: "opacity 1s ease", pointerEvents: i === photoIdx ? "auto" : "none",
+                }}
               />
-            )}
+            ))}
             <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%", background: "linear-gradient(to bottom, transparent, rgba(0,0,0,0.25) 45%, rgba(0,0,0,0.72))", pointerEvents: "none" }} />
             <button onClick={onClose} aria-label="Close" style={{ ...roundBtn, position: "absolute", top: 14, right: 14 }}>
               <X style={{ width: 16, height: 16, color: "#FFFBF1" }} strokeWidth={2.4} />
             </button>
             {imgs.length > 1 && (
               <>
-                <button onClick={() => setPhotoIdx(i => (i - 1 + imgs.length) % imgs.length)} aria-label="Previous photo" style={{ ...roundBtn, position: "absolute", left: 14, top: "42%" }}>
+                <button onClick={() => pickPhoto((photoIdx - 1 + imgs.length) % imgs.length)} aria-label="Previous photo" style={{ ...roundBtn, position: "absolute", left: 14, top: "42%" }}>
                   <ChevronLeft style={{ width: 18, height: 18, color: "#FFFBF1" }} strokeWidth={2.4} />
                 </button>
-                <button onClick={() => setPhotoIdx(i => (i + 1) % imgs.length)} aria-label="Next photo" style={{ ...roundBtn, position: "absolute", right: 14, top: "42%" }}>
+                <button onClick={() => pickPhoto((photoIdx + 1) % imgs.length)} aria-label="Next photo" style={{ ...roundBtn, position: "absolute", right: 14, top: "42%" }}>
                   <ChevronRight style={{ width: 18, height: 18, color: "#FFFBF1" }} strokeWidth={2.4} />
                 </button>
               </>
@@ -455,7 +473,44 @@ function EntryDetail({
             </div>
           </div>
 
-          <div style={{ padding: "18px 20px 8px", display: "flex", flexDirection: "column", gap: 12 }}>
+          {/* The next photos up, as on the park page: they move along with
+              the slideshow, and a click shows one up top. */}
+          {imgs.length > 1 && (
+            <div style={{ padding: "12px 20px 0", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+              {Array.from({ length: Math.min(4, imgs.length - 1) }, (_, i) => {
+                const at = (photoIdx + 1 + i) % imgs.length;
+                return (
+                  <button
+                    key={i}
+                    onClick={() => pickPhoto(at)}
+                    aria-label={`Show photo ${at + 1} of ${imgs.length}`}
+                    style={{ position: "relative", height: 96, padding: 0, border: 0, borderRadius: 10, overflow: "hidden", cursor: "pointer", background: parkGradient(entry.park_code) }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img key={imgs[at] + at} src={imgs[at]} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", animation: "pqThumbIn 0.8s ease both" }} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{ position: "relative", isolation: "isolate", padding: "18px 20px 8px", display: "flex", flexDirection: "column", gap: 12 }}>
+            {/* The park's stamp, big and faint, tilted and cropped by the
+                dialog's right edge, behind everything else. One ink, like the
+                feed card's watermark. */}
+            <div aria-hidden style={{ position: "absolute", zIndex: -1, top: -4, right: -48, transform: "rotate(-14deg)", opacity: dark ? 0.14 : 0.1, color: "var(--ink)", pointerEvents: "none" }}>
+              <ParkStamp
+                parkCode={entry.park_code}
+                name={parkName}
+                states={entry.states ?? ""}
+                colorIdx={parkStampColorIdx(entry.park_code)}
+                size={210}
+                rotated={false}
+                inkColor="currentColor"
+                customGlyph={entry.stamp_glyph ?? null}
+                idSuffix="-entry-wm"
+              />
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 4px 6px" }}>
               <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>{metaLine}</div>
               {post?.caption && <div style={{ fontSize: 17, lineHeight: "24px", color: "var(--ink)" }}>{post.caption}</div>}
