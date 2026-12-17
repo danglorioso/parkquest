@@ -3,7 +3,6 @@ import { StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-
 import { useContentWidth } from '@/lib/tabBar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import type { CustomStampGlyph } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { EmptyState } from '@/components/EmptyState';
@@ -23,11 +22,10 @@ export interface YouStamp {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph: CustomStampGlyph | null;
   visited_date: string;
 }
 
-type Visit = JournalEntry & { is_national_park?: boolean; stamp_glyph?: CustomStampGlyph | null };
+type Visit = JournalEntry & { is_national_park?: boolean };
 
 const H_PAD = 16;
 const YEAR_COL = 54;
@@ -48,7 +46,6 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
     park_code: v.park_code,
     name: v.park_name ?? v.park_code,
     states: v.states ?? '',
-    stamp_glyph: v.stamp_glyph ?? null,
     visited_date: v.visited_date!,
   }));
 }
@@ -107,7 +104,6 @@ function StampYears({ stamps, width, wide, onOpen }: {
                   colorIdx={stampSeed(s.park_code)}
                   size={STAMP}
                   idSuffix="-you"
-                  customGlyph={s.stamp_glyph}
                   dark={isDark}
                 />
                 <Text style={styles.stampName} numberOfLines={2}>{s.name}</Text>

@@ -39,7 +39,6 @@ import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { usePastTrips, type PastDate } from '@/components/PastTrips';
 import { badgeOutcome, showMoment } from '@/lib/moments';
-import type { CustomStampGlyph } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -83,7 +82,6 @@ interface Draft {
 interface ParkInfo {
   park_code: string; name: string; states: string; image_url: string | null;
   is_national_park?: boolean; designation?: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 interface VisitDetail {
@@ -2665,7 +2663,6 @@ export default function LogVisitModal() {
           name: park?.name ?? parkNameParam ?? '',
           states: park?.states ?? parkStatesParam ?? '',
           is_national_park: park?.is_national_park,
-          stamp_glyph: park?.stamp_glyph ?? null,
         }],
         date: {
           iso: draft.startDate.toISOString(),

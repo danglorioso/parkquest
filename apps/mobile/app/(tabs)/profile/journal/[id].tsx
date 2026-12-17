@@ -1,4 +1,4 @@
-import type { CustomStampGlyph, DatePrecision } from '@parkquest/types';
+import type { DatePrecision } from '@parkquest/types';
 import {
   Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
@@ -35,7 +35,6 @@ interface JournalEntry {
   park_code: string;
   park_name: string | null;
   states: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
   visited_date: string | null;
   end_date: string | null;
   visited_date_precision?: DatePrecision;
@@ -491,7 +490,6 @@ export default function JournalEntryScreen() {
               size={210}
               rotated={false}
               inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
-              customGlyph={entry.stamp_glyph ?? null}
               idSuffix="-entry-wm"
               dark={isDark}
             />
@@ -602,7 +600,6 @@ export default function JournalEntryScreen() {
                 colorIdx={stampSeed(entry.park_code)}
                 size={56}
                 idSuffix="-entry"
-                customGlyph={entry.stamp_glyph ?? null}
                 dark={isDark}
               />
               <View style={{ flex: 1, gap: 2 }}>

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Calendar, Check, ChevronRight, Search, Trash2, X } from "lucide-react";
-import type { CustomStampGlyph } from "@parkquest/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/components/ToastProvider";
 import { fullStateName } from "@/lib/stateNames";
@@ -32,7 +31,6 @@ export interface PastPark {
   image_url?: string | null;
   is_national_park?: boolean;
   designation?: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 /** A year ("2023"), or a date from the calendar (a day, or a month and year). */
@@ -181,7 +179,7 @@ export function usePastTrips({ open, parks, onDone }: {
     // Every park lands on the page in turn. They were all unlogged, so each National Park is a new tick.
     showMoment({
       kind: "stamped",
-      parks: done.map(p => ({ park_code: p.park_code, name: p.name, states: p.states, is_national_park: p.is_national_park, stamp_glyph: p.stamp_glyph ?? null })),
+      parks: done.map(p => ({ park_code: p.park_code, name: p.name, states: p.states, is_national_park: p.is_national_park })),
       date: only
         ? only.kind === "year"
           ? { iso: new Date(only.year, 0, 1, 12).toISOString(), precision: "year" }

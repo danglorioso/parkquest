@@ -4,7 +4,6 @@ import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, X, PenLine, Search, SlidersHorizontal } from "lucide-react";
-import type { CustomStampGlyph } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { LightboxModal } from "@/components/LightboxModal";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
@@ -40,7 +39,6 @@ interface JournalEntry {
   cover_photo: string | null;
   visibility: string | null;
   created_at: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
   distance_meters?: number | null;
   duration_seconds?: number | null;
   elevation_gain_meters?: number | null;
@@ -507,7 +505,6 @@ function EntryDetail({
                 size={210}
                 rotated={false}
                 inkColor="currentColor"
-                customGlyph={entry.stamp_glyph ?? null}
                 idSuffix="-entry-wm"
               />
             </div>
@@ -600,7 +597,6 @@ function EntryDetail({
                 colorIdx={parkStampColorIdx(entry.park_code)}
                 size={56}
                 idSuffix="-entry"
-                customGlyph={entry.stamp_glyph ?? null}
                 dark={dark}
               />
               <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>

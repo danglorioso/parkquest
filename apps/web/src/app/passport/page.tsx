@@ -4,7 +4,7 @@ import { useUser } from "@clerk/nextjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
+import type { DatePrecision } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
@@ -32,7 +32,7 @@ const STAMP_D = 88;
 const PER_PAGE = 12;
 
 interface ProfileInfo { username: string; display_name: string | null; avatar_url: string | null }
-interface Park { park_code: string; name: string; states: string; is_national_park?: boolean; stamp_glyph?: CustomStampGlyph | null }
+interface Park { park_code: string; name: string; states: string; is_national_park?: boolean }
 interface Visit {
   id: number;
   park_code: string;
@@ -57,7 +57,7 @@ function StampCell({ item, onPress }: { item: StampItem; onPress: () => void }) 
       style={{ width: CELL_W, background: "transparent", border: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", padding: "14px 0", fontFamily: "inherit" }}
     >
       {item.visited ? (
-        <ParkStamp parkCode={item.park_code} name={item.name} states={item.states} colorIdx={item.colorIdx} size={STAMP_D} customGlyph={item.stamp_glyph} />
+        <ParkStamp parkCode={item.park_code} name={item.name} states={item.states} colorIdx={item.colorIdx} size={STAMP_D} />
       ) : (
         <span style={{ width: STAMP_D, height: STAMP_D, borderRadius: STAMP_D / 2, border: `1.5px dashed ${P_INK}`, opacity: 0.22, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, color: P_INK }}>+</span>
       )}
@@ -118,7 +118,7 @@ export default function PassportPage() {
     const items = nationalParks.map((p, idx): StampItem => {
       const v = first.get(p.park_code);
       return {
-        park_code: p.park_code, name: p.name, states: p.states, colorIdx: idx, stamp_glyph: p.stamp_glyph,
+        park_code: p.park_code, name: p.name, states: p.states, colorIdx: idx,
         visited: !!v, visited_date: v?.visited_date ?? null, precision: v?.visited_date_precision,
       };
     });

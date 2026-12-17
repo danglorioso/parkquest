@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { Check, ChevronLeft } from "lucide-react";
-import { INTERESTS, type InterestId, type CustomStampGlyph } from "@parkquest/types";
+import { INTERESTS, type InterestId } from "@parkquest/types";
 import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { LineIcon } from "@/components/LineIcon";
@@ -23,7 +23,7 @@ import { ONBOARDING_KEY } from "@/components/auth/AuthFlow";
 
 const POPULAR = ["yose", "zion", "grca", "acad", "yell", "arch", "glac", "grte", "olym", "romo", "jotr", "grsm"];
 
-interface Park { park_code: string; name: string; states: string; image_url: string | null; is_national_park?: boolean; stamp_glyph?: CustomStampGlyph | null }
+interface Park { park_code: string; name: string; states: string; image_url: string | null; is_national_park?: boolean }
 type Step = "welcome" | "interests" | "parks" | "when" | "reveal";
 const SEGMENT: Record<Step, number> = { welcome: 0, interests: 1, parks: 2, when: 2, reveal: 3 };
 
@@ -212,7 +212,7 @@ export default function OnboardingPage() {
                   const p = parks.find(x => x.park_code === code);
                   return p ? (
                     <span key={code} className="pq-ob-slam" style={{ animationDelay: `${300 + i * 220}ms`, ["--rot" as string]: `${[-8, 5, -3][i]}deg` } as React.CSSProperties}>
-                      <ParkStamp parkCode={code} name={p.name} states={p.states} colorIdx={npIndex.get(code) ?? 0} size={92} rotated={false} customGlyph={p.stamp_glyph ?? null} idSuffix="-ob" />
+                      <ParkStamp parkCode={code} name={p.name} states={p.states} colorIdx={npIndex.get(code) ?? 0} size={92} rotated={false} idSuffix="-ob" />
                     </span>
                   ) : null;
                 })}

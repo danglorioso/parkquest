@@ -1,6 +1,6 @@
 "use client";
 
-import { getParkGlyph, glyphTransform, stampImagePath, type CustomStampGlyph } from "@parkquest/types";
+import { stampImagePath } from "@parkquest/types";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useStampVersions } from "@/lib/stampVersions.client";
 
@@ -146,7 +146,7 @@ export function stateCode(states: string): string {
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, customGlyph, dark, full = true,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark,
 }: {
   parkCode: string;
   name: string;
@@ -158,8 +158,6 @@ export function ParkStamp({
   idSuffix?: string;
   /** Override the seeded park ink — e.g. gold foil on the dark passport cover. */
   inkColor?: string;
-  /** Admin-uploaded center icon (parks.stamp_glyph) — takes priority over the hand-authored PARK_GLYPHS. */
-  customGlyph?: CustomStampGlyph | null;
   /**
    * Renders against a dark page — picks the lightened ink variant instead of
    * the paper-tuned default. Ignored when inkColor is set. Left out, a full
@@ -167,12 +165,10 @@ export function ParkStamp({
    * light ink.
    */
   dark?: boolean;
-  /** false draws the ring + glyph even when the park has a full stamp (the glyph editor's preview). */
-  full?: boolean;
 }) {
   const versions = useStampVersions();
   const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
-  const version = full ? versions?.[parkCode] : undefined;
+  const version = versions?.[parkCode];
   const box = useRef<HTMLDivElement>(null);
   const hexInk = !!inkColor && /^#[0-9a-f]{3,6}$/i.test(inkColor);
   const cssInk = !!inkColor && !hexInk;
@@ -181,7 +177,7 @@ export function ParkStamp({
   // Full stamp (v3 redesign): the park's uploaded stamp image, inked by the
   // server for the surface it sits on. Until the list of stamps is known,
   // hold the space empty rather than flash the drawn stamp first.
-  if (full && versions === null) return <div aria-hidden style={{ width: size, height: size }} />;
+  if (versions === null) return <div aria-hidden style={{ width: size, height: size }} />;
   if (version) {
     const ink = hexInk ? inkColor : cssInk ? surface?.ink : undefined;
     const theme = dark !== undefined ? (dark ? "dark" : "light") : surface?.theme;
@@ -207,7 +203,6 @@ export function ParkStamp({
 
   const c = inkColor ?? stampColor(colorIdx, dark ?? false);
   const sc = stateCode(states);
-  const hasCustomGlyph = !!customGlyph?.paths?.length;
   const raw = name.toUpperCase().replace(/NATIONAL PARK/g, "").replace(/\s+/g, " ").trim();
   const shortName = raw.length > 30 ? raw.slice(0, 28) + "…" : raw;
   const nameFontSize = shortName.length > 24 ? 6 : shortName.length > 16 ? 7 : shortName.length > 13 ? 7.5 : shortName.length > 10 ? 8 : 9;
@@ -285,15 +280,9 @@ export function ParkStamp({
           <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeWidth="1.4" opacity={0.6 + seededRand(parkCode, 800 + i) * 0.35} />
         ))}
 
-        {/* Horizontal band dividers — skipped when a custom glyph fills the
-            center, since an uploaded icon isn't drawn with a matching white
-            gap and the lines would cut across it */}
-        {!hasCustomGlyph && (
-          <>
-            <line x1="17" y1="34" x2="83" y2="34" stroke={c} strokeWidth="0.9" opacity="0.8" />
-            <line x1="17" y1="66" x2="83" y2="66" stroke={c} strokeWidth="0.9" opacity="0.8" />
-          </>
-        )}
+        {/* Horizontal band dividers — create 3-section stamp layout */}
+        <line x1="17" y1="34" x2="83" y2="34" stroke={c} strokeWidth="0.9" opacity="0.8" />
+        <line x1="17" y1="66" x2="83" y2="66" stroke={c} strokeWidth="0.9" opacity="0.8" />
 
         {/* Park name on top arc — startOffset/textLength forced so a long
             name compresses to fit the arc instead of overflowing */}
@@ -320,46 +309,15 @@ export function ParkStamp({
           </textPath>
         </text>
 
-        {/* Center scene */}
-        {(() => {
-          if (hasCustomGlyph && customGlyph) {
-            return (
-              <g transform={glyphTransform(customGlyph.viewBox)}>
-                {customGlyph.paths.map((shape, i) => (
-                  <path
-                    key={i}
-                    d={shape.d}
-                    fill={shape.fill === "white" ? "white" : c}
-                    opacity={shape.opacity ?? 1}
-                  />
-                ))}
-              </g>
-            );
-          }
-          const glyph = getParkGlyph(parkCode);
-          if (glyph) {
-            return glyph.map((shape, i) => (
-              <path
-                key={i}
-                d={shape.d}
-                fill={shape.fill === "white" ? "white" : c}
-                opacity={shape.opacity ?? 1}
-              />
-            ));
-          }
-          return (
-            <>
-              <path d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
-              <path d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
-              <path d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
-              <path d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
-              <path d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
-              <path d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
-              <path d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
-              <circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
-            </>
-          );
-        })()}
+        {/* Center scene, the same for every park without a full stamp */}
+        <path d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
+        <path d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
+        <path d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
+        <path d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
+        <path d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
+        <path d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
+        <path d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
+        <circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
       </svg>
     </div>
   );

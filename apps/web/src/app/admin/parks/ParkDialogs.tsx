@@ -7,13 +7,12 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import type { Change, DesignationDrift } from "@/app/api/admin/parks/sync/route";
 import { BareSections } from "../CollapsibleCard";
 import SyncParksPanel from "./SyncParksPanel";
-import StampGlyphManager from "./StampGlyphManager";
 import { FullStampsButton, FullStampSection } from "./FullStamps";
 import { AddParkPanel, EditParkPanel, ParkChangeLogPanel } from "./ParkEditor";
 
 // The v3 redesign admin Parks page's dialogs (session 43): the NPS sync
 // banner and its review, Add park and Change log from the header, and the
-// per-park editor (fields, full stamp, stamp glyph, history) a table row
+// per-park editor (fields, full stamp, history) a table row
 // opens. Upload stamps (FullStamps.tsx) sits with them in the header.
 
 const contentClass = "max-h-[88vh] overflow-y-auto sm:max-w-3xl bg-[var(--surface)] border-[var(--hairline)]";
@@ -109,7 +108,7 @@ export function SyncBanner() {
 
 interface ParkOption { park_code: string; name: string; designation: string | null; is_national_park: boolean }
 
-/** The per-park editor a table row opens (?edit=code): fields and history, then the stamp glyph. */
+/** The per-park editor a table row opens (?edit=code): fields and history, then the full stamp. */
 export function ParkEditDialog({ code, name, parks, closeHref }: { code: string; name: string; parks: ParkOption[]; closeHref: string }) {
   const router = useRouter();
   return (
@@ -121,7 +120,6 @@ export function ParkEditDialog({ code, name, parks, closeHref }: { code: string;
           <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
             <EditParkPanel key={code} parks={parks} initialCode={code} locked />
             <FullStampSection key={`s-${code}`} parkCode={code} parkName={name} />
-            <StampGlyphManager key={`g-${code}`} parkCode={code} />
           </div>
         </BareSections>
       </DialogContent>

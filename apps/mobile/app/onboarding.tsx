@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { shortParkName, type Badge, type CustomStampGlyph, type InterestId } from '@parkquest/types';
+import { shortParkName, type Badge, type InterestId } from '@parkquest/types';
 import { PassportCard } from '@/components/PassportCard';
 import { InterestTiles } from '@/components/InterestTiles';
 import { LineIcon } from '@/components/LineIcon';
@@ -42,7 +42,6 @@ const YEARS = Array.from({ length: THIS_YEAR - 1969 }, (_, i) => THIS_YEAR - i);
 type Step = 'welcome' | 'interests' | 'parks' | 'when' | 'reveal';
 interface ObPark {
   park_code: string; name: string; states: string; image_url: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
   /** Set once stamped: the new visit, for writing it up as a post. */
   visitId?: number;
 }
@@ -393,7 +392,7 @@ export default function OnboardingScreen() {
                   <ParkStamp
                     parkCode={p.park_code} name={p.name} states={p.states}
                     colorIdx={stampSeed(p.park_code)} size={74} rotated={false}
-                    customGlyph={p.stamp_glyph ?? null} idSuffix="onboarding" dark={dark}
+                    idSuffix="onboarding" dark={dark}
                   />
                 </SlamIn>
               </View>

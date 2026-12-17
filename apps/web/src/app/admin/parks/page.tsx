@@ -13,7 +13,7 @@ import { ParkEditDialog, ParksHeaderActions, SyncBanner } from './ParkDialogs';
 
 // v3 redesign admin Parks (session 43). The old accordions are gone: NPS
 // sync is a banner, Add park and Change log are header buttons, and the
-// stamp glyph lives in each park's editor (a row opens it).
+// stamp lives in each park's editor (a row opens it).
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,7 @@ const MATCH: Record<Filter, (p: AdminPark) => boolean> = {
   all: () => true,
   np: p => p.is_national_park,
   areas: p => !p.is_national_park,
-  custom: p => p.custom_stamp || p.full_stamp,
+  custom: p => p.full_stamp,
   never: p => p.visits === 0,
 };
 
@@ -177,8 +177,8 @@ export default async function AdminParksPage({ searchParams }: {
                   </>
                 ) : <span style={{ fontSize: 13, color: 'var(--ink-mute)' }}>—</span>}
               </span>
-              <span style={{ textAlign: 'right', fontSize: 12.5, fontWeight: p.full_stamp || p.custom_stamp ? 650 : 500, color: p.full_stamp || p.custom_stamp ? 'var(--admin-gold-ink)' : 'var(--ink-mute)' }}>
-                {p.full_stamp ? 'Full' : p.custom_stamp ? 'Glyph' : 'Default'}
+              <span style={{ textAlign: 'right', fontSize: 12.5, fontWeight: p.full_stamp ? 650 : 500, color: p.full_stamp ? 'var(--admin-gold-ink)' : 'var(--ink-mute)' }}>
+                {p.full_stamp ? 'Custom' : 'Default'}
               </span>
             </Link>
           ))}

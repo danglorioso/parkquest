@@ -21,7 +21,6 @@ import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
 import { PASSPORT_INK } from '@/components/PassportFace';
 import { GlassButton } from '@/components/GlassButton';
-import type { CustomStampGlyph } from '@parkquest/types';
 import { canShareToInstagramStory, shareToInstagramStory } from '@/modules/instagram-stories';
 
 // Pre-share screen (v3 redesign; Dan, Dec 11, after Flighty's): the passport's
@@ -45,7 +44,6 @@ interface Park {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph: CustomStampGlyph | null;
   is_national_park: boolean;
 }
 
@@ -149,7 +147,7 @@ function PassportShareInner() {
         if (date) {
           visitedStamps.push({
             park_code: p.park_code, name: p.name, states: p.states,
-            colorIdx: idx, stamp_glyph: p.stamp_glyph, visited_date: date,
+            colorIdx: idx, visited_date: date,
           });
         }
       });

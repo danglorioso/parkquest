@@ -92,7 +92,6 @@ export async function GET(
         latitude:     parks.latitude,
         longitude:    parks.longitude,
         image_url:    parks.image_url,
-        stamp_glyph:  parks.stamp_glyph,
         is_national_park: parks.is_national_park,
         visited_date: visits.visited_date,
         visited_date_precision: visitDatePrecision,

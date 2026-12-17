@@ -281,7 +281,8 @@ export interface AdminPark {
   is_national_park: boolean;
   states: string;
   image_url: string | null;
-  custom_stamp: boolean;
+  /** Has a full stamp, shown instead of the drawn one. */
+  full_stamp: boolean;
   visits: number;
   bucket: number;
   posts: number;

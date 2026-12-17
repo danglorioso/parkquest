@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
-import { profileUrl, type CustomStampGlyph, type DatePrecision } from "@parkquest/types";
+import { profileUrl, type DatePrecision } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
@@ -60,7 +60,6 @@ interface VisitedPark {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph?: CustomStampGlyph | null;
   is_national_park?: boolean | null;
   image_url?: string | null;
   visited_date: string | null;
@@ -188,7 +187,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
     }
     return [...byPark.values()]
       .map(v => ({
-        park_code: v.park_code, name: v.name, states: v.states, stamp_glyph: v.stamp_glyph ?? null,
+        park_code: v.park_code, name: v.name, states: v.states,
         colorIdx: npIndex.get(v.park_code) ?? 0, image_url: v.image_url ?? null,
         visited_date: v.visited_date!, precision: v.visited_date_precision,
       }))
@@ -480,7 +479,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                     <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "center" }}>
                       {shared.slice(0, 4).map(s => (
                         <button key={s.park_code} onClick={() => setStampOpen(s)} title={s.name} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}>
-                          <ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={64} idSuffix="-shared" customGlyph={s.stamp_glyph} />
+                          <ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={64} idSuffix="-shared" />
                         </button>
                       ))}
                     </div>
@@ -560,7 +559,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                     <button key={s.park_code} onClick={() => setStampOpen(s)} className="pq-person-stamp" style={{
                       display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit",
                     }}>
-                      <span><ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={92} idSuffix="-person" customGlyph={s.stamp_glyph} /></span>
+                      <span><ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={92} idSuffix="-person" /></span>
                       <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", textAlign: "center", lineHeight: 1.25 }}>{shortPark(s.name)}</span>
                       <span style={{ fontSize: 12.5, fontWeight: been ? 700 : 400, color: been ? "var(--visited)" : "var(--ink-mute)" }}>
                         {been ? "You've been" : statesLabel(s.states, 16)}

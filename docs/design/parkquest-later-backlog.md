@@ -118,7 +118,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 
 - **Goal:** hand-made illustrated stamp art for each park, built around one signature feature (Acadia's lighthouse, Arches' Delicate Arch, Yellowstone's bison, Zion's Angels Landing, Pinnacles' condor…).
 - **What exists today:**
-  - Per-park glyphs in a scalloped badge, managed in Admin → Parks → **Stamp glyphs** (`StampGlyphManager.tsx`, `api/admin/parks/[park_code]/stamp-glyph`).
+  - Full stamps for all 64 National Parks (Dec 17, 2026), uploaded in Admin → Parks (`FullStamps.tsx`, `park_stamps`). They replaced the per-park center glyphs. Park Areas still use the standard drawn stamp.
   - Rendering lives in `ParkStamp.tsx`.
   - Stamps are also used as the PostCard watermark (`PassportWatermark.tsx`).
 - **The art must work at every size and use:** hero stamp, grid (about 84pt), faint cropped watermark (about 12%), single color and full color, light and dark mode, and the holographic foil.

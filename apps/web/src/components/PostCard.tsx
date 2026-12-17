@@ -16,7 +16,7 @@ import { parkGradient } from "@/lib/parkGradient";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { useToast } from "@/components/ToastProvider";
 import { AdminStar } from "@/components/AdminStar";
-import { postUrl, type BadgeDesign, type CustomStampGlyph } from "@parkquest/types";
+import { postUrl, type BadgeDesign } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -1329,7 +1329,7 @@ export function PostCard({
   canDelete = false,
   compact = false,
 }: {
-  post: FeedPost & { park_stamp_glyph?: CustomStampGlyph | null };
+  post: FeedPost;
   /** Shorter photo/hero frames so the text reads without scrolling past a full-height image (narrow sidebars). */
   compact?: boolean;
   onLike: (id: number, liked: boolean) => void;
@@ -1611,7 +1611,6 @@ export function PostCard({
             size={160}
             rotated={false}
             inkColor="currentColor"
-            customGlyph={post.park_stamp_glyph ?? null}
             idSuffix={`-wm-${post.id}`}
           />
         </div>

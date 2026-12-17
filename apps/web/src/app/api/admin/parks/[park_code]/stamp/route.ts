@@ -29,7 +29,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ park
 }
 
 // DELETE /api/admin/parks/[park_code]/stamp — remove the full stamp; the park
-// goes back to the drawn ring with its glyph (or the default scene).
+// goes back to the standard drawn stamp.
 export async function DELETE(_request: Request, { params }: { params: Promise<{ park_code: string }> }) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });

@@ -74,7 +74,7 @@ function SlamStamp({ park, size, left, top, rotation, delay, reduceMotion }: {
         <ParkStamp
           parkCode={park.park_code} name={park.name} states={park.states}
           colorIdx={stampSeed(park.park_code)} size={size} rotated={false}
-          inkColor={INK} customGlyph={park.stamp_glyph ?? null} idSuffix="moment"
+          inkColor={INK} idSuffix="moment"
         />
       </Animated.View>
       {!reduceMotion && (

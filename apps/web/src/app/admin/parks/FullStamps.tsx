@@ -272,7 +272,7 @@ export function FullStampSection({ parkCode, parkName }: { parkCode: string; par
       <div>
         <h3 style={{ margin: 0, fontSize: 16, fontWeight: 750, color: "var(--ink)" }}>Full stamp</h3>
         <p style={{ margin: "3px 0 0", fontSize: 13, color: "var(--ink-mute)", lineHeight: 1.45 }}>
-          The whole stamp, shown instead of the drawn ring and glyph below. V3 redesign only.
+          The whole stamp, shown instead of the standard drawn one. V3 redesign only.
         </p>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>

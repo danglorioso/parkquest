@@ -6,7 +6,6 @@ import {
 } from '@/components/PassportFace';
 import { ParkStamp } from '@/components/ParkStamp';
 import { stampDateStr } from '@/lib/passport';
-import type { CustomStampGlyph } from '@parkquest/types';
 
 // The image version of the passport — what actually gets captured and
 // shared/saved from the pre-share screen. It is the passport card itself
@@ -38,7 +37,6 @@ export interface ExportStamp {
   name: string;
   states: string;
   colorIdx: number;
-  stamp_glyph: CustomStampGlyph | null;
   visited_date: string | null;
 }
 
@@ -97,7 +95,6 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
                 size={story ? 100 : 84}
                 idSuffix={`-export-${variant}`}
                 inkColor={PASSPORT_INK.gold}
-                customGlyph={s.stamp_glyph}
               />
               <Text style={st.chipName} numberOfLines={1}>{shortPark(s.name)}</Text>
               {s.visited_date ? <Text style={st.chipDate}>{stampDateStr(s.visited_date)}</Text> : null}

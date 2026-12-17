@@ -13,8 +13,7 @@ export interface AdminPark {
   is_national_park: boolean;
   states: string;
   image_url: string | null;
-  custom_stamp: boolean;
-  /** Has a full stamp (park_stamps), which shows instead of ring + glyph in the v3 redesign. */
+  /** Has a full stamp (park_stamps), which shows instead of the drawn stamp in the v3 redesign. */
   full_stamp: boolean;
   visits: number;
   bucket: number;
@@ -57,7 +56,6 @@ export async function getAdminParks(range: AdminRange): Promise<AdminParks> {
       ),
       po AS (SELECT park_code, COUNT(*)::int AS n FROM posts WHERE park_code IS NOT NULL GROUP BY park_code)
       SELECT p.park_code, p.name, p.designation, p.is_national_park, p.states, p.image_url,
-             p.stamp_glyph IS NOT NULL AS custom_stamp,
              EXISTS (SELECT 1 FROM park_stamps ps WHERE ps.park_code = p.park_code) AS full_stamp,
              COALESCE(v.visits, 0) AS visits, COALESCE(v.bucket, 0) AS bucket, COALESCE(po.n, 0) AS posts,
              v.rating, v.crowd, v.difficulty,
@@ -85,7 +83,7 @@ export async function getAdminParks(range: AdminRange): Promise<AdminParks> {
     parks: (rowsRes.rows as Record<string, unknown>[]).map(r => ({
       park_code: String(r.park_code), name: String(r.name), designation: (r.designation as string | null) ?? null,
       is_national_park: !!r.is_national_park, states: String(r.states ?? ''), image_url: (r.image_url as string | null) ?? null,
-      custom_stamp: !!r.custom_stamp, full_stamp: !!r.full_stamp, visits: Number(r.visits), bucket: Number(r.bucket), posts: Number(r.posts),
+      full_stamp: !!r.full_stamp, visits: Number(r.visits), bucket: Number(r.bucket), posts: Number(r.posts),
       rating: n(r.rating), crowd: n(r.crowd), difficulty: n(r.difficulty), would_return: n(r.would_return), answered: Number(r.answered),
     })),
     visits: { cur: Number(t.visits_cur), prev: prevStart ? Number(t.visits_prev) : null },

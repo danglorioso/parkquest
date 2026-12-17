@@ -1,4 +1,3 @@
-export * from './parkGlyphs';
 export * from './parkStamps';
 export * from './parkTypes';
 export * from './parkNames';

@@ -14,7 +14,7 @@ import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { StampLightbox } from '@/components/StampLightbox';
-import { shortParkName, type CustomStampGlyph } from '@parkquest/types';
+import { shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -492,7 +492,6 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
         <StampLightbox
           stamp={{
             park_code: stampPark.park_code, name: stampPark.name, states: stampPark.states,
-            stamp_glyph: (stampPark as { stamp_glyph?: CustomStampGlyph | null }).stamp_glyph ?? null,
           }}
           // The full visit rows from /api/visits (ExploreVisit only names the fields used here).
           visits={visits.filter(v => v.park_code === stampPark.park_code && !v.is_bucket_list && v.visited_date) as never}

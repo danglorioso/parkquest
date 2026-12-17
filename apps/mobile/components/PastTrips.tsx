@@ -13,7 +13,7 @@ import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
-import { shortParkName, type CustomStampGlyph } from '@parkquest/types';
+import { shortParkName } from '@parkquest/types';
 
 // Add past trips (v3 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": a search field first (every Park Area), then
@@ -37,7 +37,6 @@ export interface PastPark {
   image_url: string | null;
   is_national_park?: boolean;
   designation?: string | null;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 /** A year ("2023"), or a date from the calendar (an exact day, or month and year). */
@@ -213,7 +212,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
       kind: 'stamped',
       parks: done.map(p => ({
         park_code: p.park_code, name: p.name, states: p.states,
-        is_national_park: p.is_national_park, stamp_glyph: p.stamp_glyph ?? null,
+        is_national_park: p.is_national_park,
       })),
       date: only
         ? only.kind === 'year'

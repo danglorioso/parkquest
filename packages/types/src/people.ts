@@ -1,5 +1,4 @@
 import type { BadgeDef, FriendshipStatus, ParkStatus } from './index';
-import type { CustomStampGlyph } from './parkGlyphs';
 
 export interface PersonSummary {
   username: string;
@@ -22,7 +21,6 @@ export interface PersonStamp {
   name: string;
   states: string;
   is_national_park: boolean;
-  stamp_glyph: CustomStampGlyph | null;
   image_url: string | null;
   /** The latest visit the viewer can see. */
   visited_date: string;

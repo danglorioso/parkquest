@@ -33,7 +33,7 @@ import { BadgePatch } from '@/components/BadgePatch';
 import { PostActionIcon } from '@/components/PostActionIcon';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph, type DatePrecision } from '@parkquest/types';
+import { postUrl, type ReportTargetType, type ReportReason, type DatePrecision } from '@parkquest/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -50,7 +50,6 @@ export interface FeedPost {
   park_name: string | null;
   park_image_url: string | null;
   park_states?: string | null;
-  park_stamp_glyph?: CustomStampGlyph | null;
   is_national_park?: boolean | null;
   // Viewer's own relationship to this post's park — not the author's.
   viewer_visited?: boolean | null;
@@ -1344,7 +1343,6 @@ function PostCardImpl({
             size={160}
             rotated={false}
             inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
-            customGlyph={post.park_stamp_glyph}
             idSuffix={`-wm-${post.id}`}
           />
         </View>

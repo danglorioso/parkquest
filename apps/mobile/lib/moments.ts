@@ -1,5 +1,5 @@
 import { DeviceEventEmitter } from 'react-native';
-import type { Badge, BadgesResponse, CustomStampGlyph, DatePrecision } from '@parkquest/types';
+import type { Badge, BadgesResponse, DatePrecision } from '@parkquest/types';
 
 // Logging moments (v3 redesign): full-screen moments shown after logging,
 // replacing the old "Visit logged!" toast. MomentsHost (components/) listens
@@ -17,7 +17,6 @@ export interface StampedPark {
   name: string;
   states: string;
   is_national_park?: boolean;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 export interface StampedMoment {

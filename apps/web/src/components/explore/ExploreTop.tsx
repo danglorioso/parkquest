@@ -194,7 +194,7 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
       <StampLightbox
         stamp={openPark ? {
           park_code: openPark.park_code, name: openPark.name, states: openPark.states,
-          colorIdx: colorIdx.get(openPark.park_code) ?? 0, stamp_glyph: openPark.stamp_glyph,
+          colorIdx: colorIdx.get(openPark.park_code) ?? 0,
         } : null}
         visits={openPark
           ? visits.filter(v => v.park_code === openPark.park_code && !v.is_bucket_list && v.visited_date && v.id != null)

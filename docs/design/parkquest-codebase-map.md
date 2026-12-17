@@ -30,7 +30,7 @@ Repo: `danglorioso/parkquest` (pnpm + turbo monorepo). Snapshot: `26d6092`, Nov 
 ## Existing components the v3 redesign should reuse (don't rebuild)
 
 - `PostCard.tsx` (both platforms) and `PassportWatermark.tsx` (both): the approved post card with the stamp watermark.
-- `ParkStamp.tsx` (both): the illustrated stamp art. The stamp glyphs are managed in admin (`StampGlyphManager.tsx`).
+- `ParkStamp.tsx` (both): the illustrated stamp art. Parks with a full stamp show that instead (`park_stamps`, uploaded in Admin → Parks, `FullStamps.tsx`).
 - `HolographicShine.tsx` (both), `PassportFace.tsx`, `PassportExportCard.tsx`: the holographic passport already has building blocks. Extend these for the redesigned passport instead of starting over.
 - `MapDetailsSheet.tsx`: the half-sheet to full-screen park interaction (see `parkquest-interactions-to-keep.md` §1).
 - `MonthYearWheel.tsx`, `lib/drafts.ts`: the rough-date picker and log drafts, which "Add past trips" builds on.

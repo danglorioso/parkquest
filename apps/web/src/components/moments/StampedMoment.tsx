@@ -112,7 +112,7 @@ export function StampedMoment({ data, onDone, onBadge }: { data: StampedData; on
           return (
             <div key={p.park_code} style={{ position: "absolute", left: l.size === 170 ? "50%" : l.left, marginLeft: l.size === 170 ? -85 : 0, top: l.top, width: l.size, height: l.size }}>
               <div className="pq-slam" style={{ ["--rot" as string]: `${l.rot}deg`, animationDelay: `${350 + i * 160}ms`, width: l.size, height: l.size } as React.CSSProperties}>
-                <ParkStamp parkCode={p.park_code} name={p.name} states={p.states} colorIdx={seed(p.park_code)} size={l.size} rotated={false} inkColor={INK} customGlyph={p.stamp_glyph ?? null} idSuffix="-moment" />
+                <ParkStamp parkCode={p.park_code} name={p.name} states={p.states} colorIdx={seed(p.park_code)} size={l.size} rotated={false} inkColor={INK} idSuffix="-moment" />
               </div>
               <div className="pq-ink" style={{ position: "absolute", inset: "-14%", borderRadius: "50%", border: "2px solid rgba(142,43,43,0.35)", animationDelay: `${550 + i * 160}ms`, pointerEvents: "none" }} />
             </div>

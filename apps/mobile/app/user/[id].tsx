@@ -10,7 +10,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { profileUrl, shortParkName, type BadgeDesign, type CustomStampGlyph } from '@parkquest/types';
+import { profileUrl, shortParkName, type BadgeDesign } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
@@ -64,7 +64,6 @@ interface VisitedPark {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph?: CustomStampGlyph | null;
   is_national_park?: boolean;
   image_url?: string | null;
   visited_date: string | null;
@@ -98,7 +97,6 @@ interface Stamp {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph: CustomStampGlyph | null;
   image_url: string | null;
   visited_date: string;
 }
@@ -201,7 +199,7 @@ export default function UserProfileScreen() {
     }
     return [...byPark.values()]
       .map(v => ({
-        park_code: v.park_code, name: v.name, states: v.states, stamp_glyph: v.stamp_glyph ?? null,
+        park_code: v.park_code, name: v.name, states: v.states,
         image_url: v.image_url ?? null, visited_date: v.visited_date!,
       }))
       .sort((a, b) => b.visited_date.localeCompare(a.visited_date));
@@ -501,7 +499,7 @@ export default function UserProfileScreen() {
                         <ParkStamp
                           parkCode={s.park_code} name={s.name} states={s.states}
                           colorIdx={stampSeed(s.park_code)} size={64} idSuffix="-shared"
-                          customGlyph={s.stamp_glyph} dark={isDark}
+                          dark={isDark}
                         />
                       </TouchableOpacity>
                     ))}
@@ -598,7 +596,7 @@ export default function UserProfileScreen() {
                     <ParkStamp
                       parkCode={s.park_code} name={s.name} states={s.states}
                       colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
-                      customGlyph={s.stamp_glyph} dark={isDark}
+                      dark={isDark}
                     />
                     <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
                     <Text style={[styles.cellSub, been && { color: C.visited }]}>

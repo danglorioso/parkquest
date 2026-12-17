@@ -434,7 +434,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
       // The Stamped moment replaces the old toast. Its new tick is only for a first visit to a National Park.
       showMoment({
         kind: "stamped",
-        parks: [{ park_code: draft.parkCode, name: park?.name ?? draft.parkCode, states: park?.states ?? "", is_national_park: park?.is_national_park, stamp_glyph: park?.stamp_glyph ?? null }],
+        parks: [{ park_code: draft.parkCode, name: park?.name ?? draft.parkCode, states: park?.states ?? "", is_national_park: park?.is_national_park }],
         date: { iso: draft.dates.start!.toISOString(), precision: draft.yearOnly ? "year" : draft.startExact === false ? "month" : "day" },
         npVisited: outcome.npVisited,
         npTotal: outcome.npTotal,

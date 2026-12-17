@@ -1,7 +1,7 @@
 /**
  * Full park stamps: a complete one-ink stamp SVG per park (frame, art and
  * lettering, 400x400), uploaded at /admin/parks and stored in `park_stamps`.
- * They replace the drawn ring + center glyph wherever a park has one.
+ * They replace the standard drawn stamp wherever a park has one.
  *
  * The SVG draws everything in `currentColor`, and its root `color` is the
  * park's ink. Clients never inline the file: they load

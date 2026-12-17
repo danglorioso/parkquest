@@ -1,4 +1,4 @@
-import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
+import type { DatePrecision } from "@parkquest/types";
 
 // What the web Explore reads from /api/parks and /api/visits.
 
@@ -13,7 +13,6 @@ export interface ExplorePark {
   is_national_park?: boolean;
   designation?: string | null;
   /** A drawn stamp in place of the generated one, for the stamp lightbox. */
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 export interface ExploreVisit {

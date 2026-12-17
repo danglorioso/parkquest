@@ -1,4 +1,4 @@
-import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
+import type { DatePrecision } from "@parkquest/types";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
 import { forgetNearBadges } from "@/lib/nearBadge.client";
 
@@ -14,7 +14,6 @@ export interface StampedPark {
   name: string;
   states: string;
   is_national_park?: boolean;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 export interface StampedData {

@@ -37,7 +37,7 @@ const MATCH: Record<Filter, (p: AdminPark) => boolean> = {
   all: () => true,
   np: p => p.is_national_park,
   areas: p => !p.is_national_park,
-  custom: p => p.custom_stamp,
+  custom: p => p.full_stamp,
   never: p => p.visits === 0,
 };
 
@@ -120,7 +120,7 @@ export default function Parks() {
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
                     <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{p.name}</Text>
-                    {p.custom_stamp && <Text style={{ fontSize: 12.5, fontWeight: '600', color: GOLD_INK }}>Custom stamp</Text>}
+                    {p.full_stamp && <Text style={{ fontSize: 12.5, fontWeight: '600', color: GOLD_INK }}>Custom stamp</Text>}
                   </View>
                   <Text style={st.rowMeta} numberOfLines={1}>{placeLine(p)}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 }}>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check, Image as ImageIcon, Plus, X } from "lucide-react";
-import type { CustomStampGlyph, DatePrecision } from "@parkquest/types";
+import type { DatePrecision } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { fullStateName } from "@/lib/stateNames";
@@ -20,7 +20,6 @@ export interface LightboxStamp {
   name: string;
   states: string;
   colorIdx: number;
-  stamp_glyph?: CustomStampGlyph | null;
 }
 
 export interface LightboxVisit {
@@ -90,7 +89,7 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
               <X size={16} strokeWidth={2.2} />
             </button>
             <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.35, filter: stamped ? "none" : "grayscale(1)" }}>
-              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox" customGlyph={stamp.stamp_glyph} />
+              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox" />
             </div>
             <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>
               <Link href={`/parks/${stamp.park_code}`} className="pq-lightbox-name" style={{ color: "inherit", textDecoration: "none" }}>{stamp.name}</Link>

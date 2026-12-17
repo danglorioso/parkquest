@@ -7,7 +7,6 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import type { CustomStampGlyph } from '@parkquest/types';
 import { ParkStamp, stampAngle, stampSeed } from '@/components/ParkStamp';
 import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
@@ -28,7 +27,6 @@ export interface StampLightboxStamp {
   park_code: string;
   name: string;
   states: string;
-  stamp_glyph: CustomStampGlyph | null;
 }
 
 type Visit = Pick<
@@ -207,7 +205,6 @@ export function StampLightbox({
                   size={STAMP}
                   rotated={false}
                   idSuffix="-lightbox"
-                  customGlyph={stamp.stamp_glyph}
                   dark={isDark}
                   inkColor={unearned ? (isDark ? '#8C877C' : '#9A958A') : undefined}
                 />

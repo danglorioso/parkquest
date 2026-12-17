@@ -11,10 +11,10 @@ export const parks = pgTable('parks', {
   latitude: varchar('latitude', { length: 50 }),
   longitude: varchar('longitude', { length: 50 }),
   image_url: text('image_url'),
-  // Admin-uploaded override for the passport stamp's center icon (see
-  // /admin/parks). Null falls back to PARK_GLYPHS in @parkquest/types, then
-  // to the default mountain/trees scene — see ParkStamp.tsx in both clients.
-  stamp_glyph: jsonb('stamp_glyph').$type<import('@parkquest/types').CustomStampGlyph>(),
+  // Custom center icons from before full stamps (park_stamps). Only app 2.0.5
+  // and earlier draw them, from the API responses that still send this column;
+  // nothing writes it. Drop both once nobody is on those versions.
+  stamp_glyph: jsonb('stamp_glyph'),
   // Raw NPS `designation` string (e.g. "National Historical Park") — display/
   // filter use, not authoritative for badge scoping since NPS's own text is
   // inconsistent (46+ variant spellings across the full unit list).
