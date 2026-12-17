@@ -30,6 +30,9 @@ function parseGlyphSvg(text: string): CustomStampGlyph | string {
 
   const svgEl = doc.querySelector('svg');
   if (!svgEl) return 'No <svg> root element found';
+  if (svgEl.hasAttribute('data-stamp-version') || doc.querySelector('mask')) {
+    return 'This is a whole stamp, not a center icon. Upload it under Full stamp above.';
+  }
   const viewBox = svgEl.getAttribute('viewBox')?.trim() || '0 0 24 24';
 
   const paths: StampGlyphShape[] = [];
@@ -143,6 +146,7 @@ export default function StampGlyphManager({ parkCode }: { /** Fixes the park (th
           <div className="flex flex-1 flex-wrap items-start gap-6 rounded-xl border border-hairline p-4">
             <div className="flex flex-col items-center gap-1">
               <ParkStamp
+                full={false}
                 parkCode={selectedPark.park_code}
                 name={selectedPark.name}
                 states={selectedPark.states}

@@ -33,7 +33,7 @@ const MATCH: Record<Filter, (p: AdminPark) => boolean> = {
   all: () => true,
   np: p => p.is_national_park,
   areas: p => !p.is_national_park,
-  custom: p => p.custom_stamp,
+  custom: p => p.custom_stamp || p.full_stamp,
   never: p => p.visits === 0,
 };
 
@@ -75,6 +75,7 @@ export default async function AdminParksPage({ searchParams }: {
     .sort(SORT_FN[sort]);
   const maxVisits = Math.max(1, ...all.map(p => p.visits));
   const np = all.filter(p => p.is_national_park).length;
+  const npMissing = all.filter(p => p.is_national_park && !p.full_stamp).length;
 
   const params = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -118,8 +119,8 @@ export default async function AdminParksPage({ searchParams }: {
               : <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Of visits logged in {b.label.toLowerCase()}</div>} />
           <StatTile label="Never visited" value={fmt(all.filter(MATCH.never).length)} href={`/admin/parks${params({ filter: 'never' })}`}
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(all.filter(p => p.is_national_park && p.visits === 0).length)} of them National Parks</div>} />
-          <StatTile label="Custom stamps" value={fmt(all.filter(MATCH.custom).length)} href={`/admin/parks${params({ filter: 'custom' })}`}
-            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>The rest use the default art</div>} />
+          <StatTile label="Full stamps" value={fmt(all.filter(p => p.full_stamp).length)} href={`/admin/parks${params({ filter: 'custom' })}`}
+            compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{npMissing === 0 ? 'Every National Park has one' : `${fmt(npMissing)} National ${npMissing === 1 ? 'Park' : 'Parks'} to go`}</div>} />
         </StatStrip>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -176,8 +177,8 @@ export default async function AdminParksPage({ searchParams }: {
                   </>
                 ) : <span style={{ fontSize: 13, color: 'var(--ink-mute)' }}>—</span>}
               </span>
-              <span style={{ textAlign: 'right', fontSize: 12.5, fontWeight: p.custom_stamp ? 650 : 500, color: p.custom_stamp ? 'var(--admin-gold-ink)' : 'var(--ink-mute)' }}>
-                {p.custom_stamp ? 'Custom' : 'Default'}
+              <span style={{ textAlign: 'right', fontSize: 12.5, fontWeight: p.full_stamp || p.custom_stamp ? 650 : 500, color: p.full_stamp || p.custom_stamp ? 'var(--admin-gold-ink)' : 'var(--ink-mute)' }}>
+                {p.full_stamp ? 'Full' : p.custom_stamp ? 'Glyph' : 'Default'}
               </span>
             </Link>
           ))}

@@ -1,6 +1,48 @@
 "use client";
 
-import { getParkGlyph, glyphTransform, type CustomStampGlyph } from "@parkquest/types";
+import { getParkGlyph, glyphTransform, stampImagePath, type CustomStampGlyph } from "@parkquest/types";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useStampVersions } from "@/lib/stampVersions.client";
+
+const toHex = (rgb: string): string | null => {
+  const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(rgb);
+  return m ? "#" + [m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, "0")).join("") : null;
+};
+
+/**
+ * What a full stamp's image needs from the page, read before paint and again
+ * when the site theme flips. `theme`: whether the surface behind `ref` is
+ * light or dark (the first ancestor with a solid background, by luminance),
+ * so a stamp on cream paper keeps its light ink in dark mode and one on a
+ * dark card gets the dark ink. `ink`: an inkColor that isn't a hex color
+ * (currentColor, a CSS variable), resolved to the color it is right now.
+ */
+function useStampSurface(ref: React.RefObject<HTMLElement | null>, enabled: boolean, cssInk: boolean) {
+  const [found, setFound] = useState<{ theme: "light" | "dark"; ink: string | null } | null>(null);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const box = ref.current;
+      if (!box) return;
+      const ink = cssInk ? toHex(getComputedStyle(box).color) : null;
+      let theme: "light" | "dark" = document.documentElement.classList.contains("dark") ? "dark" : "light";
+      for (let el = box.parentElement; el; el = el.parentElement) {
+        const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor);
+        if (m && (m[4] === undefined || Number(m[4]) > 0.5)) {
+          const [r, g, b] = [m[1], m[2], m[3]].map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+          theme = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "light" : "dark";
+          break;
+        }
+      }
+      setFound((f) => (f?.theme === theme && f.ink === ink ? f : { theme, ink }));
+    };
+    measure();
+    const mo = new MutationObserver(measure);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, [ref, enabled, cssInk]);
+  return found;
+}
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
 // Ported from apps/mobile/components/ParkStamp.tsx — same seeded ink-worn
@@ -104,7 +146,7 @@ export function stateCode(states: string): string {
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, customGlyph, dark = false,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, customGlyph, dark, full = true,
 }: {
   parkCode: string;
   name: string;
@@ -118,10 +160,52 @@ export function ParkStamp({
   inkColor?: string;
   /** Admin-uploaded center icon (parks.stamp_glyph) — takes priority over the hand-authored PARK_GLYPHS. */
   customGlyph?: CustomStampGlyph | null;
-  /** Renders against a dark page — picks the lightened ink variant instead of the paper-tuned default. Ignored when inkColor is set. */
+  /**
+   * Renders against a dark page — picks the lightened ink variant instead of
+   * the paper-tuned default. Ignored when inkColor is set. Left out, a full
+   * stamp reads the background it sits on and the drawn stamp uses the
+   * light ink.
+   */
   dark?: boolean;
+  /** false draws the ring + glyph even when the park has a full stamp (the glyph editor's preview). */
+  full?: boolean;
 }) {
-  const c = inkColor ?? stampColor(colorIdx, dark);
+  const versions = useStampVersions();
+  const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
+  const version = full ? versions?.[parkCode] : undefined;
+  const box = useRef<HTMLDivElement>(null);
+  const hexInk = !!inkColor && /^#[0-9a-f]{3,6}$/i.test(inkColor);
+  const cssInk = !!inkColor && !hexInk;
+  const surface = useStampSurface(box, !!version && (cssInk || (!inkColor && dark === undefined)), cssInk);
+
+  // Full stamp (v3 redesign): the park's uploaded stamp image, inked by the
+  // server for the surface it sits on. Until the list of stamps is known,
+  // hold the space empty rather than flash the drawn stamp first.
+  if (full && versions === null) return <div aria-hidden style={{ width: size, height: size }} />;
+  if (version) {
+    const ink = hexInk ? inkColor : cssInk ? surface?.ink : undefined;
+    const theme = dark !== undefined ? (dark ? "dark" : "light") : surface?.theme;
+    const ready = cssInk ? !!ink : hexInk || !!theme;
+    return (
+      <div ref={box} style={{ transform: `rotate(${rotate})`, width: size, height: size, color: cssInk ? inkColor : undefined }}>
+        {ready && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={stampImagePath(parkCode, version, ink ? { ink } : { theme: theme ?? "light" })}
+            alt=""
+            width={size}
+            height={size}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            style={{ display: "block", width: size, height: size }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  const c = inkColor ?? stampColor(colorIdx, dark ?? false);
   const sc = stateCode(states);
   const hasCustomGlyph = !!customGlyph?.paths?.length;
   const raw = name.toUpperCase().replace(/NATIONAL PARK/g, "").replace(/\s+/g, " ").trim();
@@ -131,7 +215,6 @@ export function ParkStamp({
   const nameNaturalLen = shortName.length * (nameFontSize * 0.62 + nameLetterSpacing);
   const nameTextLen = Math.min(nameNaturalLen, NAME_ARC_MAX_LEN);
   const nameStartOffset = centerOffset(nameTextLen);
-  const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
   const topId = `top-${parkCode}${idSuffix}`;
   const botId = `bot-${parkCode}${idSuffix}`;
   const bleedId = `bleed-${parkCode}${idSuffix}`;

@@ -30,6 +30,20 @@ export const parks = pgTable('parks', {
   created_at: timestamp('created_at').defaultNow(),
 });
 
+// Full park stamps (v2 stamp files, v3 redesign): the complete one-ink stamp
+// SVG for a park, uploaded at /admin/parks and served by
+// /api/parks/[code]/stamp. Kept out of `parks` so queries that read whole
+// park rows don't carry it, and so the live app never sees it. `svg` is the
+// server's sanitized copy (lib/stampSvg.ts), never the upload; `ink` is its
+// default color; `version` is a hash of svg, for cache-busting image URLs.
+export const parkStamps = pgTable('park_stamps', {
+  park_code: varchar('park_code', { length: 10 }).notNull().primaryKey().references(() => parks.park_code, { onDelete: 'cascade' }),
+  svg: text('svg').notNull(),
+  ink: varchar('ink', { length: 7 }).notNull(),
+  version: varchar('version', { length: 16 }).notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // Audit log for every admin-side parks write — Add park, Edit park, NPS sync
 // applies, and reverts (scripts/create-park-changes-table.mjs). Each row is
 // inserted in the same SQL statement as the write it records (see
