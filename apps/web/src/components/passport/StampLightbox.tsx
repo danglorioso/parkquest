@@ -92,7 +92,10 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
             <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.35, filter: stamped ? "none" : "grayscale(1)" }}>
               <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox" customGlyph={stamp.stamp_glyph} />
             </div>
-            <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>{stamp.name}</DialogTitle>
+            <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>
+              <Link href={`/parks/${stamp.park_code}`} className="pq-lightbox-name" style={{ color: "inherit", textDecoration: "none" }}>{stamp.name}</Link>
+            </DialogTitle>
+            <style>{`.pq-lightbox-name:hover { text-decoration: underline !important; text-underline-offset: 3px; }`}</style>
             <div style={{ textAlign: "center", fontSize: 14.5, color: "var(--ink-mute)" }}>{place}</div>
             {owner ? (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 10 }}>

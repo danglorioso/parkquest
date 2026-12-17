@@ -212,7 +212,9 @@ export function StampLightbox({
                   inkColor={unearned ? (isDark ? '#8C877C' : '#9A958A') : undefined}
                 />
               </Animated.View>
-              <Text style={styles.name}>{stamp.name}</Text>
+              <Text style={styles.name} onPress={() => leave(onViewPark)} suppressHighlighting accessibilityRole="link" accessibilityHint="Opens the park's page">
+                {stamp.name}
+              </Text>
               <Text style={styles.place}>{place}</Text>
               {unearned ? (
                 <View style={styles.summary}>
