@@ -8,7 +8,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import type { CustomStampGlyph } from '@parkquest/types';
-import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { ParkStamp, stampAngle, stampSeed } from '@/components/ParkStamp';
 import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -166,17 +166,20 @@ export function StampLightbox({
     opacity: card,
     transform: [{ translateY: card.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }],
   };
+  // Lands at the same tilt the stamp has in the passport grid, swinging in
+  // from 10° past it.
+  const angle = stampAngle(stampSeed(stamp.park_code));
   const stampStyle = unearned ? {
     opacity: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.55] }),
     transform: [
       { scale: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.01] }) },
-      { rotate: '-8deg' },
+      { rotate: `${angle}deg` },
     ],
   } : {
     opacity: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1] }),
     transform: [
       { scale: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1.8, 0.94, 1] }) },
-      { rotate: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: ['-18deg', '-6deg', '-8deg'] }) },
+      { rotate: press.interpolate({ inputRange: [0, 0.6, 1], outputRange: [`${angle - 10}deg`, `${angle + 2}deg`, `${angle}deg`] }) },
     ],
   };
 

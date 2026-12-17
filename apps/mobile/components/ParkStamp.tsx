@@ -148,6 +148,11 @@ export function stateCode(states: string): string {
 
 // ── Stamp ─────────────────────────────────────────────────────────────────────
 
+/** The tilt a stamp gets in the passport grid, -8° to 7°, fixed per park. */
+export function stampAngle(colorIdx: number): number {
+  return ((colorIdx * 37) % 16) - 8;
+}
+
 export function ParkStamp({
   parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, customGlyph, dark, full = true,
 }: {
@@ -175,7 +180,7 @@ export function ParkStamp({
 }) {
   const versions  = useStampVersions();
   const scheme    = useResolvedScheme();
-  const rotate    = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : '0deg';
+  const rotate    = rotated ? `${stampAngle(colorIdx)}deg` : '0deg';
 
   // Full stamp (v3 redesign): the park's uploaded stamp as a PNG the server
   // inks for the theme; expo-image keeps it on disk. Until the list of
