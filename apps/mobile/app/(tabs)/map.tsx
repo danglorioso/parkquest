@@ -474,6 +474,9 @@ function ParkMapMarker({
       onPress={e => { e.stopPropagation(); onSelect(park); }}
       tracksViewChanges={selected || justChanged}
       anchor={{ x: 0.5, y: 0.5 }}
+      // National Parks draw over every other designation and over clusters
+      // (3), the selected park over all dots; name labels (6) stay on top.
+      zIndex={selected ? 5 : park.is_national_park ? 4 : 1}
     >
       <ParkMarker park={park} selected={selected} />
     </Marker>
@@ -524,7 +527,7 @@ function ParkLabelMarker({
       anchor={{ x: 0, y: 0.5 }}
       centerOffset={{ x: totalW / 2, y: 0 }}
       tracksViewChanges={tracking}
-      zIndex={5}
+      zIndex={6}
     >
       <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]}>
         <View style={{ width: LABEL_GAP }} />

@@ -5,7 +5,7 @@ import { shortParkName } from "@parkquest/types";
 import { Home, LocateFixed, Minus, Plus } from "lucide-react";
 import { MAP_BUTTON } from "@/components/desktop/MapControls";
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 // v6 is ESM-only; bundlers can't locate the worker from import.meta.url on their own.
@@ -114,6 +114,16 @@ function parksGeoJSON(parks: MapPark[], selectedCode?: string | null): GeoJSON.F
     })),
   };
 }
+
+// Draw order for park dots, halos and stars: higher draws on top. National
+// Parks sit over every other designation, and the selected park over all.
+// Unset is_national_park counts as a National Park, like the paint below.
+const PARK_SORT_KEY: ExpressionSpecification = [
+  "case",
+  ["==", ["get", "selected"], true], 2,
+  ["==", ["get", "is_national_park"], false], 0,
+  1,
+];
 
 function buildStyle(): StyleSpecification {
   return {
@@ -237,6 +247,7 @@ function buildStyle(): StyleSpecification {
         id: "parks-halo",
         type: "circle",
         source: "parks",
+        layout: { "circle-sort-key": PARK_SORT_KEY },
         paint: {
           "circle-radius": [
             "case",
@@ -265,6 +276,7 @@ function buildStyle(): StyleSpecification {
         id: "parks-dot",
         type: "circle",
         source: "parks",
+        layout: { "circle-sort-key": PARK_SORT_KEY },
         paint: {
           "circle-radius": [
             "case",
@@ -299,6 +311,7 @@ function buildStyle(): StyleSpecification {
         source: "parks",
         filter: ["==", ["get", "is_national_park"], true],
         layout: {
+          "symbol-sort-key": PARK_SORT_KEY,
           "icon-image": STAR_IMAGE,
           "icon-size": [
             "case",
