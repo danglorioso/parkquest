@@ -76,6 +76,11 @@ const MODES: { mode: ThemeMode; label: string }[] = [
   { mode: "system", label: "Automatic" },
 ];
 
+/** Call on the way into /admin: Exit admin brings you back to this page. */
+function rememberAdminReturn() {
+  try { sessionStorage.setItem(ADMIN_RETURN_KEY, window.location.pathname + window.location.search); } catch {}
+}
+
 /**
  * Your avatar, name and @handle; a click opens the account menu above the row
  * (shadcn DropdownMenu). Appearance lives here, not in the chrome (design
@@ -163,11 +168,7 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
         <DropdownMenuSeparator />
         {isAdmin && !inAdmin && (
           <DropdownMenuItem
-            onSelect={() => {
-              // Exit admin brings you back here.
-              try { sessionStorage.setItem(ADMIN_RETURN_KEY, window.location.pathname + window.location.search); } catch {}
-              router.push("/admin");
-            }}
+            onSelect={() => { rememberAdminReturn(); router.push("/admin"); }}
           >
             <ShieldCheck /> Admin
           </DropdownMenuItem>
@@ -275,6 +276,8 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
         ))}
       </nav>
 
+      <AdminLink onNavigate={onNavigate} />
+
       {/* You, and Settings beside you (as on the iPad sidebar; the bell is up by the logo). */}
       <div style={{ marginTop: "auto", padding: "8px 10px 0", borderTop: "0.5px solid var(--hairline)", display: "flex", alignItems: "center", gap: 4 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -283,6 +286,27 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
         <SettingsButton onNavigate={onNavigate} />
       </div>
     </>
+  );
+}
+
+/** Admins only: the admin dashboard, right above you. It's in the account menu too. */
+function AdminLink({ onNavigate }: { onNavigate?: () => void }) {
+  const { user } = useUser();
+  if (user?.publicMetadata?.role !== "admin") return null;
+  return (
+    <Link
+      href="/admin"
+      onClick={() => { rememberAdminReturn(); onNavigate?.(); }}
+      className="pq-nav-link"
+      style={{
+        display: "flex", alignItems: "center", gap: 11,
+        margin: "12px 10px 8px", padding: "8px 10px", borderRadius: 10,
+        color: "var(--ink-soft)", fontWeight: 500, fontSize: 14, textDecoration: "none",
+      }}
+    >
+      <ShieldCheck style={{ width: 18, height: 18, flexShrink: 0 }} strokeWidth={1.8} />
+      Admin
+    </Link>
   );
 }
 
