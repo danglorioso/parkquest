@@ -35,7 +35,8 @@ export function CollapsibleCard({
   if (bare) {
     return (
       <section id={id}>
-        <div className="flex items-center justify-between gap-3">
+        {/* With something on the right, leave room for the dialog's close X in that corner. */}
+        <div className={`flex items-center justify-between gap-3 ${headerRight ? 'pr-8' : ''}`}>
           <h3 className="text-[15px] font-bold text-ink">{title}</h3>
           {headerRight}
         </div>
