@@ -36,6 +36,7 @@ const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphM
   comment:         { icon: 'chatbubble-outline',  bg: '#40698A' },
   post:            { icon: 'location-outline',    bg: '#3F7D58' },
   visit_logged:    { icon: 'location-outline',    bg: '#3F7D58' },
+  visit_tag:       { icon: 'people',              bg: '#3F7D58' },
   badge_earned:    { icon: 'star',                bg: '#D2A43A' },
   system:          { icon: 'sparkles',            bg: '#D2A43A' },
   recommendation:  { icon: 'sparkles',            bg: '#D2A43A' },
@@ -64,6 +65,7 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
     case 'comment':         return { actorName: d, rest: ' commented on your post' };
     case 'post':            return { actorName: d, rest: n.park_name ? ` posted at ${n.park_name}` : ' shared a new post' };
     case 'visit_logged':    return { actorName: d, rest: n.park_name ? ` visited ${n.park_name}` : ' logged a visit' };
+    case 'visit_tag':       return { actorName: d, rest: n.park_name ? ` tagged you at ${n.park_name}` : ' tagged you on a trip' };
     case 'badge_earned':    return {
       actorName: null,
       rest: n.metadata?.badge_emoji
@@ -76,6 +78,27 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
 
 // "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
 const shortPark = shortParkName;
+
+// Log a visit, filled in from a friend's trip you were tagged on: the park,
+// their dates and them as who came along (log-visit reads these params).
+function logTripPath(n: NotificationItem): string {
+  const trip = n.metadata?.trip;
+  const params: Record<string, string> = {
+    parkCode: n.park_code ?? '',
+    ...(n.park_name ? { parkName: n.park_name } : {}),
+    ...(n.park_states ? { parkStates: n.park_states } : {}),
+    ...(trip?.start ? { tripStart: trip.start } : {}),
+    ...(trip?.end ? { tripEnd: trip.end } : {}),
+    ...(trip ? { tripStartExact: trip.start_exact ? '1' : '0', tripEndExact: trip.end_exact ? '1' : '0' } : {}),
+    ...(trip?.precision ? { tripPrecision: trip.precision } : {}),
+    ...(n.actor_id ? { withId: String(n.actor_id) } : {}),
+    ...(n.actor_username ? { withUsername: n.actor_username } : {}),
+    ...(n.actor_display_name ? { withName: n.actor_display_name } : {}),
+    ...(n.actor_avatar_url ? { withAvatar: n.actor_avatar_url } : {}),
+  };
+  const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return `/(modals)/log-visit?${q}`;
+}
 
 // Swipe like Apple Mail (Dan, Dec 5): the row follows your finger, and on
 // release it snaps open to one button (Unread on the left, Delete on the
@@ -217,7 +240,7 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
 type FriendReqStatus = 'pending' | 'accepted' | 'declined';
 
 function NotificationRow({
-  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark,
+  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onLogTrip,
 }: {
   n: NotificationItem;
   status: FriendReqStatus;
@@ -226,6 +249,8 @@ function NotificationRow({
   onNavigateToBadge: (badgeId: string) => void;
   onNavigateToPost: (postId: number, openMode?: 'likes' | 'comments') => void;
   onNavigateToPark: (parkCode: string) => void;
+  /** A friend's trip you were on: log it yourself, with its park and dates filled in. */
+  onLogTrip: (n: NotificationItem) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system;
@@ -243,7 +268,14 @@ function NotificationRow({
     try { await onRespond(n.id, fid, action); } finally { setBusy(false); }
   };
 
-  const handlePress = badgeId
+  // Tagged on a friend's trip to a park you haven't logged: offer to log it.
+  const canLogTrip = n.type === 'visit_tag' && !!n.park_code && n.you_logged_park === false;
+
+  const handlePress = canLogTrip
+    ? () => onLogTrip(n)
+    : n.type === 'visit_tag' && n.park_code
+      ? () => onNavigateToPark(n.park_code!)
+    : badgeId
     ? () => onNavigateToBadge(badgeId)
     : postTypes && n.post_id != null
       ? () => onNavigateToPost(n.post_id!, n.type === 'like' ? 'likes' : n.type === 'comment' ? 'comments' : undefined)
@@ -326,6 +358,15 @@ function NotificationRow({
                 </>
               )}
             </>
+          ) : n.type === 'visit_tag' && n.park_name ? (
+            <>
+              {actorName ? (
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
+              ) : null}
+              <Text> tagged you at </Text>
+              <Text style={styles.rowTextBold}>{n.park_name}</Text>
+              {canLogTrip ? <Text>. Log it on your passport too?</Text> : null}
+            </>
           ) : (n.type === 'post' || n.type === 'visit_logged') && n.park_name ? (
             <>
               {actorName ? (
@@ -349,6 +390,14 @@ function NotificationRow({
             <Text style={styles.rowExcerpt} numberOfLines={1}>
               &ldquo;{n.metadata.excerpt}&rdquo;
             </Text>
+          </View>
+        ) : null}
+
+        {canLogTrip ? (
+          <View style={styles.actionRow}>
+            <TouchableOpacity onPress={tap(() => onLogTrip(n))} style={styles.acceptBtn} activeOpacity={0.8}>
+              <Text style={styles.acceptText}>Log this trip</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
 
@@ -506,7 +555,7 @@ export function NotificationBell({ style }: { style?: ViewStyle }) {
 type Filter = 'all' | 'friends' | 'social' | 'badges';
 const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[] = [
   { key: 'all', label: 'All', types: null },
-  { key: 'friends', label: 'Friends', types: ['friend_request', 'friend_accepted', 'visit_logged', 'post'] },
+  { key: 'friends', label: 'Friends', types: ['friend_request', 'friend_accepted', 'visit_logged', 'visit_tag', 'post'] },
   { key: 'social', label: 'Likes & comments', types: ['like', 'comment'] },
   { key: 'badges', label: 'Badges', types: ['badge_earned'] },
 ];
@@ -683,6 +732,7 @@ export function NotificationsSheet() {
               onNavigateToBadge={badgeId => go(item.id, `/profile/badges?badgeId=${badgeId}`)}
               onNavigateToPost={(postId, openMode) => go(item.id, `/(tabs)/feed/post/${postId}${openMode ? `?open=${openMode}` : ''}`)}
               onNavigateToPark={parkCode => go(item.id, `/park/${parkCode}`)}
+              onLogTrip={n => go(item.id, logTripPath(n))}
             />
           </SwipeableRow>
         )}

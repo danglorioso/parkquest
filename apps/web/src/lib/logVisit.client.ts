@@ -4,12 +4,27 @@
 
 const OPEN_EVENT = "pq:open-log-visit";
 
-export function openLogVisit(parkCode?: string | null) {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { parkCode: parkCode ?? null } }));
+/** Filled in ahead of time: a friend's trip you were tagged on (its dates, and them as who came along). */
+export interface LogVisitPrefill {
+  start?: string | null;
+  end?: string | null;
+  startExact?: boolean;
+  endExact?: boolean;
+  yearOnly?: boolean;
+  companions?: string[];
 }
 
-export function onOpenLogVisit(cb: (parkCode: string | null) => void) {
-  const h = (e: Event) => cb((e as CustomEvent<{ parkCode: string | null }>).detail?.parkCode ?? null);
+interface OpenDetail { parkCode: string | null; prefill?: LogVisitPrefill }
+
+export function openLogVisit(parkCode?: string | null, prefill?: LogVisitPrefill) {
+  window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVENT, { detail: { parkCode: parkCode ?? null, prefill } }));
+}
+
+export function onOpenLogVisit(cb: (parkCode: string | null, prefill?: LogVisitPrefill) => void) {
+  const h = (e: Event) => {
+    const d = (e as CustomEvent<OpenDetail>).detail;
+    cb(d?.parkCode ?? null, d?.prefill);
+  };
   window.addEventListener(OPEN_EVENT, h);
   return () => window.removeEventListener(OPEN_EVENT, h);
 }

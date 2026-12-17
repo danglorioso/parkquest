@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, and, sql } from 'drizzle-orm';
 import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks } from '@/lib/db/schema';
+import { notifyTaggedCompanions } from '@/lib/visitTags';
 
 export async function GET(
   _req: Request,
@@ -125,6 +126,14 @@ export async function PATCH(
     if (body.external_source !== undefined) set.external_source = body.external_source;
     if (body.external_activity_id !== undefined) set.external_activity_id = body.external_activity_id;
 
+    // Who was tagged, and who could see it, before this edit: people newly
+    // tagged on a visit others can see hear about it (lib/visitTags.ts).
+    const touchesTags = body.companions !== undefined || body.visibility !== undefined;
+    const [before] = touchesTags
+      ? await db.select({ companions: visits.companions, visibility: visits.visibility }).from(visits)
+          .where(and(eq(visits.id, visitId), eq(visits.clerk_user_id, userId))).limit(1)
+      : [];
+
     const updated = await db
       .update(visits)
       .set(set as Partial<typeof visits.$inferInsert>)
@@ -132,6 +141,9 @@ export async function PATCH(
       .returning();
 
     if (updated.length === 0) return NextResponse.json({ error: 'Visit not found' }, { status: 404 });
+    if (touchesTags) {
+      after(() => notifyTaggedCompanions(updated[0], before ?? null).catch(err => console.error('[visit tags]', err)));
+    }
     return NextResponse.json({ message: 'Visit updated', visit: updated[0] });
   } catch (error) {
     console.error('Error updating visit:', error);

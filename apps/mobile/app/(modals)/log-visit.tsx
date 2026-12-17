@@ -2023,11 +2023,17 @@ export default function LogVisitModal() {
     visitId: visitIdParam, postId: postIdParam, parkCode: parkCodeParam,
     parkName: parkNameParam, parkStates: parkStatesParam, parkImageUrl: parkImageUrlParam,
     share: shareParam,
+    tripStart, tripEnd, tripStartExact, tripEndExact, tripPrecision,
+    withId, withUsername, withName, withAvatar,
   } = useLocalSearchParams<{
     visitId?: string; postId?: string; parkCode?: string;
     parkName?: string; parkStates?: string; parkImageUrl?: string;
     // '1': opened to write up a stamp as a post (journal entry, onboarding).
     share?: string;
+    // From a notification that a friend tagged you on their trip: its dates
+    // (ISO), and that friend, filled in as who came along.
+    tripStart?: string; tripEnd?: string; tripStartExact?: string; tripEndExact?: string; tripPrecision?: string;
+    withId?: string; withUsername?: string; withName?: string; withAvatar?: string;
   }>();
   const editVisitId = visitIdParam ? Number(visitIdParam) : null;
   const editPostId  = postIdParam && !isNaN(Number(postIdParam)) ? Number(postIdParam) : null;
@@ -2051,6 +2057,20 @@ export default function LogVisitModal() {
   const [draft,      setDraftState] = useState<Draft>(() => {
     const blank = makeBlank();
     if (!isEdit && parkCodeParam) blank.parkCode = parkCodeParam;
+    if (!isEdit && tripStart) {
+      const start = new Date(tripStart);
+      if (!isNaN(start.getTime())) {
+        blank.startDate = start;
+        blank.startDateExact = tripStartExact !== '0' && tripPrecision !== 'year' && tripPrecision !== 'month';
+        blank.startYearOnly = tripPrecision === 'year';
+        const end = tripEnd ? new Date(tripEnd) : null;
+        if (end && !isNaN(end.getTime())) { blank.endDate = end; blank.endDateExact = tripEndExact !== '0'; }
+      }
+    }
+    if (!isEdit && withId && withUsername) {
+      blank.companions = [withId];
+      blank.companionObjs = [{ clerk_user_id: withId, username: withUsername, display_name: withName ?? null, avatar_url: withAvatar ?? null }];
+    }
     return blank;
   });
   // Measured height of the floating footer bar, so the scroll content can reserve

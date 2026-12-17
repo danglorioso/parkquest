@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
 
 // Log a visit's Activities and Who came along? pickers (moved out of the
@@ -190,6 +190,19 @@ export function CompanionPicker({ value, onChange }: { value: string[]; onChange
   const [results, setResults] = useState<FollowUser[]>([]);
   const [tagged, setTagged] = useState<FollowUser[]>([]); // cache of tagged user objects
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // People handed in already tagged (a trip a friend tagged you on, an edit):
+  // look up their names once, so they show as chips.
+  const lookedUp = useRef(new Set<string>());
+  useEffect(() => {
+    const missing = value.filter(id => !lookedUp.current.has(id) && !tagged.some(u => u.clerk_user_id === id));
+    if (missing.length === 0) return;
+    missing.forEach(id => lookedUp.current.add(id));
+    fetch(`/api/users?ids=${missing.map(encodeURIComponent).join(",")}`)
+      .then(r => (r.ok ? r.json() : []))
+      .then((users: FollowUser[]) => setTagged(prev => [...prev, ...users.filter(u => !prev.some(t => t.clerk_user_id === u.clerk_user_id))]))
+      .catch(() => {});
+  }, [value, tagged]);
 
   const toggle = (u: FollowUser) => {
     if (value.includes(u.clerk_user_id)) {

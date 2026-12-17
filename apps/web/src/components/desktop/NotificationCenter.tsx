@@ -6,10 +6,14 @@ import { AdminStar } from "@/components/AdminStar";
 import { useIsTeam } from "@/lib/team.client";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import {
-  Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy, Check,
+  Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy, Check, Users,
 } from "lucide-react";
+import { openLogVisit } from "@/lib/logVisit.client";
 
-type NotificationType = "friend_request" | "friend_accepted" | "like" | "comment" | "post" | "visit_logged" | "badge_earned" | "system" | "recommendation";
+type NotificationType = "friend_request" | "friend_accepted" | "like" | "comment" | "post" | "visit_logged" | "visit_tag" | "badge_earned" | "system" | "recommendation";
+
+/** A friend's trip you were tagged on, as it was when they tagged you. */
+interface TagTrip { start: string | null; end: string | null; start_exact: boolean; end_exact: boolean; precision: string | null }
 
 interface NotificationItem {
   id: number;
@@ -21,7 +25,9 @@ interface NotificationItem {
   post_id: number | null;
   park_code: string | null;
   park_name: string | null;
-  metadata: { message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string } | null;
+  /** visit_tag only: whether you've logged that park yourself yet. */
+  you_logged_park?: boolean | null;
+  metadata: { message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; trip?: TagTrip } | null;
   read: boolean;
   created_at: string;
 }
@@ -45,6 +51,7 @@ const TYPE_CONFIG: Record<NotificationType, { icon: React.ElementType; bg: strin
   comment:         { icon: MessageCircle, bg: "#D1FAE5", color: "#059669" },
   post:            { icon: MapPin,        bg: "#DCFCE7", color: "#16A34A" },
   visit_logged:    { icon: MapPin,        bg: "#DCFCE7", color: "#16A34A" },
+  visit_tag:       { icon: Users,         bg: "#DCFCE7", color: "#16A34A" },
   badge_earned:    { icon: Trophy,        bg: "#FEF3C7", color: "#D97706" },
   system:          { icon: Sparkles,      bg: "#FEF3C7", color: "#D97706" },
   recommendation:  { icon: Sparkles,      bg: "#FEF3C7", color: "#D97706" },
@@ -54,7 +61,7 @@ const TYPE_CONFIG: Record<NotificationType, { icon: React.ElementType; bg: strin
 type Filter = "all" | "friends" | "social" | "badges";
 const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[] = [
   { key: "all", label: "All", types: null },
-  { key: "friends", label: "Friends", types: ["friend_request", "friend_accepted", "visit_logged", "post"] },
+  { key: "friends", label: "Friends", types: ["friend_request", "friend_accepted", "visit_logged", "visit_tag", "post"] },
   { key: "social", label: "Likes & comments", types: ["like", "comment"] },
   { key: "badges", label: "Badges", types: ["badge_earned"] },
 ];
@@ -68,6 +75,7 @@ function notificationText(n: NotificationItem): string {
     case "comment":         return `${name} commented on your post`;
     case "post":            return n.park_name ? `${name} posted at ${n.park_name}` : `${name} shared a new post`;
     case "visit_logged":    return n.park_name ? `${name} visited ${n.park_name}` : `${name} logged a visit`;
+    case "visit_tag":       return `${name} tagged you at ${n.park_name ?? "a park"}${n.you_logged_park === false ? ". Log it on your passport too?" : ""}`;
     case "badge_earned":    return `You earned the ${n.metadata?.badge_name ?? "new"} badge`;
     default:                return n.metadata?.message ?? "New notification";
   }
@@ -80,6 +88,7 @@ function NotificationRow({
   onNavigateToBadge,
   onNavigateToPark,
   onNavigateToUser,
+  onLogTrip,
   onRead,
 }: {
   n: NotificationItem;
@@ -90,6 +99,8 @@ function NotificationRow({
   onNavigateToBadge: (badgeId: string) => void;
   onNavigateToPark: (parkCode: string) => void;
   onNavigateToUser: (username: string) => void;
+  /** Closes the list before the Log a visit dialog opens over it. */
+  onLogTrip: () => void;
 }) {
   const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system;
   const Icon = cfg.icon;
@@ -102,7 +113,24 @@ function NotificationRow({
   // universal-link stub) — send like/comment/post to the actor's profile,
   // where the post is visible, and visit_logged to the park page when there's
   // no actor to fall back on.
-  const go = badgeId
+  // Tagged on a friend's trip to a park you haven't logged: log it, with
+  // their park, dates and them as who came along filled in.
+  const canLogTrip = n.type === "visit_tag" && !!n.park_code && n.you_logged_park === false;
+  const logTrip = () => {
+    const t = n.metadata?.trip;
+    onLogTrip();
+    openLogVisit(n.park_code, {
+      start: t?.start ?? null, end: t?.end ?? null,
+      startExact: t ? t.start_exact && t.precision !== "month" && t.precision !== "year" : undefined,
+      endExact: t?.end_exact, yearOnly: t?.precision === "year",
+      companions: n.actor_id ? [String(n.actor_id)] : [],
+    });
+  };
+  const go = canLogTrip
+    ? logTrip
+    : n.type === "visit_tag" && n.park_code
+      ? () => onNavigateToPark(n.park_code!)
+    : badgeId
     ? () => onNavigateToBadge(badgeId)
     : n.actor_username
       ? () => onNavigateToUser(n.actor_username!)
@@ -188,6 +216,20 @@ function NotificationRow({
             fontStyle: "italic", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
           }}>
             &ldquo;{n.metadata.excerpt}&rdquo;
+          </div>
+        )}
+
+        {canLogTrip && (
+          <div style={{ display: "flex", gap: 6, marginTop: 7 }}>
+            <button
+              onClick={(e) => { e.stopPropagation(); onRead(); logTrip(); }}
+              style={{
+                background: "var(--primary)", color: "#FFFBF1", border: "none",
+                borderRadius: 9, padding: "6px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer",
+              }}
+            >
+              Log this trip
+            </button>
           </div>
         )}
 
@@ -505,6 +547,7 @@ export function NotificationCenter({ compact = false, side = "top", align = "end
                     onNavigateToBadge={handleNavigateToBadge}
                     onNavigateToPark={handleNavigateToPark}
                     onNavigateToUser={handleNavigateToUser}
+                    onLogTrip={() => setOpen(false)}
                   />
                 </div>
               ))

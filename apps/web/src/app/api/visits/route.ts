@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
@@ -7,6 +7,7 @@ import { eq, and, desc, inArray, or, sql } from 'drizzle-orm';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
+import { notifyTaggedCompanions } from '@/lib/visitTags';
 
 async function notifyFriendsOfVisit(userId: string, visitId: number, park_code: string) {
   const friends = await db
@@ -179,6 +180,9 @@ export async function POST(request: Request) {
         if (wasConverted && visitVisibility !== 'private') {
           notifyFriendsOfVisit(userId, existing.id, park_code).catch(() => {});
         }
+        // A bucket-list stamp had nobody tagged, and nobody could see it.
+        const before = existing.is_bucket_list ? null : { companions: existing.companions, visibility: existing.visibility };
+        after(() => notifyTaggedCompanions(updated[0], before).catch(err => console.error('[visit tags]', err)));
         return NextResponse.json({
           message: wasConverted ? 'Park marked as visited' : 'Visit updated',
           visit: updated[0],
@@ -223,6 +227,7 @@ export async function POST(request: Request) {
     if (!isBucketList && visitVisibility !== 'private') {
       notifyFriendsOfVisit(userId, newVisit[0].id, park_code).catch(() => {});
     }
+    after(() => notifyTaggedCompanions(newVisit[0]).catch(err => console.error('[visit tags]', err)));
 
     return NextResponse.json({
       message: isBucketList ? 'Park added to bucket list' : 'Park marked as visited',

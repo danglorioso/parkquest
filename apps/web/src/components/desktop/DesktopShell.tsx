@@ -16,9 +16,9 @@ import { openInterestsDialog } from "@/lib/interests.client";
 import { NotificationCenter } from "@/components/desktop/NotificationCenter";
 import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt";
 import EditProfileDialog from "@/components/EditProfileDialog";
-import { LogVisitModal } from "@/components/LogVisitModal";
+import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { hasNearBadge, rememberNearBadge } from "@/lib/nearBadge.client";
-import { onOpenLogVisit } from "@/lib/logVisit.client";
+import { onOpenLogVisit, type LogVisitPrefill } from "@/lib/logVisit.client";
 import { MomentsHost } from "@/components/moments/MomentsHost";
 import { ADMIN_RETURN_KEY } from "@/components/admin/nav";
 import { useTheme, type ThemeMode } from "@/components/ThemeProvider";
@@ -517,11 +517,32 @@ export function DesktopShell({
   const [logVisitOpen, setLogVisitOpen] = useState(false);
   // A park picked for it (the post menu's "Log a visit here").
   const [logVisitPark, setLogVisitPark] = useState<string | null>(null);
+  // And what's filled in already (a trip a friend tagged you on), with a
+  // count so each one opens a fresh dialog.
+  const [logVisitPrefill, setLogVisitPrefill] = useState<{ seq: number; data: LogVisitPrefill } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleLogVisit = onLogVisit ?? (() => { setLogVisitPark(null); setLogVisitOpen(true); });
+  const handleLogVisit = onLogVisit ?? (() => { setLogVisitPark(null); setLogVisitPrefill(null); setLogVisitOpen(true); });
 
-  useEffect(() => onOpenLogVisit(code => { setLogVisitPark(code); setLogVisitOpen(true); }), []);
+  useEffect(() => onOpenLogVisit((code, prefill) => {
+    setLogVisitPark(code);
+    setLogVisitPrefill(prev => (prefill ? { seq: (prev?.seq ?? 0) + 1, data: prefill } : null));
+    setLogVisitOpen(true);
+  }), []);
+  const prefill = logVisitPrefill?.data;
+  const prefillStart = prefill?.start ? new Date(prefill.start) : null;
+  const logVisitDraft: Partial<VisitDraft> | undefined = logVisitPark ? {
+    parkCode: logVisitPark,
+    ...(prefill ? {
+      ...(prefillStart && !isNaN(prefillStart.getTime()) ? {
+        dates: { start: prefillStart, end: prefill.end ? new Date(prefill.end) : null },
+        startExact: prefill.startExact !== false && !prefill.yearOnly,
+        endExact: prefill.endExact !== false,
+        yearOnly: !!prefill.yearOnly,
+      } : {}),
+      companions: prefill.companions ?? [],
+    } : {}),
+  } : undefined;
 
   const handleOpenSpotlight = onOpenSpotlightOverride ?? (() => setSpotlightOpen(true));
 
@@ -588,10 +609,10 @@ export function DesktopShell({
       <InterestsDialogHost />
       <MomentsHost />
       <LogVisitModal
-        key={logVisitPark ?? "any"}
+        key={`${logVisitPark ?? "any"}-${logVisitPrefill?.seq ?? 0}`}
         open={logVisitOpen}
         onClose={() => setLogVisitOpen(false)}
-        initialDraft={logVisitPark ? { parkCode: logVisitPark } : undefined}
+        initialDraft={logVisitDraft}
       />
 
       {/* Mobile-only: fixed top header + slide-in drawer */}

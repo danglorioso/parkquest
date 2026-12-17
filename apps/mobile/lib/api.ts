@@ -318,7 +318,16 @@ export const getBadges = (token: string) =>
 
 export type NotificationType =
   | 'friend_request' | 'friend_accepted' | 'like' | 'comment' | 'post'
-  | 'visit_logged' | 'badge_earned' | 'system' | 'recommendation';
+  | 'visit_logged' | 'visit_tag' | 'badge_earned' | 'system' | 'recommendation';
+
+/** A friend's trip you were tagged on, as it was when they tagged you. */
+export interface TagTrip {
+  start: string | null;
+  end: string | null;
+  start_exact: boolean;
+  end_exact: boolean;
+  precision: string | null;
+}
 
 export interface NotificationItem {
   id: number;
@@ -330,6 +339,10 @@ export interface NotificationItem {
   post_id: number | null;
   park_code: string | null;
   park_name: string | null;
+  park_states?: string | null;
+  visit_id?: number | null;
+  /** visit_tag only: whether you've logged that park yourself yet. */
+  you_logged_park?: boolean | null;
   metadata: {
     message?: string;
     excerpt?: string;
@@ -338,6 +351,7 @@ export interface NotificationItem {
     badge_name?: string;
     badge_emoji?: string;
     resolved?: 'accepted' | 'declined';
+    trip?: TagTrip;
   } | null;
   read: boolean;
   created_at: string;
