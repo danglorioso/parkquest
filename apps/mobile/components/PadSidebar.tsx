@@ -42,6 +42,7 @@ const RETAP_EVENTS: Record<string, string> = {
   parks: 'parksTabPress',
   feed: 'feedTabPress',
   map: 'mapTabPress',
+  profile: 'profileTabPress',
 };
 
 const RADIUS = 26;

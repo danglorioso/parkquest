@@ -22,8 +22,8 @@ import { PadSidebar } from '../../components/PadSidebar';
 // magnification and the morphing are the real iOS 26 Liquid Glass. Search
 // uses the system search role, which iOS draws as a separate circle, but it
 // opens an overlay on the current page rather than a page (SearchButton).
-// Re-tapping a tab returns to its first screen and scrolls to the top, except
-// Feed and Map, which handle a second tap themselves (useTabTaps).
+// Re-tapping a tab returns to its first screen and scrolls to the top. Explore,
+// Feed, Map and You handle that second tap themselves (useTabTaps).
 
 // Log a visit floats just above the Search circle (see lib/tabBar.ts): the
 // system bar can't hold a custom orange button.
@@ -111,8 +111,10 @@ function SearchButton() {
 // before the state changes, so the selected tab read here is the one the tap
 // started from.
 // - A second tap on the selected tab that iOS doesn't handle itself (popping a
-//   pushed screen or scrolling to the top): Explore scrolls to the top, Feed
-//   scrolls to the top and refreshes, and Map goes back to its home view.
+//   pushed screen or scrolling to the top): Explore and You scroll to the top,
+//   Feed scrolls to the top and refreshes, and Map goes back to its home view.
+//   iOS's own scroll to top only finds a scroll view along each screen's first
+//   children, and You's sits behind its passport backdrop, so it never fired.
 // - Selecting the Search tab some other way, such as with VoiceOver: open the
 //   overlay and go straight back to the tab that was showing.
 type NavState = { index?: number; routes: { name: string; state?: NavState }[] };
@@ -144,6 +146,7 @@ function useTabTaps() {
       if (name === 'parks') DeviceEventEmitter.emit('parksTabPress');
       if (name === 'feed') DeviceEventEmitter.emit('feedTabPress');
       if (name === 'map') DeviceEventEmitter.emit('mapTabPress');
+      if (name === 'profile') DeviceEventEmitter.emit('profileTabPress');
     });
   }, [navigation]);
 }
@@ -236,7 +239,7 @@ function PhoneTabs() {
               hidden or not (a "0" showed; Dan, Dec 5). */}
           <Badge hidden={feedCount <= 0}>{feedCount > 0 ? (feedCount > 99 ? '99+' : String(feedCount)) : undefined}</Badge>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="profile">
+        <NativeTabs.Trigger name="profile" disableScrollToTop>
           <Label>You</Label>
           {/* No unread dot here (Dan, Dec 4): the bells on Explore and Feed
               carry the count, and the You page has no bell to explain it. */}

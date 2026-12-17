@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
@@ -255,9 +254,19 @@ export default function ProfileScreen() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  // Re-pressing the Profile tab while already on it scrolls back to the top.
+  // A second tap on the You tab scrolls back to the top (the tab layout sends
+  // it; iOS's own version can't find this page's scroll view). One that
+  // arrives as the page reappears, from a pushed screen popping, isn't a tap.
   const scrollRef = useRef<ScrollView>(null);
-  useScrollToTop(scrollRef);
+  const focusedAtRef = useRef(0);
+  useFocusEffect(useCallback(() => { focusedAtRef.current = Date.now(); }, []));
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('profileTabPress', () => {
+      if (Date.now() - focusedAtRef.current < 800) return;
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    });
+    return () => sub.remove();
+  }, []);
 
   // The passport "card" on this screen is a hole, not a component — see the
   // render below and PassportBackdrop's own comment. Its rect: HOLE_TOP
