@@ -1,8 +1,11 @@
-import { View } from 'react-native';
+import { PixelRatio, View } from 'react-native';
+import { Image } from 'expo-image';
 import Svg, {
   Circle, Defs, Ellipse, G, Line, Path as SvgPath, RadialGradient, Stop, Text as SvgText, TextPath,
 } from 'react-native-svg';
-import { getParkGlyph, glyphTransform, type CustomStampGlyph } from '@parkquest/types';
+import { getParkGlyph, glyphTransform, stampImagePath, type CustomStampGlyph } from '@parkquest/types';
+import { useResolvedScheme } from '@/lib/palette';
+import { stampImageUri, useStampVersions } from '@/lib/stampVersions';
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
 
@@ -146,7 +149,7 @@ export function stateCode(states: string): string {
 // ── Stamp ─────────────────────────────────────────────────────────────────────
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, customGlyph, dark = false,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, customGlyph, dark, full = true,
 }: {
   parkCode: string;
   name: string;
@@ -161,10 +164,39 @@ export function ParkStamp({
   inkColor?: string;
   /** Admin-uploaded center icon (parks.stamp_glyph) — takes priority over the hand-authored PARK_GLYPHS. */
   customGlyph?: CustomStampGlyph | null;
-  /** Renders against a dark page — picks the lightened ink variant instead of the paper-tuned default. Ignored when inkColor is set. */
+  /**
+   * Renders against a dark page — picks the lightened ink variant instead of
+   * the paper-tuned default. Ignored when inkColor is set. Left out, a full
+   * stamp follows the app theme and the drawn stamp uses the light ink.
+   */
   dark?: boolean;
+  /** false draws the ring + glyph even when the park has a full stamp. */
+  full?: boolean;
 }) {
-  const c         = inkColor ?? stampColor(colorIdx, dark);
+  const versions  = useStampVersions();
+  const scheme    = useResolvedScheme();
+  const rotate    = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : '0deg';
+
+  // Full stamp (v3 redesign): the park's uploaded stamp as a PNG the server
+  // inks for the theme; expo-image keeps it on disk. Until the list of
+  // stamps is known, hold the space empty rather than flash the drawn stamp.
+  if (full && versions === null) return <View style={{ width: size, height: size }} />;
+  const version = full ? versions?.[parkCode] : undefined;
+  if (version) {
+    const theme = (dark ?? scheme === 'dark') ? 'dark' : 'light';
+    const path = stampImagePath(parkCode, version, {
+      ...(inkColor ? { ink: inkColor } : { theme }),
+      format: 'png',
+      width: PixelRatio.getPixelSizeForLayoutSize(size),
+    });
+    return (
+      <View style={{ transform: [{ rotate }], width: size, height: size }}>
+        <Image source={{ uri: stampImageUri(path) }} style={{ width: size, height: size }} contentFit="contain" cachePolicy="memory-disk" transition={0} />
+      </View>
+    );
+  }
+
+  const c         = inkColor ?? stampColor(colorIdx, dark ?? false);
   const sc        = stateCode(states);
   // A truthy but malformed glyph (missing/empty `paths`, e.g. a partial
   // admin upload) would otherwise crash `customGlyph.paths.map` below and
@@ -186,7 +218,6 @@ export function ParkStamp({
   const nameNaturalLen = shortName.length * (nameFontSize * 0.62 + nameLetterSpacing);
   const nameTextLen    = Math.min(nameNaturalLen, NAME_ARC_MAX_LEN);
   const nameStartOffset = centerOffset(nameTextLen);
-  const rotate    = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : '0deg';
   const topId     = `top-${parkCode}${idSuffix}`;
   const botId     = `bot-${parkCode}${idSuffix}`;
   const bleedId   = `bleed-${parkCode}${idSuffix}`;
