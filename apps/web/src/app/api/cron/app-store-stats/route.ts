@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { appStoreDailyStats, appStoreDeviceDownloads } from "@/lib/db/schema";
+import { appStoreCampaignDownloads, appStoreDailyStats, appStoreDeviceDownloads } from "@/lib/db/schema";
 import {
   fetchDailySalesSummary,
   ensureAnalyticsReportRequest,
@@ -140,6 +140,26 @@ async function syncAnalytics(dates: string[]) {
           set: {
             first_time_downloads: d.firstTimeDownloads,
             redownloads: d.redownloads,
+            updated_at: new Date(),
+          },
+        });
+    }
+
+    for (const [campaign, c] of m.byCampaign) {
+      await db
+        .insert(appStoreCampaignDownloads)
+        .values({
+          report_date: date,
+          campaign: campaign.slice(0, 64),
+          first_time_downloads: c.firstTimeDownloads,
+          redownloads: c.redownloads,
+          updated_at: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [appStoreCampaignDownloads.report_date, appStoreCampaignDownloads.campaign],
+          set: {
+            first_time_downloads: c.firstTimeDownloads,
+            redownloads: c.redownloads,
             updated_at: new Date(),
           },
         });

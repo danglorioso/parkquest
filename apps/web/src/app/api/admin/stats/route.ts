@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { userProfiles, posts, visits, userBadges, reports } from '@/lib/db/schema';
 import { requireAdmin } from '@/lib/admin';
 import { ACTIVE_EVENTS } from '@/lib/activeEvents';
+import { INSTALL_LINKS } from '@/lib/installLinks';
 
 // All day/hour bucketing is done in America/New_York, not UTC — an
 // hour-of-day chart or "today" boundary in UTC is off by 4-5 hours and reads
@@ -203,6 +204,7 @@ export async function GET(request: Request) {
     appStoreByDay,
     [appStoreTotals],
     appStoreDevices,
+    installLinks,
     [deltas24h],
     rangeStats,
   ] = await Promise.all([
@@ -370,6 +372,30 @@ export async function GET(request: Request) {
       HAVING SUM(first_time_downloads + redownloads) > 0
       ORDER BY downloads DESC
     `).then(r => r.rows as { device: string; downloads: number }[]),
+    // Install links (lib/installLinks.ts): taps we counted, beside Apple's
+    // downloads for the same campaign. Either table can be missing until
+    // its create script has run, so a failure here just means no rows.
+    db.execute(sql`
+      WITH taps AS (
+        SELECT campaign,
+               SUM(clicks) FILTER (WHERE device = 'ios')::int AS ios,
+               SUM(clicks) FILTER (WHERE device = 'android')::int AS android,
+               SUM(clicks) FILTER (WHERE device = 'other')::int AS other
+        FROM install_link_clicks
+        WHERE day > (now() AT TIME ZONE 'America/New_York')::date - 30
+        GROUP BY campaign
+      ), installs AS (
+        SELECT campaign, SUM(first_time_downloads)::int AS downloads
+        FROM app_store_campaign_downloads
+        WHERE report_date > CURRENT_DATE - INTERVAL '30 days'
+        GROUP BY campaign
+      )
+      SELECT COALESCE(t.campaign, i.campaign) AS campaign,
+             COALESCE(t.ios, 0) AS ios, COALESCE(t.android, 0) AS android, COALESCE(t.other, 0) AS other,
+             COALESCE(i.downloads, 0) AS downloads
+      FROM taps t FULL JOIN installs i ON i.campaign = t.campaign
+    `).then(r => r.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[])
+      .catch(() => []),
     // 24h additions for the stat tiles' +N badges. Additions only — hard
     // deletes (removed posts, unfriends) aren't tracked, so this is "new in
     // the last day", not strict net change.
@@ -422,6 +448,16 @@ export async function GET(request: Request) {
     app_store_redownloads_30d: appStoreTotals.redownloads,
     app_store_conversion_30d: appStoreTotals.conversion,
     app_store_devices_30d: appStoreDevices,
+    // Every link, zeros included, so a new link shows before its first tap.
+    install_links_30d: [
+      ...Object.entries(INSTALL_LINKS).map(([word, { campaign, where }]) => ({
+        word, where, campaign, ios: 0, android: 0, other: 0, downloads: 0,
+        ...installLinks.find(r => r.campaign === campaign),
+      })),
+      ...installLinks
+        .filter(r => !Object.values(INSTALL_LINKS).some(l => l.campaign === r.campaign))
+        .map(r => ({ word: null, where: 'Other App Store campaign', ...r })),
+    ],
     deltas_24h: deltas24h,
   });
 }
