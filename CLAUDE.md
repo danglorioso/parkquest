@@ -38,6 +38,7 @@ pnpm-workspaces monorepo:
 ## Web gotchas
 
 - Un-awaited async work is killed when Vercel freezes the response — wrap fire-and-forget calls (push sends, etc.) in `after()` from `next/server`.
+- Never redirect `www.parkquest.me` in Vercel's domain settings. The iPhone app and Clerk's webhook call www, and the app loses its sign-in on a redirect (Dec 12–18, 2026: the app sat offline for a week). Page redirects to the apex live in `lib/canonicalHost.ts`; `lib/appHealth.ts` checks for this every 10 minutes and emails support@.
 - Admin surface: `requireAdmin()` (Clerk role) guards `/admin` pages and `/api/admin/*`.
 - `user_profiles` rows are created reactively by `ensureUserProfile()` and proactively by the Clerk `user.created` webhook (`/api/webhooks/clerk`, needs `CLERK_WEBHOOK_SECRET` + Clerk Dashboard registration). Orphans (Clerk user, no row): `scripts/backfill-orphan-profiles.mjs`.
 - Badges are one unified model: every badge is a `custom_badges` row. No built-in/custom split.
