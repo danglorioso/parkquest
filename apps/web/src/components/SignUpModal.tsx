@@ -2,7 +2,7 @@
 
 import { AuthDialog } from "@/components/AuthDialog";
 
-// "Create free account" (v3 redesign, session 40): starts at Create account.
+// "Create free account" (v2.1 redesign, session 40): starts at Create account.
 export default function SignUpModal({ open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;

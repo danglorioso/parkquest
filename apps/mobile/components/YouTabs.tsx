@@ -13,7 +13,7 @@ import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { YOU_COLUMN } from '@/lib/responsive';
 
-// The You page's Stamps · Journal · Badges switcher (v3 redesign). Plans
+// The You page's Stamps · Journal · Badges switcher (v2.1 redesign). Plans
 // joins it once it has its own session.
 
 export type YouTab = 'stamps' | 'journal' | 'badges';

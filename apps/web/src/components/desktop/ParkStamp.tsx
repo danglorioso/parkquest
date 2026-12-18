@@ -176,7 +176,7 @@ export function ParkStamp({
   const cssInk = !!inkColor && !hexInk;
   const surface = useStampSurface(box, !!version && (cssInk || (!inkColor && dark === undefined)), cssInk);
 
-  // Full stamp (v3 redesign): the park's uploaded stamp image, inked by the
+  // Full stamp (v2.1 redesign): the park's uploaded stamp image, inked by the
   // server for the surface it sits on. Until the list of stamps is known,
   // hold the space empty rather than flash the drawn stamp first.
   if (versions === null) return <div aria-hidden style={{ width: size, height: size }} />;

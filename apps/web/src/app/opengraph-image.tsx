@@ -2,8 +2,8 @@ import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-// The site's default share card (v3 redesign, session 52): the app icon and
-// "Chase all 64. Leave your mark." in the v3 colors. Pages with their own
+// The site's default share card (v2.1 redesign, session 52): the app icon and
+// "Chase all 64. Leave your mark." in the v2.1 colors. Pages with their own
 // card (parks, posts) override it.
 
 export const alt = 'ParkQuest: chase all 64 National Parks and leave your mark';

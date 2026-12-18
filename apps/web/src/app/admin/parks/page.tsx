@@ -11,7 +11,7 @@ import {
 } from '@/components/admin/kit';
 import { ParkEditDialog, ParksHeaderActions, SyncBanner } from './ParkDialogs';
 
-// v3 redesign admin Parks (session 43). The old accordions are gone: NPS
+// v2.1 redesign admin Parks (session 43). The old accordions are gone: NPS
 // sync is a banner, Add park and Change log are header buttons, and the
 // stamp lives in each park's editor (a row opens it).
 

@@ -5,7 +5,7 @@ import {
   type CachedDraft, type DraftCache, type DraftKind, type PastTripsDraftData, type VisitDraftData, type VisitDraftEntry,
 } from '@parkquest/types';
 
-// Log drafts belong to the account, not the device (design v3.1 §3.1.2). The
+// Log drafts belong to the account, not the device (design v2.1.1 §2.1.1.2). The
 // server keeps them (/api/drafts, MAX_DRAFTS per account, shared with the
 // web), and this device keeps a copy for the signed-in account only, under a
 // key with its user ID, so drafts still save with no signal and the tab bar's
@@ -62,7 +62,7 @@ async function removeCopies(keep?: string) {
 }
 
 /**
- * Drafts saved before the v3 redesign have no owner. They go to the account
+ * Drafts saved before the v2.1 redesign have no owner. They go to the account
  * signed in now only if it's the one this device last remembered
  * (lib/lastAccount); otherwise they're deleted, so nobody sees someone else's.
  */
@@ -97,7 +97,7 @@ async function claimLegacyDrafts(userId: string, lastUserId: string | null) {
 /**
  * Call when an account is signed in, before lib/lastAccount is updated to it.
  * Loads that account's copy, deletes any other account's, claims drafts from
- * before the v3 redesign, then syncs with the server.
+ * before the v2.1 redesign, then syncs with the server.
  */
 export function startDraftsSession(userId: string, getToken: () => Promise<string | null>, lastUserId: string | null) {
   if (session?.userId === userId) {

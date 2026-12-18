@@ -9,7 +9,7 @@ import {
 } from "@parkquest/types";
 import { refreshStampVersions } from "@/lib/stampVersions.client";
 
-// Full park stamps in the v3 redesign admin (see packages/types/src/
+// Full park stamps in the v2.1 redesign admin (see packages/types/src/
 // parkStamps.ts): Upload stamps in the Parks header takes a whole folder of
 // stamp SVGs at once, matched to parks by file name, and each park's editor
 // shows its stamp with Replace and Remove. Every preview shows the stamp on
@@ -91,7 +91,7 @@ export function FullStampsButton() {
           <DialogTitle style={{ fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>Upload stamps</DialogTitle>
           <DialogDescription style={{ fontSize: 14, color: "var(--ink-soft)", lineHeight: 1.45 }}>
             Whole-stamp SVGs, one ink in currentColor with the park’s ink as the root color. Each file finds its park by name
-            (acad.svg) or its data-park-code. Light and dark inks come from the stamp’s own color. Stamps show in the v3 redesign only.
+            (acad.svg) or its data-park-code. Light and dark inks come from the stamp’s own color. Stamps show in the v2.1 redesign only.
           </DialogDescription>
           {open && <BulkUploader />}
         </DialogContent>

@@ -5,7 +5,7 @@ import { STATIC, colorStr } from '@/lib/palette';
 import { TabInsetsContext, sidebarSpace, usePadSidebar } from '@/lib/tabBar';
 
 /**
- * iPad (v3 redesign; Dan, Dec 11: the design's sidebar): wraps one tab's
+ * iPad (v2.1 redesign; Dan, Dec 11: the design's sidebar): wraps one tab's
  * pages so they sit to the right of the floating sidebar
  * (components/PadSidebar.tsx). useContentWidth() is the width that's left.
  * With `fullBleed` the pages keep the whole screen (the map runs under the

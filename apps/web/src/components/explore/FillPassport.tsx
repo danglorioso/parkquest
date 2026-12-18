@@ -5,7 +5,7 @@ import { CirclePlus } from "lucide-react";
 import { openLogVisit } from "@/lib/logVisit.client";
 import type { ExploreVisit } from "@/components/explore/types";
 
-// Fill in your passport (v3 redesign, design "Web → Explore"): a nudge under
+// Fill in your passport (v2.1 redesign, design "Web → Explore"): a nudge under
 // the collections to add the trips from before ParkQuest. Same rule as the
 // app's (apps/mobile/components/ExploreMore.tsx, FILL_UNTIL): it shows until
 // you've logged 10 different parks, National Parks and Park Areas alike.

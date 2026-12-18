@@ -14,7 +14,7 @@ import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
 
-// The app's admin dashboard (v3 redesign, item 58), on the web dashboard's
+// The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
 // data (/api/admin/dashboard) and words. The range control drives every
 // number; each one is compared with the period of the same length before it.
 

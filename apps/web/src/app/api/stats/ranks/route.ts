@@ -5,7 +5,7 @@ import type { RankMetric, StatRank, StatsRanks } from '@parkquest/types';
 import { db } from '@/lib/db';
 
 // GET /api/stats/ranks — how the signed-in user ranks among explorers, for
-// Your stats (v3 redesign). Only people with at least one logged visit are
+// Your stats (v2.1 redesign). Only people with at least one logged visit are
 // ranked. The response never says how many people that is: places only for
 // the top three, a "top N%" band after that, and nothing below the top half.
 

@@ -1,4 +1,4 @@
-// Open the shell's Log a visit dialog from anywhere (v3 redesign, session
+// Open the shell's Log a visit dialog from anywhere (v2.1 redesign, session
 // 36: the post menu's "Log a visit here"), optionally for one park.
 // DesktopShell listens; a page with its own LogVisitModal still can too.
 

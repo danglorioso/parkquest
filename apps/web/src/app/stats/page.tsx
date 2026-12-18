@@ -8,7 +8,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { fullStateName } from "@/lib/stateNames";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
 
-// Your stats on the web (v3 redesign), the app's Your stats screen
+// Your stats on the web (v2.1 redesign), the app's Your stats screen
 // (apps/mobile/app/(tabs)/profile/stats.tsx): totals, a few facts as lines
 // with icons, parks by year (scrolls back to your first year) and by month,
 // how you rank on ParkQuest, highlights and regions. Worked out here from your

@@ -8,7 +8,7 @@ import { BadgeShareModal } from "@/components/BadgeShareModal";
 import { BadgeGrid, NextUp, badgeColumns, type WebBadge } from "@/components/badges/BadgeGrid";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 
-// Badges (v3 redesign, session 35; design doc: Web → Badges tab): the app's
+// Badges (v2.1 redesign, session 35; design doc: Web → Badges tab): the app's
 // embroidered patches in a 6-column grid, no tier names. "N of M earned",
 // the Next up card, then every badge (earned first). A patch opens the
 // lightbox; an earned one can be shared from there. ?badgeId= (from a

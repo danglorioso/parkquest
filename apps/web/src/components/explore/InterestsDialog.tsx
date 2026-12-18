@@ -10,7 +10,7 @@ import {
   activeInterests, cachedInterests, loadInterests, onOpenInterestsDialog, saveInterests,
 } from "@/lib/interests.client";
 
-// Interests (v3 redesign, web): a Dialog opened from Explore's "Edit", the
+// Interests (v2.1 redesign, web): a Dialog opened from Explore's "Edit", the
 // interests check-in, and the account menu's Interests row (design doc: Web →
 // Interests). The same tiles as the app, three to a row. Changes save when
 // it closes, however it closes; answering from the check-in also dismisses

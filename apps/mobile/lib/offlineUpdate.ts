@@ -7,7 +7,7 @@ import { loadOfflineParksNps, saveOfflineParks, saveOfflineParksNps } from './of
 import { npsImage } from './npsImage';
 import { getOfflineAutoUpdate, getOfflinePhotos } from './settings';
 
-// Saving park data for offline (v3 redesign, Settings › Offline data): every
+// Saving park data for offline (v2.1 redesign, Settings › Offline data): every
 // park's details, and with "Include park photos" on, one photo per park.
 // "Update automatically" refreshes it weekly, on Wi-Fi.
 

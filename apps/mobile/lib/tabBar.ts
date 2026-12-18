@@ -4,7 +4,7 @@ import { initialWindowMetrics, useSafeAreaInsets, type EdgeInsets } from 'react-
 
 const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
-// iPad (v3 redesign; Dan, Dec 11: the design's sidebar, not Apple's): the tab
+// iPad (v2.1 redesign; Dan, Dec 11: the design's sidebar, not Apple's): the tab
 // bar is replaced by a floating Liquid Glass sidebar on the left
 // (components/PadSidebar.tsx), 272pt wide and 12pt in from the edges, with
 // search, Log a visit, the tabs, Your passport and you. Narrow windows (Split
@@ -75,7 +75,7 @@ export function useContentWidth() {
  */
 export const ColumnWidthContext = createContext<number | null>(null);
 
-// Map (v3 redesign, iPad): the park sheet is a column on the left when the
+// Map (v2.1 redesign, iPad): the park sheet is a column on the left when the
 // map has room for it beside the column (440pt + 16pt inset, and at least
 // about 280pt of map, so a 13" iPad in portrait keeps it beside the 272pt
 // sidebar); otherwise it's the iPhone half sheet.

@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Activity, Trees, Image as ImageIcon, Users, Award, MapPin, Megaphone, Mail, Flag, LayoutGrid,
 } from "lucide-react";
 
-// The admin sidebar's groups (v3 redesign, session 41). Shared by the sidebar
+// The admin sidebar's groups (v2.1 redesign, session 41). Shared by the sidebar
 // and the ⌘K palette's "Go to" list.
 
 export type AdminCountKey = "parks" | "posts" | "users" | "badges" | "collections" | "visits" | "reports";

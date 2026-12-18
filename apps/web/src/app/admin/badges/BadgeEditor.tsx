@@ -11,7 +11,7 @@ import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { AdminBadge } from "@/lib/adminBadges";
 import { ConditionEditor, fieldClass, type ParkOption } from "./editorShared";
 
-// The v3 redesign's badge editor (session 43): the patch's line icon from
+// The v2.1 redesign's badge editor (session 43): the patch's line icon from
 // the badge icon set in place of the emoji, its level (how detailed the
 // finish is; never shown to people) and its color family, with a live patch.
 // The tier and emoji are kept for older app versions: the tier follows the

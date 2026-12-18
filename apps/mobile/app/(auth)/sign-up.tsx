@@ -13,7 +13,7 @@ import { markLastAuthStrategy } from '@/lib/lastAccount';
 import { markOnboardingPending } from '@/lib/onboarding';
 import { showToast } from '@/lib/toast';
 
-// Create account (v3 redesign): Apple or Google side by side, or with email:
+// Create account (v2.1 redesign): Apple or Google side by side, or with email:
 // Email → Password → Verify → One last thing → onboarding. Create account asks
 // only for the email, a password with a strength meter and the Terms checkbox
 // (with "I'm at least 13"). Verify: six code boxes and Resend. Then One last

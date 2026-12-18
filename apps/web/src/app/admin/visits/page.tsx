@@ -9,7 +9,7 @@ import {
 } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 
-// v3 redesign admin Visits (session 43): a visibility split, and a log where
+// v2.1 redesign admin Visits (session 43): a visibility split, and a log where
 // a batch of visits one person logged in one sitting (Add past trips) is one
 // expandable row ("@lemon13 added 9 past trips in 8 minutes").
 

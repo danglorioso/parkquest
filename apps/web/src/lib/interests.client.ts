@@ -4,7 +4,7 @@ import {
   INTERESTS, type InterestId, type InterestSuggestions, type UpdateUserInterests, type UserInterests,
 } from "@parkquest/types";
 
-// Your interests on the web (v3 redesign), the same rules as the app's
+// Your interests on the web (v2.1 redesign), the same rules as the app's
 // apps/mobile/lib/interests.ts: what you picked, or, until you pick, what
 // your journal suggests. They shape Picked for you on Explore. Kept for the
 // page session, so Explore and the Interests dialog agree without fetching

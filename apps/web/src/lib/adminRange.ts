@@ -1,4 +1,4 @@
-// The admin pages' date range (v3 redesign, session 41). Kept apart from
+// The admin pages' date range (v2.1 redesign, session 41). Kept apart from
 // lib/adminDashboard.ts so client components can use it without pulling in
 // the database.
 

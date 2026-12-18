@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { STATIC } from '@/lib/palette';
 
-// Sign-in, Sign in with email and Create account (v3 redesign). No native
+// Sign-in, Sign in with email and Create account (v2.1 redesign). No native
 // headers: the form steps have their own glass back button.
 export default function AuthLayout() {
   return (

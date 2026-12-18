@@ -7,7 +7,7 @@ import {
 import { activeInterests, cachedInterests, loadInterests } from "@/lib/interests.client";
 import { cachedCollections, loadCollections } from "@/lib/collections.client";
 
-// The park guide on the web (v3 redesign, session 34), the app's guide card
+// The park guide on the web (v2.1 redesign, session 34), the app's guide card
 // (apps/mobile/components/ParkGuideCard.tsx): "N% match · Big hikes" when
 // your interests fit (signed in, not stamped yet), then "When people visit":
 // NPS visitor counts by month, this month outlined; clicking a month, or

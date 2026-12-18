@@ -13,7 +13,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import type { BadgeDesign } from '@parkquest/types';
 import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
-// Share-to-feed popup for an earned badge, in the badge popup's style (v3
+// Share-to-feed popup for an earned badge, in the badge popup's style (v2.1
 // redesign; no separate design): blurred backdrop, the patch glowing in its
 // color, who can see it as the app's segmented control, a note and one
 // Share to feed button. Shared by every place that shares a badge.
@@ -189,7 +189,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
-  // The badge popup's card (v3 redesign; Dan, Dec 5: share badge to match).
+  // The badge popup's card (v2.1 redesign; Dan, Dec 5: share badge to match).
   card: {
     width: '100%', maxWidth: 420,
     backgroundColor: C.surface, borderRadius: 24,

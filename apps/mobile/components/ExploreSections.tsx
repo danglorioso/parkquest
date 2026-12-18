@@ -22,7 +22,7 @@ import {
 import { parkHook, pickParks } from '@/lib/picks';
 import { useParkTags } from '@/lib/parkTags';
 
-// Explore's middle (v3 redesign), between the top card and the park list:
+// Explore's middle (v2.1 redesign), between the top card and the park list:
 // the one-time interests check-in, Picked for you, and the Collections row.
 
 const H_PAD = 20;

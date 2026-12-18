@@ -6,7 +6,7 @@ import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, 
 import { Pagination } from '../Pagination';
 import { PostTile } from './PostTile';
 
-// v3 redesign admin Posts (session 42): the range's posts as a 4-column
+// v2.1 redesign admin Posts (session 42): the range's posts as a 4-column
 // photo grid, with Open and Delete on hover.
 
 export const dynamic = 'force-dynamic';

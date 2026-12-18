@@ -21,7 +21,7 @@ export async function setDefaultVisibility(v: DefaultVisibility): Promise<void> 
 
 // Which park designations the map + all-parks list start with enabled —
 // user-configurable (Settings › Default map view). Until it's changed: National
-// Parks only (v3 redesign; it was every type).
+// Parks only (v2.1 redesign; it was every type).
 const PARK_TYPES_KEY = 'pq-default-park-types';
 export const DEFAULT_PARK_TYPES = ['national_park'];
 
@@ -41,7 +41,7 @@ export async function setDefaultParkTypes(keys: string[]): Promise<void> {
   try { await AsyncStorage.setItem(PARK_TYPES_KEY, JSON.stringify(keys)); } catch { /* ignore */ }
 }
 
-// ── Default map view (v3 redesign, Settings › Default map view) ──────────────
+// ── Default map view (v2.1 redesign, Settings › Default map view) ──────────────
 // What the map shows first: all parks, visited, bucket list or to go. With
 // the park types above it's also saved to your account (map_view in
 // /api/preferences), so another phone gets it; the phone's copy is used first.

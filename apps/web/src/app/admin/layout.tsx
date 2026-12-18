@@ -6,7 +6,7 @@ import { AdminShell, type AdminCounts } from '@/components/admin/AdminShell';
 
 export const metadata = { title: 'Admin' };
 
-// v3 redesign admin shell (session 41): sidebar with counts, ⌘K search and
+// v2.1 redesign admin shell (session 41): sidebar with counts, ⌘K search and
 // the sticky gold "Admin mode" bar. Reports are never deleted, only dismissed
 // or actioned, so the red Reports count clears once every report is reviewed.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

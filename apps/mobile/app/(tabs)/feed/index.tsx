@@ -28,7 +28,7 @@ import { onUserBlocked } from '@/lib/blocking';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 // ── Filters ───────────────────────────────────────────────────────────────────
-// Everyone or Friends, then the kind of post (v3 redesign).
+// Everyone or Friends, then the kind of post (v2.1 redesign).
 
 type Scope = 'everyone' | 'friends';
 type Kind = 'all' | 'visits' | 'firsts' | 'badges';

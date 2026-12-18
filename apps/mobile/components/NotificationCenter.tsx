@@ -439,7 +439,7 @@ function NotificationRow({
 
         <Text style={styles.rowTime}>{timeAgo(n.created_at)}</Text>
       </View>
-      {/* Unread until it's opened or Mark all read is tapped (v3 redesign). */}
+      {/* Unread until it's opened or Mark all read is tapped (v2.1 redesign). */}
       {!n.read && <View style={styles.unreadDot} accessibilityLabel="Unread" />}
     </TouchableOpacity>
   );
@@ -526,7 +526,7 @@ export function useUnreadFriendRequestCount(): number {
   return n;
 }
 
-// The bell (v3 redesign): opens the Notifications sheet (app/notifications.tsx).
+// The bell (v2.1 redesign): opens the Notifications sheet (app/notifications.tsx).
 // Not on iPad, where the sidebar has the bell (components/PadSidebar.tsx).
 export function NotificationBell({ style }: { style?: ViewStyle }) {
   const router = useRouter();
@@ -560,7 +560,7 @@ const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[
   { key: 'badges', label: 'Badges', types: ['badge_earned'] },
 ];
 
-// The Notifications sheet (v3 redesign), a native Liquid Glass sheet at
+// The Notifications sheet (v2.1 redesign), a native Liquid Glass sheet at
 // medium and large (SHEET.mediumLargeGlass). The title and ✕, "Mark all read" on its own line, and
 // one line of filter chips float over the list, with the push status at the
 // bottom; react-native-screens sizes the sheet's first scroll view (the list)
@@ -815,7 +815,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   swipeAction: { width: ACTION_W, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 3 },
   swipeActionText: { fontSize: 12, fontWeight: '700', color: '#fff' },
 
-  // Sheet header (v3 redesign): the title and ✕, then Mark all read on its
+  // Sheet header (v2.1 redesign): the title and ✕, then Mark all read on its
   // own line, then one line of filter chips. It floats over the list.
   sheetTop: {
     paddingTop: 22, paddingBottom: 12,

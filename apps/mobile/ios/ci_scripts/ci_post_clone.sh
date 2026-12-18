@@ -52,15 +52,15 @@ case "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" in
     ;;
 esac
 
-# Builds use the production API. The v3 redesign's TestFlight workflow sets
+# Builds use the production API. The v2.1 redesign's TestFlight workflow sets
 # EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
 # branch may use it, so the variable can't end up in another workflow's builds.
 PRODUCTION_API_URL=https://www.parkquest.me
-V3_PREVIEW_API_URL=https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app
+V2_1_PREVIEW_API_URL=https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app
 API_URL="${EXPO_PUBLIC_API_URL:-$PRODUCTION_API_URL}"
 if [ "$API_URL" != "$PRODUCTION_API_URL" ]; then
-  if [ "$API_URL" != "$V3_PREVIEW_API_URL" ] || [ "$CI_BRANCH" != "redesign-v3" ]; then
-    echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL, or $V3_PREVIEW_API_URL in builds of the redesign-v3 branch" >&2
+  if [ "$API_URL" != "$V2_1_PREVIEW_API_URL" ] || [ "$CI_BRANCH" != "redesign-v3" ]; then
+    echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL, or $V2_1_PREVIEW_API_URL in builds of the redesign-v3 branch" >&2
     exit 1
   fi
 fi

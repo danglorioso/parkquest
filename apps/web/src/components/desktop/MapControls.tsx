@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
 import { LABEL_FONT_MAX, LABEL_FONT_MIN } from "@/components/desktop/MapLabelsControl";
 
-// The web map's controls in the v3 redesign (session 34; design doc: Web →
+// The web map's controls in the v2.1 redesign (session 34; design doc: Web →
 // Map): "Showing: … ▾" at the top left (a DropdownMenu of every designation
 // with counts), "Find a park" in the middle (opens the ⌘K palette), and the
 // Map options Popover from the sliders button atop the right-hand stack

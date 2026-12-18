@@ -6,7 +6,7 @@ import { OptionRow, STATUS_ICONS, optionSheetStyles as o } from '@/components/Ma
 import { STATIC as C, useColors } from '@/lib/palette';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 
-// Explore's All parks filters (v3 redesign; Dan, Dec 5): a page sheet laid
+// Explore's All parks filters (v2.1 redesign; Dan, Dec 5): a page sheet laid
 // out like Map options (Apple Mail's Filters), in place of the old inline
 // accordion of chips. Show (status, with counts), Park types, Regions,
 // Activities and Topics. The long lists show a handful plus what you've

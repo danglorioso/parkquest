@@ -9,7 +9,7 @@ import { ParkStamp, stampColor } from "@/components/desktop/ParkStamp";
 import { fullStateName } from "@/lib/stateNames";
 import { useStampInks } from "@/lib/stampVersions.client";
 
-// The stamp lightbox on the web (v3 redesign, session 35), the app's
+// The stamp lightbox on the web (v2.1 redesign, session 35), the app's
 // (apps/mobile/components/StampLightbox.tsx): the stamp large, the park and
 // where it is, "Visited 3 times" (or "Visit to reveal this stamp" / "On your bucket
 // list"), each trip with its dates, stars, note and photos, then View park

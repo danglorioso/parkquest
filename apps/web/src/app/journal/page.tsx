@@ -21,7 +21,7 @@ interface JournalEntry {
   park_name: string | null;
   states: string | null;
   visited_date: string | null;
-  /** 'year' for a past trip logged with just a year: shown as "2023" (v3 redesign). */
+  /** 'year' for a past trip logged with just a year: shown as "2023" (v2.1 redesign). */
   visited_date_precision?: "day" | "month" | "year";
   end_date: string | null;
   is_bucket_list: boolean;
@@ -196,7 +196,7 @@ function EntryCard({ entry, selected, onClick }: { entry: JournalEntry; selected
   );
 }
 
-// ── Entry detail (v3 redesign, the app's journal entry page) ──────────────────
+// ── Entry detail (v2.1 redesign, the app's journal entry page) ──────────────────
 
 interface EntryPost { id: number; caption: string | null; like_count: number; comment_count: number; visibility: string }
 interface Companion { clerk_user_id: string; username: string; display_name: string | null; avatar_url: string | null }

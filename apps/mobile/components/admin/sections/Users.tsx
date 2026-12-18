@@ -12,7 +12,7 @@ import {
   ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone,
 } from '@/components/admin/AdminKit';
 
-// The app's admin people list (v3 redesign, item 58), on the web admin's
+// The app's admin people list (v2.1 redesign, item 58), on the web admin's
 // data (/api/admin/pages/users). Status, sort and search are all on the phone.
 
 const STATUS: Record<UserStatus, { label: string; tone: PillTone }> = {

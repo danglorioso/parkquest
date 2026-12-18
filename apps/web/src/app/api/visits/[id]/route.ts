@@ -48,7 +48,7 @@ export async function GET(
         external_source: visits.external_source,
         external_activity_id: visits.external_activity_id,
         // The visit's own post, if it has one. A stamp from onboarding or Add
-        // past trips has none until it's shared as a post (v3 redesign).
+        // past trips has none until it's shared as a post (v2.1 redesign).
         post_id: sql<number | null>`(
           SELECT p.id FROM posts p
           WHERE p.visit_id = ${visits.id} AND p.clerk_user_id = ${userId}

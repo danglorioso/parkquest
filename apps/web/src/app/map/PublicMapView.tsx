@@ -86,7 +86,7 @@ export function PublicMapView() {
           onDeselect={deselect}
           flyToTarget={flyToTarget}
         />
-        {/* No personal status signed out: every pin is one color (v3 redesign, session 39). */}
+        {/* No personal status signed out: every pin is one color (v2.1 redesign, session 39). */}
         <button type="button" onClick={() => openAuth("signup")} style={{
           position: "absolute", left: 16, bottom: 16, zIndex: 5, display: "flex", alignItems: "center", gap: 8, height: 36, padding: "0 14px",
           borderRadius: 18, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 600, color: "var(--ink)",

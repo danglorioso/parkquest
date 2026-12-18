@@ -10,7 +10,7 @@ import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { APP_STORE_URL } from "@/components/AppStoreBadge";
 
-// Contact (v3 redesign, session 39): the same Formspree form and fields as
+// Contact (v2.1 redesign, session 39): the same Formspree form and fields as
 // before (first and last name, email, optional phone and company, the
 // inquiry type as pills, subject, message, and how you heard about us), with
 // a side rail of quick answers, a Report/Block note and the app. A success

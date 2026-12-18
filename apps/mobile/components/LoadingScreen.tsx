@@ -133,7 +133,7 @@ function sampled(fn: (t: number) => number, steps = 120) {
 const segment = (t: number, t0: number, t1: number, v0: number, v1: number, ease: (x: number) => number) =>
   v0 + (v1 - v0) * ease(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
 
-// ─── The sun's arc (v3.1 §3.1.9) ─────────────────────────────────────────────
+// ─── The sun's arc (v2.1.1 §2.1.1.9) ─────────────────────────────────────────────
 // Like a sunrise and sunset on a circle, in the emblem's 0–100 units: the sun
 // climbs up and left from its place in the icon, leaves through the top of the
 // ring while still rising, goes around out of view, and comes back up from
@@ -191,7 +191,7 @@ const sunHeight = (y: number) => {
 };
 
 // Light on the mountains, from the sun's position: left face warm light, left
-// face shadow, right face shadow, right face sunrise glow (§3.1.9's formulas).
+// face shadow, right face shadow, right face sunrise glow (§2.1.1.9's formulas).
 function lightAt(x: number, y: number): [number, number, number, number] {
   'worklet';
   const sx = Math.min(1, Math.max(-1, (x - 44) / 30));

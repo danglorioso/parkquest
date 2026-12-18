@@ -205,7 +205,7 @@ export function ParkStamp({
   const drawn = versions !== null && !versions[parkCode];
   useEffect(() => { if (drawn) onReadyRef.current?.(); }, [drawn]);
 
-  // Full stamp (v3 redesign): the park's uploaded stamp as a PNG the server
+  // Full stamp (v2.1 redesign): the park's uploaded stamp as a PNG the server
   // inks for the theme; expo-image keeps it on disk. Until the list of
   // stamps is known, hold the space empty rather than flash the drawn stamp.
   if (versions === null) return <View style={{ width: size, height: size }} />;

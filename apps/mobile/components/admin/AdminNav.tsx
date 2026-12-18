@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { useRouter } from 'expo-router';
 
-// The app's admin is one screen (v3 redesign, item 58): the menu swaps the
+// The app's admin is one screen (v2.1 redesign, item 58): the menu swaps the
 // section in place instead of pushing another screen, so admin never stacks
 // deeper. Only leaving admin (a person, a post, a park) pushes.
 

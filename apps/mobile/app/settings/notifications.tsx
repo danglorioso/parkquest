@@ -10,7 +10,7 @@ import { DANGER, SettingsGroup, SettingsSwitch, SettingsTop, settingsStyles } fr
 import { STATIC as C, useColors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
-// Settings › Notifications (v3 redesign): the push master switch, with what
+// Settings › Notifications (v2.1 redesign): the push master switch, with what
 // iOS allows, and a switch per kind of push. Only kinds that send something
 // today are listed (Dan, Dec 4): friends' visits, trip ideas and the emails
 // join when they exist. Push rows dim while push is off.

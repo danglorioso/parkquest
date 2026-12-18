@@ -13,6 +13,6 @@ export default function Index() {
     // forever. AuthSync re-evaluates the route once/if Clerk does load.
     return <Redirect href="/(tabs)/parks" />;
   }
-  // Signed-in people land on Explore (the Parks tab) in the v3 redesign.
+  // Signed-in people land on Explore (the Parks tab) in the v2.1 redesign.
   return <Redirect href={isSignedIn ? '/(tabs)/parks' : '/(auth)/sign-in'} />;
 }

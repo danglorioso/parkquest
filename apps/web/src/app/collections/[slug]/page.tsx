@@ -12,7 +12,7 @@ import { PublicFooter } from "@/components/public/PublicFooter";
 import { LineIcon } from "@/components/LineIcon";
 import { ParkCard, CardSkeleton } from "@/components/ParkCard";
 
-// A collection page (v3 redesign, session 33; design doc: Discover →
+// A collection page (v2.1 redesign, session 33; design doc: Discover →
 // Collection page), at /collections/{slug}: the app's share button already
 // sends this link (collectionUrl()), so it's public. Styled like an App Store
 // featured story: a full-width banner that fades into the page (the

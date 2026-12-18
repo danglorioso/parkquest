@@ -6,7 +6,7 @@ import { BadgePatch } from "@/components/badges/BadgePatch";
 import { APP_STORE_URL } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
 
-// Below the fold on the signed-out landing page (v3 redesign, session 40):
+// Below the fold on the signed-out landing page (v2.1 redesign, session 40):
 // the stat line, "Your national parks, in one place.", four feature cards
 // with small live visuals (the passport card, best-time bars, a friends face
 // stack, embroidered badges), the green "Been to parks before?" call to

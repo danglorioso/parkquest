@@ -3,7 +3,7 @@ import {
   INTERESTS, type InterestId, type InterestSuggestions, type UpdateUserInterests, type UserInterests,
 } from '@parkquest/types';
 
-// Your interests (v3 redesign): what you picked, or, until you pick, what your
+// Your interests (v2.1 redesign): what you picked, or, until you pick, what your
 // journal suggests (GET /api/interests/suggestions). They shape Picked for you
 // on Explore. Kept here for the rest of the app open, so Explore and the
 // Interests sheet agree without fetching twice.

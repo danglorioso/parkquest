@@ -325,7 +325,7 @@ function ParkListRow({
 // list — tapping a row pushes /parks/designation/[key], a scoped copy of
 // this same screen (see ParksScreen's onlyType prop) rather than just
 // toggling the filter in place.
-// v3 redesign (Dan, Dec 5): the Map options rows: an icon, the name, a quiet
+// v2.1 redesign (Dan, Dec 5): the Map options rows: an icon, the name, a quiet
 // count and a chevron, with the divider starting after the icon.
 function DesignationRow({
   typeKey, label, count, onPress, isFirst,
@@ -776,7 +776,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     } catch { /* ignore — sort just falls back to alphabetical */ }
   }, []);
 
-  // Picking Nearest without location: the primer sheet first (v3 redesign).
+  // Picking Nearest without location: the primer sheet first (v2.1 redesign).
   // If location stays off, the sort goes back to what it was.
   const handleSortChange = useCallback((s: SortBy) => {
     pickedSortRef.current = true;
@@ -937,7 +937,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const ListHeader = (
     <View>
-      {/* Explore (v3 redesign): the greeting and the top card, then the
+      {/* Explore (v2.1 redesign): the greeting and the top card, then the
           interests check-in, Picked for you and Collections, above the park
           list. The designation pages reuse this screen without them. */}
       {!onlyType && (
@@ -1444,7 +1444,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.14)',
   },
-  // Sentence case, as everywhere in the v3 redesign.
+  // Sentence case, as everywhere in the v2.1 redesign.
   cardState: {
     fontSize: 13,
     fontWeight: '600',

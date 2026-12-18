@@ -28,7 +28,7 @@ const ThemeContext = createContext<ThemeContextValue>({
 const systemDark = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 
-/** The saved mode. `pq-theme` since the v3 redesign; before that only `pq-dark` (1 / 0). */
+/** The saved mode. `pq-theme` since the v2.1 redesign; before that only `pq-dark` (1 / 0). */
 function savedMode(): ThemeMode {
   const m = localStorage.getItem("pq-theme");
   if (m === "light" || m === "dark" || m === "system") return m;

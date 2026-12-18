@@ -13,7 +13,7 @@ function statesList(states: string): string {
 }
 
 // A shared park link shows the park's photo, its designation and states
-// (v3 redesign, session 52), instead of the site's generic card.
+// (v2.1 redesign, session 52), instead of the site's generic card.
 export async function generateMetadata({ params }: { params: Promise<{ park_code: string }> }): Promise<Metadata> {
   const { park_code } = await params;
   const [park] = await db

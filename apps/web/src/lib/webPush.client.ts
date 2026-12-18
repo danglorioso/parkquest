@@ -1,5 +1,5 @@
 // Web push in this browser: what it allows, subscribing it (Settings ›
-// Notifications and the shell's prompt, v3 redesign session 38), keeping the
+// Notifications and the shell's prompt, v2.1 redesign session 38), keeping the
 // subscription tied to whoever is signed in, and letting it go at sign-out.
 // The service worker is /sw.js.
 

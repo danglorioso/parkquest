@@ -3,7 +3,7 @@
 import { useMemo, useRef } from "react";
 import { TeamStar } from "@/components/AdminStar";
 
-// The passport card on the web (v3 redesign, session 35; design doc: Web →
+// The passport card on the web (v2.1 redesign, session 35; design doc: Web →
 // Passport page). The app's card (apps/mobile/components/PassportFace.tsx,
 // with HolographicShine's PASSPORT_LINES behind it) laid out landscape: an
 // olive cover, dense gold guilloche waves over a pale sage seal that runs
@@ -14,7 +14,7 @@ import { TeamStar } from "@/components/AdminStar";
 // purpose (design doc: the passport's exception to sentence case).
 
 const COVER = "#2F4430";
-/** Corner radius in px, the same 24 as the app (v3.1 §3.1.10). */
+/** Corner radius in px, the same 24 as the app (v2.1.1 §2.1.1.10). */
 const PASSPORT_RADIUS = 24;
 const CREAM = "#FFFCF2";
 const CREAM_SOFT = "#CDC4B1";
@@ -137,7 +137,7 @@ export function PassportCard({
     el.style.setProperty("--fy", `${((e.clientY - r.top) / r.height) * 100}%`);
   };
 
-  // Two layers (v3.1 §3.1.10): the outer one casts the shadow; the inner one
+  // Two layers (v2.1.1 §2.1.1.10): the outer one casts the shadow; the inner one
   // clips every layer to the 24px corners. clip-path catches what overflow
   // alone lets through in Safari (the foil's blend mode, transforms), and it
   // would cut off a shadow on the same element, hence the split.

@@ -1,6 +1,6 @@
 "use client";
 
-// "One more for {badge}" on Explore (v3 redesign, as in the app): the badge
+// "One more for {badge}" on Explore (v2.1 redesign, as in the app): the badge
 // you're one park away from. GET /api/badges also awards badges, so the
 // sidebar (DesktopShell) fetches it once a session and leaves the answer
 // here; Explore waits a moment for it before picking its greeting.

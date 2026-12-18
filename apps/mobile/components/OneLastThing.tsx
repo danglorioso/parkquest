@@ -6,7 +6,7 @@ import {
 } from '@/components/AuthAtoms';
 import { STATIC as C } from '@/lib/palette';
 
-// "One last thing." (v3 redesign): the username step after Verify on Create
+// "One last thing." (v2.1 redesign): the username step after Verify on Create
 // account, and for a new Apple or Google account. First and last name are
 // optional (filled in when Apple or Google share them); Enter ParkQuest stays
 // off until the check says the username is available. `terms` adds the Terms

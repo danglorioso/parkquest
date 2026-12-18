@@ -6,7 +6,7 @@ import Svg, {
 } from 'react-native-svg';
 import { LakeReflection } from './LakeReflection';
 
-// The dusk scene behind sign-in (v3 redesign; the same scene as the web
+// The dusk scene behind sign-in (v2.1 redesign; the same scene as the web
 // homepage): a night-to-amber sky, stars, a low sun with its glow, layered
 // ridgelines with a lake (its sun reflection is LakeReflection) and pines,
 // and now and then a shooting star. The

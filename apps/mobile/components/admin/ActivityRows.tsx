@@ -6,7 +6,7 @@ import type { ActivityEvent, ActivityType, LatestEvent } from '@/lib/adminPages'
 import { useAdminLink } from '@/components/admin/AdminNav';
 import { BAD, Row, dayHeading, etTime, fmt, listOf, st, todayET } from '@/components/admin/AdminKit';
 
-// The admin activity log's rows (v3 redesign, item 58), after the web's
+// The admin activity log's rows (v2.1 redesign, item 58), after the web's
 // components/admin/ActivityRows.tsx. A person's burst of the same kind of
 // thing folds into one row ("@zack logged Zion and Arches · posted"), and the
 // notifications those events sent are a "notified" note, not rows of their own.

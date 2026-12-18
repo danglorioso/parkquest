@@ -7,7 +7,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { badgeRarity, type Badge } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 
-// The Badge earned moment (v3 redesign): a near-black screen with a soft glow
+// The Badge earned moment (v2.1 redesign): a near-black screen with a soft glow
 // in the badge's color, a dashed stitch ring that sews itself around the
 // spot, then the embroidered patch spinning in. "Badge earned", the name, the
 // description and how rare it is. Share and Keep exploring. Reduce Motion:

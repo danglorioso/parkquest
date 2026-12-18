@@ -157,7 +157,7 @@ function makeBlank(): Draft {
 // ── Draft persistence ─────────────────────────────────────────────────────────
 
 // A draft as this screen lists it. Drafts belong to the signed-in account and
-// are kept on the server (lib/drafts.ts, design v3.1 §3.1.2), in a format the
+// are kept on the server (lib/drafts.ts, design v2.1.1 §2.1.1.2), in a format the
 // web shares (VisitDraftData).
 interface SavedDraft {
   id: string;
@@ -383,7 +383,7 @@ function ScaleRow({ value, onChange, labels, a11yLabel, onDragChange, color }: {
   value: number; onChange: (v: number) => void; labels: string[];
   /** What VoiceOver calls the control ("Crowds", "Trail"). */
   a11yLabel: string;
-  /** Fill and thumb color: gold for crowd, visited green for trail (v3.1 §3.1.1). */
+  /** Fill and thumb color: gold for crowd, visited green for trail (v2.1.1 §2.1.1.1). */
   color?: ColorValue;
   // See StarRating — reports active-drag state so the parent sheet can disable its
   // swipe-to-dismiss gesture while a touch is dragging this slider. Without this, a
@@ -1157,7 +1157,7 @@ function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
 
   // Every word has to match the name, a state (code or full name) or the
-  // designation: "utah monument", "grand", "wy" (v3 redesign).
+  // designation: "utah monument", "grand", "wy" (v2.1 redesign).
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = (words.length
     ? parks.filter(p => {
@@ -1466,7 +1466,7 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
 function RequirementTag({ kind }: { kind: 'required' | 'optional' }) {
   const C = useColors();
   return (
-    // Sentence case (v3 redesign: no all caps).
+    // Sentence case (v2.1 redesign: no all caps).
     <Text style={{
       fontSize: 12, fontWeight: '600',
       color: kind === 'required' ? `${C.primary}99` : C.inkMute,
@@ -1517,7 +1517,7 @@ function ReactiveEmoji({ emoji, size = 60 }: { emoji: string; size?: number }) {
   );
 }
 
-// One question in the one-scroll sheet (v3 redesign): the question and its
+// One question in the one-scroll sheet (v2.1 redesign): the question and its
 // live value on one row, then the control. (These were full-screen slides with
 // a big emoji when Log a visit had 9 steps.) Every question is optional.
 function HeroSlide({ title, subtitle, children }: {
@@ -1949,7 +1949,7 @@ function StepShare({ draft, set }: {
   draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 }) {
   const C = useColors();
-  // A stamp with no post yet: sharing it is a choice (v3 redesign), and the
+  // A stamp with no post yet: sharing it is a choice (v2.1 redesign), and the
   // caption only matters once it's on.
   const canShare = draft.shareAsPost !== undefined;
   const showCaption = !canShare || draft.shareAsPost;
@@ -2036,7 +2036,7 @@ export default function LogVisitModal() {
   const editVisitId = visitIdParam ? Number(visitIdParam) : null;
   const editPostId  = postIdParam && !isNaN(Number(postIdParam)) ? Number(postIdParam) : null;
   const isEdit = editVisitId != null && !isNaN(editVisitId);
-  // Two modes (v3 redesign): the + button opens Add past trips; a park page,
+  // Two modes (v2.1 redesign): the + button opens Add past trips; a park page,
   // an edit or a draft opens Log one visit.
   const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam ? 'one' : 'past'));
 
@@ -2158,7 +2158,7 @@ export default function LogVisitModal() {
   // draft, so a swipe-away save can't bury one.)
   const activeSliderDrags = useRef(0);
   // Also blocked in Add past trips once parks are ticked, so closing always
-  // asks Save draft / Discard / Keep editing (v3 redesign: it no longer saves
+  // asks Save draft / Discard / Keep editing (v2.1 redesign: it no longer saves
   // a draft silently). iOS finishes a swipe-dismiss before JS can stop it.
   const blockSwipe = isEditing || (mode === 'past' && past.dirty);
   const blockSwipeRef = useRef(blockSwipe);
@@ -2508,7 +2508,7 @@ export default function LogVisitModal() {
   // A park and a start date are all a visit needs; everything else is optional.
   const canSave = !!draft.parkCode && !!draft.startDate;
   // Saving this edit also shares the stamp as a post (StepShare's switch).
-  // A private stamp's post shows only in your own feed (v3.1 §3.1.5).
+  // A private stamp's post shows only in your own feed (v2.1.1 §2.1.1.5).
   const sharingNow = isEditing && activeEditPostId == null && draft.shareAsPost === true;
 
   const handleCancel = () => {
@@ -2592,7 +2592,7 @@ export default function LogVisitModal() {
           deleteDraft(draftId.current);
         }
         // Badge awards are evaluated server-side on this fetch. An edit that
-        // earns one gets the Badge earned moment (v3 redesign).
+        // earns one gets the Badge earned moment (v2.1 redesign).
         badgeOutcome(tok).then(o => { if (o.badges.length) showMoment({ kind: 'badge', badges: o.badges }); });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         showToast(sharingNow ? 'Shared as a post' : 'Visit updated');
@@ -2633,7 +2633,7 @@ export default function LogVisitModal() {
       });
 
       // Private visits get a post too: it inherits the visit's visibility, so
-      // it shows only in your own feed, Journal and park page (v3.1 §3.1.5).
+      // it shows only in your own feed, Journal and park page (v2.1.1 §2.1.1.5).
       if (visitRes.visit?.id) {
         await apiFetch('/api/posts', tok, {
           method: 'POST',
@@ -2649,7 +2649,7 @@ export default function LogVisitModal() {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       deleteDraft(draftId.current);
       // Badge awards are evaluated server-side on this fetch. Then the Stamped
-      // moment (v3 redesign; it replaced the "Visit logged!" toast). Its new
+      // moment (v2.1 redesign; it replaced the "Visit logged!" toast). Its new
       // tick only shows for a first visit to a National Park.
       const outcome = await badgeOutcome(tok);
       const park = parks.find(p => p.park_code === draft.parkCode);
@@ -2907,7 +2907,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 
-  // Sheet header (v3 redesign): the kicker over the title, ✕ on the right.
+  // Sheet header (v2.1 redesign): the kicker over the title, ✕ on the right.
   // It floats over the content, so it carries the background.
   sheetHeader: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12,

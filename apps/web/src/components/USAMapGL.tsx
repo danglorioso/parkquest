@@ -604,7 +604,7 @@ export default function USAMapGL({
       {/* MapLibre canvas */}
       <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
 
-      {/* The right-hand stack (v3 redesign): the page's own controls (Map
+      {/* The right-hand stack (v2.1 redesign): the page's own controls (Map
           options) on top, then zoom in, zoom out and home. */}
       {showControls && (
         <div style={{ position: "absolute", right: rightInset, bottom: 16, display: "flex", flexDirection: "column", gap: 8, zIndex: 10, transition: "right 220ms cubic-bezier(.2,.7,.3,1)" }}>

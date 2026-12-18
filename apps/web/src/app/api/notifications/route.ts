@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const limit = Math.min(Number(searchParams.get('limit') ?? '50'), 100);
 
     if (countOnly) {
-      // unread_friend_requests (v3 redesign): how many of the unread are
+      // unread_friend_requests (v2.1 redesign): how many of the unread are
       // friend requests, so the app's Feed tab count can add waiting
       // requests without counting a new request twice.
       const [row] = await db

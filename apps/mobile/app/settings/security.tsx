@@ -16,7 +16,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { agoText } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
 
-// Settings › Sign-in & security (v3 redesign): ways to sign in (Apple, Google,
+// Settings › Sign-in & security (v2.1 redesign): ways to sign in (Apple, Google,
 // password), where you're signed in, and the account actions. Disconnecting
 // your only way in first asks you to set a password, so nobody is locked out.
 

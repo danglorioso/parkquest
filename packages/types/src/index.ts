@@ -25,7 +25,7 @@ export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 
 /**
  * How much of a visit's date is known: the exact day, a month and year, or just
- * a year (v3 redesign; Add past trips). APIs return it next to each visit date.
+ * a year (v2.1 redesign; Add past trips). APIs return it next to each visit date.
  */
 export type DatePrecision = 'day' | 'month' | 'year';
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'legendary';
@@ -188,7 +188,7 @@ export type BadgeLevel = 1 | 2 | 3;
 export type BadgeColorFamily = 'forest' | 'canyon' | 'glacier' | 'gold' | 'ember' | 'legend';
 
 /**
- * The v3 redesign's patch fields. Older API responses don't have them, and they're
+ * The v2.1 redesign's patch fields. Older API responses don't have them, and they're
  * null for badges without a design yet, so be ready to fall back to `emoji` and
  * `tier`. Some `icon` names are stored before their icon has been drawn.
  */
@@ -209,7 +209,7 @@ export interface Badge extends BadgeDesign {
   earned_at: Date | null;
   progress_current: number | null;
   progress_target: number | null;
-  /** v3 redesign lightbox: what the badge counts, one sentence per condition. */
+  /** v2.1 redesign lightbox: what the badge counts, one sentence per condition. */
   what_counts?: string[];
   /** Share of members holding the badge, 0–100, rounded to the nearest 5 (roundBadgePct). Null with no members. */
   earned_pct?: number | null;
@@ -227,7 +227,7 @@ export interface UserStats {
 export interface BadgesResponse {
   badges: Badge[];
   stats: UserStats;
-  /** v3 redesign: ids of the badges awarded by this request (just earned). */
+  /** v2.1 redesign: ids of the badges awarded by this request (just earned). */
   newly_earned?: string[];
 }
 

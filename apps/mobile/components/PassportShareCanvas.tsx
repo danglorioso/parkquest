@@ -3,7 +3,7 @@ import { DuskScene } from '@/components/DuskScene';
 import { EXPORT_H, EXPORT_W, PassportExportCard, type PassportExportData } from '@/components/PassportExportCard';
 import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
 
-// The shared image (v3 redesign; Dan, Dec 11, after Flighty's share sheet):
+// The shared image (v2.1 redesign; Dan, Dec 11, after Flighty's share sheet):
 // the passport card on a background, at a size picked for where it's going.
 // Story is 9:16 for Instagram and the like, Post is 4:5 for a feed, and
 // Sticker is the card alone on a clear background, to drop onto your own

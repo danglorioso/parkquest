@@ -17,7 +17,7 @@ import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 import { Bone } from "@/components/explore/Bone";
 
-// The middle of the web Explore (v3 redesign, session 33), under the
+// The middle of the web Explore (v2.1 redesign, session 33), under the
 // Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
 // the app's own pickParks, shared in @parkquest/types) with "Based on … ·
 // Edit", and the collections in a 4-column grid. "Near you" stays app-only:

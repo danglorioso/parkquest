@@ -1,7 +1,7 @@
 import type { Collection, CollectionDetail } from '@parkquest/types';
 import { distanceMiles } from '@/lib/location';
 
-// Collections (v3 redesign): curated park lists from GET /api/collections,
+// Collections (v2.1 redesign): curated park lists from GET /api/collections,
 // kept for the rest of the app open. "Near you" has no saved parks: the
 // device works them out from where you are.
 

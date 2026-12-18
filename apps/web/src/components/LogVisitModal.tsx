@@ -19,7 +19,7 @@ import { ActivityPicker, ALL_ACTIVITIES, CompanionPicker, matchActivities } from
 import { draftAge, primaryBtn, usePastTrips, type PastPark } from "@/components/log/PastTrips";
 import { deleteDraft as removeDraft, getDrafts, onDraftsChanged, saveDraft, syncDrafts, type CachedDraft, type VisitDraftData } from "@/lib/drafts.client";
 
-// Log a visit on the web (v3 redesign, session 37), the app's sheet
+// Log a visit on the web (v2.1 redesign, session 37), the app's sheet
 // (apps/mobile/app/(modals)/log-visit.tsx) as a fixed-size Dialog:
 // - "Add past trips" / "Log one visit" under the header. The sidebar's Log a
 //   visit opens Add past trips (the app's +); a park, an edit or a draft
@@ -84,7 +84,7 @@ interface VisitDetail {
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 // Each account's own, kept on the server and shared with the app
-// (lib/drafts.client.ts, design v3.1 §3.1.2), as VisitDraftData.
+// (lib/drafts.client.ts, design v2.1.1 §2.1.1.2), as VisitDraftData.
 
 interface SavedDraft {
   id: string;
@@ -361,7 +361,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
   };
 
   const canSave = !!draft.parkCode && !!draft.dates.start;
-  // A private stamp's post shows only in your own feed (v3.1 §3.1.5).
+  // A private stamp's post shows only in your own feed (v2.1.1 §2.1.1.5).
   const sharingNow = editing && draft.visitId != null && draft.postId == null && !!draft.shareAsPost;
 
   const visitBody = () => ({
@@ -423,7 +423,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { visit, message } = await res.json() as { visit?: { id: number }; message?: string };
       // Private visits get a post too: it inherits the visit's visibility, so it
-      // shows only in your own feed, Journal and park page (v3.1 §3.1.5).
+      // shows only in your own feed, Journal and park page (v2.1.1 §2.1.1.5).
       if (visit?.id) {
         await fetch("/api/posts", { method: "POST", ...json({ caption: draft.caption || null, photos: draft.photos.length ? draft.photos : null, park_code: draft.parkCode, visit_id: visit.id }) });
       }

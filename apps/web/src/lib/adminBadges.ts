@@ -4,7 +4,7 @@ import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 import type { BadgeColorFamily, BadgeColors, BadgeCondition, BadgeLevel } from '@parkquest/types';
 
-// The v3 redesign's admin Badges page (session 43): every badge with how
+// The v2.1 redesign's admin Badges page (session 43): every badge with how
 // many people earned it, all time and in the range.
 
 export interface AdminBadge {

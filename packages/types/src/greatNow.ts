@@ -1,7 +1,7 @@
 import type { GreatNowPark } from './statsRanks';
 import type { InterestId } from './interests';
 
-// Explore's "Great in early / mid / late {month}" ranking (v3 redesign),
+// Explore's "Great in early / mid / late {month}" ranking (v2.1 redesign),
 // shared by the app and the web. An interim stand-in for the real best-time
 // score (backlog: "Best time to visit"): this week's forecast plus how busy
 // the month usually is, both real (GET /api/parks/great-now). Parks with a

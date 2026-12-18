@@ -5,7 +5,7 @@ import { useUser } from '@clerk/nextjs';
 import { Search, X, Send } from 'lucide-react';
 import { AdminPageHeader, Panel, fmt, dayLabel, etTime } from '@/components/admin/kit';
 
-// v3 redesign admin Broadcast (session 43): the composer beside a live
+// v2.1 redesign admin Broadcast (session 43): the composer beside a live
 // iPhone lock-screen preview, an audience estimate that follows the audience
 // ("88 in-app · 54 push"), Send to myself first, and history with how many
 // people read each one. Every send is a push plus an in-app notification.

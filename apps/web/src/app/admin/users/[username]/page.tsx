@@ -9,7 +9,7 @@ import { YearCalendar } from '@/components/admin/DashboardCharts';
 import { Panel, StatTile, StatStrip, StatusPill, PersonAvatar, ago, dayLabel, fmt } from '@/components/admin/kit';
 import { UserActionsMenu } from '../UserActionsMenu';
 
-// v3 redesign admin person page (session 42): everything about one member in
+// v2.1 redesign admin person page (session 42): everything about one member in
 // one place, opened from a Users row, ⌘K or a name in Activity.
 
 export const dynamic = 'force-dynamic';

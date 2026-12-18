@@ -1,10 +1,10 @@
 # ParkQuest: later / someday backlog
 
-Ideas the owner wants remembered, outside the current v3 redesign scope. Add to this list over time.
+Ideas the owner wants remembered, outside the current v2.1 redesign scope. Add to this list over time.
 
-Items picked for 2.2, the first release after the v3 redesign is live, move to [`../v2.2-plan.md`](../v2.2-plan.md).
+Items picked for 2.2, the first release after the v2.1 redesign is live, move to [`../v2.2-plan.md`](../v2.2-plan.md).
 
-## Recent decisions folded into the v3 redesign
+## Recent decisions folded into the v2.1 redesign
 
 - **Easy access to past trips / journal** (Nov 26, 2026):
   - Web: **Journal** is its own sidebar item under YOU, next to Passport, with the entry count shown. It opens Passport → Journal. Discover's right rail has a **"Your recent trips"** card (the last 3 visits plus "Open journal →").
@@ -16,7 +16,7 @@ Items picked for 2.2, the first release after the v3 redesign is live, move to [
 
 ## ⏰ REMINDER: "Best time to visit" algorithm  (owner request, Nov 26, 2026)
 
-The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
+The v2.1 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
 
 **Inputs to combine (per park, per month):**
 1. **Climate normals:** average high and low temperature, precipitation and snowfall. Sources: NOAA climate normals for the nearest station, and the NPS "weather" narrative already shown on park Info.
@@ -128,7 +128,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Order:** the 64 first, then Park Areas (designation-template stamps until then).
 - **Extras:** an unlock "press" animation; a stamp detail story (`StampDetailModal.tsx` exists).
 
-## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v3 redesign)
+## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v2.1 redesign)
 
 - **Idea:** other people can see how many parks you've visited, or how many visits you've logged, including visits only you can see. It's like private contributions on GitHub's graph: the number shows, but not which parks or when.
 - **Today:** the parks, areas and states totals already count every visit. Profiles don't show a total number of visits, so that would be new.
@@ -139,7 +139,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 
 ## Decide: private accounts, or just private by default?  (owner question, Nov 29, 2026; decided Dec 4: keep Private profile, built in session 27)
 
-- **What the v3 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
+- **What the v2.1 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
 - **The other option:** no private accounts. People choose who sees new visits and posts by default (Public, Friends or Private) and can change it on any one. That default already exists in Settings.
 - **What to compare:**
   - With a private profile, a post set to Public only reaches friends, so the labels and captions have to say so. With just a default, Public always means public.

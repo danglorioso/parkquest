@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import { parks } from '@/lib/db/schema';
 
 // GET /api/parks/great-now — this week's weather and this month's usual crowds
-// for every national park, for Explore's "Great in late November" (v3
+// for every national park, for Explore's "Great in late November" (v2.1
 // redesign). An interim stand-in for the real best-time score (see "Best time
 // to visit" in docs/design/parkquest-later-backlog.md): only two inputs, both
 // real. Weather: the National Weather Service's 7-day forecast (free, no key).

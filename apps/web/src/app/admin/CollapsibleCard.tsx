@@ -7,7 +7,7 @@ import { ChevronRight, ChevronDown } from 'lucide-react';
 // stays visible even when collapsed (a running total, a "view all" link) —
 // `children` and `subtitle` both hide.
 //
-// v3 redesign (session 43): sentence-case titles on the admin Panel look, and
+// v2.1 redesign (session 43): sentence-case titles on the admin Panel look, and
 // inside <BareSections> (the admin dialogs) it drops the card and the toggle,
 // so the same editors work as a page section or a dialog's body.
 

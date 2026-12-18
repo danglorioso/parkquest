@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PublicNav } from "@/components/public/PublicNav";
 
-// Terms and Privacy (v3 redesign, session 39): the public header, the title
+// Terms and Privacy (v2.1 redesign, session 39): the public header, the title
 // and effective date, a sticky "On this page" list beside the text, and a
 // footer with Terms · Privacy · Contact. Two separate pages, no switcher; the
 // legal text itself is unchanged.

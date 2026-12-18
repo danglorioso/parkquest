@@ -11,7 +11,7 @@ import { APP_STORE_URL } from "@/components/AppStoreBadge";
 import { SearchPalette } from "@/components/SearchPalette";
 import { onOpenAuth } from "@/lib/authModal.client";
 
-// Top bar for the signed-out pages (v3 redesign, session 39): the logo, the
+// Top bar for the signed-out pages (v2.1 redesign, session 39): the logo, the
 // ⌘K search (the same palette as the signed-in sidebar, parks only), Parks ·
 // Map · Get the app · Contact, a Sign in pill and an orange "Create free
 // account". Signed-in visitors get DesktopShell instead.

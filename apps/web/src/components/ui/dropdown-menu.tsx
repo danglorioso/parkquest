@@ -7,7 +7,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 // shadcn/ui's DropdownMenu, in the app's tokens (surface, ink, hairline). The
-// v3 redesign uses it for the account menu and the ··· menus.
+// v2.1 redesign uses it for the account menu and the ··· menus.
 
 function DropdownMenu({
   ...props

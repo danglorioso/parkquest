@@ -9,7 +9,7 @@ import { statesLabel } from "@/lib/stateNames";
 
 // The park card used by Explore's All parks grid and the collection pages
 // (design doc: on web, a collection page shows "the existing park card
-// grid"). Moved out of app/parks/page.tsx in the v3 redesign (session 33).
+// grid"). Moved out of app/parks/page.tsx in the v2.1 redesign (session 33).
 
 export interface CardPark {
   park_code: string;
@@ -135,7 +135,7 @@ export function ParkCard({ park, status, showStatus = true }: { park: CardPark; 
 
         {/* Info */}
         <div style={{ padding: "12px 14px 14px" }}>
-          {/* Sentence case, as everywhere in the v3 redesign ("Utah", not "UTAH"). */}
+          {/* Sentence case, as everywhere in the v2.1 redesign ("Utah", not "UTAH"). */}
           <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-mute)", marginBottom: 3 }}>
             {state}
           </div>

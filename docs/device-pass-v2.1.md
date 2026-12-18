@@ -1,4 +1,4 @@
-# v3 redesign: device pass (session 31)
+# v2.1 redesign: device pass (session 31)
 
 Run this on the TestFlight build from `redesign-v3`, on an iPhone and an iPad, in light and dark mode. Report problems by number (for example "C4 fails on iPad") with a screenshot or screen recording. Claude fixes them on `redesign-v3`.
 

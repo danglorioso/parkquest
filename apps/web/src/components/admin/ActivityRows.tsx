@@ -5,7 +5,7 @@ import {
 import type { ActivityEvent, ActivityType } from '@/lib/adminActivity';
 import { dayHeading, etTime, fmt, listOf } from '@/components/admin/kit';
 
-// The admin activity log's rows (v3 redesign, session 42), used by Activity
+// The admin activity log's rows (v2.1 redesign, session 42), used by Activity
 // and a person's page. A person's burst of the same kind of thing folds into
 // one row ("@zack sent friend requests to @a and @b · notified"), and the
 // notifications those events sent are a "notified" note on the row, not rows

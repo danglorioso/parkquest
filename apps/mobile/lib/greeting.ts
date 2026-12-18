@@ -4,7 +4,7 @@ import { dayKey, pickGreeting, type GreetingContext } from '@/lib/greetingPick';
 
 export { DEFAULT_GREETING, type GreetingContext } from '@/lib/greetingPick';
 
-// Picks Explore's greeting line (v3 redesign) from GET /api/greetings, on the
+// Picks Explore's greeting line (v2.1 redesign) from GET /api/greetings, on the
 // device, following the rules in packages/types/src/greetings.ts:
 // - The first kind with a match wins: context, special, season, time, default.
 // - Now and then 'fun' stands in, only where time or default would have won.

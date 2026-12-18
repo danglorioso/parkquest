@@ -2,7 +2,7 @@ import { resolveTxt } from 'node:dns/promises';
 import { Resend } from 'resend';
 import { REPORTS_EMAIL } from '@/lib/notifyAdmin';
 
-// v3 redesign admin Email (session 43): the checks that decide whether
+// v2.1 redesign admin Email (session 43): the checks that decide whether
 // ParkQuest's emails land (key set, key works, each sending domain verified
 // with SPF, DKIM and DMARC, the last admin alert delivered) and Resend's log
 // of recent emails. Everything here only reads; nothing sends.

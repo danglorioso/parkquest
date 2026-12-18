@@ -10,7 +10,7 @@
  * dark page alike. Knockouts are masks, so the background shows through.
  *
  * Which parks have one comes from GET /api/parks/stamps ({ code: version }),
- * fetched once and cached by each client. Full stamps are v3 redesign only:
+ * fetched once and cached by each client. Full stamps are v2.1 redesign only:
  * nothing about them touches the `parks` table, so the live app and site
  * never see them.
  */
@@ -168,7 +168,7 @@ export function stampSvgInk(svg: string): string | null {
 }
 
 /**
- * Ink specks that fly off a stamp when you tap it in the stamp pop-up (v3
+ * Ink specks that fly off a stamp when you tap it in the stamp pop-up (v2.1
  * redesign). Positions are shares of the stamp's size, measured from its
  * center: each speck starts near the stamp's edge (x, y) and travels by
  * (dx, dy). `seed` picks the pattern, so web and the app match, and a new

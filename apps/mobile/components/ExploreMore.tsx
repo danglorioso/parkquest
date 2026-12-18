@@ -18,7 +18,7 @@ import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
 import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W } from '@/lib/responsive';
 
-// The bottom of Explore (v3 redesign; Dan, Dec 5), between Collections and
+// The bottom of Explore (v2.1 redesign; Dan, Dec 5), between Collections and
 // All parks: your recent trips, what's trending in the community, and, while
 // your passport is still thin, a nudge to add the trips from before
 // ParkQuest. On a wide iPad (useExploreRail) the first three are a rail on

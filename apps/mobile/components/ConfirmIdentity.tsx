@@ -5,7 +5,7 @@ import type { SessionVerificationLevel, SessionVerificationResource } from '@cle
 import { AuthButton, clerkMsg, CodeBoxes, ErrorBox } from '@/components/AuthAtoms';
 import { STATIC as C } from '@/lib/palette';
 
-// "Confirm it's you" (v3 redesign): Clerk can ask for a fresh password or
+// "Confirm it's you" (v2.1 redesign): Clerk can ask for a fresh password or
 // email code before a sensitive change, such as a new email. Pass
 // `onNeedsReverification` to Clerk's useReverification(), and render `prompt`
 // where the page's content goes while it's showing.

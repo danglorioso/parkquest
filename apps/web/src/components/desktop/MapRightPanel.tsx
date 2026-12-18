@@ -10,7 +10,7 @@ import { ParkGuide } from "@/components/park/ParkGuide";
 import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
 import type { NpsSummary } from "@/app/api/parks/nps-all/route";
 
-// The map's park panel (v3 redesign, session 34; design doc: Web → Map park
+// The map's park panel (v2.1 redesign, session 34; design doc: Web → Map park
 // panel): 400px, floating on the right. The photo carousel with arrows and
 // dots, the status chip, the name and state with "Full guide →"; then the
 // match line and Best time (when people visit), About this park (4 lines,

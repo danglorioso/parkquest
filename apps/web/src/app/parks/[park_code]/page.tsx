@@ -271,7 +271,7 @@ function CollapsibleSection({
           marginBottom: open ? 10 : 0, cursor: "pointer",
         }}
       >
-        {/* v3 redesign: sentence-case section headers ("Operating hours"),
+        {/* v2.1 redesign: sentence-case section headers ("Operating hours"),
             the labels passed in caps are cased here; no icons. */}
         <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
           {label.charAt(0).toUpperCase() + label.slice(1).toLowerCase()}
@@ -323,7 +323,7 @@ function StatTile({ label, value, unit, border, sm }: { label: string; value: st
     >
       <div
         style={{
-          // Sentence case (v3 redesign): "State", not "STATE".
+          // Sentence case (v2.1 redesign): "State", not "STATE".
           fontSize: 13,
           color: "var(--ink-mute)",
           fontWeight: 600,
@@ -1151,7 +1151,7 @@ function ParkInfoContent({
       )}
 
       {/* Who's been here, then the guide: the match line (signed in, not
-          stamped) and when people visit (v3 redesign, session 34). */}
+          stamped) and when people visit (v2.1 redesign, session 34). */}
       <div style={{ padding: "0 32px 20px" }}>
         <VisitorsRow parkCode={park.park_code} signedOut={!isSignedIn} />
       </div>

@@ -23,7 +23,7 @@ import { getDefaultVisibility } from '@/lib/settings';
 import { finishOnboarding } from '@/lib/onboarding';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 
-// Onboarding (v3 redesign), once per new account. Simple and fun:
+// Onboarding (v2.1 redesign), once per new account. Simple and fun:
 // 1. Welcome: your empty passport tilts up into place.
 // 2. What are you into? The interest tiles (at least one).
 // 3. Been anywhere already? Twelve popular parks to tick, then a rough year

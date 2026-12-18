@@ -1,4 +1,4 @@
-// A faint guilloche seal behind the landing sun (v3.1 §3.1.6), like the
+// A faint guilloche seal behind the landing sun (v2.1.1 §2.1.1.6), like the
 // security seal on a passport page: concentric rings, two rosette rings, a
 // woven band and an outer band, centered on the sun. Only its top half shows,
 // arching over the sun, faded out just below the sun's center. Drawn inside

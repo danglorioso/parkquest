@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 
-// The v3 redesign's admin Posts page (session 42): a photo grid of the
+// The v2.1 redesign's admin Posts page (session 42): a photo grid of the
 // range's posts, filtered by comments or reports.
 
 export const POST_FILTERS = [

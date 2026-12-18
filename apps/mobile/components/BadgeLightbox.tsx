@@ -11,7 +11,7 @@ import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C } from '@/lib/palette';
 
-// The v3 redesign's badge lightbox: a centered card over the blurred page.
+// The v2.1 redesign's badge lightbox: a centered card over the blurred page.
 // The patch floats with a soft glow in its color, then the name and what it's
 // for. Earned: the date and Share badge. Locked: "16 of 25" with a bar and
 // "9 more to go". Every badge shows what counts and how rare it is. No tier

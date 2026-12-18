@@ -32,7 +32,7 @@ import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 
-// Someone else's profile (v3 redesign): back, "Joined Mar 2026" and the ···
+// Someone else's profile (v2.1 redesign): back, "Joined Mar 2026" and the ···
 // menu, their passport card, the friend button and friends in common, then
 // "You and {name}" and their Stamps · Journal · Badges. A private profile
 // you're not friends with shows the passport card and a lock card instead.

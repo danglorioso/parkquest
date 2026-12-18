@@ -10,7 +10,7 @@ import { SettingsTop, settingsStyles } from '@/components/SettingsKit';
 import { STATIC as C } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
-// Settings › Email (v3 redesign), three steps:
+// Settings › Email (v2.1 redesign), three steps:
 // 1. The current address and a new one. Send code waits for a valid address.
 // 2. The 6-digit code sent to the new address, Resend after a minute, or Use
 //    a different email. The old address keeps working until it's confirmed.

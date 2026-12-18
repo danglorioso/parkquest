@@ -7,7 +7,7 @@ import { STATIC as C, usePalette, useColors } from '@/lib/palette';
 import { theme } from '@/lib/theme';
 import { WHATS_NEW, markWhatsNewSeen } from '@/lib/whatsNew';
 
-// What's new (v3 redesign): a sheet after an update, once per version
+// What's new (v2.1 redesign): a sheet after an update, once per version
 // (lib/whatsNew.ts). Plain rows with one left edge: icon, name, one sentence.
 export default function WhatsNewSheet() {
   const router = useRouter();

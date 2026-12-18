@@ -2,7 +2,7 @@
 
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
-// A small confirm in the v3 redesign's style, for the web's versions of the
+// A small confirm in the v2.1 redesign's style, for the web's versions of the
 // app's destructive Alerts (Block user, Unfriend, Cancel request): title, one
 // line of what happens, Cancel and the action (red when destructive). Esc
 // and Cancel close it; the backdrop doesn't, as with any AlertDialog.

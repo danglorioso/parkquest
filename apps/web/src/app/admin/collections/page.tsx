@@ -7,7 +7,7 @@ import { AdminPageHeader, StatTile, StatStrip, StatusPill, Meter, fmt } from '@/
 import { CollectionTilePreview } from './CollectionTilePreview';
 import { CollectionEditor } from './CollectionEditor';
 
-// v3 redesign admin Collections (session 43): Explore's curated park sets in
+// v2.1 redesign admin Collections (session 43): Explore's curated park sets in
 // the order they show, each with how many members have started and finished
 // it. A card opens the editor (?edit=id); New collection opens it empty.
 

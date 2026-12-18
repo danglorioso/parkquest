@@ -6,9 +6,9 @@ import { userProfiles } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
 import { PersonPage } from './PersonPage';
 
-// /u/{handle}: the share link for a person, and since the v3 redesign
+// /u/{handle}: the share link for a person, and since the v2.1 redesign
 // (session 36) the web profile itself. On iOS with ParkQuest installed the
-// app opens /u/* before this page loads. Signed in or out it's the v3 person
+// app opens /u/* before this page loads. Signed in or out it's the v2.1 person
 // page; signed out it sits in the public header and reads only what the
 // public sees (Dan, Dec 12). Blocked: not found.
 export default async function PersonRoute({

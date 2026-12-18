@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
 
-// The v3 redesign's badge lightbox on the web, the app's
+// The v2.1 redesign's badge lightbox on the web, the app's
 // (apps/mobile/components/BadgeLightbox.tsx): a centered card with the patch
 // floating in a soft glow of its color, the name and what it's for. Earned:
 // the date and Share badge. Locked: "16 of 25" with a bar and "9 more to go".

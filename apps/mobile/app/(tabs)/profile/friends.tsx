@@ -19,7 +19,7 @@ import { relTime } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
 import { setPendingRequestCount } from '@/lib/friendRequests';
 
-// Friends (v3 redesign): back and Invite, "Your people / Friends" with the
+// Friends (v2.1 redesign): back and Invite, "Your people / Friends" with the
 // counts, a search field (filters your friends and finds anyone by name or
 // @handle), then Requests, People you may know, and Your friends sorted by
 // latest activity. Pull to refresh. Swipe a friend left, or long-press, to

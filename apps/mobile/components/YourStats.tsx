@@ -8,9 +8,9 @@ import { dayCount, fmtDate } from '@/lib/dates';
 import { fullStateName } from '@/lib/stateNames';
 import { MOST_VISITED } from '@/lib/mostVisited';
 
-// Your stats (v3 redesign): the open passport's pages, under the cover
+// Your stats (v2.1 redesign): the open passport's pages, under the cover
 // (components/PassportBackdrop.tsx). Dan, Dec 11: tapping the card on You
-// zooms the page away to show the whole passport again, as before the v3
+// zooms the page away to show the whole passport again, as before the v2.1
 // redesign, with these stats where its stamp grid used to be.
 // Everything is worked out here from your visits and the park list: a few
 // facts, parks by year and by month, how you rank on ParkQuest, highlights

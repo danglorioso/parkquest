@@ -10,7 +10,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { activeInterests, cachedInterests, loadInterests } from '@/lib/interests';
 import { cachedCollections, loadCollections } from '@/lib/collections';
 
-// The park page's guide card (v3 redesign), on the Info tab:
+// The park page's guide card (v2.1 redesign), on the Info tab:
 // - "N% match · Big hikes": your interests this park suits, as a share of
 //   all your interests (Dan, Dec 4: a rough %; parks have no tags, so suiting
 //   comes from the interest collections). Left out when none match.

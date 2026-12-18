@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { bucketLabel, dayLabel, fmt } from "@/components/admin/kit";
 
-// The admin dashboard's interactive charts (v3 redesign, session 41). Each
+// The admin dashboard's interactive charts (v2.1 redesign, session 41). Each
 // shows a one-line readout above it that follows the pointer, instead of a
 // floating tooltip that can be clipped. Day keys come from the server
 // zero-filled; they're only parsed here, never built.

@@ -3,7 +3,7 @@ import {
   type CachedDraft, type DraftCache, type DraftKind, type PastTripsDraftData, type VisitDraftData, type VisitDraftEntry,
 } from "@parkquest/types";
 
-// Log drafts belong to the account, not the browser (design v3.1 §3.1.2). The
+// Log drafts belong to the account, not the browser (design v2.1.1 §2.1.1.2). The
 // server keeps them (/api/drafts, MAX_DRAFTS per account, shared with the
 // iPhone and iPad app), and this browser keeps a copy for the signed-in
 // account only, under a key with its user ID. Signing out deletes the copy.
@@ -56,7 +56,7 @@ function removeCopies(keep?: string) {
   } catch { /* blocked */ }
 }
 
-/** Drafts saved on this browser before the v3 redesign, in the web's old format. */
+/** Drafts saved on this browser before the v2.1 redesign, in the web's old format. */
 type OldVisitDraft = {
   id: string; savedAt: string; parkName?: string;
   draft: {
@@ -85,7 +85,7 @@ function fromOldVisit(o: OldVisitDraft): CachedDraft {
 }
 
 /**
- * Drafts saved before the v3 redesign have no owner. They go to the account
+ * Drafts saved before the v2.1 redesign have no owner. They go to the account
  * signed in now only if it's the one this browser last remembered (the sign-in
  * screen's "Welcome back" card); otherwise they're deleted, so nobody sees
  * someone else's.
@@ -119,7 +119,7 @@ function claimLegacyDrafts(isLastAccount: boolean) {
 /**
  * Call when an account is signed in, before the remembered account is updated
  * to it. Loads its copy, deletes any other account's, claims drafts from
- * before the v3 redesign, then syncs with the server.
+ * before the v2.1 redesign, then syncs with the server.
  */
 export function startDraftsSession(id: string, isLastAccount: boolean) {
   if (userId === id) return;

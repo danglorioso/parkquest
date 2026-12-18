@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
 
 // Log a visit's Activities and Who came along? pickers (moved out of the
-// old LogVisitModal, v3 redesign session 37).
+// old LogVisitModal, v2.1 redesign session 37).
 
 interface FollowUser { clerk_user_id: string; username: string; display_name?: string | null; avatar_url: string | null; }
 

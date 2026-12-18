@@ -318,7 +318,7 @@ export default function EditProfileDialog({ open, onOpenChange, onSaved }: Props
             </Field>
           )}
 
-          {/* Sign-in methods, password and deleting the account moved to Settings (v3 redesign, session 38). */}
+          {/* Sign-in methods, password and deleting the account moved to Settings (v2.1 redesign, session 38). */}
           <a href="/settings?s=security" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 14px", borderRadius: 12, background: "var(--surface-alt)", textDecoration: "none" }}>
             <span>
               <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>Sign-in &amp; security</span>

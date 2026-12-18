@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-// Live mode for the admin Activity log (v3 redesign, session 42): while on,
+// Live mode for the admin Activity log (v2.1 redesign, session 42): while on,
 // the page re-reads the server every 15 seconds. Off by default, so leaving
 // the tab open doesn't keep the database busy.
 

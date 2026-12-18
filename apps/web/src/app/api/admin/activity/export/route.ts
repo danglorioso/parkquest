@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/admin';
 import { parseAdminRange } from '@/lib/adminRange';
 import { ACTIVITY_FILTERS, getActivityExport } from '@/lib/adminActivity';
 
-// The admin Activity log as CSV (v3 redesign, session 42): the same range and
+// The admin Activity log as CSV (v2.1 redesign, session 42): the same range and
 // type filter as the page, one raw event per row (not folded), Eastern times.
 
 const COLUMNS = ['time_eastern', 'type', 'actor', 'target', 'park', 'badge', 'post_id', 'detail'] as const;

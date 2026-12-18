@@ -8,7 +8,7 @@ import { submitFeedback } from '@/lib/api';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
-// Send feedback (v3 redesign): a system sheet like Settings and Interests,
+// Send feedback (v2.1 redesign): a system sheet like Settings and Interests,
 // opened from the You page and Settings → Help. Replaces the old slide-up
 // modal (Dan, Dec 5). The type is a segmented control like Appearance's, then
 // the message, then optional contact details.

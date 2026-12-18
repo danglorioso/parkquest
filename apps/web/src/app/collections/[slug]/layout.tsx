@@ -4,7 +4,7 @@ import { npsSized } from "@/components/explore/format";
 
 // The app's share button sends /collections/{slug} links, so a shared one
 // shows the collection's name, description and banner (or its first park's
-// photo) instead of the site's generic card. v3 redesign, session 52.
+// photo) instead of the site's generic card. v2.1 redesign, session 52.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const collection = await getCollection(slug);

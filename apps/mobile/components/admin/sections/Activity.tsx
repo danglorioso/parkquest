@@ -7,7 +7,7 @@ import {
 } from '@/components/admin/AdminKit';
 import { ActivityDays } from '@/components/admin/ActivityRows';
 
-// The app's admin activity log (v3 redesign, item 58; new in the app), on
+// The app's admin activity log (v2.1 redesign, item 58; new in the app), on
 // the web admin's data (/api/admin/pages/activity): everything anyone did,
 // newest first, grouped by day, with a person's bursts folded into one row.
 

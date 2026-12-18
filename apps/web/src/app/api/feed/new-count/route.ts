@@ -8,7 +8,7 @@ import { getReportedPostIds } from '@/lib/reportedContent';
 import { visibilityFilter } from '@/lib/postAccess';
 
 // GET /api/feed/new-count?since=<ISO time> — how many of your friends' posts
-// came in after `since`, for the app's Feed tab badge (v3 redesign). Only
+// came in after `since`, for the app's Feed tab badge (v2.1 redesign). Only
 // friends, never your own, and only what the feed would show you (same
 // visibility, blocking and reporting rules). Capped at 99.
 export async function GET(request: Request) {

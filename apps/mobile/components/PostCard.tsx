@@ -546,7 +546,7 @@ function BadgePostBody({ badgeId }: { badgeId: string }) {
 
   // The same embroidered patch the passport and badge pages draw, at post
   // size, so the row around it stays plain: the name, then what it's for in
-  // one muted line. No tier name: the v3 redesign never shows one.
+  // one muted line. No tier name: the v2.1 redesign never shows one.
   const tier = badge?.tier ?? 'bronze';
   return (
     <View style={styles.badgeRow}>
@@ -1311,7 +1311,7 @@ function PostCardImpl({
   // Visit posts, under the picture: the Visited date and ★ rating with a
   // hairline under them, then the story, the details line and notes, the
   // weather and activity chips, the crowd and trail meters, the hike card.
-  // Only what was logged shows (v3.1 §3.1.1).
+  // Only what was logged shows (v2.1.1 §2.1.1.1).
   const hasStrip = !isBadge && (!!post.visit_date || !!post.visit_rating);
   const hasFacts = !isBadge && (hasVisitDetails(post, { chips: true }) || !!post.visit_notes);
   const hasChips = !isBadge && hasVisitChips(post);
@@ -1320,7 +1320,7 @@ function PostCardImpl({
   const hasBody = !isBadge && (hasStory || hasFacts || hasChips || hasMeters || hasHike);
   const hasPicture = !isBadge && (hasPhotos || !!post.visit_id);
   // Nobody else sees a private post, so there's nothing to like, comment
-  // on or share (v3.1 §3.1.5).
+  // on or share (v2.1.1 §2.1.1.5).
   const isPrivate = visibility === 'private';
 
   // Layout, top to bottom: who (header: name, then @handle · when ·

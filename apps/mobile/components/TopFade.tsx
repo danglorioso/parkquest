@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTopInset } from '@/lib/tabBar';
 
-// The v3 top fade: a fixed overlay at the very top of Explore, Feed and You,
+// The v2.1 top fade: a fixed overlay at the very top of Explore, Feed and You,
 // above the scrolling content and below the status bar text. Solid background
 // for the top 62%, then transparent, so content dissolves before it reaches
 // the Dynamic Island. It's the top inset plus 5pt: 64pt on Dynamic Island

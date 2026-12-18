@@ -162,7 +162,7 @@ function useFeedCount() {
   return unreadNotifications + pendingRequests - Math.min(unreadRequestNotes, pendingRequests) + newFriendPosts;
 }
 
-// iPad (v3 redesign; Dan, Dec 11): the design's sidebar (components/PadSidebar.tsx)
+// iPad (v2.1 redesign; Dan, Dec 11): the design's sidebar (components/PadSidebar.tsx)
 // in place of a tab bar. Apple's sidebar can't hold Search, Log a visit, Your
 // passport or you, and NativeTabs can't hide its bar, so iPad uses the
 // JavaScript tab navigator with the sidebar as its tab bar. The pages make
@@ -214,7 +214,7 @@ function PhoneTabs() {
       {/* Selected tab in the theme's text color: green with the default
           Forest theme, in light and dark mode. */}
       <NativeTabs minimizeBehavior={minimize} tintColor={theme.primaryText[paletteId]}>
-        {/* Explore is the Parks list until the v3 Explore screen is built. */}
+        {/* Explore is the Parks list until the v2.1 Explore screen is built. */}
         {/* iOS's own scroll-to-top is off here: on iPad it also fired when
             Explore came back from a collection, landing it at the top (Dan,
             Dec 5). A real second tap scrolls up via useTabTaps instead. */}

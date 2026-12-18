@@ -29,7 +29,7 @@ import {
   DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// The signed-in web shell (v3 redesign, session 32): a left sidebar with the
+// The signed-in web shell (v2.1 redesign, session 32): a left sidebar with the
 // logo, ⌘K search, the orange Log a visit, Explore · Map · Feed · Friends, a
 // "You" group (Passport, Journal, Badges, with counts), and at the bottom your
 // avatar, name and @handle beside the bell. The row opens the account menu

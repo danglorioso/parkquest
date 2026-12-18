@@ -7,7 +7,7 @@ import { ChevronRight } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { TeamStar } from "@/components/AdminStar";
 
-// "Maya & Jon and 3 others have visited" on the web park page (v3 redesign,
+// "Maya & Jon and 3 others have visited" on the web park page (v2.1 redesign,
 // session 34; design doc: the friends row with up to 3 faces plus a "+N"
 // circle). Friends first, then others with a public visit; clicking opens
 // everyone, friends then the community, as the app's popup does.
@@ -59,7 +59,7 @@ export function VisitorsRow({ parkCode, signedOut = false }: { parkCode: string;
   const people = [...friends, ...others];
   const total = Math.max(data.visitor_count ?? 0, people.length);
   if (!total) return null;
-  // Signed out: the count only, no faces or names (v3 redesign, session 39).
+  // Signed out: the count only, no faces or names (v2.1 redesign, session 39).
   if (signedOut) {
     return (
       <p style={{ fontSize: 15, lineHeight: "21px", color: "var(--ink-soft)", margin: 0 }}>

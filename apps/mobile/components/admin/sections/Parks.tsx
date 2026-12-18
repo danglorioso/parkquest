@@ -11,7 +11,7 @@ import {
   dayLabel, fmt, st, useAdminData,
 } from '@/components/admin/AdminKit';
 
-// The app's admin parks (v3 redesign, item 58), on the web admin's data
+// The app's admin parks (v2.1 redesign, item 58), on the web admin's data
 // (/api/admin/pages/parks): visits, ratings, crowds, difficulty and "would go
 // back" for every park. Editing parks and stamps stays on the web admin.
 

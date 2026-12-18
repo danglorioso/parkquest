@@ -69,7 +69,7 @@ interface EntryPost {
   visibility: string;
 }
 
-// The park page's hero height (v3 redesign): 380 on phones, 30% of the
+// The park page's hero height (v2.1 redesign): 380 on phones, 30% of the
 // screen's height (260 to 380) on iPad, so more of the entry shows at first.
 const HERO_PHONE = 380;
 const heroHeightFor = (winW: number, winH: number) =>
@@ -82,7 +82,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // ── Hero ──────────────────────────────────────────────────────────────────────
 
 // The entry's photos, full width and swipeable, with the park page's photo
-// dashes, and the park and title over the bottom (v3 redesign; Dan, Dec 5).
+// dashes, and the park and title over the bottom (v2.1 redesign; Dan, Dec 5).
 // Like the park page, the photo changes on its own every 5 seconds, and the
 // strip under it shows every photo with the current one ringed: a tap on
 // another shows it up top, a tap on the ringed one opens the photo viewer.
@@ -669,7 +669,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   quoteLabel: { fontSize: 13, fontWeight: '700', color: C.inkMute },
   quoteText: { fontSize: 19, lineHeight: 26, fontWeight: '600', fontStyle: 'italic', color: C.ink },
 
-  // The park page's section cards (v3 redesign).
+  // The park page's section cards (v2.1 redesign).
   section: {
     marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 16,
     borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',

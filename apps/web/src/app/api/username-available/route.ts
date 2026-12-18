@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { clerkClient } from '@clerk/nextjs/server';
 
 // GET /api/username-available?u=name — the live "Available" check on the
-// app's Create account form (v3 redesign). Public: usernames are already
+// app's Create account form (v2.1 redesign). Public: usernames are already
 // public on profile pages. Clerk owns usernames, so it's asked directly.
 // Returns { available: boolean, reason?: string }.
 const USERNAME = /^[a-z0-9_]{3,30}$/;

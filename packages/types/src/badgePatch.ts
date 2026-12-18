@@ -1,6 +1,6 @@
 import type { BadgeColorFamily, BadgeDesign, BadgeLevel } from './index';
 
-// The v3 redesign's badge patch, the part both the app and the web draw from
+// The v2.1 redesign's badge patch, the part both the app and the web draw from
 // (their BadgePatch components only render it): a round embroidered patch
 // with a line icon.
 // - A twisted merrow-stitch edge (96 slanted satin stitches in two thread

@@ -1,4 +1,4 @@
-// Onboarding (v3 redesign) shows once, right after an account is created.
+// Onboarding (v2.1 redesign) shows once, right after an account is created.
 // Creating the account marks it pending, before the session goes live, so
 // AuthSync and the auth screens send the new account to /onboarding instead
 // of the tabs. Existing accounts never see it. The flag lives in memory: if

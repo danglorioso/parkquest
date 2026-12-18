@@ -27,7 +27,7 @@ import { STATIC as C } from '@/lib/palette';
 import type { StatsRanks } from '@parkquest/types';
 
 // The full passport — cover + Your stats (components/YourStats.tsx; Dan,
-// Dec 11: where the stamp and badge grids were before the v3 redesign, now
+// Dec 11: where the stamp and badge grids were before the v2.1 redesign, now
 // that both sit on You) — and the ONLY place the passport cover (pattern + PassportFace) is
 // rendered at all. It lives permanently behind the profile screen's own
 // content (app/(tabs)/profile/index.tsx), mounted once and never torn down

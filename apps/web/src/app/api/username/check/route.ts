@@ -4,7 +4,7 @@ import { checkUsername } from '@/lib/usernameCheck';
 import { clientIp, overLimit } from '@/lib/rateLimit';
 
 // GET /api/username/check?u=name (&first=&last=) — the live username check on
-// "One last thing." and Settings › Profile (design v3.1 §3.1.4). Returns
+// "One last thing." and Settings › Profile (design v2.1.1 §2.1.1.4). Returns
 // { available, reason?: 'taken' | 'reserved' | 'invalid', suggestions? }.
 // Your own current username counts as available.
 //

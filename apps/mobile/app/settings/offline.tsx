@@ -11,7 +11,7 @@ import { agoText } from '@/lib/dates';
 import { useIsOnline } from '@/lib/network';
 import { showToast } from '@/lib/toast';
 
-// Settings › Offline data (v3 redesign): what's saved and when, Update now
+// Settings › Offline data (v2.1 redesign): what's saved and when, Update now
 // (a progress bar while it runs), Update automatically (weekly, on Wi-Fi) and
 // Include park photos (one per park, off unless turned on; Dan, Dec 4).
 

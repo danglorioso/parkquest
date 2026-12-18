@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@clerk/clerk-expo';
 
-// How many friend requests are waiting for you (v3 redesign; Dan, Dec 4):
+// How many friend requests are waiting for you (v2.1 redesign; Dan, Dec 4):
 // the dot on the Feed tab and the count on the feed's People button. One
 // shared count, the same way as the notification bells' (see
 // useUnreadCount): fetched once on mount, again when the app comes back or a

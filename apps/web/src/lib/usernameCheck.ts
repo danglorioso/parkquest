@@ -4,7 +4,7 @@ import { USERNAME_MAX, USERNAME_PATTERN, isReservedUsername, sanitizeUsername, t
 import { db } from '@/lib/db';
 import { userProfiles } from '@/lib/db/schema';
 
-// The live username check (design v3.1 §3.1.4). A username has to be free in
+// The live username check (design v2.1.1 §2.1.1.4). A username has to be free in
 // both ParkQuest's profiles and Clerk: Settings changes only the profile's,
 // and Clerk's can differ from it. Says only whether a name is free, never who
 // has it.

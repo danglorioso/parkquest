@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ADMIN_RANGES, type AdminRange } from "@/lib/adminRange";
 
-// Shared pieces for the v3 redesign admin pages (session 41): the page
+// Shared pieces for the v2.1 redesign admin pages (session 41): the page
 // header, the range control, panels, stat tiles with a comparison against the
 // prior period, and a sparkline. Sentence case, plain words, one left edge.
 

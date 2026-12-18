@@ -7,7 +7,7 @@ import { Trash2, ShieldOff, Check } from "lucide-react";
 import type { EnrichedReport } from "@parkquest/types";
 import { REASON_LABEL, ago } from "@/components/admin/kit";
 
-// One report in the v3 admin Reports queue (session 42). Remove content and
+// One report in the v2.1 admin Reports queue (session 42). Remove content and
 // Ban user take a second click to confirm; Dismiss doesn't.
 
 type Action = "dismiss" | "remove_content" | "ban_user";

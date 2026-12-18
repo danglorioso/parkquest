@@ -3,7 +3,7 @@ import type { BadgeDesign } from '@parkquest/types';
 import { STATIC as C } from '@/lib/palette';
 import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
-// The v3 redesign's badge grid: patches with the name and the month earned,
+// The v2.1 redesign's badge grid: patches with the name and the month earned,
 // or "have / goal" for locked ones, plus the "N of M earned" header and the
 // Next up card. Shared by the Badges screen and the You page's Badges tab.
 

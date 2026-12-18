@@ -12,7 +12,7 @@ import {
   DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, saveDefaultMapView, syncDefaultMapView,
 } from '@/lib/settings';
 
-// Settings › Default map view (v3 redesign): what the map opens on (All,
+// Settings › Default map view (v2.1 redesign): what the map opens on (All,
 // Visited, Bucket list or To go) and which park types the map and the parks
 // list start with. Saved on the phone and to your account. At least one
 // park type stays on (the account's copy needs one).

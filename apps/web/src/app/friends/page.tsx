@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TeamStar } from "@/components/AdminStar";
 
-// Friends on the web (v3 redesign, session 38), the app's Friends screen
+// Friends on the web (v2.1 redesign, session 38), the app's Friends screen
 // (apps/mobile/app/(tabs)/profile/friends.tsx) as a full page: "Your people
 // / Friends" with the counts and Invite, a search field (filters your
 // friends and finds anyone by name or @handle), then Requests (Decline and

@@ -26,7 +26,7 @@ import { parkColor } from '@/lib/parkColors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStampVersions } from '@/lib/stampVersions';
 
-// The top of Explore (v3 redesign): the date over a greeting that changes
+// The top of Explore (v2.1 redesign): the date over a greeting that changes
 // with context, season and time of day (lib/greeting.ts), the bell and your
 // avatar, then one card: "You're in {park}" while you're in a National Park,
 // otherwise the Sixty-Four. ("Just back" and "Trip soon" come once there's trip

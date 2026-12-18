@@ -8,7 +8,7 @@ import {
   dayLabel, fmt, st, useAdminData,
 } from '@/components/admin/AdminKit';
 
-// The app's admin badges (v3 redesign, item 58), on the web admin's data
+// The app's admin badges (v2.1 redesign, item 58), on the web admin's data
 // (/api/admin/pages/badges). Read only here: badges are made and edited on
 // the web admin.
 

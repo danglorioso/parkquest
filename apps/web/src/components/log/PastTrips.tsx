@@ -11,7 +11,7 @@ import { badgeOutcome, showMoment } from "@/lib/moments.client";
 import { MonthCalendar, fmtDay } from "@/components/log/fields";
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from "@/lib/drafts.client";
 
-// Add past trips on the web (v3 redesign, session 37), the other mode of the
+// Add past trips on the web (v2.1 redesign, session 37), the other mode of the
 // Log a visit dialog, as in the app (apps/mobile/components/PastTrips.tsx):
 // 1. "Where have you been?": a search field (every Park Area), saved drafts,
 //    then every National Park you haven't logged to tick.
@@ -39,7 +39,7 @@ type PastDate = { kind: "year"; year: number } | { kind: "date"; date: string; e
 interface PastDraft { id: string; savedAt: string; picked: string[]; dates: Record<string, PastDate> }
 
 // Drafts belong to the signed-in account and are kept on the server, in one
-// list with Log one visit's and the app's (lib/drafts.client.ts, design v3.1 §3.1.2).
+// list with Log one visit's and the app's (lib/drafts.client.ts, design v2.1.1 §2.1.1.2).
 function loadPastDrafts(): PastDraft[] {
   return getDrafts("past_trips").map(d => {
     const data = d.draft as Partial<PastTripsDraftData>;

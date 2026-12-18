@@ -27,7 +27,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// Someone else's profile on the web, /u/{handle} (v3 redesign, session 36;
+// Someone else's profile on the web, /u/{handle} (v2.1 redesign, session 36;
 // design doc: "Other profiles on iPad and web"), the app's person page
 // (apps/mobile/app/user/[id].tsx) laid out wide: Back, "@handle · Joined …",
 // the friend button and a ··· menu (Share passport · Report user · Block

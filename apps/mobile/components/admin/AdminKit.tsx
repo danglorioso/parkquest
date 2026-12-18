@@ -10,7 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { ADMIN_RANGES, setAdminRange, type AdminRange } from '@/lib/adminPages';
 
-// The app's admin kit (v3 redesign, item 58), after the web admin's
+// The app's admin kit (v2.1 redesign, item 58), after the web admin's
 // components/admin/kit.tsx: the gold "Admin mode" bar, the range control,
 // stat tiles that compare each number with the period before, and the park
 // page's cards. Plain sentence-case words; no tracked caps or icon boxes.

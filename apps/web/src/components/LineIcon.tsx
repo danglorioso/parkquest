@@ -1,6 +1,6 @@
 import { LINE_ICONS, isLineIconName, type LineIconShape } from "@parkquest/types";
 
-// The v3 design's line icons (24×24, round caps and joins), the same shapes
+// The v2.1 design's line icons (24×24, round caps and joins), the same shapes
 // the app draws (packages/types/src/lineIcons.ts). Names stored as data
 // (interests, collections) that aren't drawn yet render nothing.
 export function LineIcon({

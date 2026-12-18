@@ -1,4 +1,4 @@
-// How you rank among ParkQuest explorers, for Your stats (v3 redesign; Dan,
+// How you rank among ParkQuest explorers, for Your stats (v2.1 redesign; Dan,
 // Dec 5). The user base is small, so nothing here says how many people there
 // are: places only for the top three, otherwise a "top N%" band, and nothing
 // below the top half.
@@ -29,7 +29,7 @@ export interface StatsRanks {
   rarest: { park_code: string; name: string; explorers: number } | null;
 }
 
-// ── Great now (Explore's "Great in late November", v3 redesign) ──────────────
+// ── Great now (Explore's "Great in late November", v2.1 redesign) ──────────────
 // An interim stand-in for the per-park best-time score: this week's forecast
 // and this month's usual crowds, per national park. The app does the ranking.
 

@@ -1,7 +1,7 @@
 import { DeviceEventEmitter } from 'react-native';
 import type { Badge, BadgesResponse, DatePrecision } from '@parkquest/types';
 
-// Logging moments (v3 redesign): full-screen moments shown after logging,
+// Logging moments (v2.1 redesign): full-screen moments shown after logging,
 // replacing the old "Visit logged!" toast. MomentsHost (components/) listens
 // for these at the app's root.
 // - Stamped: the park stamp (or stamps) landing on a passport page, the

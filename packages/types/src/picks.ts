@@ -1,7 +1,7 @@
 import { INTERESTS, WINTER_COLLECTION, parkSuitsInterest, type InterestId } from './interests';
 import type { Collection } from './collections';
 
-// Picked for you (v3 redesign), worked out on the device. Shared by the app
+// Picked for you (v2.1 redesign), worked out on the device. Shared by the app
 // and the web, so both rank the same way. Parks have no
 // interest tags or season data of their own yet, so both come from the
 // collections: a park suits "Big hikes" if it's in the Big hikes collection,

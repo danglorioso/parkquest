@@ -2,7 +2,7 @@ import type { DatePrecision } from "@parkquest/types";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
 import { forgetNearBadges } from "@/lib/nearBadge.client";
 
-// Logging moments on the web (v3 redesign, session 37), the app's
+// Logging moments on the web (v2.1 redesign, session 37), the app's
 // lib/moments.ts: after a log, the Stamped moment (the stamp landing on a
 // passport page, the National Parks count, a "New badge" row) and the Badge
 // earned moment. MomentsHost (in DesktopShell) shows them.

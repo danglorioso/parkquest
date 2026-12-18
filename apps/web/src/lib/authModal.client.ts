@@ -1,5 +1,5 @@
 // Opens the public header's sign-in or create-account dialog from anywhere on
-// a signed-out page (v3 redesign, session 39): the sign-up banner, the park
+// a signed-out page (v2.1 redesign, session 39): the sign-up banner, the park
 // page's "Free account needed" buttons, the map legend. PublicNav listens.
 
 const EVENT = "pq:open-auth";

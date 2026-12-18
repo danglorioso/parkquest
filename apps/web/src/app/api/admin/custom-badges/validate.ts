@@ -19,7 +19,7 @@ const FAMILIES: BadgeColorFamily[] = ['forest', 'canyon', 'glacier', 'gold', 'em
 const ICON_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 
 /**
- * The v3 redesign's patch fields. Each is only present when the request sent
+ * The v2.1 redesign's patch fields. Each is only present when the request sent
  * it, so a client that doesn't know about them (the app's older admin) leaves
  * them as they are.
  */
@@ -32,7 +32,7 @@ export interface BadgeDesignInput {
 export interface BadgeInput {
   name: string;
   description: string;
-  /** Undefined when the request didn't send one (the v3 editor picks an icon instead). */
+  /** Undefined when the request didn't send one (the v2.1 editor picks an icon instead). */
   emoji: string | undefined;
   design: BadgeDesignInput;
   tier: BadgeTier;

@@ -5,7 +5,7 @@ import { HolographicShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
 
-// The holographic passport card for any person (v3 redesign): the same
+// The holographic passport card for any person (v2.1 redesign): the same
 // face, foil, seal, microprint and MRZ as the You page, on a card of its own.
 // The You page keeps its own version (the card is a hole in the page that
 // opens into the full passport); everything else uses this.

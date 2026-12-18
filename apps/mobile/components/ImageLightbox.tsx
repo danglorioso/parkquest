@@ -440,7 +440,7 @@ export function ImageLightboxView({
         />
         </Reanimated.View>
 
-        {/* The v3 redesign's lightbox chrome (Dan, Dec 5): "3 of 12" in plain
+        {/* The v2.1 redesign's lightbox chrome (Dan, Dec 5): "3 of 12" in plain
             type top left and the glass close top right; glass arrows at the
             sides; the caption and a strip of every photo (the current one
             ringed, the rest dimmed) at the bottom. Text and thumbnails fade

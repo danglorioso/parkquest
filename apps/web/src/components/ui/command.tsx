@@ -7,7 +7,7 @@ import { SearchIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-// shadcn/ui's Command (cmdk), in the app's tokens. The v3 redesign's ⌘K
+// shadcn/ui's Command (cmdk), in the app's tokens. The v2.1 redesign's ⌘K
 // palette (components/SearchPalette.tsx) is built on CommandDialog.
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {

@@ -25,7 +25,7 @@ import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } fr
 import { interestList, loadInterests, openInterestsDialog, type InterestsState } from "@/lib/interests.client";
 import { browserPushState, enableWebPush, forgetWebPush, type BrowserPush } from "@/lib/webPush.client";
 
-// Settings on the web (v3 redesign, session 38): the app's Settings sheet as
+// Settings on the web (v2.1 redesign, session 38): the app's Settings sheet as
 // a full page. The app's hub groups are the left column (Appearance; Profile
 // and Sign-in & security; Privacy & moderation and Notifications;
 // Interests and Default map view; Help), and the chosen page is on the

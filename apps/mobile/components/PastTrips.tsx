@@ -15,7 +15,7 @@ import { badgeOutcome, showMoment } from '@/lib/moments';
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
 import { shortParkName } from '@parkquest/types';
 
-// Add past trips (v3 redesign), the other mode of the Log a visit sheet:
+// Add past trips (v2.1 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": a search field first (every Park Area), then
 //    saved drafts, then every National Park you haven't logged to tick.
 // 2. "Roughly when?": a year for each (a rough year is fine), or an exact
@@ -50,7 +50,7 @@ interface PastDraft {
 }
 
 // Drafts belong to the signed-in account and are kept on the server, in one
-// list with Log one visit's (lib/drafts.ts, design v3.1 §3.1.2).
+// list with Log one visit's (lib/drafts.ts, design v2.1.1 §2.1.1.2).
 async function loadPastDrafts(): Promise<PastDraft[]> {
   return (await getDrafts('past_trips')).map(d => {
     const data = d.draft as Partial<PastTripsDraftData>;

@@ -10,7 +10,7 @@ import SyncParksPanel from "./SyncParksPanel";
 import { FullStampsButton, FullStampSection } from "./FullStamps";
 import { AddParkPanel, EditParkPanel, ParkChangeLogPanel } from "./ParkEditor";
 
-// The v3 redesign admin Parks page's dialogs (session 43): the NPS sync
+// The v2.1 redesign admin Parks page's dialogs (session 43): the NPS sync
 // banner and its review, Add park and Change log from the header, and the
 // per-park editor (fields, full stamp, history) a table row
 // opens. Upload stamps (FullStamps.tsx) sits with them in the header.

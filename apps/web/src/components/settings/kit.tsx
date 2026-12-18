@@ -4,7 +4,7 @@ import React from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { Switch } from "@/components/log/fields";
 
-// Shared pieces of the web Settings page (v3 redesign, session 38), the
+// Shared pieces of the web Settings page (v2.1 redesign, session 38), the
 // app's components/SettingsKit.tsx: grouped cards with a muted sentence-case
 // title above and an optional note below, and the rows inside them.
 

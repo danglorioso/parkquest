@@ -29,7 +29,7 @@ import { cachedCollections, loadCollection, loadCollections, nearYouCodes } from
 import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { useTabBarSpace } from '@/lib/tabBar';
 
-// A collection's page (v3 redesign), styled like an App Store featured story:
+// A collection's page (v2.1 redesign), styled like an App Store featured story:
 // a full-width banner under the status bar, the name and description, your
 // progress, All · To go · Stamped, and the parks. "Near you" works its parks
 // out from your location. It opens in the Explore tab's stack, so the iPad

@@ -56,7 +56,7 @@ export interface JournalEntry {
   states: string | null;
   visited_date: string | null;
   end_date: string | null;
-  /** How much of the date is known (v3 redesign); older responses leave it out. */
+  /** How much of the date is known (v2.1 redesign); older responses leave it out. */
   visited_date_precision?: DatePrecision;
   is_bucket_list: boolean;
   rating: number | null;

@@ -3,7 +3,7 @@ import type { AdminCollection } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { getAdminCollections } from '@/lib/collections';
 
-// v3 redesign admin Collections (session 43): every collection in Explore's
+// v2.1 redesign admin Collections (session 43): every collection in Explore's
 // order, with how far members have got through each, and the parks the
 // editor's picker offers.
 

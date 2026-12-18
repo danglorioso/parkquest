@@ -6,7 +6,7 @@ import { getNeonUsage } from '@/lib/neonUsage';
 
 export { parseAdminRange, type AdminRange } from '@/lib/adminRange';
 
-// The v3 redesign's admin dashboard (session 41). One range (7 days, 30 days,
+// The v2.1 redesign's admin dashboard (session 41). One range (7 days, 30 days,
 // 90 days or all time) drives every number on the page, and each number is
 // compared with the period of the same length just before it. All days are
 // Eastern; timestamps are stored naive-UTC, hence the double AT TIME ZONE.

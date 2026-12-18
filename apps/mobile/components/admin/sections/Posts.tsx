@@ -11,7 +11,7 @@ import {
 } from '@/components/admin/AdminKit';
 import { useAdminLink } from '@/components/admin/AdminNav';
 
-// The app's admin posts (v3 redesign, item 58), on the web admin's data
+// The app's admin posts (v2.1 redesign, item 58), on the web admin's data
 // (/api/admin/pages/posts): everything shared in the range, newest first.
 
 export default function Posts() {

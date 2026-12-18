@@ -82,7 +82,7 @@ function QuestRing({ visited, total }: { visited: number; total: number }) {
 
 // ── RailPanel ─────────────────────────────────────────────────────────────────
 
-// Sentence-case title, an optional action, then the body (v3 redesign).
+// Sentence-case title, an optional action, then the body (v2.1 redesign).
 function RailPanel({ title, action, children }: {
   title: string; action?: React.ReactNode; children: React.ReactNode;
 }) {
@@ -275,7 +275,7 @@ export default function FeedPage() {
   const [total, setTotal]   = useState(NATIONAL_PARK_COUNT_FALLBACK);
   const [showCreate, setShowCreate] = useState(false);
   const [editDraft, setEditDraft] = useState<Partial<VisitDraft> | undefined>();
-  // Everyone or Friends, then the kind of post (v3 redesign, as in the app).
+  // Everyone or Friends, then the kind of post (v2.1 redesign, as in the app).
   const [scope, setScope] = useState<"everyone" | "friends">("everyone");
   const [filterType, setFilterType] = useState<"all" | "visits" | "firsts" | "badges">("all");
   const [suggestions, setSuggestions] = useState<SuggestedUser[]>([]);

@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/admin';
 
-// The admin ⌘K palette (v3 redesign, session 41): people, parks and posts in
+// The admin ⌘K palette (v2.1 redesign, session 41): people, parks and posts in
 // one search. Admin-only, so private posts and every account are included.
 export async function GET(request: Request) {
   const admin = await requireAdmin();

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useIsOnline } from './network';
 
-// The splash waits for the screen people land on (Explore, in the v3
+// The splash waits for the screen people land on (Explore, in the v2.1
 // redesign) to show real content, so it doesn't hand off into a skeleton.
 
 /** How long the splash waits for the landing screen's first data before giving up and

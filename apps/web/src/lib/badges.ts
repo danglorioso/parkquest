@@ -180,7 +180,7 @@ export function describeCondition(c: BadgeCondition, parkNames?: Map<string, str
 }
 
 /**
- * "What counts" for one condition, for the v3 redesign's badge lightbox: what
+ * "What counts" for one condition, for the v2.1 redesign's badge lightbox: what
  * the badge counts, not the goal (the description already says that).
  */
 export function whatCounts(

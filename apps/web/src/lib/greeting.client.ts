@@ -2,7 +2,7 @@
 
 import { dayKey, pickGreeting, type Greeting, type GreetingContext } from "@parkquest/types";
 
-// Explore's greeting on the web (v3 redesign), the app's rules
+// Explore's greeting on the web (v2.1 redesign), the app's rules
 // (packages/types/src/greetingPick.ts) with the web's extras: web_only lines
 // count, and {first_name} is filled. One pick per page session, never the
 // same line two days running.

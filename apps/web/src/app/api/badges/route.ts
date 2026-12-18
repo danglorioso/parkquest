@@ -97,7 +97,7 @@ export async function GET() {
         earned_at: earnedMap.get(b.badge_id) ?? null,
         progress_current: p?.current ?? null,
         progress_target: p?.target ?? null,
-        // v3 redesign lightbox: one sentence per condition, and the share of
+        // v2.1 redesign lightbox: one sentence per condition, and the share of
         // members holding the badge (0–100, nearest 5%, so it can't reveal
         // how many members there are).
         what_counts: sentences,
@@ -105,7 +105,7 @@ export async function GET() {
       };
     });
 
-    // v3 redesign: the badges this request just awarded, so the app can show
+    // v2.1 redesign: the badges this request just awarded, so the app can show
     // the Badge earned moment right after logging a visit.
     return NextResponse.json({
       badges: badgesWithStatus,

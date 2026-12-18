@@ -92,7 +92,7 @@ function NotificationRow({
   onRead,
 }: {
   n: NotificationItem;
-  /** Opening a row marks it read (v3 redesign: rows stay unread until then). */
+  /** Opening a row marks it read (v2.1 redesign: rows stay unread until then). */
   onRead: () => void;
   responded: boolean;
   onRespond: (friendshipId: number, action: 'accept' | 'reject') => Promise<void>;
@@ -345,7 +345,7 @@ export function NotificationCenter({ compact = false, side = "top", align = "end
     fetch("/api/notifications")
       .then((r) => (r.ok ? r.json() : []))
       .then((data: NotificationItem[]) => {
-        // Opening no longer marks everything read (v3 redesign, as in the
+        // Opening no longer marks everything read (v2.1 redesign, as in the
         // app): rows keep their dot until opened or Mark all read.
         setItems(data);
         setLoading(false);

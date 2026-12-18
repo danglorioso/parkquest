@@ -6,7 +6,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { finishLocationPrimer, type PrimerMode } from '@/lib/locationPrimer';
 
-// The location primer sheet (v3 redesign), opened by
+// The location primer sheet (v2.1 redesign), opened by
 // ensureLocationPermission() in lib/locationPrimer.ts. A small native sheet
 // sized to its content (SHEET.fit).
 

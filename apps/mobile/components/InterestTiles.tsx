@@ -3,7 +3,7 @@ import { INTERESTS, type Interest, type InterestId } from '@parkquest/types';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { STATIC as C, useColors } from '@/lib/palette';
 
-// The interest tiles (v3 redesign), two to a row: shared by the Interests
+// The interest tiles (v2.1 redesign), two to a row: shared by the Interests
 // sheet and onboarding.
 export function InterestTiles({ picked, onToggle, style }: {
   picked: Set<InterestId>;

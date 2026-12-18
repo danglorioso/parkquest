@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 
-// The location primer (v3 redesign): before the iOS prompt, a small sheet
+// The location primer (v2.1 redesign): before the iOS prompt, a small sheet
 // says why ParkQuest wants location ("See what's close"). It only appears when
 // a feature needs location: the Nearest sort, the map's locate button and
 // the Near you collection. If location was turned off, the same sheet says

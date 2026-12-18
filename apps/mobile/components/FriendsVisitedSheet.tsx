@@ -13,7 +13,7 @@ import { STATIC as C } from '@/lib/palette';
 import type { ParkVisitorsSummary } from '@/lib/api';
 
 // Who's been to a park, from the park page's "Maya & Jon and 3 others have
-// visited" row. A centered popup in the badge popup's style (v3 redesign;
+// visited" row. A centered popup in the badge popup's style (v2.1 redesign;
 // Dan, Dec 5: the old slide-up sheet looked dated): blurred backdrop, a
 // card with the glass close, friends first, then everyone else with a
 // public post from the park. Tapping someone opens their page.

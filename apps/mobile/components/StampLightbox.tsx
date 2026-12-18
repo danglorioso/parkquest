@@ -18,7 +18,7 @@ import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 
-// The v3 redesign's stamp lightbox: tapping one of your stamps opens this
+// The v2.1 redesign's stamp lightbox: tapping one of your stamps opens this
 // centered card over a blurred page instead of jumping to the park. The stamp
 // presses in, then the park, "Visited N times", a card per visit (photo, date,
 // stars, journal note, photo count), and Log another visit / View park page.

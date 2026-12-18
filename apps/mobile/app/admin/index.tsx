@@ -11,7 +11,7 @@ import Badges from '@/components/admin/sections/Badges';
 import Visits from '@/components/admin/sections/Visits';
 import Reports from '@/components/admin/sections/Reports';
 
-// The app's admin (v3 redesign, item 58): one screen whose menu swaps the
+// The app's admin (v2.1 redesign, item 58): one screen whose menu swaps the
 // section in place, so moving around admin never stacks screens. Back always
 // leaves admin. /admin?section=reports opens a section directly.
 

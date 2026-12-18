@@ -21,7 +21,7 @@ import { hasDrafts, onDraftsChanged } from '@/lib/drafts';
 import { refreshSidebarCounts, useSidebarCounts } from '@/lib/sidebarCounts';
 import { RAIL_W, SIDEBAR_HEADER_H, SIDEBAR_HEADER_TOP, SIDEBAR_INSET, SIDEBAR_W, usePadSidebar } from '@/lib/tabBar';
 
-// The iPad sidebar (v3 redesign; parkquest-design-details.md, Dan, Dec 11):
+// The iPad sidebar (v2.1 redesign; parkquest-design-details.md, Dan, Dec 11):
 // a floating Liquid Glass panel on the left in place of the tab bar, with the
 // logo and bell, Search, the orange Log a visit, Explore / Map / Feed / You,
 // a Your passport group (Journal and Badges with counts), and you with the

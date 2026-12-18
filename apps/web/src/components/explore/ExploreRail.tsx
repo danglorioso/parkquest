@@ -13,7 +13,7 @@ import { statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
 import { Bone } from "@/components/explore/Bone";
 
-// The web Explore's right rail (v3 redesign, session 33; design doc: "the
+// The web Explore's right rail (v2.1 redesign, session 33; design doc: "the
 // right rail keeps seasonal picks, recent trips and friends' plans"; trips
 // with dates don't exist yet, so friends' plans wait): Great in {month}
 // (ranked like the app, rankGreatNow), Your recent trips, and Trending in the

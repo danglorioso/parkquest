@@ -54,7 +54,7 @@ In code this means one helper in `lib/responsive.ts`, for example `useWideLayout
 
 ## Order of work
 
-1. **Dan:** install Xcode 27 with the iOS 27 runtime and its iPhone Duo simulator, and check which Xcode version the v3 Xcode Cloud workflow builds with. If Xcode Cloud already uses Xcode 27, the 2.1.0 build is built with the iOS 27 SDK, which may change how it runs on the Duo. Check that before submitting.
+1. **Dan:** install Xcode 27 with the iOS 27 runtime and its iPhone Duo simulator, and check which Xcode version the v2.1 Xcode Cloud workflow builds with. If Xcode Cloud already uses Xcode 27, the 2.1.0 build is built with the iOS 27 SDK, which may change how it runs on the Duo. Check that before submitting.
 2. Run the 2.1.0 build on the Duo simulator, open and closed, and screenshot what iOS 27 does with a portrait-only iPhone app on the inner display.
 3. If it's a tidy compatibility window, ship 2.1.0 as it is and do the Duo layout in 2.2. If it looks broken, decide between this plan and a small fix for 2.1.0.
 4. Then: `useWideLayout()`, the sidebar on the Duo, and the screens above in the order Map, Park page, You, Explore. Allow landscape only on the Duo, which needs the iOS 27 way of asking for it (unknown until the SDK is here). Adding landscape to the iPhone `Info.plist` entries would also turn it on for every other iPhone.
@@ -62,5 +62,5 @@ In code this means one helper in `lib/responsive.ts`, for example `useWideLayout
 ## Questions for Dan
 
 - Is the Duo a launch target for 2.1.0, or for after launch?
-- Which Xcode does the v3 Xcode Cloud workflow use?
+- Which Xcode does the v2.1 Xcode Cloud workflow use?
 - Do you have a Duo to test on, or only the simulator?

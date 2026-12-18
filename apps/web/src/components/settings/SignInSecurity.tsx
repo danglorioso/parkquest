@@ -11,7 +11,7 @@ import { Group, Pill, Row, RowText } from "@/components/settings/kit";
 import { pauseDraftSync } from "@/lib/drafts.client";
 import { forgetWebPush } from "@/lib/webPush.client";
 
-// Settings › Sign-in & security on the web (v3 redesign, session 38), the
+// Settings › Sign-in & security on the web (v2.1 redesign, session 38), the
 // app's app/settings/security.tsx: Ways to sign in (Apple, Google, Password:
 // connect, disconnect, set or change), Where you're signed in (Clerk's
 // sessions, "This device", Sign out of other devices) and Account (Sign out,

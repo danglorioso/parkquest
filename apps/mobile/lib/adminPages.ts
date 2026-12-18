@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { BadgeColorFamily, BadgeColors } from '@parkquest/types';
 import { req } from '@/lib/api';
 
-// The app's admin (v3 redesign, item 58) reads the web admin's own data:
+// The app's admin (v2.1 redesign, item 58) reads the web admin's own data:
 // /api/admin/dashboard and /api/admin/pages/{section}. These types mirror
 // apps/web/src/lib/admin*.ts; keep them in step when those change.
 

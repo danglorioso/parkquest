@@ -5,7 +5,7 @@ import {
   BADGE_FAMILIES, BADGE_FOIL, BADGE_ICONS, BADGE_STITCHES, badgeFamily, badgeLevel, type BadgeDesign,
 } from '@parkquest/types';
 
-// The v3 redesign's badge patch. Its geometry, colors and icons are shared
+// The v2.1 redesign's badge patch. Its geometry, colors and icons are shared
 // with the web: packages/types/src/badgePatch.ts and badgeIcons.ts. This
 // component only draws them.
 export { BADGE_FAMILIES, badgeColor, badgeFamily, badgeLevel, type BadgeColorPair } from '@parkquest/types';

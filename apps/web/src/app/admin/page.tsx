@@ -13,7 +13,7 @@ import {
 import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
 import { UsageGauges } from './UsageGauges';
 
-// v3 redesign admin dashboard (session 41). The range control drives every
+// v2.1 redesign admin dashboard (session 41). The range control drives every
 // number; each one is compared with the period of the same length before it.
 
 export const dynamic = 'force-dynamic';

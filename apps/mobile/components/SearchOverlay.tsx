@@ -53,7 +53,7 @@ const STATUS_DOT: Record<ParkStatus, ColorValue> = {
   notVisited: UNVISITED,
 };
 
-// Scope pills while typing (v3 redesign).
+// Scope pills while typing (v2.1 redesign).
 type Scope = 'all' | 'np' | 'areas' | 'people';
 const SCOPES: { key: Scope; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -300,7 +300,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   }));
 
   // Every word has to match the name, a state (code or full name) or the
-  // designation (v3 redesign): "utah monument", "wy", "grand".
+  // designation (v2.1 redesign): "utah monument", "wy", "grand".
   const words = trimmedQuery.split(/\s+/).filter(Boolean);
   const filteredParks = parksWithStatus.filter(p => {
     if (!words.length) return true;
@@ -364,7 +364,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             },
           ]}
         >
-          {/* Search field with Cancel (v3 redesign) */}
+          {/* Search field with Cancel (v2.1 redesign) */}
           <View style={styles.searchWrap}>
             <View style={styles.searchBar}>
               <Ionicons name="search" size={16} color={C.inkMute} />
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   },
 
 
-  // The field and Cancel on one row (v3 redesign; there's no title row).
+  // The field and Cancel on one row (v2.1 redesign; there's no title row).
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

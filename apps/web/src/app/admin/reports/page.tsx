@@ -7,7 +7,7 @@ import { getEnrichedReports, getReportsSummary } from '@/lib/adminReports';
 import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, StatusPill, REASON_LABEL, ago, dayLabel, fmt } from '@/components/admin/kit';
 import { ReportCard } from './ReportCard';
 
-// v3 redesign admin Reports (session 42): Open / Dismissed / Actioned, "All
+// v2.1 redesign admin Reports (session 42): Open / Dismissed / Actioned, "All
 // clear" when the queue is empty, recently resolved and time to resolve.
 
 export const dynamic = 'force-dynamic';

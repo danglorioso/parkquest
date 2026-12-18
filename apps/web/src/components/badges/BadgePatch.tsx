@@ -6,7 +6,7 @@ import {
 } from "@parkquest/types";
 import { useTheme } from "@/components/ThemeProvider";
 
-// The v3 redesign's badge patch on the web, drawn from the same geometry,
+// The v2.1 redesign's badge patch on the web, drawn from the same geometry,
 // colors and icons as the app (packages/types/src/badgePatch.ts): a round
 // embroidered patch with a merrow edge, a chain-stitch ring, running-stitch
 // dots from level 2, and a foil rim on an earned level 3 badge. No tiers.

@@ -274,7 +274,7 @@ button, [role="button"], a {
   --rdp-background-color: var(--surface-alt);
 }
 
-/* Dropdown menus (v3 redesign, ui/dropdown-menu.tsx): a short fade and rise
+/* Dropdown menus (v2.1 redesign, ui/dropdown-menu.tsx): a short fade and rise
    from the side they open on. */
 .pq-menu[data-state="open"] { animation: pqMenuIn 150ms cubic-bezier(.2,.7,.3,1); }
 .pq-menu[data-side="top"] { --pq-menu-from: 4px; }

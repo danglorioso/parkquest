@@ -9,7 +9,7 @@ import { getAdminBadges } from '@/lib/adminBadges';
 import { getAdminParks } from '@/lib/adminParks';
 import { getReportsSummary } from '@/lib/adminReports';
 
-// The web admin pages' own data (v3 redesign), for the app's admin screens:
+// The web admin pages' own data (v2.1 redesign), for the app's admin screens:
 // GET /api/admin/pages/{activity|users|posts|visits|badges|parks|reports}
 // ?range=7d|30d|90d|all&filter=&page=. Read only. New and additive: the live
 // app's admin keeps reading /api/admin/stats, /users, /posts and the rest.

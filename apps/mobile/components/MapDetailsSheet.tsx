@@ -5,7 +5,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 
-// Map options (v3 redesign; was "Map Details"): how the map is displayed, in
+// Map options (v2.1 redesign; was "Map Details"): how the map is displayed, in
 // one native page sheet opened from the sliders button at the top of the
 // map's right-hand controls. Laid out like Apple Mail's Filters (Dan, Dec 5):
 // a centered title with a round check to finish, plain group headings, and

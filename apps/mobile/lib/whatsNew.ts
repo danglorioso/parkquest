@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import type { LineIconName } from '@/components/LineIcon';
 
-// What's new (v3 redesign; Dan, Dec 3): after an update, the first launch
+// What's new (v2.1 redesign; Dan, Dec 3): after an update, the first launch
 // shows that version's new features once, then never again. A version with
 // nothing listed here shows nothing. New accounts get onboarding instead.
 // To announce a version, add its features under its exact version number

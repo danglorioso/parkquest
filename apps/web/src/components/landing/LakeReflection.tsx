@@ -1,4 +1,4 @@
-// The sun's reflection on the landing lake (v3.1 §3.1.7): wavy, uneven gold
+// The sun's reflection on the landing lake (v2.1.1 §2.1.1.7): wavy, uneven gold
 // ripples under the sun's glow that drift a little, plus a few faint ripples
 // to the sides so the whole lake reads as water. Built once from a fixed seed,
 // the same one as the app's (apps/mobile/components/LakeReflection.tsx), so

@@ -10,7 +10,7 @@ import { BadgePatch } from '@/components/badges/BadgePatch';
 import { AdminPageHeader, RangeControl, StatTile, StatStrip, Comparison, Chips, Meter, StatusPill, dayLabel, fmt } from '@/components/admin/kit';
 import { BadgeEditor } from './BadgeEditor';
 
-// v3 redesign admin Badges (session 43): a card grid with each patch, its
+// v2.1 redesign admin Badges (session 43): a card grid with each patch, its
 // level, criteria, how many people earned it and what share of members that
 // is. A card opens the editor (?edit=id); New badge opens it empty.
 

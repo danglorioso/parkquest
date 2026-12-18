@@ -14,7 +14,7 @@ import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import { agoText } from '@/lib/dates';
 
-// Settings hub (v3 redesign): Appearance on top, then Profile, Privacy,
+// Settings hub (v2.1 redesign): Appearance on top, then Profile, Privacy,
 // Preferences and Help, then Sign out as a row, like the one at the bottom
 // of the You page (Dan, Dec 11), and the version. Delete account is in
 // Account & security only (Dan, Dec 4: not on this page).

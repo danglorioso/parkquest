@@ -536,7 +536,7 @@ export function ParkProfileScreen({
   const [sheetFull, setSheetFull] = useState(false);
   // 20, not the old 32 — moved closer to the grab pill (top:10, 5px tall)
   // to free up more of the hero image below the header row while peeked.
-  // iPad with room for it: the map's park sheet is the left column (v3 redesign).
+  // iPad with room for it: the map's park sheet is the left column (v2.1 redesign).
   const mapSidePanel = useMapSidePanel();
   const sidePanel = inSheet && mapSidePanel;
   // iPad's side panel is a card that starts below the status bar (map.tsx)
@@ -1411,7 +1411,7 @@ export function ParkProfileScreen({
     return [{ day: p, night: next && !next.isDaytime ? next : null }];
   }).slice(0, 7);
 
-  // Every photo in order, the hero's one ringed and the rest dimmed (v3
+  // Every photo in order, the hero's one ringed and the rest dimmed (v2.1
   // redesign; Dan, Dec 4). It used to list only the next four after the hero.
   const stripImages: Array<{ img: NpsImage; actualIdx: number }> = [];
   if (nps && totalImgs >= 2) {
@@ -1795,7 +1795,7 @@ export function ParkProfileScreen({
         overScrollMode={inSheet ? 'never' : 'auto'}
         showsVerticalScrollIndicator={false}
         // On iPad the body is a centered 760pt reading column under the
-        // full-width hero (v3 redesign; readingColumn below). The scroll
+        // full-width hero (v2.1 redesign; readingColumn below). The scroll
         // content itself stays full width, so the sides scroll too (Dan,
         // Dec 5: they didn't when the content was the column).
         contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
@@ -2297,7 +2297,7 @@ export function ParkProfileScreen({
           <Section title="Weather">
             {!weatherLoaded && forecastDays.length === 0 && sectionSpinner}
             {forecastDays.length > 0 && (
-              // A 7-day strip that snaps card by card (v3 redesign).
+              // A 7-day strip that snaps card by card (v2.1 redesign).
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -2528,7 +2528,7 @@ export function ParkProfileScreen({
         >
           <Text style={styles.heroDesignation}>{stateName}</Text>
           <Text style={styles.heroName}>{park.name}</Text>
-          {/* Which photo is showing (v3 redesign): a short dash each, the
+          {/* Which photo is showing (v2.1 redesign): a short dash each, the
               current one long and white. Nine at most; past that the row
               slides with the current photo. */}
           {/* Drawn from the first frame (Dan, Dec 5: the row arriving with
@@ -2835,7 +2835,7 @@ export function ParkProfileScreen({
           (this renders inline inside the map tab, not on a separate
           screen) — tabBarSpace clears it instead of just the safe-area
           inset, or these buttons would sit low enough to fight it. */}
-      {/* v3 redesign: on the pushed page the bar sits 34pt above the bottom
+      {/* v2.1 redesign: on the pushed page the bar sits 34pt above the bottom
           edge (20pt on iPhones without a home indicator), with 20pt side
           margins. Apple's tab bar can't be hidden in the map's sheet, so
           there it still clears it. */}
@@ -2859,7 +2859,7 @@ export function ParkProfileScreen({
           style={styles.actionFade}
           pointerEvents="none"
         />
-        {/* v3 redesign: one pill and one 52pt circle, like the design.
+        {/* v2.1 redesign: one pill and one 52pt circle, like the design.
             Visited parks get Edit last visit in the circle instead of the
             bookmark (a visited park can't go on the bucket list). This also
             retires the two half-width pills, which Liquid Glass on iOS 26
@@ -2962,7 +2962,7 @@ function visitedLine(
   return `${names} and ${rest} ${rest === 1 ? 'other' : 'others'} have visited`;
 }
 
-// v3 redesign: up to 3 overlapping faces (friends first), then a "+N" circle
+// v2.1 redesign: up to 3 overlapping faces (friends first), then a "+N" circle
 // on top for everyone else. The server already leaves out private profiles,
 // visits the viewer can't see and blocked users, so +N never counts them.
 function FriendsVisitedRow({ friends, others, onPress }: {
@@ -3303,7 +3303,7 @@ const styles = StyleSheet.create({
   },
 
   // Section
-  // Each section is its own card (v3 redesign, Dan, Dec 4), collapsing in
+  // Each section is its own card (v2.1 redesign, Dan, Dec 4), collapsing in
   // place. Clipped to its corners, so the weather strip ends at the card's
   // edge.
   section: {
@@ -3458,7 +3458,7 @@ const styles = StyleSheet.create({
   },
 
   // Weather
-  // v3 redesign forecast cards: day, emoji, the high in bold, the low, the
+  // v2.1 redesign forecast cards: day, emoji, the high in bold, the low, the
   // condition. Fixed width so the strip can snap card by card; the longest
   // day label ("Wednesday") still fits on one line.
   weatherCard: {

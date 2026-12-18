@@ -9,7 +9,7 @@ import {
   dayHeading, dayLabel, etTime, fmt, listOf, st, todayET, useAdminPaged,
 } from '@/components/admin/AdminKit';
 
-// The app's admin visits (v3 redesign, item 58), on the web admin's data
+// The app's admin visits (v2.1 redesign, item 58), on the web admin's data
 // (/api/admin/pages/visits): a visibility split, and a log where a batch one
 // person logged in one sitting (Add past trips) is one row you can open.
 

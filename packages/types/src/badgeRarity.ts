@@ -1,4 +1,4 @@
-// How rare a badge is, in the v3 redesign's badge lightbox and Badge earned
+// How rare a badge is, in the v2.1 redesign's badge lightbox and Badge earned
 // moment. Rounded to the nearest 5% (Dan, Dec 6) so the share can't be used
 // to work out how many members there are. The API rounds too, so the exact
 // figure never leaves the server.

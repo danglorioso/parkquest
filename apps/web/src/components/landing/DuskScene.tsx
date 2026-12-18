@@ -2,7 +2,7 @@ import { useId } from "react";
 import { LakeReflection } from "./LakeReflection";
 import { LandingSeal } from "./LandingSeal";
 
-// The landing hero's night scene (v3 redesign; the same art as the app's
+// The landing hero's night scene (v2.1 redesign; the same art as the app's
 // sign-in, apps/mobile/components/DuskScene.tsx): a night-to-amber sky,
 // stars, a low sun with its glow, layered ridgelines with mist between them,
 // a lake with the sun's reflection (LakeReflection), and shore pines. The

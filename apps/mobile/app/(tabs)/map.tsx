@@ -733,7 +733,7 @@ function MapScreen() {
   const insets = useSafeAreaInsets();
   const topInset = useTopInset();
   // iPad with room beside the sidebar: the park sheet is a column on the
-  // left (v3 redesign); narrower, it's the iPhone half sheet.
+  // left (v2.1 redesign); narrower, it's the iPhone half sheet.
   const sidePanel = useMapSidePanel();
   // iPad: the map fills the screen under the sidebar, and its mapPadding
   // tells MapKit to keep that strip clear: regions are set, reported and
@@ -831,7 +831,7 @@ function MapScreen() {
   const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(DEFAULT_PARK_TYPES));
   useEffect(() => { getDefaultParkTypes().then(keys => setEnabledParkTypes(new Set(keys))); }, []);
 
-  // What the map opens on and goes back to (Settings › Default map view, v3
+  // What the map opens on and goes back to (Settings › Default map view, v2.1
   // redesign): the phone's copy first, then the account's, in case another
   // phone saved a newer one. The account's only applies if nothing changed yet.
   const defaultFilterRef = useRef<FilterStatus>('all');
@@ -1286,7 +1286,7 @@ function MapScreen() {
   }, [zoomToCoords]);
 
   // The locate button asks only when tapped: the primer sheet first, or
-  // "Location is off" with Open Settings if it was turned off (v3 redesign).
+  // "Location is off" with Open Settings if it was turned off (v2.1 redesign).
   const handleLocatePress = useCallback(async () => {
     if (await ensureLocationPermission()) zoomToCurrentLocation();
   }, [zoomToCurrentLocation]);
@@ -1478,7 +1478,7 @@ function MapScreen() {
           halves, not two separate boxes. Single column, anchored by its
           bottom edge, so adding/removing buttons just grows it upward. */}
       {/* Stacked above the tab bar's floating Log a visit button. */}
-      {/* Liquid Glass circles (v3 redesign); the zoom pair shares one capsule. */}
+      {/* Liquid Glass circles (v2.1 redesign); the zoom pair shares one capsule. */}
       <Animated.View
         style={[styles.mapControls, {
           bottom: rightControlsBottom,

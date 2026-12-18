@@ -13,7 +13,7 @@ import { deleteReport, getBlockedUsers, getMyReports, unblockUser } from '@/lib/
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 
-// Settings › Privacy & moderation (v3 redesign): who sees new visits, the
+// Settings › Privacy & moderation (v2.1 redesign): who sees new visits, the
 // profile switches (Private profile, Suggest me to others, Show friends my
 // activity, saved with PUT /api/preferences), location, blocked people and
 // your reports.

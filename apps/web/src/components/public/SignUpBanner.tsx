@@ -2,7 +2,7 @@
 
 import { openAuth } from "@/lib/authModal.client";
 
-// The green sign-up banner at the bottom of the public pages (v3 redesign,
+// The green sign-up banner at the bottom of the public pages (v2.1 redesign,
 // session 39). It sits in the page flow, so it never covers content. Not on
 // sign-in, contact or the legal pages. The buttons open the header's dialogs.
 

@@ -10,7 +10,7 @@ import { isProfileLocked } from '@/lib/profileAccess';
 import { isUserId } from '@/lib/userId';
 import { privacyOptedOut } from '@/lib/preferences';
 
-// v3 redesign extras, all additive:
+// v2.1 redesign extras, all additive:
 // - your own friends list: each friend's National Parks count and latest
 //   visit you can see (public or friends-only), for "23 of 64" and
 //   "Logged Olympic · 2d"

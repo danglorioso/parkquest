@@ -6,7 +6,7 @@ import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { StampedData } from "@/lib/moments.client";
 
-// The Stamped moment on the web (v3 redesign, session 37), the app's
+// The Stamped moment on the web (v2.1 redesign, session 37), the app's
 // components/StampedMoment.tsx: a cream passport page on a dark blur, the
 // stamp slamming on in red ink with an ink ring, the date typing itself
 // underneath, then "Stamped / Zion National Park", the National Parks count

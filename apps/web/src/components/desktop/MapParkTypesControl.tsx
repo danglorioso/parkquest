@@ -1,7 +1,7 @@
 "use client";
 
 // The map's park types (its "Showing: … ▾" menu is MapControls.tsx's
-// MapShowingMenu since the v3 redesign).
+// MapShowingMenu since the v2.1 redesign).
 import { PARK_TYPE_DEFS, matchesParkType, type MapView } from "@parkquest/types";
 
 // One entry per park designation the app tracks — a park matches exactly one.

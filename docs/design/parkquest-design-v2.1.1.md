@@ -1,12 +1,12 @@
-# ParkQuest design v3.1
+# ParkQuest design v2.1.1
 
-**Versioning:** v3 is the frozen Claude Design artifact ("ParkQuest Mobile v3 · Merged", iPad and Web Redesign pages) plus `parkquest-design-details.md`. The artifact isn't edited once the build has started (owner, Dec 2). Each later batch of design changes gets its own doc with the next number: `parkquest-design-v3.1.md`, `v3.2`, and so on. Each version takes priority over everything before it where they disagree. Copy each one into `docs/design/` in the repo. Each change names the checklist sessions that apply it.
+**Versioning:** v2.1 is the frozen Claude Design artifact ("ParkQuest Mobile v3 · Merged", iPad and Web Redesign pages) plus `parkquest-design-details.md`. The artifact isn't edited once the build has started (owner, Dec 2). Each later batch of design changes gets its own doc with the next number: `parkquest-design-v2.1.1.md`, `v2.1.2`, and so on. Each version takes priority over everything before it where they disagree. Copy each one into `docs/design/` in the repo. Each change names the checklist sessions that apply it.
 
 ---
 
-## 3.1.1 Crowd and trail difficulty on visits and posts  (Dec 2)
+## 2.1.1.1 Crowd and trail difficulty on visits and posts  (Dec 2)
 
-**Why:** the live app asks for crowd level and trail difficulty when logging a visit and shows both on the post (as all-caps CROWD / DIFFICULTY bars). The v3 design kept the difficulty question in Log one visit but **dropped the crowd question by accident**, and its PostCard shows neither. Both stay: the admin Parks table also averages them per park (crowd and difficulty as 5-dot scales), and the best-time-to-visit work in the backlog will use crowd data.
+**Why:** the live app asks for crowd level and trail difficulty when logging a visit and shows both on the post (as all-caps CROWD / DIFFICULTY bars). The v2.1 design kept the difficulty question in Log one visit but **dropped the crowd question by accident**, and its PostCard shows neither. Both stay: the admin Parks table also averages them per park (crowd and difficulty as 5-dot scales), and the best-time-to-visit work in the backlog will use crowd data.
 
 **Log one visit (iPhone, iPad, web). Sessions 22 and 37.**
 - Keep "How tough was the trail?" as designed: 5 segments with the label on the right.
@@ -15,8 +15,8 @@
 - Both are optional and start empty. Segment color: trail uses the visited green (`status.visited`), crowd uses gold (`color.gold`), matching the live post.
 - Add past trips doesn't ask either question (it's the quick path). They can be added later by editing the visit.
 
-**PostCard (iPhone, iPad, web). Sessions 14 and 36.** Reference mock: `parkquest-v3.1-post-meters.png` (light, dark, and a post with only trail difficulty logged).
-- **Order inside the card:** header → 📍 park link → photo card → Date + Visited / ★ Rating row with its divider (unchanged from v3) → caption → chips → meters → actions → comment preview.
+**PostCard (iPhone, iPad, web). Sessions 14 and 36.** Reference mock: `parkquest-v2.1.1-post-meters.png` (light, dark, and a post with only trail difficulty logged).
+- **Order inside the card:** header → 📍 park link → photo card → Date + Visited / ★ Rating row with its divider (unchanged from v2.1) → caption → chips → meters → actions → comment preview.
 - **Caption:** the visit title ("3 bears cabin"), 17px, weight 800.
 - **Chips:** one row: weather ("☀ Clear") first, then activities (Hiking, Wildlife…). No rating chip, because the rating is already in the Date / Rating row. Chips stay on one line and scroll sideways, per the chip rule.
 - **Meters:** one compact row under the chips instead of the two full-width bars:
@@ -35,7 +35,7 @@
 
 ---
 
-## 3.1.2 Visit drafts belong to the account, not the device  (Dec 2, privacy fix)
+## 2.1.1.2 Visit drafts belong to the account, not the device  (Dec 2, privacy fix)
 
 **The problem (live today, iOS 2.0.5 and web):** drafts are saved on the device under one shared key with no owner (`pq-visit-drafts` in AsyncStorage, `apps/mobile/lib/drafts.ts`; the same idea in `localStorage` in `apps/web/src/components/LogVisitModal.tsx`). If one person saves a draft, signs out, and someone else signs in on the same phone or browser, the second person sees and can restore the first person's draft: park, dates, notes, companions, and any photos already uploaded. Drafts made while editing a visit also carry `editVisitId`, so restoring one could even try to update the other person's visit (the server should refuse, but it must be checked).
 
@@ -52,13 +52,13 @@
 
 ---
 
-## 3.1.3 Verification codes: six digit boxes with Apple autofill  (Dec 2)
+## 2.1.1.3 Verification codes: six digit boxes with Apple autofill  (Dec 2)
 
 **The problem (live today, web):** the create-account Verify step shows one plain "Verification Code" field, and Safari treats it as a password field: it offers "Use Strong Password" instead of the code from Mail or Messages. That's usually the field missing `autocomplete="one-time-code"`, or the browser reading the form as a new-account password form.
 
 **Every code entry uses the same component** (iPhone, iPad, web): create account → Verify, email sign-in code, Forgot password, Settings → Email change (step 2), and Delete account. Sessions 25 and 28 (iOS), 38 and 40 (web).
 
-**Look** (matches the v3 Verify design):
+**Look** (matches the v2.1 Verify design):
 - Six separate boxes for six digits, equal width, about 48×56pt (44×52 on the smallest iPhones), 8pt apart, centered. Large mono digits (24–26pt, weight 700). Input surface fill, thin border; the active box gets the primary-color ring; filled boxes keep a slightly stronger border.
 - Under the boxes: "Didn't get it? Resend in 0:42" (a countdown, then a "Resend code" link) and "Use a different email".
 - Errors: a wrong code shakes the row lightly, turns the borders red, and shows "That code didn't work. Check the latest email." The boxes clear and focus returns to the first one. An expired code says so and offers Resend.
@@ -77,15 +77,15 @@
 
 ---
 
-## 3.1.4 Create account order, and a live username check  (Dec 2)
+## 2.1.1.4 Create account order, and a live username check  (Dec 2)
 
-**Order (keep the live app's order; this replaces the v3 Create account form):** v3 put first name, last name and username on the Create account form, before the code. The live app asks for them **after** the email is verified, on a separate "One last thing." step, and that order stays:
-1. **Email** → 2. **Password** → 3. **Verify** (six digit boxes, 3.1.3) → 4. **One last thing** (names and username) → 5. Onboarding (v3: Welcome, interests, past trips, passport reveal).
+**Order (keep the live app's order; this replaces the v2.1 Create account form):** v2.1 put first name, last name and username on the Create account form, before the code. The live app asks for them **after** the email is verified, on a separate "One last thing." step, and that order stays:
+1. **Email** → 2. **Password** → 3. **Verify** (six digit boxes, 2.1.1.3) → 4. **One last thing** (names and username) → 5. Onboarding (v2.1: Welcome, interests, past trips, passport reveal).
 - The Create account form keeps only email, password (with Show and the strength meter) and the required Terms / Privacy / "I'm at least 13" checkbox.
 - **Apple and Google sign-ups** skip steps 1–3 but still land on step 4 whenever the account has no username, with first and last name filled in from Apple or Google when they share them.
 - Anyone who quits the app at step 4 lands back on it the next time they sign in. No account gets into the app without a username.
 
-**Step 4, "One last thing."** (iPhone, iPad, web; sessions 25 and 40). Same title and subtitle as today ("Choose a username for your explorer profile."), restyled with v3 tokens:
+**Step 4, "One last thing."** (iPhone, iPad, web; sessions 25 and 40). Same title and subtitle as today ("Choose a username for your explorer profile."), restyled with v2.1 tokens:
 - First name (optional) and Last name (optional), side by side. They fill the `First / Last` in the passport and profile; leaving both empty shows the @username instead.
 - **Username** field with an "@" shown in muted ink at the start (not part of the value). The rule line below it: "Lowercase letters, numbers and underscores. At least 3 characters." (no "chars", no "·").
 - Button: **Enter ParkQuest →**, disabled until the username is confirmed available.
@@ -110,7 +110,7 @@
 
 ---
 
-## 3.1.5 Your own private posts show in your feed  (Dec 2)
+## 2.1.1.5 Your own private posts show in your feed  (Dec 2)
 
 **Rule:** posts you set to **Private** ("Only you") appear in **your own** feed, mixed in by date like any other post, in both Everyone and Friends views and under every filter they match (All, Visits, Firsts, Badges). They also show on your You → Journal, on the park page's Community → **You** tab, and in the stamp lightbox. Nobody else ever sees them: not friends, not on your profile when others view it, not signed out, not in search, not in notifications.
 
@@ -124,9 +124,9 @@
 
 ---
 
-## 3.1.6 Landing page: a passport security seal behind the sun  (Dec 2)
+## 2.1.1.6 Landing page: a passport security seal behind the sun  (Dec 2)
 
-**Where:** the signed-out landing page `/` on web (session 32, with the landing meteors), in the hero scene on the left. Reference mocks: `parkquest-v3.1-landing-seal.png` and `parkquest-v3.1-landing-seal-closeup.png`. (Also tried and **rejected** by the owner: a microprint band along the top edge and passport code lines at the bottom. Don't add them.)
+**Where:** the signed-out landing page `/` on web (session 32, with the landing meteors), in the hero scene on the left. Reference mocks: `parkquest-v2.1.1-landing-seal.png` and `parkquest-v2.1.1-landing-seal-closeup.png`. (Also tried and **rejected** by the owner: a microprint band along the top edge and passport code lines at the bottom. Don't add them.)
 
 **What:** a faint guilloche seal centered on the sun, like the security seal on a passport page, in the same line family as the passport card's seal. Only its **top half** shows: a semicircle arching over the sun.
 
@@ -141,13 +141,13 @@
 
 **Easy to remove:** build it as its own small component (for example `LandingSeal`) rendered once inside the hero SVG, and add it in its own commit (`restyle: add passport seal behind the landing sun`). Nothing else depends on it, so removing it later is deleting that one line, or reverting that one commit.
 
-**Behavior:** static, with no animation. It scales and crops with the hero (the SVG uses `xMidYMid slice`). The meteors keep passing in front of it. It isn't on the signed-in app or the iPhone and iPad sign-in hero (those keep the v3 scene) unless the owner asks for it there.
+**Behavior:** static, with no animation. It scales and crops with the hero (the SVG uses `xMidYMid slice`). The meteors keep passing in front of it. It isn't on the signed-in app or the iPhone and iPad sign-in hero (those keep the v2.1 scene) unless the owner asks for it there.
 
 ---
 
-## 3.1.7 Landing page: wavy, moving sun reflection on the lake  (Dec 2)
+## 2.1.1.7 Landing page: wavy, moving sun reflection on the lake  (Dec 2)
 
-**Where:** the same landing hero as 3.1.6 (web `/`, session 32), plus the iPhone and iPad sign-in hero, which uses the same scene (session 25). Reference: `parkquest-v3.1-lake-ripples.gif` (moving), `parkquest-v3.1-lake-ripples.png` (still), `parkquest-v3.1-landing-lake.png` (whole hero).
+**Where:** the same landing hero as 2.1.1.6 (web `/`, session 32), plus the iPhone and iPad sign-in hero, which uses the same scene (session 25). Reference: `parkquest-v2.1.1-lake-ripples.gif` (moving), `parkquest-v2.1.1-lake-ripples.png` (still), `parkquest-v2.1.1-landing-lake.png` (whole hero).
 
 **What changes:** the seven straight, evenly spaced gold lines under the sun become **wavy, uneven ripples that drift slightly**, like the sun's reflection on moving water. The warm glow under them stays exactly as it is.
 
@@ -165,11 +165,11 @@
 
 ---
 
-## 3.1.8 App icon: more padding around the ring  (Dec 2)
+## 2.1.1.8 App icon: more padding around the ring  (Dec 2)
 
-**What:** the v3 icon (1c) stays exactly as designed, but everything inside the background (the gold ring, ticks, sun, peaks, meadow and river) is **scaled down to 0.924 around the icon's center**, so the ring's outer edge spans about **80% of the icon's width**, the same as the previous app icon. The leather background and its rounded square don't change. More padding reads better at full size and on the home screen.
+**What:** the v2.1 icon (1c) stays exactly as designed, but everything inside the background (the gold ring, ticks, sun, peaks, meadow and river) is **scaled down to 0.924 around the icon's center**, so the ring's outer edge spans about **80% of the icon's width**, the same as the previous app icon. The leather background and its rounded square don't change. More padding reads better at full size and on the home screen.
 
-**Files:** `parkquest-icon-v3.1-1024.png` is the new 1024px master. `parkquest-v3.1-icon-compare.png` shows the previous icon, v3 and v3.1 side by side, large and at home-screen size.
+**Files:** `parkquest-icon-v2.1.1-1024.png` is the new 1024px master. `parkquest-v2.1.1-icon-compare.png` shows the previous icon, v2.1 and v2.1.1 side by side, large and at home-screen size.
 
 **Build (session 9, before wiring the icon):** re-export the app icon from the generator with the content scaled to 0.924 (`icon(size, 'swap', content_scale=0.924)`: one group around the ring and scene with `translate(50 50) scale(0.924) translate(-50 -50)`), and replace the icon exported in session 0. If the tick fix from session 0's note has been applied, keep it; this only changes scale.
 
@@ -177,9 +177,9 @@
 
 ---
 
-## 3.1.9 Launch screen: the sun travels a circular arc inside the emblem  (Dec 2)
+## 2.1.1.9 Launch screen: the sun travels a circular arc inside the emblem  (Dec 2)
 
-**Replaces** the v3 Sunrise loop (the sun dipping straight down behind the peak and back up). Reference: `parkquest-v3.1-splash-sun-arc.mp4` (smooth 30fps video, full screen), `parkquest-v3.1-splash-sun-arc.gif` and `parkquest-v3.1-splash-sun-arc-frames.png` (close-ups: the path as a dotted line, then six moments of the loop). Session 9.
+**Replaces** the v2.1 Sunrise loop (the sun dipping straight down behind the peak and back up). Reference: `parkquest-v2.1.1-splash-sun-arc.mp4` (smooth 30fps video, full screen), `parkquest-v2.1.1-splash-sun-arc.gif` and `parkquest-v2.1.1-splash-sun-arc-frames.png` (close-ups: the path as a dotted line, then six moments of the loop). Session 9.
 
 **The motion:** like a real sunrise and sunset, on a circle. The sun starts at its place in the icon (upper right, as in the static launch image), then climbs **up and to the left in an arch** and leaves through the top of the ring **while still rising**, so you never see it turn back down. Out of view, it goes around and **comes back up from below**: it rises from behind the right-hand peak, and you can see it curve up and to the left as it settles back in its place. Then it repeats.
 
@@ -219,7 +219,7 @@ Use each value **minus its value with the sun at home**, floored at 0, as that o
 
 ---
 
-## 3.1.10 Passport card: one corner style, everything clipped to it  (Dec 4)
+## 2.1.1.10 Passport card: one corner style, everything clipped to it  (Dec 4)
 
 **Owner comment on the You passport (Mobile v3):** "fix the rounded corners here. either use them or don't." **Decision: use them.** The passport card has rounded corners, **radius 24 (pt on iPhone and iPad, px on the web)**, on all four corners, and **every layer inside the card is clipped to that same shape**: the holographic foil and its shimmer, the guilloche wave lines, the seal, the microprint band at the top, the dashed dividers and the MRZ band at the bottom. Nothing inside may show a square corner, run past the curve, or have its own different radius at the card's edge.
 

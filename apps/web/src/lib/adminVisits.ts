@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 
-// The v3 redesign's admin Visits page (session 43). A "past trip" is a visit
+// The v2.1 redesign's admin Visits page (session 43). A "past trip" is a visit
 // logged at least two days after it happened (Add past trips, or catching up).
 
 export const VISIT_FILTERS = [

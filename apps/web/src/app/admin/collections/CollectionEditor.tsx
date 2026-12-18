@@ -10,7 +10,7 @@ import { npsSized } from "@/components/explore/format";
 import type { CollectionParkOption } from "@/lib/adminCollections";
 import { CollectionTilePreview } from "./CollectionTilePreview";
 
-// v3 redesign admin collections editor (session 43): everything Explore shows
+// v2.1 redesign admin collections editor (session 43): everything Explore shows
 // for a collection, with its tile updating as you type. The park list is in
 // display order; the slug is set from the first name and never changes, so
 // shared links keep working.

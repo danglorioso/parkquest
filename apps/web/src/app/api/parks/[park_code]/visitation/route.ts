@@ -5,7 +5,7 @@ import { toNpsCode } from '@/lib/npsCodeMap';
 // GET /api/parks/:park_code/visitation — how busy a park is each month, from
 // NPS's own visitor counts (the IRMA statistics service, public, no key).
 // Averages recreation visits over the last three full years, which smooths out
-// one-off years. Powers the park page's "When people visit" chart (v3
+// one-off years. Powers the park page's "When people visit" chart (v2.1
 // redesign). NPS publishes a year's numbers the following spring, so a year
 // with any month missing is left out. Public: no account needed.
 

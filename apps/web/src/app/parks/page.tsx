@@ -144,7 +144,7 @@ function FilterSidebar({
     gap: 8,
   });
 
-  // Sentence case (v3 redesign).
+  // Sentence case (v2.1 redesign).
   const sectionLabel: React.CSSProperties = {
     padding: "4px 10px 6px",
     fontSize: 13,
@@ -517,7 +517,7 @@ function ParksPageContent() {
     </>
   );
 
-  // For the v3 Explore (signed in).
+  // For the v2.1 Explore (signed in).
   const [filtersOpen, setFiltersOpen] = useState(false);
   const statusCounts = useMemo(() => {
     const c = { visited: 0, bucketList: 0, notVisited: 0 };
@@ -596,14 +596,14 @@ function ParksPageContent() {
         <PublicNav active="parks" redirectTo="/parks" />
 
         <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
-          {/* Phones open the filters from a button instead (v3 redesign, session 51). */}
+          {/* Phones open the filters from a button instead (v2.1 redesign, session 51). */}
           <div className="hidden md:flex" style={{ flexShrink: 0 }}>
             <FilterSidebar {...filterSidebarProps} isPublic />
           </div>
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
             <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48 }}>
-              {/* Header: no personal status anywhere when signed out (v3 redesign, session 39). */}
+              {/* Header: no personal status anywhere when signed out (v2.1 redesign, session 39). */}
               <div style={{ marginBottom: 20 }}>
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
                 <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 2px" }}>Parks</h1>
@@ -644,7 +644,7 @@ function ParksPageContent() {
     );
   }
 
-  // Authenticated layout: the v3 redesign's Explore (session 33). The date and
+  // Authenticated layout: the v2.1 redesign's Explore (session 33). The date and
   // greeting, the Sixty-Four card, the interests check-in, Picked for you and
   // the collections, with Great in {month}, recent trips and trending in the
   // right rail; then All parks with search, Filters (a dialog like the app's

@@ -1,4 +1,4 @@
-// Private posts are seen only by their author (v3 redesign, design v3.1 §3.1.5).
+// Private posts are seen only by their author (v2.1 redesign, design v2.1.1 §2.1.1.5).
 //
 // As the dev test user A (pqtest), logs a private visit at a park A has never
 // logged, makes its post (the post row itself left public, so the visit's

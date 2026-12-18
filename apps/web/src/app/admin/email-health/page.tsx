@@ -3,7 +3,7 @@ import { getEmailHealth, type CheckTone, type EmailLogRow } from '@/lib/adminEma
 import { AdminPageHeader, Panel, StatTile, StatStrip, StatusPill, dayHeading, etTime, fmt, type PillTone } from '@/components/admin/kit';
 import { EmailActions } from './EmailActions';
 
-// v3 redesign admin Email (session 43): a pass list of what has to be right
+// v2.1 redesign admin Email (session 43): a pass list of what has to be right
 // for ParkQuest's emails to land, the delivery numbers of the recent emails,
 // and Resend's log of them. Run checks re-reads; Send me a test is the only
 // thing here that sends.

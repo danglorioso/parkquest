@@ -12,7 +12,7 @@ import { Bone } from "@/components/explore/Bone";
 import { StampLightbox } from "@/components/passport/StampLightbox";
 import { openLogVisit } from "@/lib/logVisit.client";
 
-// The top of the web Explore (v3 redesign, session 33): the date over a
+// The top of the web Explore (v2.1 redesign, session 33): the date over a
 // greeting that changes with context, season and time of day (the app's
 // rules; web lines and the first name allowed), then the Sixty-Four card:
 // the number on the left, the 16×4 dots on the right (design doc, Web →

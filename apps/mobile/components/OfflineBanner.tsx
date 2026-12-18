@@ -16,7 +16,7 @@ export function savedAgo(iso: string): string {
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
 }
 
-// The offline notice (v3 redesign): a small glass pill with an amber
+// The offline notice (v2.1 redesign): a small glass pill with an amber
 // cloud-off icon, "Offline" and a muted "· parks saved 1 day ago". It's a
 // notice, not a blocking banner, and it goes away when the connection
 // returns (each screen shows it only while it's showing cached data).

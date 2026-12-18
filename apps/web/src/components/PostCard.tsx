@@ -137,7 +137,7 @@ export { parkGradient };
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/** A visit's date at its precision: "Jun 27, 2026", "June 2026" or "2026" (v3 redesign). */
+/** A visit's date at its precision: "Jun 27, 2026", "June 2026" or "2026" (v2.1 redesign). */
 export function visitDateLabel(iso: string, precision: "day" | "month" | "year" = "day", long = false): string {
   const d = new Date(iso);
   if (precision === "year") return String(d.getUTCFullYear());
@@ -587,7 +587,7 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
 
 // ── BadgePostBody ─────────────────────────────────────────────────────────────
 // The same embroidered patch the passport and badge pages draw, at post size,
-// in a plain row: the name, then what it's for. No tier name (v3 redesign).
+// in a plain row: the name, then what it's for. No tier name (v2.1 redesign).
 
 function BadgePostBody({ badgeId }: { badgeId: string }) {
   const [badge, setBadge] = useState(() => BADGE_MAP.get(badgeId));
@@ -1032,11 +1032,11 @@ function CommentsPanel({ postId, initialRows, onCountChange }: {
   );
 }
 
-// ── Visit stats and facts (v3 redesign, the app's components/VisitStats) ──────
+// ── Visit stats and facts (v2.1 redesign, the app's components/VisitStats) ──────
 // The Strava-style strip under the picture (Visited · Rating, each value over
 // its sentence-case label), then the story, the details line ("With Sam ·
 // Would go back") and notes, the weather and activity chips, and the crowd
-// and trail meters (v3.1 §3.1.1). Only what was logged shows.
+// and trail meters (v2.1.1 §2.1.1.1). Only what was logged shows.
 
 const WEATHER_LABELS: Record<string, string> = {
   clear: "Clear skies", partly: "Partly cloudy", cloudy: "Overcast",
@@ -1305,7 +1305,7 @@ const VIS_ORDER = ["public", "friends", "private"] as const;
 const VIS_TITLES: Record<string, string> = { public: "Public", friends: "Friends", private: "Only you" };
 
 // ── PostCard ──────────────────────────────────────────────────────────────────
-// The v3 redesign's feed card (design doc: Feed post card), the app's
+// The v2.1 redesign's feed card (design doc: Feed post card), the app's
 // components/PostCard.tsx: the park's stamp faint in the top-right corner; a
 // solid "★ First visit" band for a first National Park visit; who (avatar,
 // name, "@handle · when · Visited 2019 · visibility") with the ··· menu;
@@ -1528,7 +1528,7 @@ export function PostCard({
   const showMeters = !isBadgePost && (!!post.visit_crowd || !!post.visit_difficulty);
   const showBody = showStory || showFacts || showChips || showMeters;
   // Nobody else sees a private post, so there's nothing to like, comment on
-  // or share (v3.1 §3.1.5).
+  // or share (v2.1.1 §2.1.1.5).
   const isPrivate = visibility === "private";
 
   // The story: the visit's title, the caption, the highlight as a pull quote.
@@ -1760,7 +1760,7 @@ export function PostCard({
 
         {/* Visited date and ★ rating under the picture, with a hairline under
             them; then the story, the details line and notes, the chips and
-            the meters. Only what was logged shows (v3.1 §3.1.1). */}
+            the meters. Only what was logged shows (v2.1.1 §2.1.1.1). */}
         {strip.length > 0 && <VisitStatsStrip items={strip} />}
         {strip.length > 0 && showBody && <div style={{ height: 0.5, margin: "0 16px", background: "var(--hairline-soft)" }} />}
         {!isBadgePost && showBody && (

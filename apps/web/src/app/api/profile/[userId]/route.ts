@@ -181,7 +181,7 @@ export async function GET(
       parks_visited: visitStats.count,
       parks_total: parksTotalRow.count,
       areas_visited: areasRow.count,
-      // v3 redesign: a private profile the viewer isn't friends with. Only
+      // v2.1 redesign: a private profile the viewer isn't friends with. Only
       // the passport totals come back for it.
       is_locked: isLocked,
       mutual_friends: mutualIds.length,

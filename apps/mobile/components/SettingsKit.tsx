@@ -14,7 +14,7 @@ import { flushDrafts, pauseDraftSync } from '@/lib/drafts';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import type { MapShow } from '@parkquest/types';
 
-// Shared pieces for the Settings sheet (v3 redesign): the top of each page,
+// Shared pieces for the Settings sheet (v2.1 redesign): the top of each page,
 // grouped lists with a title above and a note below, rows with a tinted icon
 // tile, switches, and the account actions (Sign out, Delete account).
 
@@ -211,7 +211,7 @@ export function useSignOut() {
   ]);
 }
 
-/** Delete account: typing DELETE confirms it (same flow as before the v3 redesign). */
+/** Delete account: typing DELETE confirms it (same flow as before the v2.1 redesign). */
 export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { getToken } = useAuth();
   const { signOut } = useClerk();

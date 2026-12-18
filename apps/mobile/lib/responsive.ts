@@ -21,20 +21,20 @@ export function useFeedColumns(): 1 | 2 {
   return width >= GRID_BREAKPOINT ? 2 : 1;
 }
 
-// You (v3 redesign, iPad): the page and the passport behind it are a centered
+// You (v2.1 redesign, iPad): the page and the passport behind it are a centered
 // column this wide on iPad, so the card doesn't stretch across the screen and
 // rotating doesn't break it (both iPad orientations are wider, so it's the
 // same width either way). Phones are narrower, so nothing changes there.
 export const YOU_COLUMN = 600;
 
-// Map (v3 redesign, iPad): the park sheet is a column this wide on the left,
+// Map (v2.1 redesign, iPad): the park sheet is a column this wide on the left,
 // inset from the edge, instead of spanning the screen. Its half and full
 // stops work as on iPhone.
 export const MAP_PANEL_W = 440;
 export const MAP_PANEL_INSET = 16;
 
 
-// Explore (v3 redesign, iPad): when the page beside the sidebar is at least
+// Explore (v2.1 redesign, iPad): when the page beside the sidebar is at least
 // this wide (iPad 11" and 13" in landscape), Your recent trips, Great in
 // {month} and Trending move into a rail on the right, as on the web. The rail
 // is this wide, its padding included; the main column takes the rest.
@@ -52,7 +52,7 @@ export function useExploreRail() {
   return useContentWidth() >= EXPLORE_RAIL_MIN;
 }
 
-// You (v3 redesign, iPad): when the page beside the sidebar is at least this
+// You (v2.1 redesign, iPad): when the page beside the sidebar is at least this
 // wide (11" and 13" in landscape), the passport card and the Support /
 // Account groups are a left column this wide, 20pt in, and Stamps · Journal
 // · Badges fill the rest (parkquest-design-details.md). Narrower keeps the

@@ -12,7 +12,7 @@ import {
   ago, dayLabel, fmt, st, useAdminData,
 } from '@/components/admin/AdminKit';
 
-// The app's admin reports (v3 redesign, item 58): Open / Dismissed /
+// The app's admin reports (v2.1 redesign, item 58): Open / Dismissed /
 // Actioned, "All clear" when the queue is empty, recently resolved and time
 // to resolve. The summary is the web admin's (/api/admin/pages/reports); the
 // queue and its actions are the endpoints the live app already uses.

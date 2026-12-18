@@ -2,7 +2,7 @@
  * Imports a folder of full stamp SVGs into park_stamps, the same way
  * /admin/parks › Upload stamps does: each file is matched to a park by name
  * (acad.svg, seki-sequoia.svg → sequ) or its data-park-code, then stored as
- * the server's sanitized copy. Only park_stamps changes (v3 redesign only).
+ * the server's sanitized copy. Only park_stamps changes (v2.1 redesign only).
  * Re-running replaces stamps whose file changed.
  *
  * Usage (from apps/web):

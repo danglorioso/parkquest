@@ -14,7 +14,7 @@ import { SettingsTop, settingsStyles } from '@/components/SettingsKit';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 
-// Settings › Profile (v3 redesign): photo, name, username and bio, moved out of
+// Settings › Profile (v2.1 redesign): photo, name, username and bio, moved out of
 // the old one-page Settings. Save appears in place of ✕ once something
 // changes; leaving with changes asks first, and the sheet can't be swiped
 // away until they're saved or dropped.

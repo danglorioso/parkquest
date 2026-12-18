@@ -4,10 +4,10 @@ type UserResource = NonNullable<ReturnType<typeof useUser>["user"]>;
 
 // The account last signed in on this browser, for the sign-in screen's
 // "Welcome back" card (AuthFlow). Signing out keeps it. It also decides who
-// gets drafts saved before the v3 redesign (lib/drafts.client.ts).
+// gets drafts saved before the v2.1 redesign (lib/drafts.client.ts).
 
 export interface LastAccount {
-  /** Missing from records saved before v3.1. */
+  /** Missing from records saved before v2.1.1. */
   userId?: string;
   name?: string | null;
   imageUrl?: string | null;

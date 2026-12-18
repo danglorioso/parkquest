@@ -11,7 +11,7 @@ import { Columns } from '@/components/admin/DashboardCharts';
 import { Pagination } from '../Pagination';
 import { LiveToggle } from './LiveToggle';
 
-// v3 redesign admin Activity (session 42): the god view. Everything anyone
+// v2.1 redesign admin Activity (session 42): the god view. Everything anyone
 // did, newest first, grouped by day (see components/admin/ActivityRows.tsx
 // for how a person's burst folds into one row).
 

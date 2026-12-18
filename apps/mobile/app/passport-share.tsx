@@ -23,7 +23,7 @@ import { PASSPORT_INK } from '@/components/PassportFace';
 import { GlassButton } from '@/components/GlassButton';
 import { canShareToInstagramStory, shareToInstagramStory } from '@/modules/instagram-stories';
 
-// Pre-share screen (v3 redesign; Dan, Dec 11, after Flighty's): the passport's
+// Pre-share screen (v2.1 redesign; Dan, Dec 11, after Flighty's): the passport's
 // own olive on top, with the live preview, the sizes (Story, Post, Sticker)
 // and the backgrounds; then where it goes, on black along the bottom.
 // Instagram shows only where Instagram is installed and the build has the

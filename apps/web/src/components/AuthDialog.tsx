@@ -3,7 +3,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AuthFlow, type AuthStep } from "@/components/auth/AuthFlow";
 
-// Sign in and create account as a Dialog over any public page (v3 redesign,
+// Sign in and create account as a Dialog over any public page (v2.1 redesign,
 // session 40): the same steps as the landing page's column (AuthFlow).
 
 export function AuthDialog({ open, onOpenChange, initial, redirectTo }: {

@@ -134,7 +134,7 @@ export const unblockUser = (token: string, userId: string) =>
 
 // ── Admin ──────────────────────────────────────────────────────────────────────
 
-// The v3 redesign's admin screens read lib/adminPages.ts; these are the live
+// The v2.1 redesign's admin screens read lib/adminPages.ts; these are the live
 // endpoints they still share: storage usage, the report queue and bans.
 
 export interface AdminUsage {

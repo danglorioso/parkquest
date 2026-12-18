@@ -89,7 +89,7 @@ export async function PUT(request: Request) {
         );
       }
       // The same check as GET /api/username/check, again at save time: someone
-      // may have taken the name since. `reason` and `suggestions` let the v3
+      // may have taken the name since. `reason` and `suggestions` let the v2.1
       // screens show the Taken state; older apps read `error`.
       const check = await checkUsername(username, { userId });
       if (check.reason === 'reserved') {

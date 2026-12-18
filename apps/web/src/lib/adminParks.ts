@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 
-// The v3 redesign's admin Parks table (session 43). Visit numbers count
+// The v2.1 redesign's admin Parks table (session 43). Visit numbers count
 // logged visits (not bucket list); crowd and difficulty are 1–5.
 
 export interface AdminPark {
@@ -13,7 +13,7 @@ export interface AdminPark {
   is_national_park: boolean;
   states: string;
   image_url: string | null;
-  /** Has a full stamp (park_stamps), which shows instead of the drawn stamp in the v3 redesign. */
+  /** Has a full stamp (park_stamps), which shows instead of the drawn stamp in the v2.1 redesign. */
   full_stamp: boolean;
   visits: number;
   bucket: number;

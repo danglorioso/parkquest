@@ -6,7 +6,7 @@ import type { AdminRange } from '@/lib/adminRange';
 import type { EnrichedReport } from '@parkquest/types';
 
 // The admin reports queue. getEnrichedReports is the shape /api/admin/reports
-// has always returned (the app's admin reads it); the summary is the v3
+// has always returned (the app's admin reads it); the summary is the v2.1
 // redesign's Reports page (session 42).
 
 /** Up to 100 reports with this status, newest first, with who and what they're about. */

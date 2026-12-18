@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, Check, ChevronLeft, ChevronRight, Globe, Heart, Lock, Plus, Repeat, Cloud, Users, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-// The Log a visit form's controls (v3 redesign, session 37), the web versions
+// The Log a visit form's controls (v2.1 redesign, session 37), the web versions
 // of the app's (apps/mobile/app/(modals)/log-visit.tsx): each question is a
 // compact row with its live value, then the control. Sentence case, no caps
 // kickers.
@@ -129,7 +129,7 @@ const THUMB = 28;
 /**
  * A track with five stops; click or drag. 0 = unset. Clicking the stop that's
  * already set clears it (Backspace or Delete too). `color` fills the track and
- * rings the thumb: gold for crowd, visited green for trail (v3.1 §3.1.1).
+ * rings the thumb: gold for crowd, visited green for trail (v2.1.1 §2.1.1.1).
  */
 export function ScaleSlider({ value, onChange, labels, color = "var(--primary)" }: {
   value: number; onChange: (v: number) => void; labels: string[]; color?: string;

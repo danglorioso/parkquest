@@ -10,7 +10,7 @@ import {
 } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 
-// v3 redesign admin Users (session 42): a sign-in split, status chips, and
+// v2.1 redesign admin Users (session 42): a sign-in split, status chips, and
 // a table where clicking a row opens the person (/admin/users/[username]).
 
 export const dynamic = 'force-dynamic';

@@ -6,7 +6,7 @@ import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 import type { PillTone } from '@/components/admin/kit';
 
-// The v3 redesign's admin Users page and person page (session 42). Everyone
+// The v2.1 redesign's admin Users page and person page (session 42). Everyone
 // is read at once (it's a small table) so statuses, the sign-in split and the
 // chip counts all agree; Clerk adds email, sign-in method and suspension.
 

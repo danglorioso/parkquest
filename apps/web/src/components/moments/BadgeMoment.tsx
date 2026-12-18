@@ -5,7 +5,7 @@ import { badgeColor, badgeRarity } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
 
-// The Badge earned moment on the web (v3 redesign, session 37), the app's
+// The Badge earned moment on the web (v2.1 redesign, session 37), the app's
 // components/BadgeMoment.tsx: near-black with a soft glow in the badge's
 // color, a dashed stitch ring that sews itself around the spot, then the
 // embroidered patch spinning in. "Badge earned", the name, what it's for and

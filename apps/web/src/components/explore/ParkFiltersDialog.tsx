@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-// All parks filters on the web Explore (v3 redesign, session 33): a Dialog
+// All parks filters on the web Explore (v2.1 redesign, session 33): a Dialog
 // laid out like the app's filters sheet (components/ParkFiltersSheet.tsx,
 // itself Map options' Mail-style rows): Show (status, with counts), Region,
 // Activities and Topics. The long lists show a handful plus what you've

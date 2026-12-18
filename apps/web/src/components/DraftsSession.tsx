@@ -7,7 +7,7 @@ import { isLastAccount, rememberAccount } from "@/lib/lastAccount";
 
 /**
  * Log drafts are the signed-in account's own (lib/drafts.client.ts, design
- * v3.1 §3.1.2). Starts their session on sign-in and forgets them on this
+ * v2.1.1 §2.1.1.2). Starts their session on sign-in and forgets them on this
  * browser when signed out. Also remembers the account for the sign-in screen,
  * after the drafts have checked who was remembered before.
  */

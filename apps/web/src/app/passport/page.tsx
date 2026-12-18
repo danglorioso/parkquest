@@ -14,7 +14,7 @@ import { StampLightbox, fmtVisitDates, type LightboxStamp } from "@/components/p
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
 
-// Your passport on the web (v3 redesign, session 35; design doc: Web →
+// Your passport on the web (v2.1 redesign, session 35; design doc: Web →
 // Passport page). Titled "Your passport", with no eyebrow over it (Dan,
 // Dec 11: "Your passport" over "You" said it twice); the landscape passport card
 // (the app's, components/passport/PassportCard.tsx) with, beside it, only the

@@ -9,7 +9,7 @@ import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
 import { isUsernameTaken, UsernameField, useUsernameCheck } from "@/components/auth/UsernameField";
 import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAccount";
 
-// Sign-in and create account on the web (v3 redesign, session 40), the same
+// Sign-in and create account on the web (v2.1 redesign, session 40), the same
 // steps as the app (design doc: Sign-in, all platforms):
 // - Welcome: Continue with Apple (white) / Google, or, Sign in with email,
 //   "New to ParkQuest? Create an account", Terms.
@@ -468,7 +468,7 @@ function ProviderButton({ provider, label, onClick, busy, small }: { provider: "
 }
 
 /**
- * One last thing (v3.1): first and last name (optional, filled in when Apple
+ * One last thing (v2.1.1): first and last name (optional, filled in when Apple
  * or Google share them) and the username with its live check. Enter
  * ParkQuest stays off until the name is available. Finishes a sign-up that's
  * waiting for its username (email after Verify, or Apple / Google from

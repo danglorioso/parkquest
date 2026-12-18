@@ -74,7 +74,7 @@ export function AppleIcon({ size = 16, color }: { size?: number; color?: string 
   );
 }
 
-// ── v3 redesign auth atoms ────────────────────────────────────────────────────
+// ── v2.1 redesign auth atoms ────────────────────────────────────────────────────
 
 /** A field with its label above (sentence case), and an optional Show toggle. */
 export function AuthField({

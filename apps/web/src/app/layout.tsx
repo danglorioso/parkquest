@@ -21,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600", "700"],
 });
 
-// The site's default title, description and share card (v3 redesign,
+// The site's default title, description and share card (v2.1 redesign,
 // session 52). Pages with their own (parks, profiles, posts) override them.
 const SITE_TITLE = "ParkQuest: Chase all 64 National Parks";
 const SITE_DESCRIPTION = "Stamp a passport for every park you visit, earn badges, and see where your friends have been.";

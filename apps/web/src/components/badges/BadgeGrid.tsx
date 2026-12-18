@@ -3,7 +3,7 @@
 import { badgeColor, type BadgeDesign } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 
-// The v3 redesign's badge grid on the web, the app's
+// The v2.1 redesign's badge grid on the web, the app's
 // (apps/mobile/components/BadgeCell.tsx) in six columns: patches with the
 // name and the month earned, or "have / goal" when locked; earned first
 // (newest first), then the closest to done. No tier names.

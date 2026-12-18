@@ -13,7 +13,7 @@ import { DuskScene } from "@/components/landing/DuskScene";
 
 const ANIMATIONS = `
   @keyframes pqScrollHint     { 0%,100% { transform: translateX(-50%) translateY(0); opacity: 0.7 } 50% { transform: translateX(-50%) translateY(6px); opacity: 1 } }
-  /* Meteors (v3 redesign): each flies at a constant speed (linear, one move
+  /* Meteors (v2.1 redesign): each flies at a constant speed (linear, one move
      from 0% to 10% of its cycle), its streak grows in behind the head, and it
      fades to nothing while still moving. The rest of the cycle is the wait. */
   @keyframes pqMeteorFly {
@@ -543,7 +543,7 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
     document.getElementById("about")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  // The landing page (v3 redesign, session 40): above the fold, the night
+  // The landing page (v2.1 redesign, session 40): above the fold, the night
   // scene on the left and the sign-in column on the right; below it, the
   // stat line, the features, "Been to parks before?" and the footer.
   return (

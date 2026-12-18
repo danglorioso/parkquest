@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 
-// The v3 redesign's admin Activity log (session 42): every event in one
+// The v2.1 redesign's admin Activity log (session 42): every event in one
 // timeline, read straight from each table (there's no audit table). The
 // notifications that likes, comments and friend requests create aren't
 // events of their own: they show as "· notified" on the event they came

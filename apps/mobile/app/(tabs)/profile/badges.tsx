@@ -13,7 +13,7 @@ import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { EmptyState } from '@/components/EmptyState';
 
-// Every badge, as on the You page's Badges tab (v3 redesign): "N of M
+// Every badge, as on the You page's Badges tab (v2.1 redesign): "N of M
 // earned", Next up, then the patch grid. Opened from the passport's Badges
 // stat and from badge notifications (badgeId opens that badge).
 

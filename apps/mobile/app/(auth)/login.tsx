@@ -124,7 +124,7 @@ export default function LoginScreen() {
     finally { setBusy(false); }
   };
 
-  // v3 redesign copy.
+  // v2.1 redesign copy.
   const title =
     step === 'mfa'           ? 'Check your email' :
     step === 'forgot_email'  ? 'Reset your password' :

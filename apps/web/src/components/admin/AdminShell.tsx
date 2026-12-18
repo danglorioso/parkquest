@@ -9,7 +9,7 @@ import { AccountMenu } from "@/components/desktop/DesktopShell";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import { ADMIN_NAV, ADMIN_RETURN_KEY, type AdminCountKey, type AdminNavItem } from "@/components/admin/nav";
 
-// The admin shell (v3 redesign, session 41). A 236px left sidebar grouped
+// The admin shell (v2.1 redesign, session 41). A 236px left sidebar grouped
 // Dashboard · Activity / Content / Outreach and safety, with counts and ⌘K
 // search, beside a sticky gold "Admin mode" bar whose Exit admin goes back to
 // the app page you came from. Gold marks admin everywhere (the bar, the

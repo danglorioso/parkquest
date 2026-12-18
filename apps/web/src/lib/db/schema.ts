@@ -30,7 +30,7 @@ export const parks = pgTable('parks', {
   created_at: timestamp('created_at').defaultNow(),
 });
 
-// Full park stamps (v2 stamp files, v3 redesign): the complete one-ink stamp
+// Full park stamps (v2 stamp files, v2.1 redesign): the complete one-ink stamp
 // SVG for a park, uploaded at /admin/parks and served by
 // /api/parks/[code]/stamp. Kept out of `parks` so queries that read whole
 // park rows don't carry it, and so the live app never sees it. `svg` is the
@@ -107,7 +107,7 @@ export const visits = pgTable('visits', {
   // false = user only entered a month/year (day is a placeholder, always 1) —
   // display code should format these as "March 2026", not "March 1, 2026"
   visited_date_exact: boolean('visited_date_exact').notNull().default(true),
-  // 'year' = only the year is known (v3 redesign's Add past trips; the date is
+  // 'year' = only the year is known (v2.1 redesign's Add past trips; the date is
   // January 1 and visited_date_exact is false). Null = visited_date_exact
   // decides. Read it through visitDatePrecision in lib/visitDates.ts.
   visited_date_precision: varchar('visited_date_precision', { length: 5 }),
@@ -197,7 +197,7 @@ export const customBadges = pgTable('custom_badges', {
   tier: varchar('tier', { length: 20 }).notNull().default('bronze'), // BadgeTier
   colors: jsonb('colors').$type<import('@parkquest/types').BadgeColors>(), // null = tier colors
   conditions: jsonb('conditions').$type<import('@parkquest/types').BadgeCondition[]>().notNull(),
-  // v3 redesign fields (see BadgeDesign). Null until a badge has been given a design.
+  // v2.1 redesign fields (see BadgeDesign). Null until a badge has been given a design.
   level: smallint('level').$type<import('@parkquest/types').BadgeLevel>(),
   color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
   icon: varchar('icon', { length: 40 }),

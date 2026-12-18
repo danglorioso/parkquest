@@ -1,5 +1,5 @@
 /**
- * Adds visits.visited_date_precision (v3 redesign): 'year' for a visit whose
+ * Adds visits.visited_date_precision (v2.1 redesign): 'year' for a visit whose
  * date is just a year ("2023", from Add past trips). Null means the existing
  * visited_date_exact flag decides (exact day, or month and year). It only adds
  * a nullable column; no existing rows change.

@@ -8,7 +8,7 @@ import {
 import { ADMIN_NAV } from "@/components/admin/nav";
 import { statesLabel } from "@/lib/stateNames";
 
-// The admin ⌘K palette (v3 redesign, session 41): admin sections, then
+// The admin ⌘K palette (v2.1 redesign, session 41): admin sections, then
 // people, parks and posts from /api/admin/search.
 
 interface Person { username: string; display_name: string | null; avatar_url: string | null; joined: string }

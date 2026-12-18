@@ -10,7 +10,7 @@ import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
 
-// The passport card's face (v3 redesign): a static microprint band, the
+// The passport card's face (v2.1 redesign): a static microprint band, the
 // holder row (foil-ringed avatar, the passport label, name, @handle, share),
 // three foil stats, a 64-tick progress bar and the MRZ lines.
 //
@@ -26,7 +26,7 @@ import { TeamStar } from '@/components/AdminStar';
 /** The passport cover's green (the design's, warmer than the app's primary). */
 export const PASSPORT_COVER = '#2F4430';
 /**
- * The passport card's corner radius everywhere it appears (v3.1 §3.1.10):
+ * The passport card's corner radius everywhere it appears (v2.1.1 §2.1.1.10):
  * You (the hole the page cuts), someone else's profile, onboarding and the
  * share preview. Every layer inside is clipped to it.
  */

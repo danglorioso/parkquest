@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { getBadges, getOwnProfile, getVisits } from '@/lib/api';
 
-// The iPad sidebar's numbers and name (v3 redesign; components/PadSidebar.tsx):
+// The iPad sidebar's numbers and name (v2.1 redesign; components/PadSidebar.tsx):
 // Journal entries, badges earned of all, and your name and @handle. Shared by
 // every subscriber, fetched once when the sidebar mounts, again when the app
 // comes back or a tab changes (at most every 30s), and set directly by the

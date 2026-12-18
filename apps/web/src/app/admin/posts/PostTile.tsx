@@ -7,7 +7,7 @@ import { ExternalLink, Trash2, Flag, Images } from "lucide-react";
 import type { AdminPost } from "@/lib/adminPosts";
 import { dayLabel } from "@/components/admin/kit";
 
-// One post in the admin Posts grid (v3 redesign, session 42). Open and
+// One post in the admin Posts grid (v2.1 redesign, session 42). Open and
 // Delete show on hover (always on touch screens).
 
 const btn: React.CSSProperties = {

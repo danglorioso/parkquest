@@ -5,4 +5,4 @@ export const LABEL_FONT_MAX = 15;
 export const LABEL_FONT_DEFAULT = 11.5;
 
 // The labels controls themselves live in the map's Map options popover
-// (MapControls.tsx) since the v3 redesign.
+// (MapControls.tsx) since the v2.1 redesign.

@@ -119,7 +119,7 @@ function AuthSync() {
       ? 'google'
       : 'password';
     // Drafts first: they need the account this device remembered before this
-    // sign-in, to decide who gets drafts saved before the v3 redesign.
+    // sign-in, to decide who gets drafts saved before the v2.1 redesign.
     const userId = user.id;
     (async () => {
       const last = await getLastAccount();
@@ -281,7 +281,7 @@ function RootStack() {
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
       />
-      {/* Settings (v3 redesign): one sheet with its own stack (app/settings). */}
+      {/* Settings (v2.1 redesign): one sheet with its own stack (app/settings). */}
       <Stack.Screen name="settings" options={SHEET.large} />
       <Stack.Screen
         name="user/[id]"

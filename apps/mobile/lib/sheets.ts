@@ -4,7 +4,7 @@ import { STATIC } from '@/lib/palette';
 // Native iOS sheets (UISheetPresentationController): drag physics, detent
 // snapping and dimming come from the system, and partial-height sheets get
 // Liquid Glass on iOS 26. Use one of these for any screen presented as a
-// sheet, per the v3 design:
+// sheet, per the v2.1 design:
 // - fit: small prompts sized to their content (the location primer)
 // - medium: Report, the date picker
 // - mediumLarge: Notifications, Search, Interests from Explore

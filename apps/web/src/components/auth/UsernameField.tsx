@@ -6,7 +6,7 @@ import {
   isReservedUsername, sanitizeUsername, USERNAME_MIN, type UsernameCheck,
 } from "@parkquest/types";
 
-// The username field and its live check (v3.1 §3.1.4), the same as the app's
+// The username field and its live check (v2.1.1 §2.1.1.4), the same as the app's
 // (apps/mobile/components/AuthAtoms.tsx): One last thing and Edit profile.
 
 export type UsernameState = "idle" | "checking" | "available" | "taken" | "reserved" | "invalid" | "error";

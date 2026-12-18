@@ -21,7 +21,7 @@ import { isOnboardingPending, markOnboardingPending } from '@/lib/onboarding';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
-// Sign-in (v3 redesign; modeled on the web sign-in): the dusk scene with the
+// Sign-in (v2.1 redesign; modeled on the web sign-in): the dusk scene with the
 // logo and "Every park. One journal.", fading into the sign-in column.
 // - Welcome: "Start your quest.", Continue with Apple (white) or Google, or
 //   Sign in with email, and Create an account.

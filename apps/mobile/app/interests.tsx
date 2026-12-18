@@ -10,7 +10,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { activeInterests, cachedInterests, loadInterests, saveInterests } from '@/lib/interests';
 import { showToast } from '@/lib/toast';
 
-// Interests (v3 redesign): a large sheet opened from Explore's check-in card
+// Interests (v2.1 redesign): a large sheet opened from Explore's check-in card
 // and its "Based on … · Edit" line (Settings → Interests later). Changes save
 // when the sheet closes, however it closes.
 

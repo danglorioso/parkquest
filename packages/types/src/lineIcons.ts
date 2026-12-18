@@ -1,4 +1,4 @@
-// Line icons from the v3 design (24×24, round caps and joins), shared by the
+// Line icons from the v2.1 design (24×24, round caps and joins), shared by the
 // app (components/LineIcon.tsx) and the web (components/LineIcon.tsx). Add
 // more here as screens move over, rather than mixing icon sets.
 export type LineIconShape = string | { cx: number; cy: number; r: number };

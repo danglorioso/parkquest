@@ -102,7 +102,7 @@ function waveRows(w: number, h: number, yStart: number, rowGap: number, amp: num
   return rows;
 }
 
-// The passport's fine guilloche (v3 redesign): dense, nearly level wave
+// The passport's fine guilloche (v2.1 redesign): dense, nearly level wave
 // lines, each a little out of phase with the next so neighbors drift
 // together and apart like engraved banknote line work.
 export type FineWaves = { gap: number; amp: number; wavelength: number };
@@ -480,7 +480,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
       card turns it off, since its seal sits on that edge. */
   edgeLockup?: boolean;
   /** The passport's dense, level guilloche in place of the wide tilted
-      sweeps (v3 redesign). The tilt shimmer runs on these lines the same way.
+      sweeps (v2.1 redesign). The tilt shimmer runs on these lines the same way.
       Pass a constant object: the geometry is cached by it. */
   fineWaves?: FineWaves;
   /** A solid color for the wave lines under the shimmer, so they read at

@@ -14,7 +14,7 @@ import { npsSized, shortPark } from "@/components/explore/format";
 import { badgeOutcome, queueMoment } from "@/lib/moments.client";
 import { ONBOARDING_KEY } from "@/components/auth/AuthFlow";
 
-// Onboarding on the web (v3 redesign, session 40), the app's four screens,
+// Onboarding on the web (v2.1 redesign, session 40), the app's four screens,
 // once per new account (the sign-up sets a flag; anyone else is sent to
 // Explore): Welcome (your empty passport), "What are you into?" (the
 // interests, at least one), "Been anywhere already?" (twelve popular

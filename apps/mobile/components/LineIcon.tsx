@@ -2,7 +2,7 @@ import type { ColorValue } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { LINE_ICONS, type LineIconName, type LineIconShape } from '@parkquest/types';
 
-// Line icons from the v3 design. The shapes live in
+// Line icons from the v2.1 design. The shapes live in
 // packages/types/src/lineIcons.ts, shared with the web.
 export { isLineIconName, type LineIconName } from '@parkquest/types';
 

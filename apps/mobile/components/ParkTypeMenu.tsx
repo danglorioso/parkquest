@@ -18,7 +18,7 @@ import { STATIC as C } from '@/lib/palette';
 // the map's Map Details checklist can switch on any combination — that's
 // what the "3 park types" label and the multiple checkmarks are for.
 //
-// v3 redesign: "All Park Areas" and National Parks come first, then a divider,
+// v2.1 redesign: "All Park Areas" and National Parks come first, then a divider,
 // then the other designations. Over the map it's a Liquid Glass pill.
 
 const ALL = '__all__';

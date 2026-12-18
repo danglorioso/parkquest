@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@clerk/clerk-expo';
 
-// New posts from friends since you last looked at the Feed (v3 redesign; Dan,
+// New posts from friends since you last looked at the Feed (v2.1 redesign; Dan,
 // Dec 5), for the Feed tab's badge. When you last looked is kept on this
 // phone; the count comes from /api/feed/new-count. Shared the same way as
 // the bell's unread count: fetched on mount, when the app comes back and

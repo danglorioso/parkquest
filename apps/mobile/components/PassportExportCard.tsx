@@ -9,7 +9,7 @@ import { stampDateStr } from '@/lib/passport';
 
 // The image version of the passport — what actually gets captured and
 // shared/saved from the pre-share screen. It is the passport card itself
-// (v3 redesign; Dan, Dec 4: match the new design): the same face, cover,
+// (v2.1 redesign; Dan, Dec 4: match the new design): the same face, cover,
 // gold guilloche and seal, made taller for the first and latest stamps and a
 // parkquest.me footer above the MRZ. Rendered at a fixed design width
 // (EXPORT_W pt) so captureRef's device-pixel-ratio scaling yields a crisp

@@ -1,4 +1,4 @@
-// Line icons for badge patches (v3 redesign), shared by the app
+// Line icons for badge patches (v2.1 redesign), shared by the app
 // (components/BadgePatch.tsx) and the web (components/BadgePatch.tsx). 24-unit viewBox, drawn as 1.7
 // strokes with round caps and joins. A string is a path; an object is a circle.
 // The first 22 come from the design (heart_rays is its "orbit": Park Obsessed's

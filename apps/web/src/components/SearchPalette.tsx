@@ -9,7 +9,7 @@ import {
 import { fullStateName, statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
 
-// The ⌘K search palette (v3 redesign, session 32): one centered CommandDialog
+// The ⌘K search palette (v2.1 redesign, session 32): one centered CommandDialog
 // for the sidebar's Search, ⌘K anywhere, and later the public header and the
 // map's "Find a park" (sessions 34 and 39; the map passes onPickPark).
 // - Empty, signed in: Recently visited, On your bucket list, People (friends).

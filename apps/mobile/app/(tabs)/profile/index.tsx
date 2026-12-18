@@ -639,7 +639,7 @@ export default function ProfileScreen() {
   // each wrapper's own box — both the scroll content and the top bar
   // wrapper start at screen y=0, so they share this one pivot) so the page
   // expands outward FROM the passport specifically.
-  // 4x, not 3x: with the v3 redesign's glass tab bar, what sits right under
+  // 4x, not 3x: with the v2.1 redesign's glass tab bar, what sits right under
   // the card ("See your stats") still showed through it at 3x (Dan, Dec 11).
   // The pivot's X is the card's center, which on a wide iPad is the left
   // column's, not the screen's.
@@ -757,7 +757,7 @@ export default function ProfileScreen() {
           )}
           {/* Tap anywhere on the card to open the passport: the page zooms
               away and the whole passport, with your stats under the cover,
-              is there behind it (Dan, Dec 11, as before the v3 redesign).
+              is there behind it (Dan, Dec 11, as before the v2.1 redesign).
               Transparent — the content it sits over is the backdrop's. */}
           <TouchableOpacity
             style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}

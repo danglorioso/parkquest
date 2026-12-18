@@ -219,7 +219,7 @@ export function VisitFacts({ visit, chips = false, hike = true }: {
   );
 }
 
-// ── Chips and meters (v3.1 §3.1.1, PostCard) ────────────────────────────────
+// ── Chips and meters (v2.1.1 §2.1.1.1, PostCard) ────────────────────────────────
 
 // Short labels for the chips: "Clear", not the details line's "Clear skies".
 const WEATHER_CHIPS: Record<string, { label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = {
