@@ -125,9 +125,6 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
           );
         })}
       </div>
-      {checks.length === 0 && !checking && (
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-mute)' }}>No results yet.</p>
-      )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 }}>
         <span style={{ fontSize: 12.5, color: 'var(--ink-mute)' }} suppressHydrationWarning>

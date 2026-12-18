@@ -174,7 +174,7 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
       sub="Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."
     >
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 90px 90px', gap: 12, padding: '0 0 6px', fontSize: 12.5, color: 'var(--ink-mute)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 72px 132px', gap: 12, padding: '0 0 6px', fontSize: 12.5, color: 'var(--ink-mute)' }}>
           <span>Link</span>
           <span style={{ textAlign: 'right' }}>Taps</span>
           <span style={{ textAlign: 'right' }}>Downloads</span>
@@ -182,18 +182,18 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
         {rows.map(r => {
           const taps = r.taps.ios + r.taps.android + r.taps.other;
           return (
-            <div key={r.campaign} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 90px 90px', gap: 12, alignItems: 'center', padding: '9px 0', borderTop: '0.5px solid var(--hairline-soft)' }}>
+            <div key={r.campaign} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 72px 132px', gap: 12, alignItems: 'center', padding: '9px 0', borderTop: '0.5px solid var(--hairline-soft)' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{r.word ? `parkquest.me/${r.word}` : r.campaign}</div>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{r.where}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{fmt(taps)}</div>
-                {taps > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{fmt(r.taps.ios)} iPhone</div>}
+                {taps > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>{fmt(r.taps.ios)} iPhone</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{fmt(r.downloads)}</div>
-                {r.taps.ios > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{pctOf(r.downloads, r.taps.ios) ?? '—'} of iPhone taps</div>}
+                {r.downloads > 0 && r.taps.ios > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>{pctOf(r.downloads, r.taps.ios)} of iPhone taps</div>}
               </div>
             </div>
           );
