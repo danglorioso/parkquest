@@ -272,6 +272,8 @@ export default function StatsPage() {
                     <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 5, minHeight: BAR_MAX + 34 }}>
                       {stats.months.map((n, i) => (
                         <div key={i} style={{ flex: 1, maxWidth: 48, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                          {/* Each month's count over its bar, as on By year (as in the app). */}
+                          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", minHeight: 15 }}>{n || ""}</span>
                           <div title={`${MONTH_NAMES[i]}: ${n}`} style={{ width: "100%", borderRadius: 6, height: Math.max(4, (n / monthMax) * BAR_MAX), background: n ? "var(--primary)" : "var(--surface-alt)" }} />
                           <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-mute)" }}>{MONTH_LETTERS[i]}</span>
                         </div>

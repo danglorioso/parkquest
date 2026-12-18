@@ -284,6 +284,8 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
               <View style={styles.bars}>
                 {stats.months.map((n, i) => (
                   <View key={i} style={styles.barCol}>
+                    {/* Each month's count over its bar, as on By year (Dan, Dec 18). */}
+                    <Text style={styles.barCount} numberOfLines={1}>{n || ''}</Text>
                     <View style={[styles.bar, { height: Math.max(4, (n / monthMax) * BAR_MAX), backgroundColor: n ? T.primary : C.surfaceAlt }]} />
                     <Text style={styles.barLabel}>{MONTH_LETTERS[i]}</Text>
                   </View>
