@@ -2,6 +2,7 @@ import { clerkMiddleware } from '@clerk/nextjs/server';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { withoutMalformedTokens } from '@/lib/malformedTokens';
 import { isInstallPath } from '@/lib/installLinks';
+import { wwwPageRedirect } from '@/lib/canonicalHost';
 
 const withClerk = clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
@@ -105,6 +106,10 @@ const withClerk = clerkMiddleware(async (auth, req) => {
 });
 
 export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  // Pages on www move to parkquest.me; the API stays on both (lib/canonicalHost.ts).
+  const toApex = wwwPageRedirect(req.headers.get('host'), req.nextUrl.pathname, req.nextUrl.search, req.method);
+  if (toApex) return NextResponse.redirect(toApex, 308);
+
   return withClerk(withoutMalformedTokens(req), event);
 }
 

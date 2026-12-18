@@ -91,3 +91,40 @@ export async function notifyAdminNewUser(alert: NewUserAlert) {
     ].join('\n'),
   });
 }
+
+interface HealthCheckAlert { label: string; detail?: string }
+
+interface HealthAlert {
+  failing: HealthCheckAlert[];
+  stillFailing: HealthCheckAlert[];
+  recovered: HealthCheckAlert[];
+}
+
+// App health alerts (lib/appHealth.ts). If email itself is what broke, this
+// can't send; admins who turned on health push alerts still get those.
+export async function notifyAdminHealth(alert: HealthAlert) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return;
+
+  const down = alert.failing.length + alert.stillFailing.length;
+  const subject = down
+    ? `ParkQuest: ${down} health check${down === 1 ? ' is' : 's are'} failing`
+    : 'ParkQuest: health checks are back to normal';
+  const list = (checks: HealthCheckAlert[]) =>
+    checks.map((c) => `- ${c.label}${c.detail ? `\n  ${c.detail}` : ''}`).join('\n');
+  const when = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
+
+  const resend = new Resend(apiKey);
+  await resend.emails.send({
+    from: 'ParkQuest <notifications@parkquest.me>',
+    to: REPORTS_EMAIL,
+    subject,
+    text: [
+      alert.failing.length ? `Failing now:\n${list(alert.failing)}\n` : null,
+      alert.stillFailing.length ? `Still failing (daily reminder):\n${list(alert.stillFailing)}\n` : null,
+      alert.recovered.length ? `Back to normal:\n${list(alert.recovered)}\n` : null,
+      `Checked ${when} Eastern.`,
+      'App health in the admin dashboard: https://parkquest.me/admin',
+    ].filter(Boolean).join('\n'),
+  });
+}

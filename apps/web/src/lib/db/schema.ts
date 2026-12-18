@@ -426,3 +426,28 @@ export const appStoreCampaignDownloads = pgTable('app_store_campaign_downloads',
   redownloads: integer('redownloads').notNull().default(0),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.report_date, t.campaign] })]);
+
+// App health (lib/appHealth.ts): the latest result of each check, written by
+// the every-10-minutes cron. fail_count is how many runs in a row it has
+// failed; alerted_at is set while an alert for the current failure is out.
+export const healthChecks = pgTable('health_checks', {
+  id: varchar('id', { length: 40 }).notNull().primaryKey(),
+  status: varchar('status', { length: 8 }).notNull(),
+  label: text('label').notNull(),
+  detail: text('detail'),
+  checked_at: timestamp('checked_at').defaultNow().notNull(),
+  status_since: timestamp('status_since').defaultNow().notNull(),
+  fail_count: integer('fail_count').notNull().default(0),
+  alerted_at: timestamp('alerted_at'),
+});
+
+export type HealthCheckRow = typeof healthChecks.$inferSelect;
+
+// Admin alert switches (lib/adminAlerts.ts), one row per admin who has
+// changed one. Push alerts only go to admins who turned them on.
+export const adminAlertSettings = pgTable('admin_alert_settings', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).notNull().primaryKey(),
+  push_signups: boolean('push_signups').notNull().default(false),
+  push_health: boolean('push_health').notNull().default(false),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
