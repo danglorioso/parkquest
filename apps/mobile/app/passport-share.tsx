@@ -418,7 +418,12 @@ function Option({ selected, disabled, label, onPress, children }: {
       accessibilityState={{ selected, disabled }}
       style={[st.optionRing, selected && st.optionRingOn, disabled && { opacity: 0.35 }]}
     >
-      <View style={st.option}>{children}</View>
+      <View style={st.option}>
+        {children}
+        {/* The faint edge drawn over the fill, not under it: under a clipped
+            fill, the cream swatch covered it unevenly at the corners. */}
+        <View style={st.optionEdge} pointerEvents="none" />
+      </View>
     </TouchableOpacity>
   );
 }
@@ -501,10 +506,14 @@ const st = StyleSheet.create({
   option: {
     width: OPTION - 8, height: OPTION - 8, borderRadius: (OPTION - 8) / 2, overflow: 'hidden',
     backgroundColor: 'rgba(255,252,242,0.09)', alignItems: 'center', justifyContent: 'center',
-    // A faint edge, so the forest swatch still shows on the olive.
+  },
+  // A faint edge, so the forest swatch still shows on the olive.
+  optionEdge: {
+    ...StyleSheet.absoluteFillObject, borderRadius: (OPTION - 8) / 2,
     borderWidth: 0.5, borderColor: 'rgba(255,252,242,0.18)',
   },
-  swatchFill: { ...StyleSheet.absoluteFillObject },
+  // Round itself, so its shape doesn't depend on the option's clip.
+  swatchFill: { ...StyleSheet.absoluteFillObject, borderRadius: (OPTION - 8) / 2 },
   dests: {
     flexDirection: 'row', justifyContent: 'center', gap: 26,
     paddingTop: 22, paddingHorizontal: 16,
