@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy Policy" effective="November 29, 2026" sections={SECTIONS}>
+    <LegalLayout title="Privacy Policy" effective="December 18, 2026" sections={SECTIONS}>
       <PolicyContent />
     </LegalLayout>
   );

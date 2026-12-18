@@ -186,6 +186,9 @@ export interface DownloadsDailyMetrics {
   redownloads: number;
   // Device dimension (iPhone, iPad, Desktop, …) → download-type split.
   byDevice: Map<string, { firstTimeDownloads: number; redownloads: number }>;
+  // Campaign (an install link's ct, lib/installLinks.ts) → split. Only
+  // downloads that came through a campaign link.
+  byCampaign: Map<string, { firstTimeDownloads: number; redownloads: number }>;
 }
 
 // Segment files are documented as CSV but delimiters have varied across
@@ -322,7 +325,7 @@ export async function fetchAnalyticsDailyMetrics(
       const isFirst = type === "first-time download";
       const isRedownload = type === "redownload";
       if (!isFirst && !isRedownload) continue;
-      const m = downloads.get(date) ?? { firstTimeDownloads: 0, redownloads: 0, byDevice: new Map() };
+      const m = downloads.get(date) ?? { firstTimeDownloads: 0, redownloads: 0, byDevice: new Map(), byCampaign: new Map() };
       const count = toCount(row["Counts"]);
       const device = row["Device"] || "Unknown";
       const d = m.byDevice.get(device) ?? { firstTimeDownloads: 0, redownloads: 0 };
@@ -334,6 +337,13 @@ export async function fetchAnalyticsDailyMetrics(
         d.redownloads += count;
       }
       m.byDevice.set(device, d);
+      const campaign = (row["Campaign"] ?? "").trim();
+      if (campaign) {
+        const c = m.byCampaign.get(campaign) ?? { firstTimeDownloads: 0, redownloads: 0 };
+        if (isFirst) c.firstTimeDownloads += count;
+        else c.redownloads += count;
+        m.byCampaign.set(campaign, c);
+      }
       downloads.set(date, m);
     }
   }

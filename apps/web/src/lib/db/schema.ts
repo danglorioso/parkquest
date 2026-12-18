@@ -406,3 +406,23 @@ export const appStoreDeviceDownloads = pgTable('app_store_device_downloads', {
 }, (t) => [primaryKey({ columns: [t.report_date, t.device] })]);
 
 export type AppStoreDeviceDownloads = typeof appStoreDeviceDownloads.$inferSelect;
+
+// Taps on the install links (lib/installLinks.ts), by day (America/New_York),
+// campaign and device (ios / android / other). Link-preview bots aren't counted.
+export const installLinkClicks = pgTable('install_link_clicks', {
+  day: date('day').notNull(),
+  campaign: varchar('campaign', { length: 40 }).notNull(),
+  device: varchar('device', { length: 16 }).notNull(),
+  clicks: integer('clicks').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.day, t.campaign, t.device] })]);
+
+// App Store downloads by campaign (the ct of an install link), from the same
+// Analytics "App Downloads" report as app_store_device_downloads. Only
+// downloads that came through a campaign link have a row.
+export const appStoreCampaignDownloads = pgTable('app_store_campaign_downloads', {
+  report_date: date('report_date').notNull(),
+  campaign: varchar('campaign', { length: 64 }).notNull(),
+  first_time_downloads: integer('first_time_downloads').notNull().default(0),
+  redownloads: integer('redownloads').notNull().default(0),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.report_date, t.campaign] })]);
