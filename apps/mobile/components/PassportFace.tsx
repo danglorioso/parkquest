@@ -443,23 +443,26 @@ export function PassportFace({
                 {name ?? 'Explorer'}
               </Text>
               <TeamStar username={username} size={20} bg={CREAM} fg={PASSPORT_COVER} />
+              {/* On the name's own line, at the right edge, so it centers on
+                  the name (Dan, Dec 18: pinned to the top of this column it
+                  sat level with the small label, in line with nothing). */}
+              {onShare && shareHidden ? (
+                <View style={st.share} />
+              ) : onShare ? (
+                <GlassButton standard={false}
+                  style={st.share}
+                  onPress={onShare}
+                  accessibilityLabel="Share passport"
+                  tintColor={SHARE_TINT}
+                  fallbackColor={SHARE_TINT}
+                  hitSlop={8} onMedia>
+                  <Ionicons name="share-outline" size={16} color={CREAM} />
+                </GlassButton>
+              ) : null}
             </View>
             {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
 
-          {onShare && shareHidden ? (
-            <View style={st.share} />
-          ) : onShare ? (
-            <GlassButton standard={false}
-              style={st.share}
-              onPress={onShare}
-              accessibilityLabel="Share passport"
-              tintColor={SHARE_TINT}
-              fallbackColor={SHARE_TINT}
-              hitSlop={8} onMedia>
-              <Ionicons name="share-outline" size={16} color={CREAM} />
-            </GlassButton>
-          ) : null}
         </View>
 
         <Animated.View style={partsStyle} pointerEvents={partsTouch}>
@@ -539,7 +542,7 @@ const st = StyleSheet.create({
   handle: { fontSize: 14, color: CREAM_SOFT },
   share: {
     width: SHARE, height: SHARE, borderRadius: SHARE / 2, overflow: 'hidden',
-    alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center',
+    marginLeft: 'auto', alignItems: 'center', justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
   stat: { gap: 2 },
