@@ -49,10 +49,16 @@ export function ParkGuideCard({ parkCode, status, tags }: {
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
-  // A tapped month shows its visitor count (Dan, Dec 5); none by default.
+  // The month whose visitor count shows: none by default (Dan, Dec 5). A
+  // tapped month stays until it's tapped again or the card is tapped off
+  // it; a slide shows each month under the finger and, on release, goes
+  // back to the tapped one or to none (Dan, Dec 18).
   const [picked, setPicked] = useState<number | null>(null);
   const pickedRef = useRef<number | null>(null);
   pickedRef.current = picked;
+  const pinnedRef = useRef<number | null>(null);
+  const scrubbingRef = useRef(false);
+  const showMonth = (i: number | null) => { pickedRef.current = i; setPicked(i); };
   const barsWidth = useRef(0);
 
   useEffect(() => {
@@ -97,37 +103,58 @@ export function ParkGuideCard({ parkCode, status, tags }: {
   const scrubTo = (x: number) => {
     const i = monthAt(x);
     if (i == null || i === pickedRef.current) return;
-    pickedRef.current = i;
-    setPicked(i);
+    showMonth(i);
     Haptics.selectionAsync();
   };
   // Scrubbing: claims the drag only once it's clearly sideways, and lets the
   // page scroll when it's clearly up or down (same recipe as GlassScrubTabs).
-  // Lifting the finger keeps the last month shown, as a tap does.
+  // Lifting the finger goes back to the tapped month, or to none.
   const scrub = Gesture.Pan()
     .runOnJS(true)
     .activeOffsetX([-10, 10])
     .failOffsetY([-10, 10])
-    .onStart(e => scrubTo(e.x))
-    .onUpdate(e => scrubTo(e.x));
-  // A tap (no slide) picks that month, or clears it if it's already picked.
+    .onStart(e => { scrubbingRef.current = true; scrubTo(e.x); })
+    .onUpdate(e => scrubTo(e.x))
+    // Only a slide that started puts the month back: a tap also ends this
+    // gesture (as failed), and must keep the month it just picked.
+    .onFinalize(() => {
+      if (!scrubbingRef.current) return;
+      scrubbingRef.current = false;
+      showMonth(pinnedRef.current);
+    });
+  // A tap (no slide) pins that month, or unpins it if it's already pinned.
   const tap = Gesture.Tap()
     .runOnJS(true)
     .onEnd(e => {
       const i = monthAt(e.x);
       if (i == null) return;
-      setPicked(p => (p === i ? null : i));
+      pinnedRef.current = pinnedRef.current === i ? null : i;
+      showMonth(pinnedRef.current);
       Haptics.selectionAsync();
     });
+  // A tap anywhere else on the card unpins the month. It waits for the
+  // bars' own gestures to fail, and a finger that moves (scrolling the
+  // page) isn't a tap.
+  const cardTap = Gesture.Tap()
+    .runOnJS(true)
+    .enabled(picked != null)
+    .maxDistance(10)
+    .onEnd(() => { pinnedRef.current = null; showMonth(null); });
+  scrub.blocksExternalGesture(cardTap);
+  tap.blocksExternalGesture(cardTap);
   const barsGesture = Gesture.Exclusive(scrub, tap);
   // VoiceOver: the chart is one adjustable control; swipe up or down to move a month.
-  const step = (d: 1 | -1) => setPicked(p => Math.min(11, Math.max(0, (p ?? now) + d)));
+  const step = (d: 1 | -1) => {
+    pinnedRef.current = Math.min(11, Math.max(0, (pickedRef.current ?? now) + d));
+    showMonth(pinnedRef.current);
+  };
 
   const yearsLine = visitation?.years.length
     ? (visitation.years.length > 1 ? `${visitation.years[0]}–${visitation.years[visitation.years.length - 1]}` : String(visitation.years[0]))
     : '';
 
   return (
+    <GestureDetector gesture={cardTap}>
     <View style={styles.card}>
       {match && (
         <Text style={styles.match}>
@@ -189,6 +216,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
         </View>
       )}
     </View>
+    </GestureDetector>
   );
 }
 

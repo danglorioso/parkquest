@@ -37,7 +37,12 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
   const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
+  // The month whose visitor count shows. A clicked month stays until it's
+  // clicked again or the card is clicked off it; a drag shows each month
+  // under the pointer and, on release, goes back to the clicked one or to
+  // none (Dan, Dec 18).
   const [picked, setPicked] = useState<number | null>(null);
+  const pinned = useRef<number | null>(null);
   const barsRef = useRef<HTMLDivElement>(null);
   // The drag in progress: it scrubs once it has moved sideways, and the
   // click that ends a scrub is ignored so it doesn't toggle the month off.
@@ -46,6 +51,7 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
 
   useEffect(() => {
     let cancelled = false;
+    pinned.current = null;
     setPicked(null);
     if (!visitationCache.has(parkCode)) {
       fetch(`/api/parks/${parkCode}/visitation`)
@@ -94,11 +100,20 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
   const endDrag = (e: React.PointerEvent) => {
     if (drag.current?.id !== e.pointerId) return;
     skipClick.current = drag.current.moved;
+    if (drag.current.moved) setPicked(pinned.current);
     drag.current = null;
   };
 
   const guide = (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div
+      style={{ display: "flex", flexDirection: "column", gap: 10 }}
+      // A click anywhere else on the card unpins the month.
+      onClick={(e) => {
+        if (pinned.current == null || barsRef.current?.contains(e.target as Node)) return;
+        pinned.current = null;
+        setPicked(null);
+      }}
+    >
       {match && (
         <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
           <span style={{ fontSize: compact ? 19 : 22, fontWeight: 800, letterSpacing: -0.4, color: "var(--visited)" }}>{match.pct}%</span>
@@ -146,7 +161,8 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
                   key={i}
                   onClick={() => {
                     if (skipClick.current) { skipClick.current = false; return; }
-                    setPicked(p => (p === i ? null : i));
+                    pinned.current = pinned.current === i ? null : i;
+                    setPicked(pinned.current);
                   }}
                   aria-label={`${MONTHS[i]}, about ${v.toLocaleString()} visitors`}
                   aria-pressed={isPicked}
