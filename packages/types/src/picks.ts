@@ -10,7 +10,9 @@ import type { Collection } from './collections';
 //   them, then in season, then on your bucket list.
 // - Without (no journal history, none picked): in season first, then the
 //   parks that turn up in the most collections.
-// Ties change from day to day, so the row isn't the same every visit.
+// The row changes every day (Dan, Dec 18): the best 15 by that ranking are
+// drawn from with a seed of the date, each weighted by its score, so the
+// closest fits still come up most and the row holds still for the day.
 
 export interface PickPark {
   park_code: string;
@@ -30,6 +32,8 @@ export interface ParkPick<P extends PickPark = PickPark> {
 }
 
 const MAX_PICKS = 5;
+// How many of the best fits the day's five are drawn from.
+const POOL = 15;
 const WINTER_MONTHS = new Set([10, 11, 0, 1]);
 
 function hash(s: string) {
@@ -81,7 +85,13 @@ export function pickParks<P extends PickPark>({
     .filter(s => s.keep)
     .sort((a, b) => b.score - a.score || a.tie - b.tie);
 
-  return scored.slice(0, MAX_PICKS).map(s => ({ park: s.p, why: s.why, season: s.season }));
+  // A weighted draw without replacement (Efraimidis–Spirakis): each park's key
+  // is ln(u) / weight, with u from the day's hash, and the five highest win.
+  const drawn = scored.slice(0, POOL)
+    .map(s => ({ s, key: Math.log((s.tie + 1) / 4294967297) / Math.max(s.score, 1) }))
+    .sort((a, b) => b.key - a.key);
+
+  return drawn.slice(0, MAX_PICKS).map(({ s }) => ({ park: s.p, why: s.why, season: s.season }));
 }
 
 /** The first sentence of a park's description, for the card. */
