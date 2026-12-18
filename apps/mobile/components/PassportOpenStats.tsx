@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   FoilText, PASSPORT_INK, PassportMrz, PassportTicks,
   type PassportFaceParts, type PassportFaceStat, type PassportStatsRect,
@@ -153,7 +152,7 @@ export interface PassportOpenStamp {
 
 export function PassportOpenStats({
   progress, closed, top, left, width, minHeight, stats, ticksFilled, small, stamps,
-  mrzLine1, mrzLine2, onScrollDown, onHeight,
+  mrzLine1, mrzLine2, onHeight,
 }: {
   /** The You page's open value: 0 closed, 1 open. */
   progress: Animated.Value;
@@ -174,7 +173,6 @@ export function PassportOpenStats({
   stamps: PassportOpenStamp[];
   mrzLine1: string;
   mrzLine2: string;
-  onScrollDown: () => void;
   onHeight?: (h: number) => void;
 }) {
   const rootRef = useRef<View>(null);
@@ -292,12 +290,8 @@ export function PassportOpenStats({
       <Mover progress={progress} from={closed?.mrz} to={open.mrz} dip={MRZ_DIP} nodeRef={refs.mrz}>
         <View pointerEvents="none"><PassportMrz line1={mrzLine1} line2={mrzLine2} /></View>
       </Mover>
-
-      <Arrive progress={progress} style={st.arrowWrap}>
-        <TouchableOpacity onPress={onScrollDown} hitSlop={12} activeOpacity={0.6} accessibilityLabel="See your stats">
-          <Ionicons name="chevron-down" size={30} color={PASSPORT_INK.soft} />
-        </TouchableOpacity>
-      </Arrive>
+      {/* No arrow under the MRZ: Your stats peeks up below it as a sheet,
+          with its own grabber (Dan, Dec 18). */}
     </View>
   );
 }
@@ -328,5 +322,4 @@ const st = StyleSheet.create({
   valueSmall: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5, color: '#000' },
   stampPark: { fontSize: 17, fontWeight: '700', color: PASSPORT_INK.cream, marginTop: 4, letterSpacing: -0.2 },
   stampDate: { fontSize: 13, color: PASSPORT_INK.soft, marginTop: 1 },
-  arrowWrap: { alignItems: 'center', paddingTop: 4, paddingBottom: 8 },
 });

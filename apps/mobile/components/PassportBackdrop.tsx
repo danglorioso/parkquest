@@ -117,6 +117,13 @@ export function usePassportCardRect() {
 }
 // Gap between the card block's bottom and the stats sheet below it.
 const CARD_GAP_BELOW = 20;
+// Your stats is a sheet under the open cover (Dan, Dec 18): its rounded top
+// overlaps the green by its corner radius, and at rest it peeks this far
+// above the tab bar, so there's no screen of empty green before it and it
+// reads as something to pull up. (When the cover's own content is taller,
+// the sheet simply follows it.)
+const SHEET_R = 28;
+const SHEET_PEEK = 96;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
 // Tall enough to cover the hero at its resting height on any device
@@ -541,7 +548,7 @@ export function PassportBackdrop({
 
   // The arrow: Your stats up under the compact bar.
   const scrollToStats = useCallback(() => {
-    scrollRef.current?.scrollTo({ y: Math.max(0, heroLaidH - insets.top - compactH), animated: true });
+    scrollRef.current?.scrollTo({ y: Math.max(0, heroLaidH - SHEET_R - insets.top - compactH), animated: true });
   }, [heroLaidH, insets.top, compactH]);
 
   // The band's microprint, personal to the holder:
@@ -619,8 +626,12 @@ export function PassportBackdrop({
         <View
           style={[st.hero, {
             marginTop: -insets.top, backgroundColor: PASSPORT_COVER,
-            // The open page fills the screen; the sheet starts at its bottom.
-            minHeight: Math.max(insets.top + winH, openH ? blockTopRest + openH + tabBarSpace : 0),
+            // The sheet's top at SHEET_PEEK above the tab bar, or just below
+            // the cover's content when that's taller.
+            minHeight: Math.max(
+              insets.top + winH - tabBarSpace - SHEET_PEEK + SHEET_R,
+              openH ? blockTopRest + openH + CARD_GAP_BELOW + SHEET_R : 0,
+            ),
           }]}
           onLayout={e => setHeroLaidH(e.nativeEvent.layout.height)}
         >
@@ -703,14 +714,13 @@ export function PassportBackdrop({
             top={blockTopRest}
             left={card.left}
             width={card.w}
-            minHeight={Math.max(0, winH - tabBarSpace - holeTop)}
+            minHeight={Math.max(0, winH - tabBarSpace - SHEET_PEEK - CARD_GAP_BELOW - holeTop)}
             stats={faceStats}
             ticksFilled={badgesLoaded ? stats.parksVisited : 0}
             small={opened.small}
             stamps={opened.stamps}
             mrzLine1={mrzLine1}
             mrzLine2={mrzLine2}
-            onScrollDown={scrollToStats}
             onHeight={setOpenH}
           />
 
@@ -722,6 +732,7 @@ export function PassportBackdrop({
             // Always at least a screen tall so the sheet, not the raw
             // backdrop, is what's under short stats.
             minHeight: SCREEN_H,
+            marginTop: -SHEET_R,
             paddingBottom: tabBarSpace + 24,
             // iPad: the stats are a centered column.
             paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2) + H_PAD,
@@ -750,6 +761,17 @@ export function PassportBackdrop({
               strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
             />
           </Svg>
+          {/* A sheet's grabber; tapping it brings the stats up. */}
+          <TouchableOpacity
+            onPress={scrollToStats}
+            activeOpacity={0.6}
+            hitSlop={{ top: 10, bottom: 10, left: 30, right: 30 }}
+            style={st.grabberHit}
+            accessibilityRole="button"
+            accessibilityLabel="See your stats"
+          >
+            <View style={[st.grabber, { backgroundColor: isDark ? 'rgba(232,220,192,0.3)' : 'rgba(58,46,28,0.22)' }]} />
+          </TouchableOpacity>
 
           <Text style={st.sectionTitle}>Your stats</Text>
           {parksLoading ? (
@@ -865,9 +887,15 @@ const st = StyleSheet.create({
   // own background, as on every other page.
   paper: { backgroundColor: C.bg },
   // Square at the top: it's the page meeting the cover at the binding.
-  sheet: { overflow: 'hidden', backgroundColor: C.bg },
+  sheet: {
+    overflow: 'hidden', backgroundColor: C.bg,
+    borderTopLeftRadius: SHEET_R, borderTopRightRadius: SHEET_R, borderCurve: 'continuous',
+  },
+  grabberHit: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center', paddingVertical: 2 },
+  grabber: { width: 36, height: 5, borderRadius: 2.5 },
   fold: { position: 'absolute', top: 0, left: 0, right: 0, height: 22 },
-  stitches: { position: 'absolute', top: 11, left: 0 },
+  // Under the grabber.
+  stitches: { position: 'absolute', top: 22, left: 0 },
   pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 30, paddingBottom: 12 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 38, paddingBottom: 12 },
 });
