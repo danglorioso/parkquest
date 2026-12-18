@@ -2,6 +2,8 @@
 
 Ideas the owner wants remembered, outside the current v3 redesign scope. Add to this list over time.
 
+Items picked for 2.2, the first release after the v3 redesign is live, move to [`../v2.2-plan.md`](../v2.2-plan.md).
+
 ## Recent decisions folded into the v3 redesign
 
 - **Easy access to past trips / journal** (Nov 26, 2026):
