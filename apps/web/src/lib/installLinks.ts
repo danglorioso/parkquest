@@ -23,19 +23,17 @@ export const APP_STORE_ID = '6778208311';
 /**
  * App Store Connect's provider token (pt), from Apps › ParkQuest › Analytics
  * › Campaigns › Generate campaign link. It isn't a secret: it's printed in
- * every campaign link. Until it's set, Apple ignores the campaign and these
- * installs count as plain web referrals; the click counts still work.
+ * every campaign link. Without it Apple ignores the campaign (ct).
  */
-export const APP_STORE_PROVIDER_TOKEN: string = '';
+export const APP_STORE_PROVIDER_TOKEN = '128064591';
 
 export function isInstallPath(pathname: string) {
   return Object.hasOwn(INSTALL_LINKS, pathname.slice(1));
 }
 
 export function appStoreCampaignUrl(campaign: string) {
-  const q = new URLSearchParams();
-  if (APP_STORE_PROVIDER_TOKEN) q.set('pt', APP_STORE_PROVIDER_TOKEN);
-  q.set('ct', campaign);
-  q.set('mt', '8');
-  return `https://apps.apple.com/us/app/parkquest-national-park-log/id${APP_STORE_ID}?${q}`;
+  // Same shape as App Store Connect's campaign link generator. No country in
+  // the path, so each person lands in their own storefront.
+  const q = new URLSearchParams({ pt: APP_STORE_PROVIDER_TOKEN, ct: campaign, mt: '8' });
+  return `https://apps.apple.com/app/apple-store/id${APP_STORE_ID}?${q}`;
 }
