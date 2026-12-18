@@ -12,7 +12,7 @@ function topoPattern(color: string, opacity: number): string {
 }
 
 export default function PrivacyPage() {
-  const EFFECTIVE_DATE = "November 29, 2026";
+  const EFFECTIVE_DATE = "December 18, 2026";
 
   return (
     <div style={{ minHeight: "100dvh", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
