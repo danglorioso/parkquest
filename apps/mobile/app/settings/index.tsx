@@ -43,14 +43,16 @@ export default function SettingsHub() {
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
   // A fast fling back up stops at the top instead of rubber-banding past it
-  // (Dan, Dec 11): bounce is off in the top half of the scroll, where the
-  // sheet's own drag-down takes over, and on in the bottom half.
-  const [bounces, setBounces] = useState(false);
-  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    const next = contentOffset.y > (contentSize.height - layoutMeasurement.height) / 2;
-    setBounces(b => (b === next ? b : next));
+  // (Dan, Dec 11), so bounce is off while an upward fling coasts. Everywhere
+  // else it stays on: the sheet only takes over a drag down at the top (swipe
+  // down to close) when the list can pull past its top edge, so bounce off at
+  // rest made Settings impossible to swipe closed (Dan, Dec 18).
+  const [bounces, setBounces] = useState(true);
+  const onScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, targetContentOffset } = e.nativeEvent;
+    if (targetContentOffset && targetContentOffset.y < contentOffset.y) setBounces(false);
   }, []);
+  const bounceAgain = useCallback(() => setBounces(true), []);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
 
@@ -96,8 +98,9 @@ export default function SettingsHub() {
         contentContainerStyle={settingsStyles.content}
         showsVerticalScrollIndicator={false}
         bounces={bounces}
-        onScroll={onScroll}
-        scrollEventThrottle={32}
+        onScrollEndDrag={onScrollEndDrag}
+        onMomentumScrollEnd={bounceAgain}
+        onScrollBeginDrag={bounceAgain}
       >
         <SettingsTop title="Settings" />
         <View style={settingsStyles.body}>
