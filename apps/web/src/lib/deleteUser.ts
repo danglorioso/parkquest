@@ -20,6 +20,7 @@ import {
   blocks,
   feedback,
   reports,
+  adminAlertSettings,
 } from '@/lib/db/schema';
 import { deleteAllR2PhotosForUser } from '@/lib/photoCleanup';
 
@@ -77,6 +78,7 @@ export async function deleteUserData(userId: string) {
     db.delete(userInterests).where(eq(userInterests.clerk_user_id, userId)),
     db.delete(userPreferences).where(eq(userPreferences.clerk_user_id, userId)),
     db.delete(visitDrafts).where(eq(visitDrafts.clerk_user_id, userId)),
+    db.delete(adminAlertSettings).where(eq(adminAlertSettings.clerk_user_id, userId)),
     db.delete(blocks).where(
       or(eq(blocks.blocker_id, userId), eq(blocks.blocked_id, userId))
     ),
