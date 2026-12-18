@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Group, Pill, Row, RowText } from "@/components/settings/kit";
 import { pauseDraftSync } from "@/lib/drafts.client";
+import { forgetWebPush } from "@/lib/webPush.client";
 
 // Settings › Sign-in & security on the web (v3 redesign, session 38), the
 // app's app/settings/security.tsx: Ways to sign in (Apple, Google, Password:
@@ -200,7 +201,7 @@ export function SignInSecurity() {
       </Group>
 
       <Group title="Account" note="Deleting your account removes your profile, visits, photos, posts, comments, friends and badges. It can't be undone.">
-        <Row label="Sign out" chevron={false} onClick={() => signOut({ redirectUrl: "/" })} />
+        <Row label="Sign out" chevron={false} onClick={async () => { await forgetWebPush(); await signOut({ redirectUrl: "/" }); }} />
         <Row label="Delete account…" tone="danger" chevron={false} onClick={() => setDeleteOpen(true)} />
       </Group>
 

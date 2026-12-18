@@ -38,3 +38,20 @@ self.addEventListener("notificationclick", (event) => {
       })
   );
 });
+
+// The browser replaced this subscription (expired or rotated keys): save the
+// new one. This only works while the sign-in cookie is still good; if it
+// isn't, the site saves it again on the next visit (syncWebPush).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil((async () => {
+    const options = event.oldSubscription && event.oldSubscription.options;
+    const sub = event.newSubscription || (options ? await self.registration.pushManager.subscribe(options) : null);
+    if (!sub) return;
+    await fetch("/api/push-subscriptions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(sub.toJSON()),
+    });
+  })().catch(() => {}));
+});

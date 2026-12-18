@@ -23,7 +23,7 @@ import { SignInSecurity } from "@/components/settings/SignInSecurity";
 import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from "@/lib/settings";
 import { interestList, loadInterests, openInterestsDialog, type InterestsState } from "@/lib/interests.client";
-import { browserPushState, enableWebPush, type BrowserPush } from "@/lib/webPush.client";
+import { browserPushState, enableWebPush, forgetWebPush, type BrowserPush } from "@/lib/webPush.client";
 
 // Settings on the web (v3 redesign, session 38): the app's Settings sheet as
 // a full page. The app's hub groups are the left column (Appearance; Profile
@@ -470,7 +470,7 @@ function HelpSection() {
         <Row icon={<Heart size={18} color="var(--ink-soft)" />} label="Privacy" onClick={() => router.push("/privacy")} />
       </Group>
       <p style={{ fontSize: 13.5, color: "var(--ink-mute)", margin: "0 4px" }}>
-        ParkQuest on the web · <button type="button" onClick={() => signOut({ redirectUrl: "/" })} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, color: "var(--primary)" }}>Sign out</button>
+        ParkQuest on the web · <button type="button" onClick={async () => { await forgetWebPush(); await signOut({ redirectUrl: "/" }); }} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, color: "var(--primary)" }}>Sign out</button>
       </p>
       <p style={{ fontSize: 13.5, color: "var(--ink-mute)", margin: "10px 4px 0" }}>
         Get the iPhone app: <Link href="/download" style={{ color: "var(--primary)", fontWeight: 600 }}>parkquest.me/download</Link> <ChevronRight size={12} style={{ verticalAlign: "middle" }} />

@@ -95,7 +95,8 @@ export async function sendPushToUser(
             JSON.stringify(payload)
           );
         } catch (err: unknown) {
-          if ((err as { statusCode?: number }).statusCode === 410) {
+          // Gone: unsubscribed, expired, or let go at sign-out.
+          if ([404, 410].includes((err as { statusCode?: number }).statusCode ?? 0)) {
             await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, sub.endpoint)).catch(() => {});
           }
         }
@@ -138,7 +139,8 @@ export async function sendPushToUsers(allRecipientIds: string[], payload: PushPa
             JSON.stringify(payload)
           );
         } catch (err: unknown) {
-          if ((err as { statusCode?: number }).statusCode === 410) {
+          // Gone: unsubscribed, expired, or let go at sign-out.
+          if ([404, 410].includes((err as { statusCode?: number }).statusCode ?? 0)) {
             await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, sub.endpoint)).catch(() => {});
           }
         }

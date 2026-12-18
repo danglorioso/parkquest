@@ -15,6 +15,7 @@ import { InterestsDialogHost } from "@/components/explore/InterestsDialog";
 import { openInterestsDialog } from "@/lib/interests.client";
 import { NotificationCenter } from "@/components/desktop/NotificationCenter";
 import { PushPermissionPrompt } from "@/components/desktop/PushPermissionPrompt";
+import { forgetWebPush, syncWebPush } from "@/lib/webPush.client";
 import EditProfileDialog from "@/components/EditProfileDialog";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { hasNearBadge, rememberNearBadge } from "@/lib/nearBadge.client";
@@ -173,7 +174,7 @@ export function AccountMenu({ onEditAccount }: { onEditAccount: () => void }) {
             <ShieldCheck /> Admin
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem variant="destructive" onSelect={() => signOut(() => router.push("/"))}>
+        <DropdownMenuItem variant="destructive" onSelect={async () => { await forgetWebPush(); await signOut(() => router.push("/")); }}>
           <LogOut /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -592,6 +593,17 @@ export function DesktopShell({
     }
   }, []);
 
+  // Web push follows whoever is signed in: on sign-in this browser's
+  // subscription is (re)saved to the account; after any sign-out (the
+  // buttons, a session ended elsewhere, a deleted account) the browser lets
+  // it go, so the last account's pushes stop arriving here.
+  const pushUid = useRef<string | null>(null);
+  useEffect(() => {
+    if (uid) void syncWebPush(uid);
+    else if (pushUid.current) void forgetWebPush();
+    pushUid.current = uid;
+  }, [uid]);
+
   useEffect(() => {
     if (!uid) return;
     // Journal: every logged visit (the Journal page lists them all).
@@ -623,7 +635,7 @@ export function DesktopShell({
       className="flex flex-col md:flex-row md:h-screen md:overflow-hidden"
       style={{ background: "var(--bg)", minHeight: "100dvh" }}
     >
-      <PushPermissionPrompt />
+      <PushPermissionPrompt signedIn={!!uid} />
       <EditProfileDialog
         open={editOpen}
         onOpenChange={setEditOpen}
