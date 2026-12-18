@@ -27,7 +27,9 @@ import { parkColor } from '@/lib/parkColors';
 // with context, season and time of day (lib/greeting.ts), the bell and your
 // avatar, then one card: "You're in {park}" while you're in a National Park,
 // otherwise the Sixty-Four. ("Just back" and "Trip soon" come once there's trip
-// data to build them from.)
+// data to build them from.) Until your parks and visits load, the greeting,
+// the count, "to go" and the dots are a pulsing skeleton, as on the web, so
+// the card never says 0 first.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
@@ -71,13 +73,52 @@ function miles(lat1: number, lng1: number, lat2: number, lng2: number) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+// ── Skeleton ──────────────────────────────────────────────────────────────────
+
+// One pulse for every bone, like the web's animate-pulse (opacity 1 → 0.5 →
+// 1 over 2s). Back at 1 once it stops.
+function usePulse(on: boolean) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!on) return;
+    const half = { duration: 1000, easing: Easing.bezier(0.4, 0, 0.6, 1), useNativeDriver: true };
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.5, ...half }),
+      Animated.timing(pulse, { toValue: 1, ...half }),
+    ]));
+    loop.start();
+    return () => { loop.stop(); pulse.setValue(1); };
+  }, [on, pulse]);
+  return pulse;
+}
+
+// A loading block shaped like what it stands in for. Only mounted while
+// loading, so the real content never sits under the pulse. The color is on
+// the inner View, outside the animated style.
+function Bone({ w, h, r = 8, pulse, style }: {
+  w: number | `${number}%`;
+  h: number;
+  r?: number;
+  pulse: Animated.Value;
+  style?: object;
+}) {
+  return (
+    <Animated.View style={[{ width: w, height: h, opacity: pulse }, style]} pointerEvents="none">
+      <View style={[StyleSheet.absoluteFill, { borderRadius: r, backgroundColor: C.surfaceAlt }]} />
+    </Animated.View>
+  );
+}
+
 // ── The Sixty-Four ────────────────────────────────────────────────────────────
 
-function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpenStamp }: {
+function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse, onPress, onOpenStamp }: {
   nationalParks: ExplorePark[];
   visited: Set<string>;
   bucket: Set<string>;
   areasLogged: number;
+  /** Parks and your visits are in; until then the card is a skeleton. */
+  loaded: boolean;
+  pulse: Animated.Value;
   onPress: () => void;
   /** A park's dot opens its stamp (Dan, Dec 5). The count and "to go" open
    *  You; the rest of the card does nothing (Dan, Dec 11). */
@@ -130,7 +171,9 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
     <View style={styles.sixty}>
       <View style={styles.sixtyTop}>
         <Text style={styles.sixtyLabel}>The Sixty-Four</Text>
-        {total - count > 0 && (
+        {!loaded ? (
+          <Bone w={72} h={15} r={6} pulse={pulse} />
+        ) : total - count > 0 && (
           <TouchableOpacity onPress={onPress} activeOpacity={0.6} hitSlop={8} accessibilityRole="button">
             <Text style={styles.toGo}>{total - count} to go</Text>
           </TouchableOpacity>
@@ -139,15 +182,32 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
       <TouchableOpacity
         style={styles.sixtyCount}
         onPress={onPress}
+        disabled={!loaded}
         activeOpacity={0.6}
         accessibilityRole="button"
-        accessibilityLabel={`${count} of ${total} National Parks`}
+        accessibilityLabel={loaded ? `${count} of ${total} National Parks` : 'Loading your National Parks'}
       >
-        <Text style={styles.bigNum}>{count}</Text>
+        {loaded
+          ? <Text style={styles.bigNum}>{count}</Text>
+          // An unseen two-digit number keeps the line box and the baseline
+          // "of 64" sits on, so nothing moves when the count arrives.
+          : (
+            <View>
+              <Text style={[styles.bigNum, styles.bigNumHidden]}>00</Text>
+              <Bone w="100%" h={46} r={14} pulse={pulse} style={styles.bigNumBone} />
+            </View>
+          )}
         <Text style={styles.bigOf}>of {total} National Parks</Text>
       </TouchableOpacity>
       <View style={styles.dots}>
-        {nationalParks.slice(0, 64).map((p, i) => {
+        {!loaded && (
+          <Animated.View style={[styles.dots, styles.dotsSkeleton, { opacity: pulse }]} pointerEvents="none">
+            {Array.from({ length: 64 }, (_, i) => (
+              <View key={i} style={{ width: dot, height: dot, borderRadius: dot / 2, borderWidth: 1.2, borderColor: C.hairline }} />
+            ))}
+          </Animated.View>
+        )}
+        {loaded && nationalParks.slice(0, 64).map((p, i) => {
           const v = visited.has(p.park_code);
           const bk = !v && bucket.has(p.park_code);
           const dotStyle = [
@@ -191,7 +251,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, onPress, onOpe
       </View>
       <View style={styles.sixtyFoot}>
         {/* No "+ 0" (Dan, Dec 5); the empty View keeps What counts? on the right. */}
-        {areasLogged > 0
+        {loaded && areasLogged > 0
           ? <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
           : <View />}
         <TouchableOpacity
@@ -459,6 +519,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
     ? [greeting.slice(0, badgeAt), milestone, greeting.slice(badgeAt + milestone.length)] as const
     : null;
   const goYou = () => router.navigate('/(tabs)/profile' as never);
+  const pulse = usePulse(!loaded || !greeting);
 
   return (
     <View style={styles.wrap}>
@@ -481,9 +542,13 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
           {greetingParts ? (
             <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
           ) : (
-            <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {greeting ?? ' '}
-            </Text>
+            <View>
+              <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {greeting ?? ' '}
+              </Text>
+              {/* Over the empty line, which keeps its height for the greeting. */}
+              {!greeting && <Bone w="70%" h={30} r={10} pulse={pulse} style={styles.greetingBone} />}
+            </View>
           )}
         </View>
       </View>
@@ -525,6 +590,8 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
             visited={visited}
             bucket={bucket}
             areasLogged={areasLogged}
+            loaded={loaded}
+            pulse={pulse}
             onPress={goYou}
             onOpenStamp={setStampPark}
           />
@@ -550,6 +617,8 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },
   greetingMeasure: { position: 'absolute', top: 0, left: 0, width: 2000, opacity: 0 },
+  // Centered on the greeting's 35pt line, below its 9pt top margin.
+  greetingBone: { position: 'absolute', left: 0, top: 9 + (35 - 30) / 2 },
   bell: {
     width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
     borderWidth: 0.5, borderColor: C.hairline,
@@ -571,9 +640,12 @@ const styles = StyleSheet.create({
   // Only as wide as its text: it's the tap target for You.
   sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'flex-start' },
   bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
+  bigNumHidden: { color: 'transparent' },
+  bigNumBone: { position: 'absolute', left: 0, top: 5 },
   bigOf: { fontSize: 17, color: C.inkSoft },
   dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   dotRing: { position: 'absolute' },
+  dotsSkeleton: { width: '100%' },
   sixtyFoot: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 13, paddingBottom: 15,

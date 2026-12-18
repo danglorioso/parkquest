@@ -623,6 +623,10 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const [parks,   setParks]   = useState<Park[]>([]);
   const [visits,  setVisits]  = useState<Visit[]>([]);
+  // The first load has finished, visits included. The offline cache can paint
+  // the parks (and clear loading) before visits arrive, and Explore's top
+  // card would say 0 of 64 until they did.
+  const [firstLoadDone, setFirstLoadDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState(false);
   const [query,   setQuery]   = useState('');
@@ -749,6 +753,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       }
     }
     setLoading(false);
+    setFirstLoadDone(true);
   }, [getToken, isOnline]);
 
   const loadDataRef = useRef(loadData);
@@ -940,7 +945,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           <ExploreTop
             parks={parks}
             visits={visits}
-            loaded={!loading}
+            loaded={firstLoadDone}
             userLocation={userLocation}
             onHeaderHeight={exploreRail ? (h => { if (h !== railTop) setRailTop(h); }) : undefined}
           />
