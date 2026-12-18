@@ -13,6 +13,7 @@ import {
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
+import { AppHealthPanel } from '@/components/admin/AppHealth';
 
 // The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
 // data (/api/admin/dashboard) and words. The range control drives every
@@ -57,7 +58,9 @@ export default function Dashboard() {
           <TopTiles d={d} go={go} />
           <ActiveMembers d={d} />
           <NeedsAttention d={d} go={go} />
+          <AppHealthPanel />
           <Funnel d={d} />
+          <InstallLinks d={d} />
 
           <Text style={st.sectionTitle}>Engagement</Text>
           <TileGrid>
@@ -176,6 +179,36 @@ function NeedsAttention({ d, go }: { d: AdminDashboard; go: (href: string) => vo
               {c.detail && c.status !== 'ok' && <Text style={st.rowMeta}>{c.detail}</Text>}
             </View>
             {href && <Chevron />}
+          </Row>
+        );
+      })}
+    </Panel>
+  );
+}
+
+function InstallLinks({ d }: { d: AdminDashboard }) {
+  return (
+    <Panel
+      flush
+      title="Install links"
+      sub="Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."
+    >
+      {d.installLinks.map((r, i) => {
+        const taps = r.taps.ios + r.taps.android + r.taps.other;
+        return (
+          <Row key={r.campaign} first={i === 0}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={st.rowTitle} numberOfLines={1}>{r.word ? `parkquest.me/${r.word}` : r.campaign}</Text>
+              <Text style={st.rowMeta} numberOfLines={1}>{r.where}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end', minWidth: 64 }}>
+              <Text style={[st.rowTitle, { fontVariant: ['tabular-nums'] }]}>{fmt(taps)}</Text>
+              <Text style={[st.rowMeta, { marginTop: 0 }]}>{taps === 1 ? 'tap' : 'taps'}{taps > 0 ? ` · ${fmt(r.taps.ios)} iPhone` : ''}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end', minWidth: 72 }}>
+              <Text style={[st.rowTitle, { fontVariant: ['tabular-nums'] }]}>{fmt(r.downloads)}</Text>
+              <Text style={[st.rowMeta, { marginTop: 0 }]}>{r.downloads === 1 ? 'download' : 'downloads'}</Text>
+            </View>
           </Row>
         );
       })}

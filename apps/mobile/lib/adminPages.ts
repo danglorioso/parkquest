@@ -95,7 +95,25 @@ export interface AdminDashboard {
   calendar: { day: string; count: number }[];
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
+  installLinks: InstallLinkRow[];
 }
+
+export interface InstallLinkRow {
+  /** parkquest.me/<word>, or null for an App Store campaign that isn't one of our links. */
+  word: string | null;
+  where: string;
+  campaign: string;
+  taps: { ios: number; android: number; other: number };
+  /** First-time App Store downloads through this campaign, about 2 days late. */
+  downloads: number;
+}
+
+// ── App health (apps/web/src/lib/appHealth.ts) ───────────────────────────────
+
+export type HealthStatus = 'ok' | 'warn' | 'bad';
+export interface HealthCheck { id: string; status: HealthStatus; label: string; detail?: string; since: string; checkedAt: string }
+export interface AppHealth { checks: HealthCheck[]; lastRunAt: string | null }
+export interface AdminAlertSettings { push_signups: boolean; push_health: boolean }
 
 // ── Activity ─────────────────────────────────────────────────────────────────
 
@@ -321,6 +339,19 @@ export interface ReportsSummary {
 
 export const getAdminDashboard = (token: string, range: AdminRange) =>
   req<AdminDashboard>(`/api/admin/dashboard?range=${range}`, token);
+
+/** The latest automatic run (every 10 minutes). */
+export const getAdminHealth = (token: string) => req<AppHealth>('/api/admin/health', token);
+/** Runs every check now. */
+export const runAdminHealth = (token: string) => req<AppHealth>('/api/admin/health', token, { method: 'POST' });
+
+export const getAdminAlerts = (token: string) => req<AdminAlertSettings>('/api/admin/alerts', token);
+export const setAdminAlerts = (token: string, patch: Partial<AdminAlertSettings>) =>
+  req<AdminAlertSettings>('/api/admin/alerts', token, { method: 'PUT', body: JSON.stringify(patch) });
+
+/** Sends a real test email to the signed-in admin's own address. */
+export const sendAdminTestEmail = (token: string) =>
+  req<{ sent: boolean; to: string }>('/api/admin/email-health', token, { method: 'POST' });
 
 interface Sections {
   activity: ActivityPage;

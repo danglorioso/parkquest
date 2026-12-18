@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { ACTIVE_EVENTS } from '@/lib/activeEvents';
 import { ADMIN_RANGES, type AdminRange } from '@/lib/adminRange';
 import { getNeonUsage } from '@/lib/neonUsage';
+import { INSTALL_LINKS } from '@/lib/installLinks';
 
 export { parseAdminRange, type AdminRange } from '@/lib/adminRange';
 
@@ -42,6 +43,16 @@ export interface SeriesPoint {
 export type CheckStatus = 'ok' | 'warn' | 'bad';
 export interface AttentionCheck { id: string; status: CheckStatus; label: string; detail?: string; href?: string }
 
+export interface InstallLinkRow {
+  /** parkquest.me/<word>, or null for an App Store campaign that isn't one of our links. */
+  word: string | null;
+  where: string;
+  campaign: string;
+  taps: { ios: number; android: number; other: number };
+  /** First-time App Store downloads through this campaign. Apple reports them about 2 days late. */
+  downloads: number;
+}
+
 export interface AdminDashboard {
   range: AdminRange;
   rangeLabel: string;
@@ -68,6 +79,7 @@ export interface AdminDashboard {
   calendar: { day: string; count: number }[];
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
+  installLinks: InstallLinkRow[];
 }
 
 export interface LatestEvent {
@@ -147,7 +159,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
 
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
-    funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon,
+    funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
   ] = await Promise.all([
     db.execute(sql`
       WITH ev AS (${events}), d AS (SELECT m, u, ${etDay('t')} AS day FROM ev)
@@ -324,6 +336,28 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
       LIMIT 40
     `),
     getNeonUsage(),
+    // Install links (lib/installLinks.ts): taps we counted, beside Apple's
+    // first-time downloads for the same campaign, in the range.
+    db.execute(sql`
+      WITH taps AS (
+        SELECT campaign,
+               SUM(clicks) FILTER (WHERE device = 'ios')::int AS ios,
+               SUM(clicks) FILTER (WHERE device = 'android')::int AS android,
+               SUM(clicks) FILTER (WHERE device = 'other')::int AS other
+        FROM install_link_clicks
+        WHERE day BETWEEN ${start}::date AND ${end}::date
+        GROUP BY campaign
+      ), installs AS (
+        SELECT campaign, SUM(first_time_downloads)::int AS downloads
+        FROM app_store_campaign_downloads
+        WHERE report_date BETWEEN ${start}::date AND ${end}::date
+        GROUP BY campaign
+      )
+      SELECT COALESCE(t.campaign, i.campaign) AS campaign,
+             COALESCE(t.ios, 0) AS ios, COALESCE(t.android, 0) AS android, COALESCE(t.other, 0) AS other,
+             COALESCE(i.downloads, 0) AS downloads
+      FROM taps t FULL JOIN installs i ON i.campaign = t.campaign
+    `).catch(() => ({ rows: [] })),
   ]);
 
   // ── Tiles ──
@@ -428,9 +462,8 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
             : 'Neon didn’t answer. The meter shows this database’s live size instead.',
       });
 
-  attention.push(process.env.RESEND_API_KEY
-    ? { id: 'email', status: 'ok', label: 'Email key is set', href: '/admin/email-health' }
-    : { id: 'email', status: 'bad', label: 'Email key is missing', detail: 'RESEND_API_KEY isn’t set, so no email can send', href: '/admin/email-health' });
+
+  // Email, sign-in, the API and the rest are App health (lib/appHealth.ts).
 
   const order: Record<CheckStatus, number> = { bad: 0, warn: 1, ok: 2 };
   attention.sort((x, y) => order[x.status] - order[y.status]);
@@ -463,5 +496,19 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
       badge: (r.badge as string) ?? null,
       detail: (r.detail as string) ?? null,
     })),
+    installLinks: installLinkRows(installRes.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[]),
   };
+}
+
+/** Every one of our links, zeros included so a new one shows before its first tap, then any other campaign Apple reports. */
+function installLinkRows(rows: { campaign: string; ios: number; android: number; other: number; downloads: number }[]): InstallLinkRow[] {
+  const ours = new Set<string>(Object.values(INSTALL_LINKS).map(l => l.campaign));
+  const row = (word: string | null, where: string, campaign: string): InstallLinkRow => {
+    const r = rows.find(x => x.campaign === campaign);
+    return { word, where, campaign, taps: { ios: num(r?.ios), android: num(r?.android), other: num(r?.other) }, downloads: num(r?.downloads) };
+  };
+  return [
+    ...Object.entries(INSTALL_LINKS).map(([word, l]) => row(word, l.where, l.campaign)),
+    ...rows.filter(r => !ours.has(r.campaign)).map(r => row(null, 'Other App Store campaign', r.campaign)),
+  ];
 }

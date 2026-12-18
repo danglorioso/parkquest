@@ -12,6 +12,9 @@ import {
 } from '@/components/admin/kit';
 import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
 import { UsageGauges } from './UsageGauges';
+import { AppHealthPanel } from '@/components/admin/AppHealthPanel';
+import { getStoredHealth } from '@/lib/appHealth';
+import { getAdminAlertSettings } from '@/lib/adminAlerts';
 
 // v2.1 redesign admin dashboard (session 41). The range control drives every
 // number; each one is compared with the period of the same length before it.
@@ -158,6 +161,43 @@ function Funnel({ d }: { d: AdminDashboard }) {
         ) : (
           <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-mute)' }}>No device breakdown for this range yet.</p>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+function InstallLinks({ d }: { d: AdminDashboard }) {
+  const rows = d.installLinks;
+  return (
+    <Panel
+      title="Install links"
+      sub="Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."
+    >
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 90px 90px', gap: 12, padding: '0 0 6px', fontSize: 12.5, color: 'var(--ink-mute)' }}>
+          <span>Link</span>
+          <span style={{ textAlign: 'right' }}>Taps</span>
+          <span style={{ textAlign: 'right' }}>Downloads</span>
+        </div>
+        {rows.map(r => {
+          const taps = r.taps.ios + r.taps.android + r.taps.other;
+          return (
+            <div key={r.campaign} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 90px 90px', gap: 12, alignItems: 'center', padding: '9px 0', borderTop: '0.5px solid var(--hairline-soft)' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{r.word ? `parkquest.me/${r.word}` : r.campaign}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{r.where}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{fmt(taps)}</div>
+                {taps > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{fmt(r.taps.ios)} iPhone</div>}
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 15, fontWeight: 750, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{fmt(r.downloads)}</div>
+                {r.taps.ios > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{pctOf(r.downloads, r.taps.ios) ?? '—'} of iPhone taps</div>}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </Panel>
   );
@@ -311,9 +351,14 @@ function LatestActivity({ d }: { d: AdminDashboard }) {
 // ── Page ────────────────────────────────────────────────────────────────────
 
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  if (!(await requireAdmin())) redirect('/');
+  const admin = await requireAdmin();
+  if (!admin) redirect('/');
   const range = parseAdminRange((await searchParams).range);
-  const d = await getAdminDashboard(range);
+  const [d, health, alerts] = await Promise.all([
+    getAdminDashboard(range),
+    getStoredHealth().catch(() => null),
+    getAdminAlertSettings(admin.id).catch(() => ({ push_signups: false, push_health: false })),
+  ]);
   const since = `Since ${dayLabel(d.start, true)}`;
   const a = d.appStore;
 
@@ -344,7 +389,11 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           <NeedsAttention d={d} />
         </div>
 
+        <AppHealthPanel initial={health} alerts={alerts} />
+
         <Funnel d={d} />
+
+        <InstallLinks d={d} />
 
         <div>
           <h2 style={{ margin: '6px 0 10px', fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>Engagement</h2>
