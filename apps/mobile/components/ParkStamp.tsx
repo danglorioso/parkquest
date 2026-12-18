@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { PixelRatio, View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, {
@@ -8,6 +9,22 @@ import { useResolvedScheme } from '@/lib/palette';
 import { stampImageUri, useStampVersions } from '@/lib/stampVersions';
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
+
+/** The URL of a park's full stamp image as ParkStamp draws it, so it can be
+ *  fetched ahead (the Sixty-Four's stamp popups). */
+export function fullStampUri(parkCode: string, version: string, { size, dark, inkColor, blur = false }: {
+  size: number;
+  dark: boolean;
+  inkColor?: string;
+  blur?: boolean;
+}) {
+  return stampImageUri(stampImagePath(parkCode, version, {
+    ...(inkColor ? { ink: inkColor } : { theme: dark ? 'dark' : 'light' }),
+    format: 'png',
+    width: PixelRatio.getPixelSizeForLayoutSize(size),
+    blur,
+  }));
+}
 
 const STAMP_COLORS = ['#5A2418', '#1F3D2E', '#2D4F66', '#3A2E5C', '#7B3A1F'];
 // Same 5 hues, lightened for legibility against a dark page — the light-mode
@@ -154,7 +171,7 @@ export function stampAngle(colorIdx: number): number {
 }
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false, onReady,
 }: {
   parkCode: string;
   name: string;
@@ -176,10 +193,17 @@ export function ParkStamp({
   /** A stamp not earned yet: a soft smudge of its full stamp's shape, no art
       to read. Drawn stamps (no full stamp) aren't blurred. */
   blur?: boolean;
+  /** Called once the stamp is on screen: its image has loaded (or failed),
+      or it's a drawn stamp. The stamp popup waits for it to press it in. */
+  onReady?: () => void;
 }) {
   const versions  = useStampVersions();
   const scheme    = useResolvedScheme();
   const rotate    = rotated ? `${stampAngle(colorIdx)}deg` : '0deg';
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  const drawn = versions !== null && !versions[parkCode];
+  useEffect(() => { if (drawn) onReadyRef.current?.(); }, [drawn]);
 
   // Full stamp (v3 redesign): the park's uploaded stamp as a PNG the server
   // inks for the theme; expo-image keeps it on disk. Until the list of
@@ -187,16 +211,18 @@ export function ParkStamp({
   if (versions === null) return <View style={{ width: size, height: size }} />;
   const version = versions?.[parkCode];
   if (version) {
-    const theme = (dark ?? scheme === 'dark') ? 'dark' : 'light';
-    const path = stampImagePath(parkCode, version, {
-      ...(inkColor ? { ink: inkColor } : { theme }),
-      format: 'png',
-      width: PixelRatio.getPixelSizeForLayoutSize(size),
-      blur,
-    });
+    const uri = fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur });
     return (
       <View style={{ transform: [{ rotate }], width: size, height: size }}>
-        <Image source={{ uri: stampImageUri(path) }} style={{ width: size, height: size }} contentFit="contain" cachePolicy="memory-disk" transition={0} />
+        <Image
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          transition={0}
+          onLoad={() => onReadyRef.current?.()}
+          onError={() => onReadyRef.current?.()}
+        />
       </View>
     );
   }

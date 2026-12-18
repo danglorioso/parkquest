@@ -8,7 +8,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { stampInk, stampSpecks } from '@parkquest/types';
-import { ParkStamp, stampAngle, stampColor, stampSeed } from '@/components/ParkStamp';
+import { fullStampUri, ParkStamp, stampAngle, stampColor, stampSeed } from '@/components/ParkStamp';
 import { useStampInks } from '@/lib/stampVersions';
 import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
@@ -37,6 +37,26 @@ type Visit = Pick<
 >;
 
 const STAMP = 170;
+// A stamp you haven't earned yet, in gray, on a light and a dark page.
+const unearnedInk = (dark: boolean) => (dark ? '#8C877C' : '#9A958A');
+
+/** Saves each park's popup stamp to disk ahead of a tap, as the popup will
+ *  draw it (earned or not, light or dark), so it's there the moment it
+ *  opens and the press plays on the stamp (the Sixty-Four, Dan, Dec 18). */
+export function prefetchLightboxStamps(
+  versions: Record<string, string>,
+  parks: { code: string; earned: boolean }[],
+  dark: boolean,
+) {
+  const uris = parks.flatMap(({ code, earned }) => {
+    const version = versions[code];
+    if (!version) return [];
+    return [fullStampUri(code, version, {
+      size: STAMP, dark, inkColor: earned ? undefined : unearnedInk(dark), blur: !earned,
+    })];
+  });
+  if (uris.length) Image.prefetch(uris, 'disk').catch(() => {});
+}
 const GOLD_STARS = '#D4A93F';
 
 function stars(rating: number) {
@@ -116,39 +136,50 @@ export function StampLightbox({
   const closing = useRef(false);
   const inks = useStampInks();
   const [taps, setTaps] = useState(0);
+  // Reduce Motion, once known, and whether the stamp is on screen. The card
+  // opens at once; the stamp presses in only once its image is in, or it
+  // played on an empty space (Dan, Dec 18). A slow network gets 600ms.
+  const [reduce, setReduce] = useState<boolean | null>(null);
+  const [stampReady, setStampReady] = useState(false);
+  const onStampReady = useCallback(() => setStampReady(true), []);
 
   useEffect(() => {
     let cancelled = false;
-    let thud: ReturnType<typeof setTimeout> | undefined;
-    let haunt: Animated.CompositeAnimation | undefined;
-    AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
+    const fallback = setTimeout(() => setStampReady(true), 600);
+    AccessibilityInfo.isReduceMotionEnabled().then(r => {
       if (cancelled) return;
-      reduceMotion.current = reduce;
+      reduceMotion.current = r;
+      setReduce(r);
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }).start();
       Animated.timing(card, {
         toValue: 1, duration: 320, easing: Easing.bezier(0.2, 0.9, 0.3, 1.15), useNativeDriver: true,
       }).start();
-      if (reduce) {
-        press.setValue(1);
-        return;
-      }
-      // A stamp you don't have yet isn't pressed: no slam, no thud. It sits
-      // at rest, in gray, slowly fading in and out like a ghost (Dan, Dec 11).
-      if (unearned) {
-        press.setValue(1);
-        const breathe = (to: number) =>
-          Animated.timing(ghost, { toValue: to, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
-        haunt = Animated.loop(Animated.sequence([breathe(1), breathe(0)]));
-        haunt.start();
-        return;
-      }
-      // The stamp lands at 60% of its press: a light thud there.
-      Animated.timing(press, { toValue: 1, duration: 550, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-      thud = setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), 260);
     });
-    return () => { cancelled = true; if (thud) clearTimeout(thud); haunt?.stop(); };
+    return () => { cancelled = true; clearTimeout(fallback); };
+  }, [backdrop, card]);
+
+  useEffect(() => {
+    if (reduce === null || !stampReady) return;
+    if (reduce) {
+      press.setValue(1);
+      return;
+    }
+    // A stamp you don't have yet isn't pressed: no slam, no thud. It sits
+    // at rest, in gray, slowly fading in and out like a ghost (Dan, Dec 11).
+    if (unearned) {
+      press.setValue(1);
+      const breathe = (to: number) =>
+        Animated.timing(ghost, { toValue: to, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
+      const haunt = Animated.loop(Animated.sequence([breathe(1), breathe(0)]));
+      haunt.start();
+      return () => haunt.stop();
+    }
+    // The stamp lands at 60% of its press: a light thud there.
+    Animated.timing(press, { toValue: 1, duration: 550, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    const thud = setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), 260);
+    return () => clearTimeout(thud);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backdrop, card, press, ghost]);
+  }, [reduce, stampReady, press, ghost]);
 
   // Tapping the stamp (Dan, Dec 17): yours squishes like a rubber stamp
   // bouncing on its handle and splashes a few specks of its ink; one you
@@ -261,9 +292,10 @@ export function StampLightbox({
                   rotated={false}
                   idSuffix="-lightbox"
                   dark={isDark}
-                  inkColor={unearned ? (isDark ? '#8C877C' : '#9A958A') : undefined}
+                  inkColor={unearned ? unearnedInk(isDark) : undefined}
                   // The art stays a blur until your first visit (Dan, Dec 17).
                   blur={!!unearned}
+                  onReady={onStampReady}
                 />
                 </Animated.View>
               </Animated.View>

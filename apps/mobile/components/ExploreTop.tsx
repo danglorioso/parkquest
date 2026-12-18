@@ -13,7 +13,7 @@ import Svg, { Line } from 'react-native-svg';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
-import { StampLightbox } from '@/components/StampLightbox';
+import { prefetchLightboxStamps, StampLightbox } from '@/components/StampLightbox';
 import { shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
@@ -23,6 +23,7 @@ import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useStampVersions } from '@/lib/stampVersions';
 
 // The top of Explore (v3 redesign): the date over a greeting that changes
 // with context, season and time of day (lib/greeting.ts), the bell and your
@@ -469,6 +470,19 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
   const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
   const npCodes = useMemo(() => new Set(nationalParks.map(p => p.park_code)), [nationalParks]);
   const areasLogged = [...visited].filter(c => !npCodes.has(c)).length;
+
+  // Every dot's stamp popup, saved to disk ahead, so a tap shows its stamp at
+  // once and the press plays on it (Dan, Dec 18).
+  const stampVersions = useStampVersions();
+  const dark = useColorScheme() === 'dark';
+  useEffect(() => {
+    if (!loaded || !stampVersions) return;
+    prefetchLightboxStamps(
+      stampVersions,
+      nationalParks.map(p => ({ code: p.park_code, earned: visited.has(p.park_code) })),
+      dark,
+    );
+  }, [loaded, stampVersions, nationalParks, visited, dark]);
 
   // In a National Park right now (only when location is already allowed; the
   // primer that asks comes in its own session).
