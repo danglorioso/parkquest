@@ -377,8 +377,10 @@ function PassportShareInner() {
 
       {/* Where it goes */}
       <View style={[st.dests, { gap: destGap, paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+        {/* "Story", as Instagram says it ("Add to story"): the button only
+            ever opens Instagram's story composer (Dan, Dec 18). */}
         {instagram && (
-          <Destination label="Instagram" onPress={shareInstagram} disabled={!ready}>
+          <Destination label="Story" a11yLabel="Instagram Story" onPress={shareInstagram} disabled={!ready}>
             <Ionicons name="logo-instagram" size={28} color={INK} />
           </Destination>
         )}
@@ -450,8 +452,8 @@ function Swatch({ background }: { background: ShareBackground }) {
   return <View style={[st.swatchFill, { backgroundColor: SHARE_BG_COLORS[background] }]} />;
 }
 
-function Destination({ label, onPress, disabled, tint, children }: {
-  label: string; onPress: () => void; disabled?: boolean; tint?: string; children: ReactNode;
+function Destination({ label, a11yLabel, onPress, disabled, tint, children }: {
+  label: string; a11yLabel?: string; onPress: () => void; disabled?: boolean; tint?: string; children: ReactNode;
 }) {
   return (
     <TouchableOpacity
@@ -459,7 +461,7 @@ function Destination({ label, onPress, disabled, tint, children }: {
       disabled={disabled}
       activeOpacity={0.7}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       style={[st.dest, disabled && { opacity: 0.5 }]}
     >
       <View style={[st.destTile, tint ? { backgroundColor: tint } : null]}>{children}</View>
@@ -474,9 +476,13 @@ const st = StyleSheet.create({
     flex: 1, backgroundColor: SCREEN_BG,
     borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden',
   },
+  // The X where the other sheets have theirs (22 down, 18 in, as on
+  // Notifications). The card always sits 12 below this bar (the preview is
+  // fitted to its height), so 22 above and 10 below puts the title halfway
+  // between the top of the sheet and the top of the card (Dan, Dec 18).
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 10,
+    paddingHorizontal: 18, paddingTop: 22, paddingBottom: 10,
   },
   // The app-wide round icon button size.
   roundBtn: {
