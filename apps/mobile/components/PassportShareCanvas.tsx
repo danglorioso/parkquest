@@ -7,26 +7,30 @@ import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
 // the passport card on a background, at a size picked for where it's going.
 // Story is 9:16 for Instagram and the like, Post is 4:5 for a feed, and
 // Sticker is the card alone on a clear background, to drop onto your own
-// photo. Laid out at a fixed design width (360pt) so a 3x capture is 1080px
-// wide.
+// photo. The card is drawn at its own size (360pt) and never scaled inside
+// the image, which read a bit pixely (Dan, Dec 18): each canvas is sized
+// around it instead, so a 3x capture draws the card at full resolution
+// (Story about 1290 × 2290px, Post about 1425 × 1780px).
 
 export type ShareSize = 'story' | 'post' | 'sticker';
 export type ShareBackground = 'cream' | 'forest' | 'dusk' | 'none';
 
 const CARD_H = EXPORT_H.square;
 
-export const SHARE_SIZES: Record<ShareSize, { w: number; h: number }> = {
-  story: { w: 360, h: 640 },
-  post: { w: 360, h: 450 },
-  sticker: { w: EXPORT_W, h: CARD_H },
-};
-
-// How big the card sits on each canvas: room on the sides, and on a Post
-// room above and below, so it reads as a card on a background.
-const CARD_SCALE: Record<ShareSize, number> = {
+// How much of each canvas's width the card takes: room on the sides, and on
+// a Post room above and below, so it reads as a card on a background. (The
+// same proportions as when the canvases were 360pt wide and the card shrank.)
+const CARD_SHARE: Record<ShareSize, number> = {
   story: 0.84,
   post: (450 - 2 * 28) / CARD_H,
   sticker: 1,
+};
+
+const canvasW = (size: ShareSize) => Math.round(EXPORT_W / CARD_SHARE[size]);
+export const SHARE_SIZES: Record<ShareSize, { w: number; h: number }> = {
+  story: { w: canvasW('story'), h: Math.round(canvasW('story') * 16 / 9) },
+  post: { w: canvasW('post'), h: Math.round(canvasW('post') * 5 / 4) },
+  sticker: { w: EXPORT_W, h: CARD_H },
 };
 
 export const SHARE_BG_COLORS: Record<Exclude<ShareBackground, 'dusk' | 'none'>, string> = {
@@ -40,7 +44,6 @@ export function PassportShareCanvas({ data, size, background }: {
   background: ShareBackground;
 }) {
   const { w, h } = SHARE_SIZES[size];
-  const s = CARD_SCALE[size];
   const sticker = size === 'sticker';
   const bg = sticker || background === 'none' ? 'transparent'
     : background === 'dusk' ? '#0E1B24'
@@ -53,14 +56,12 @@ export function PassportShareCanvas({ data, size, background }: {
           sticker, which is cut out to the card's own edge. */}
       <View
         style={[
-          { width: EXPORT_W * s, height: CARD_H * s, borderRadius: PASSPORT_CARD_RADIUS * s },
+          { width: EXPORT_W, height: CARD_H, borderRadius: PASSPORT_CARD_RADIUS },
           !sticker && st.shadow,
         ]}
       >
-        <View style={{ flex: 1, borderRadius: PASSPORT_CARD_RADIUS * s, overflow: 'hidden' }}>
-          <View style={{ position: 'absolute', top: 0, left: 0, transform: [{ scale: s }], transformOrigin: 'top left' }}>
-            <PassportExportCard data={data} variant="square" />
-          </View>
+        <View style={{ flex: 1, borderRadius: PASSPORT_CARD_RADIUS, overflow: 'hidden' }}>
+          <PassportExportCard data={data} variant="square" />
         </View>
       </View>
     </View>
@@ -70,6 +71,7 @@ export function PassportShareCanvas({ data, size, background }: {
 const st = StyleSheet.create({
   shadow: {
     backgroundColor: '#2F4430',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.35, shadowRadius: 22,
+    // As it was at 360pt wide, grown with the canvas.
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 26,
   },
 });
