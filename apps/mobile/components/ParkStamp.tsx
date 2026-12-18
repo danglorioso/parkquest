@@ -154,7 +154,7 @@ export function stampAngle(colorIdx: number): number {
 }
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false,
 }: {
   parkCode: string;
   name: string;
@@ -173,6 +173,9 @@ export function ParkStamp({
    * stamp follows the app theme and the drawn stamp uses the light ink.
    */
   dark?: boolean;
+  /** A stamp not earned yet: a soft smudge of its full stamp's shape, no art
+      to read. Drawn stamps (no full stamp) aren't blurred. */
+  blur?: boolean;
 }) {
   const versions  = useStampVersions();
   const scheme    = useResolvedScheme();
@@ -189,6 +192,7 @@ export function ParkStamp({
       ...(inkColor ? { ink: inkColor } : { theme }),
       format: 'png',
       width: PixelRatio.getPixelSizeForLayoutSize(size),
+      blur,
     });
     return (
       <View style={{ transform: [{ rotate }], width: size, height: size }}>

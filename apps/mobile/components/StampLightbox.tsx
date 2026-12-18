@@ -90,8 +90,8 @@ export function StampLightbox({
   designation?: string;
   /** Someone else's stamp. */
   owner?: StampOwner;
-  /** Your stamp still to earn (Explore's Sixty-Four, Dan, Dec 5): shown
-      faded, with Log a visit first. */
+  /** Your stamp still to earn (Explore's Sixty-Four, Dan, Dec 5): shown as
+      a gray blur, with Log a visit first. */
   unearned?: { bucketListed: boolean };
   onClose: () => void;
   onViewPark: () => void;
@@ -168,7 +168,7 @@ export function StampLightbox({
   // from 10° past it.
   const angle = stampAngle(stampSeed(stamp.park_code));
   const stampStyle = unearned ? {
-    opacity: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.55] }),
+    opacity: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.8] }),
     transform: [
       { scale: ghost.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1.01] }) },
       { rotate: `${angle}deg` },
@@ -207,6 +207,8 @@ export function StampLightbox({
                   idSuffix="-lightbox"
                   dark={isDark}
                   inkColor={unearned ? (isDark ? '#8C877C' : '#9A958A') : undefined}
+                  // The art stays a blur until your first visit (Dan, Dec 17).
+                  blur={!!unearned}
                 />
               </Animated.View>
               <Text style={styles.name} onPress={() => leave(onViewPark)} suppressHighlighting accessibilityRole="link" accessibilityHint="Opens the park's page">
@@ -217,7 +219,7 @@ export function StampLightbox({
                 <View style={styles.summary}>
                   <Ionicons name={unearned.bucketListed ? 'bookmark' : 'ellipse-outline'} size={14} color={unearned.bucketListed ? C.bucket : C.inkMute} />
                   <Text style={[styles.summaryText, { color: unearned.bucketListed ? C.bucket : C.inkMute }]}>
-                    {unearned.bucketListed ? 'On your bucket list' : 'Not stamped yet'}
+                    {unearned.bucketListed ? 'On your bucket list' : 'Visit to reveal this stamp'}
                   </Text>
                 </View>
               ) : owner ? (

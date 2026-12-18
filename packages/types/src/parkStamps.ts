@@ -109,18 +109,21 @@ export function stampPngWidth(px: number): number {
 
 /**
  * Path (no origin) of a park's stamp image. `ink` (e.g. gold foil) wins over
- * `theme`. `width` is in device pixels and only matters for PNG.
+ * `theme`. `width` is in device pixels and only matters for PNG. `blur` asks
+ * for a stamp you haven't earned yet: a soft smudge of its shape, always a
+ * PNG, so the art itself only reaches you once you've been.
  */
 export function stampImagePath(
   parkCode: string,
   version: string,
-  opts: { theme?: StampTheme; ink?: string; format?: 'svg' | 'png'; width?: number } = {},
+  opts: { theme?: StampTheme; ink?: string; format?: 'svg' | 'png'; width?: number; blur?: boolean } = {},
 ): string {
   const q = new URLSearchParams({ v: version });
   const ink = opts.ink ? parseHexColor(opts.ink) : null;
   if (ink) q.set('ink', toHex(ink).slice(1));
   else q.set('t', opts.theme ?? 'light');
-  if (opts.format === 'png') { q.set('f', 'png'); q.set('w', String(stampPngWidth(opts.width ?? 512))); }
+  if (opts.format === 'png' || opts.blur) { q.set('f', 'png'); q.set('w', String(stampPngWidth(opts.width ?? 512))); }
+  if (opts.blur) q.set('blur', '1');
   return `/api/parks/${encodeURIComponent(parkCode)}/stamp?${q.toString()}`;
 }
 

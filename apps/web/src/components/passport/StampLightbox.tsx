@@ -88,8 +88,10 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
             }}>
               <X size={16} strokeWidth={2.2} />
             </button>
-            <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.35, filter: stamped ? "none" : "grayscale(1)" }}>
-              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox" />
+            {/* A stamp you haven't earned stays a gray blur until your first visit. */}
+            <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.7 }}>
+              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox"
+                {...(!stamped && { blur: true, inkColor: "var(--ink-mute)" })} />
             </div>
             <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>
               <Link href={`/parks/${stamp.park_code}`} className="pq-lightbox-name" style={{ color: "inherit", textDecoration: "none" }}>{stamp.name}</Link>
@@ -121,7 +123,7 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
               <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 10, fontSize: 14.5, fontWeight: 700,
                 color: stamped ? "var(--visited)" : bucketListed ? "var(--bucket)" : "var(--ink-mute)" }}>
                 {stamped && <Check size={15} strokeWidth={2.6} />}
-                {stamped ? (sorted.length > 1 ? `Visited ${sorted.length} times` : "Visited once") : bucketListed ? "On your bucket list" : "Not stamped yet"}
+                {stamped ? (sorted.length > 1 ? `Visited ${sorted.length} times` : "Visited once") : bucketListed ? "On your bucket list" : "Visit to reveal this stamp"}
               </div>
             )}
 

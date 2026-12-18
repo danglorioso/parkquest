@@ -146,7 +146,7 @@ export function stateCode(states: string): string {
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark, blur = false,
 }: {
   parkCode: string;
   name: string;
@@ -165,6 +165,8 @@ export function ParkStamp({
    * light ink.
    */
   dark?: boolean;
+  /** A stamp not earned yet: a soft smudge of its shape, no art to read. */
+  blur?: boolean;
 }) {
   const versions = useStampVersions();
   const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
@@ -187,7 +189,10 @@ export function ParkStamp({
         {ready && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={stampImagePath(parkCode, version, ink ? { ink } : { theme: theme ?? "light" })}
+            src={stampImagePath(parkCode, version, {
+              ...(ink ? { ink } : { theme: theme ?? "light" }),
+              ...(blur && { blur: true, width: size * 2 }),
+            })}
             alt=""
             width={size}
             height={size}
@@ -221,7 +226,7 @@ export function ParkStamp({
   const ghostRotate = (seededRand(parkCode, 902) - 0.5) * 6;
 
   return (
-    <div style={{ transform: `rotate(${rotate})`, width: size, height: size }}>
+    <div style={{ transform: `rotate(${rotate})`, width: size, height: size, filter: blur ? `blur(${size * 0.04}px)` : undefined }}>
       <svg width={size} height={size} viewBox="0 0 100 100">
         <defs>
           <path id={topId} d="M 17 55 A 33 33 0 0 1 83 55" />
