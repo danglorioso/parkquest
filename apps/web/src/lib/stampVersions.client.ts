@@ -9,7 +9,9 @@ import type { StampVersionsResponse } from "@parkquest/types";
 // once on the next visit; null means nothing is known yet.
 
 const KEY = "pq_stamp_versions";
+const INKS_KEY = "pq_stamp_inks";
 let versions: Record<string, string> | null = null;
+let inks: Record<string, string> = {};
 let started = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -20,7 +22,11 @@ function fetchVersions() {
     .then((d) => {
       if (d?.stamps) {
         versions = d.stamps;
-        try { localStorage.setItem(KEY, JSON.stringify(d.stamps)); } catch { /* blocked */ }
+        inks = d.inks ?? {};
+        try {
+          localStorage.setItem(KEY, JSON.stringify(d.stamps));
+          localStorage.setItem(INKS_KEY, JSON.stringify(inks));
+        } catch { /* blocked */ }
       } else if (versions === null) versions = {};
       emit();
     })
@@ -32,6 +38,8 @@ function start() {
   started = true;
   try {
     const cached = localStorage.getItem(KEY);
+    const cachedInks = localStorage.getItem(INKS_KEY);
+    if (cachedInks) inks = JSON.parse(cachedInks);
     if (cached) { versions = JSON.parse(cached); emit(); }
   } catch { /* blocked or bad JSON: wait for the fetch */ }
   fetchVersions();
@@ -50,3 +58,13 @@ export function useStampVersions(): Record<string, string> | null {
     () => null,
   );
 }
+
+/** Each full stamp's own ink ("#RRGGBB" by park code); empty until known. */
+export function useStampInks(): Record<string, string> {
+  return useSyncExternalStore(
+    (cb) => { listeners.add(cb); start(); return () => { listeners.delete(cb); }; },
+    () => inks,
+    () => NO_INKS,
+  );
+}
+const NO_INKS: Record<string, string> = {};

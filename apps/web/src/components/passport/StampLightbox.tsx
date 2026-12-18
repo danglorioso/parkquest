@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRef, useState } from "react";
 import { Check, Image as ImageIcon, Plus, X } from "lucide-react";
-import type { DatePrecision } from "@parkquest/types";
+import { stampInk, stampSpecks, type DatePrecision } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { ParkStamp, stampColor } from "@/components/desktop/ParkStamp";
 import { fullStateName } from "@/lib/stateNames";
+import { useStampInks } from "@/lib/stampVersions.client";
 
 // The stamp lightbox on the web (v3 redesign, session 35), the app's
 // (apps/mobile/components/StampLightbox.tsx): the stamp large, the park and
-// where it is, "Visited 3 times" (or "Not stamped yet" / "On your bucket
+// where it is, "Visited 3 times" (or "Visit to reveal this stamp" / "On your bucket
 // list"), each trip with its dates, stars, note and photos, then View park
 // page and Log a visit. Year-only dates read "2023". Someone else's stamp
 // (owner set): "{name} stamped this · Oct 2025", then "✓ You've been here
@@ -88,11 +90,7 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
             }}>
               <X size={16} strokeWidth={2.2} />
             </button>
-            {/* A stamp you haven't earned stays a gray blur until your first visit. */}
-            <div style={{ display: "flex", justifyContent: "center", opacity: stamped ? 1 : 0.7 }}>
-              <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={190} idSuffix="-lightbox"
-                {...(!stamped && { blur: true, inkColor: "var(--ink-mute)" })} />
-            </div>
+            <TappableStamp stamp={stamp} earned={stamped} />
             <DialogTitle style={{ textAlign: "center", fontSize: 24, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "14px 0 2px" }}>
               <Link href={`/parks/${stamp.park_code}`} className="pq-lightbox-name" style={{ color: "inherit", textDecoration: "none" }}>{stamp.name}</Link>
             </DialogTitle>
@@ -171,6 +169,87 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
     </Dialog>
   );
 }
+
+const STAMP = 190;
+
+/**
+ * The big stamp. Tapping it squishes it and splashes a few specks of its ink
+ * (Dan, Dec 17). A stamp you haven't earned stays a gray blur until your
+ * first visit, and only shakes. Nothing moves with Reduce Motion on.
+ */
+function TappableStamp({ stamp, earned }: { stamp: LightboxStamp; earned: boolean }) {
+  const inks = useStampInks();
+  const box = useRef<HTMLDivElement>(null);
+  const [splash, setSplash] = useState<{ n: number; color: string } | null>(null);
+
+  const poke = () => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!earned) {
+      box.current?.animate(SHAKE, { duration: 420 });
+      return;
+    }
+    box.current?.animate(SQUISH, { duration: 620 });
+    const dark = document.documentElement.classList.contains("dark");
+    const ink = inks[stamp.park_code];
+    setSplash((t) => ({
+      n: (t?.n ?? 0) + 1,
+      color: ink ? stampInk(ink, dark ? "dark" : "light") : stampColor(stamp.colorIdx, dark),
+    }));
+  };
+
+  return (
+    <button type="button" onClick={poke} className="pq-stamp-tap" aria-label={`${stamp.name} stamp`}
+      style={{ position: "relative", display: "block", width: STAMP, height: STAMP, margin: "0 auto", padding: 0, border: 0, background: "none", cursor: "pointer" }}>
+      <div ref={box} style={{ opacity: earned ? 1 : 0.7 }}>
+        <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={STAMP} idSuffix="-lightbox"
+          {...(!earned && { blur: true, inkColor: "var(--ink-mute)" })} />
+      </div>
+      {splash && (
+        <span key={splash.n} aria-hidden style={{ position: "absolute", left: "50%", top: "50%", pointerEvents: "none" }}>
+          {stampSpecks(`${stamp.park_code}:${splash.n}`).map((p, i) => {
+            const d = p.size * STAMP;
+            return (
+              <span key={i} className="pq-speck" style={{
+                position: "absolute", left: p.x * STAMP - d / 2, top: p.y * STAMP - d / 2, width: d, height: d, borderRadius: "50%",
+                background: splash.color, animationDelay: `${p.delay}ms`,
+                ["--dx" as string]: `${p.dx * STAMP}px`, ["--dy" as string]: `${p.dy * STAMP}px`,
+              }} />
+            );
+          })}
+        </span>
+      )}
+      <style>{`
+        .pq-stamp-tap:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 12px; }
+        .pq-speck { opacity: 0; animation: pq-speck 640ms cubic-bezier(.2,.7,.3,1) both; }
+        @keyframes pq-speck {
+          0% { opacity: 1; transform: translate(0, 0) scale(1); }
+          70% { opacity: .85; }
+          100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.45); }
+        }
+      `}</style>
+    </button>
+  );
+}
+
+/** Squash, stretch, settle: a rubber stamp bouncing on its handle. */
+const SQUISH: Keyframe[] = [
+  { transform: "scale(1, 1)", easing: "ease-out" },
+  { transform: "scale(1.12, 0.88)", offset: 0.18, easing: "ease-in-out" },
+  { transform: "scale(0.93, 1.07)", offset: 0.42, easing: "ease-in-out" },
+  { transform: "scale(1.03, 0.97)", offset: 0.66, easing: "ease-in-out" },
+  { transform: "scale(0.99, 1.01)", offset: 0.84, easing: "ease-in-out" },
+  { transform: "scale(1, 1)" },
+];
+
+/** Not yours yet: a quick no. */
+const SHAKE: Keyframe[] = [
+  { transform: "translateX(0)", easing: "ease-out" },
+  { transform: "translateX(-7px) rotate(-2deg)", offset: 0.2, easing: "ease-in-out" },
+  { transform: "translateX(6px) rotate(1.5deg)", offset: 0.45, easing: "ease-in-out" },
+  { transform: "translateX(-4px) rotate(-1deg)", offset: 0.68, easing: "ease-in-out" },
+  { transform: "translateX(2px)", offset: 0.86, easing: "ease-in-out" },
+  { transform: "translateX(0)" },
+];
 
 const btn = (primary: boolean): React.CSSProperties => ({
   flex: 1, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center",

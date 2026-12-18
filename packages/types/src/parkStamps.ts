@@ -18,6 +18,8 @@
 /** GET /api/parks/stamps. `version` changes when a stamp is re-uploaded. */
 export interface StampVersionsResponse {
   stamps: Record<string, string>;
+  /** Each stamp's own ink ("#RRGGBB"); stampInk() fits it to a theme. Missing from older cached copies. */
+  inks?: Record<string, string>;
 }
 
 export type StampTheme = 'light' | 'dark';
@@ -163,4 +165,33 @@ export function stampSvgInk(svg: string): string | null {
   const m = /\scolor\s*=\s*["'](#[0-9a-fA-F]{3,6})["']/.exec(root);
   const rgb = m ? parseHexColor(m[1]) : null;
   return rgb ? toHex(rgb) : null;
+}
+
+/**
+ * Ink specks that fly off a stamp when you tap it in the stamp pop-up (v3
+ * redesign). Positions are shares of the stamp's size, measured from its
+ * center: each speck starts near the stamp's edge (x, y) and travels by
+ * (dx, dy). `seed` picks the pattern, so web and the app match, and a new
+ * seed per tap gives a new splash.
+ */
+export function stampSpecks(seed: string, count = 12): { x: number; y: number; dx: number; dy: number; size: number; delay: number }[] {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  const rand = () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Array.from({ length: count }, (_, i) => {
+    const angle = ((i + rand() * 0.7) / count) * Math.PI * 2;
+    const r0 = 0.3 + rand() * 0.08;
+    const travel = 0.1 + rand() * 0.12;
+    return {
+      x: Math.cos(angle) * r0, y: Math.sin(angle) * r0,
+      dx: Math.cos(angle) * travel, dy: Math.sin(angle) * travel,
+      size: 0.018 + rand() * 0.026,
+      delay: Math.round(rand() * 70),
+    };
+  });
 }

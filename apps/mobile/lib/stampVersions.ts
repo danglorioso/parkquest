@@ -9,7 +9,9 @@ import type { StampVersionsResponse } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const KEY = 'pq_stamp_versions';
+const INKS_KEY = 'pq_stamp_inks';
 let versions: Record<string, string> | null = null;
+let inks: Record<string, string> = {};
 let started = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(l => l());
@@ -17,15 +19,19 @@ const emit = () => listeners.forEach(l => l());
 function start() {
   if (started) return;
   started = true;
-  AsyncStorage.getItem(KEY)
-    .then(cached => { if (cached && versions === null) { versions = JSON.parse(cached); emit(); } })
+  AsyncStorage.multiGet([KEY, INKS_KEY])
+    .then(([[, cached], [, cachedInks]]) => {
+      if (cachedInks && !Object.keys(inks).length) inks = JSON.parse(cachedInks);
+      if (cached && versions === null) { versions = JSON.parse(cached); emit(); }
+    })
     .catch(() => {});
   fetch(`${BASE}/api/parks/stamps`)
     .then(r => (r.ok ? (r.json() as Promise<StampVersionsResponse>) : null))
     .then(d => {
       if (d?.stamps) {
         versions = d.stamps;
-        AsyncStorage.setItem(KEY, JSON.stringify(d.stamps)).catch(() => {});
+        inks = d.inks ?? {};
+        AsyncStorage.multiSet([[KEY, JSON.stringify(d.stamps)], [INKS_KEY, JSON.stringify(inks)]]).catch(() => {});
       } else if (versions === null) versions = {};
       emit();
     })
@@ -39,6 +45,14 @@ export function useStampVersions(): Record<string, string> | null {
   return useSyncExternalStore(
     cb => { listeners.add(cb); start(); return () => { listeners.delete(cb); }; },
     () => versions,
+  );
+}
+
+/** Each full stamp's own ink ("#RRGGBB" by park code); empty until known. */
+export function useStampInks(): Record<string, string> {
+  return useSyncExternalStore(
+    cb => { listeners.add(cb); start(); return () => { listeners.delete(cb); }; },
+    () => inks,
   );
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text,
   TouchableOpacity, View, useColorScheme, useWindowDimensions,
@@ -7,7 +7,9 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { ParkStamp, stampAngle, stampSeed } from '@/components/ParkStamp';
+import { stampInk, stampSpecks } from '@parkquest/types';
+import { ParkStamp, stampAngle, stampColor, stampSeed } from '@/components/ParkStamp';
+import { useStampInks } from '@/lib/stampVersions';
 import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -107,7 +109,13 @@ export function StampLightbox({
   const card = useRef(new Animated.Value(0)).current;
   const press = useRef(new Animated.Value(0)).current;
   const ghost = useRef(new Animated.Value(0)).current;
+  const squish = useRef(new Animated.Value(0)).current;
+  const shake = useRef(new Animated.Value(0)).current;
+  const burst = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useRef(false);
   const closing = useRef(false);
+  const inks = useStampInks();
+  const [taps, setTaps] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,6 +123,7 @@ export function StampLightbox({
     let haunt: Animated.CompositeAnimation | undefined;
     AccessibilityInfo.isReduceMotionEnabled().then(reduce => {
       if (cancelled) return;
+      reduceMotion.current = reduce;
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }).start();
       Animated.timing(card, {
         toValue: 1, duration: 320, easing: Easing.bezier(0.2, 0.9, 0.3, 1.15), useNativeDriver: true,
@@ -140,6 +149,50 @@ export function StampLightbox({
     return () => { cancelled = true; if (thud) clearTimeout(thud); haunt?.stop(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backdrop, card, press, ghost]);
+
+  // Tapping the stamp (Dan, Dec 17): yours squishes like a rubber stamp
+  // bouncing on its handle and splashes a few specks of its ink; one you
+  // haven't earned only shakes, still a blur. Reduce Motion keeps the haptic.
+  const onStampPress = () => {
+    if (closing.current) return;
+    if (unearned) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      if (reduceMotion.current) return;
+      shake.setValue(0);
+      Animated.sequence([-1, 0.85, -0.55, 0.25, 0].map(v =>
+        Animated.timing(shake, { toValue: v, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      )).start();
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (!reduceMotion.current) setTaps(n => n + 1);
+  };
+  // Runs after the render that gave the specks their new pattern.
+  useEffect(() => {
+    if (!taps) return;
+    squish.setValue(0);
+    burst.setValue(0);
+    Animated.parallel([
+      Animated.sequence([
+        Animated.timing(squish, { toValue: 1, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.spring(squish, { toValue: 0, friction: 3.2, tension: 220, useNativeDriver: true }),
+      ]),
+      Animated.timing(burst, { toValue: 1, duration: 640, easing: Easing.bezier(0.2, 0.7, 0.3, 1), useNativeDriver: true }),
+    ]).start(({ finished }) => { if (finished) burst.setValue(0); });
+  }, [taps, squish, burst]);
+  const specks = stampSpecks(`${stamp.park_code}:${taps}`);
+  const speckInk = inks[stamp.park_code]
+    ? stampInk(inks[stamp.park_code], isDark ? 'dark' : 'light')
+    : stampColor(stampSeed(stamp.park_code), isDark);
+  const pokeStyle = {
+    transform: [
+      { translateX: shake.interpolate({ inputRange: [-1, 1], outputRange: [-7, 7] }) },
+      { rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ['-2deg', '2deg'] }) },
+      // The spring overshoots below 0, which stretches it the other way.
+      { scaleX: squish.interpolate({ inputRange: [-1, 1], outputRange: [0.88, 1.12] }) },
+      { scaleY: squish.interpolate({ inputRange: [-1, 1], outputRange: [1.12, 0.88] }) },
+    ],
+  };
 
   // Fades out, then hands off (closing, or closing and going somewhere).
   const leave = useCallback((then: () => void) => {
@@ -196,7 +249,9 @@ export function StampLightbox({
               bounces={false}
               contentContainerStyle={styles.content}
             >
+              <Pressable onPress={onStampPress} accessibilityRole="button" accessibilityLabel={`${stamp.name} stamp`}>
               <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
+                <Animated.View style={[{ flex: 1 }, pokeStyle]}>
                 <ParkStamp
                   parkCode={stamp.park_code}
                   name={stamp.name}
@@ -210,7 +265,32 @@ export function StampLightbox({
                   // The art stays a blur until your first visit (Dan, Dec 17).
                   blur={!!unearned}
                 />
+                </Animated.View>
               </Animated.View>
+              {/* Always mounted and see-through at rest: a native-driver
+                  animation doesn't attach to views mounted mid-flight. */}
+              <View pointerEvents="none" style={{ position: 'absolute', left: STAMP / 2, top: STAMP / 2 }}>
+                {specks.map((p, i) => {
+                  const d = p.size * STAMP;
+                  const start = p.delay / 640;
+                  return (
+                    <Animated.View
+                      key={i}
+                      style={{
+                        position: 'absolute', left: p.x * STAMP - d / 2, top: p.y * STAMP - d / 2,
+                        width: d, height: d, borderRadius: d / 2, backgroundColor: speckInk,
+                        opacity: burst.interpolate({ inputRange: [0, 0.001, 0.7, 1], outputRange: [0, 1, 0.85, 0] }),
+                        transform: [
+                          { translateX: burst.interpolate({ inputRange: [0, start, 1], outputRange: [0, 0, p.dx * STAMP] }) },
+                          { translateY: burst.interpolate({ inputRange: [0, start, 1], outputRange: [0, 0, p.dy * STAMP] }) },
+                          { scale: burst.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }) },
+                        ],
+                      }}
+                    />
+                  );
+                })}
+              </View>
+              </Pressable>
               <Text style={styles.name} onPress={() => leave(onViewPark)} suppressHighlighting accessibilityRole="link" accessibilityHint="Opens the park's page">
                 {stamp.name}
               </Text>
