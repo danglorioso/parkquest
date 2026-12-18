@@ -679,6 +679,7 @@ export function PassportBackdrop({
               mrzLine1={mrzLine1}
               mrzLine2={mrzLine2}
               onShare={() => go('/passport-share')}
+              shareHidden={active}
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
               onPartsLayout={handleParts}
@@ -791,11 +792,12 @@ export function PassportBackdrop({
         <GlassButton onPress={requestClose} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
           <Ionicons name="close" size={22} color={GOLD} />
         </GlassButton>
-        {/* Only once the card, with its own share button, has scrolled
-            away under the compact bar: one share button at a time (Dan,
-            Dec 11). Mounted, not faded: glass under a fading parent loses
-            its material. */}
-        {compactVisible && (
+        {/* Open, the share button is up here across from the close button,
+            not beside the name, where it sat oddly (Dan, Dec 18); the card
+            keeps its space so the name doesn't resize. One share button at
+            a time (Dan, Dec 11). Mounted, not faded: glass under a fading
+            parent loses its material. */}
+        {active && (
           <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
             <Ionicons name="share-outline" size={20} color={GOLD} />
           </GlassButton>

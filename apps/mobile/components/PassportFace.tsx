@@ -139,6 +139,9 @@ export interface PassportFaceProps {
   mrzLine1: string;
   mrzLine2: string;
   onShare?: () => void;
+  /** Keep the share button's space but not the button: the open passport
+      has it in its top bar instead, across from the close button. */
+  shareHidden?: boolean;
   onStatsLayout?: (rect: PassportStatsRect) => void;
   onAvatarLayout?: (rect: PassportStatsRect) => void;
   /** More of the passport between the ticks and the MRZ (the share image's
@@ -321,7 +324,7 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, onStatsLayout, onAvatarLayout, extra, fill, bandless, onPartsLayout, partsOpacity,
+  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, onPartsLayout, partsOpacity,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
@@ -444,7 +447,9 @@ export function PassportFace({
             {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
 
-          {onShare ? (
+          {onShare && shareHidden ? (
+            <View style={st.share} />
+          ) : onShare ? (
             <GlassButton standard={false}
               style={st.share}
               onPress={onShare}
