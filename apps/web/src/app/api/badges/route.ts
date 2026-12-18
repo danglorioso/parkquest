@@ -61,7 +61,7 @@ export async function GET() {
             title: 'Badge earned!',
             body: `${b.emoji} ${b.name} — ${b.description}`,
             url: '/badges',
-          }).catch(() => {})
+          }, 'badges').catch(() => {})
         ))
       );
     }
@@ -82,6 +82,9 @@ export async function GET() {
         emoji: b.emoji,
         tier: b.tier,
         colors: b.colors,
+        level: b.level,
+        color_family: b.color_family,
+        icon: b.icon,
         earned: earnedIds.has(b.badge_id),
         earned_at: earnedMap.get(b.badge_id) ?? null,
         progress_current: p?.current ?? null,

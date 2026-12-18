@@ -1,8 +1,8 @@
 # ParkQuest: later / someday backlog
 
-Ideas the owner wants remembered, outside the current redesign scope. Add to this list over time.
+Ideas the owner wants remembered, outside the current v3 redesign scope. Add to this list over time.
 
-## Recent decisions folded into the redesign
+## Recent decisions folded into the v3 redesign
 
 - **Easy access to past trips / journal** (Nov 26, 2026):
   - Web: **Journal** is its own sidebar item under YOU, next to Passport, with the entry count shown. It opens Passport → Journal. Discover's right rail has a **"Your recent trips"** card (the last 3 visits plus "Open journal →").
@@ -14,7 +14,7 @@ Ideas the owner wants remembered, outside the current redesign scope. Add to thi
 
 ## ⏰ REMINDER: "Best time to visit" algorithm  (owner request, Nov 26, 2026)
 
-The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
+The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
 
 **Inputs to combine (per park, per month):**
 1. **Climate normals:** average high and low temperature, precipitation and snowfall. Sources: NOAA climate normals for the nearest station, and the NPS "weather" narrative already shown on park Info.
@@ -39,6 +39,18 @@ The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Pea
 - Store the result as `park_month_scores(park_code, month, score, reasons[])` so the UI can say *why* ("Peak: wildflowers + mild temps").
 
 **Where it's used:** park page BestTimeBar and "now" line, map panel, Discover "Great in {month}", collections, Plans sorting and readiness labels, and trip-idea generation.
+
+## ⏰ REMINDER: check the collections that state facts, every spring
+
+Nothing in the app updates these, so they can become wrong. NPS published its 2025 visit numbers in March 2026. Change the parks in the admin collections editor (session 43) or the admin API.
+
+- **Under the radar** ("Fewer than 1M visits"):
+  - Check each park's yearly total in NPS's statistics service, and make sure all 12 months are there: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=THRO&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`
+  - In 2025, all 12 were under 1M. The highest was Theodore Roosevelt, at 729,893.
+- **Dark Sky Parks** ("Certified dark skies"):
+  - Compare it with NPS's list, where * means certified (last updated July 2025 when we checked), and its newer announcements: https://www.nps.gov/subjects/nightskies/stargaze.htm
+  - Badlands was certified after that update, in July 2026. Dan confirmed that Chiricahua is still certified.
+  - Theodore Roosevelt was left out because NPS doesn't list it as certified.
 
 ## Park rankings: "My parks, ranked"  (owner request, Nov 26, 2026; "eventually")
 
@@ -97,3 +109,22 @@ The redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Pea
 - **Format:** one SVG per park on a shared template, uploaded through the existing admin flow so it can roll out without app releases.
 - **Order:** the 64 first, then Park Areas (designation-template stamps until then).
 - **Extras:** an unlock "press" animation; a stamp detail story (`StampDetailModal.tsx` exists).
+
+## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v3 redesign)
+
+- **Idea:** other people can see how many parks you've visited, or how many visits you've logged, including visits only you can see. It's like private contributions on GitHub's graph: the number shows, but not which parks or when.
+- **Today:** the parks, areas and states totals already count every visit. Profiles don't show a total number of visits, so that would be new.
+- **To decide:**
+  - Whether people can choose to leave private visits out of their totals, and which way it starts. GitHub makes this a choice.
+  - Whether a private profile shows the same totals.
+- **Keep in mind:** totals higher than the stamps someone can see show that some visits are hidden, and a total that goes up shows there's a new one.
+
+## Decide: private accounts, or just private by default?  (owner question, Nov 29, 2026)
+
+- **What the v3 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
+- **The other option:** no private accounts. People choose who sees new visits and posts by default (Public, Friends or Private) and can change it on any one. That default already exists in Settings.
+- **What to compare:**
+  - With a private profile, a post set to Public only reaches friends, so the labels and captions have to say so. With just a default, Public always means public.
+  - A private profile covers everything already logged at once. A new default only covers new visits and posts, so older ones would need a "change all past posts" option.
+  - With just a default, stamps and badges need their own rule. Today stamps follow each visit's setting, and badges show to everyone.
+- **When:** before the Private profile switch is built (session 27).

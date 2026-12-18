@@ -6,6 +6,7 @@ import { friendships, userProfiles, notifications } from '@/lib/db/schema';
 import { sendPushToUser } from '@/lib/push';
 import { getBlockedIds } from '@/lib/blocks';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
+import { isProfileLocked } from '@/lib/profileAccess';
 import { isUserId } from '@/lib/userId';
 
 // GET /api/friends?userId=...&type=friends|pending_incoming|pending_outgoing
@@ -14,19 +15,22 @@ import { isUserId } from '@/lib/userId';
 export async function GET(request: Request) {
   try {
     const { userId: viewerId } = await auth();
+    if (!viewerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId') ?? viewerId;
+    const userId = searchParams.get('userId') || viewerId;
     const type = searchParams.get('type') ?? 'friends';
     const limit = Math.min(Number(searchParams.get('limit') ?? '50'), 100);
     const offset = Number(searchParams.get('offset') ?? '0');
 
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
     // Friend requests are only listed for the signed-in user.
     if (type !== 'friends' && userId !== viewerId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: viewerId ? 403 : 401 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     if (type === 'friends') {
+      if (await isProfileLocked(userId, viewerId)) return NextResponse.json([]);
+
       const friendIds = await db
         .select({
           friend_id: sql<string>`CASE WHEN ${friendships.requester_id} = ${userId} THEN ${friendships.recipient_id} ELSE ${friendships.requester_id} END`,
@@ -46,7 +50,7 @@ export async function GET(request: Request) {
 
       // Hide anyone the viewer has blocked (or who has blocked the viewer)
       // out of any friends list, even one that isn't their own.
-      const blockedIds = viewerId ? await getBlockedIds(viewerId) : [];
+      const blockedIds = await getBlockedIds(viewerId);
       const visibleFriendIds = blockedIds.length > 0
         ? friendIds.filter(r => !blockedIds.includes(r.friend_id))
         : friendIds;
@@ -72,7 +76,6 @@ export async function GET(request: Request) {
       // user, so it can only self-heal; other orphans need
       // scripts/backfill-orphan-profiles.mjs).
       if (
-        viewerId &&
         visibleFriendIds.some(r => r.friend_id === viewerId) &&
         !profiles.some(p => p.clerk_user_id === viewerId)
       ) {
@@ -216,7 +219,7 @@ export async function POST(request: Request) {
           title: 'New friend request',
           body: `${name} wants to be your friend.`,
           url: '/friends',
-        }).catch(() => {}));
+        }, 'friend_requests').catch(() => {}));
       }
     }
 
@@ -281,7 +284,7 @@ export async function PATCH(request: Request) {
         title: 'Friend request accepted',
         body: `${name} accepted your friend request.`,
         url: '/friends',
-      }).catch(() => {}));
+      }, 'friend_requests').catch(() => {}));
     } else {
       await db.update(friendships).set({ status: 'rejected', updated_at: new Date() }).where(eq(friendships.id, friendshipId));
     }

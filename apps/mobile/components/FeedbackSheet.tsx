@@ -150,6 +150,11 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
                 autoCapitalize="none"
                 keyboardType="email-address"
               />
+              <Text style={styles.contactNote}>
+                Only our team can see your feedback. We save your account ID with it, even if you leave
+                these blank, to help prevent abuse. If you delete your account, we remove your ID, name,
+                and email.
+              </Text>
 
               <TouchableOpacity
                 style={[styles.submitBtn, { backgroundColor: category && message.trim() ? C_.primary : C.hairline }]}
@@ -212,6 +217,11 @@ const styles = StyleSheet.create({
   contactLabel: {
     marginHorizontal: 18, marginTop: 20,
     fontSize: 11, fontWeight: '700', letterSpacing: 1,
+    color: C.inkMute,
+  },
+  contactNote: {
+    marginHorizontal: 18, marginTop: 10,
+    fontSize: 12, lineHeight: 17,
     color: C.inkMute,
   },
   submitBtn: {

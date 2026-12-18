@@ -13,7 +13,10 @@ import {
   friendships,
   userBadges,
   userActivityDays,
+  userInterests,
+  userPreferences,
   userProfiles,
+  visitDrafts,
   blocks,
   feedback,
   reports,
@@ -71,6 +74,9 @@ export async function deleteUserData(userId: string) {
       or(eq(friendships.requester_id, userId), eq(friendships.recipient_id, userId))
     ),
     db.delete(userBadges).where(eq(userBadges.clerk_user_id, userId)),
+    db.delete(userInterests).where(eq(userInterests.clerk_user_id, userId)),
+    db.delete(userPreferences).where(eq(userPreferences.clerk_user_id, userId)),
+    db.delete(visitDrafts).where(eq(visitDrafts.clerk_user_id, userId)),
     db.delete(blocks).where(
       or(eq(blocks.blocker_id, userId), eq(blocks.blocked_id, userId))
     ),

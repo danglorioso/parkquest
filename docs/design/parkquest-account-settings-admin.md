@@ -1,6 +1,6 @@
-# ParkQuest: account, settings, support, notifications and admin placement (redesign)
+# ParkQuest: account, settings, support, notifications and admin placement (v3 redesign)
 
-These all exist today and must survive the redesign. This doc says where each one lives in the new information architecture on both platforms.
+These all exist today and must survive the v3 redesign. This doc says where each one lives in the new information architecture on both platforms.
 
 ## What exists today (commit `26d6092`)
 
@@ -25,7 +25,7 @@ Notifications today:
 
 Web other: `settings/`, `components/EditProfileDialog.tsx`, `AccountDropdown.tsx`, `support/` (contact form), and `/admin` (role-guarded).
 
-## Notifications in the redesign
+## Notifications in the v3 redesign
 
 - **Mobile:**
   - The header bell moves to the **top-right of Discover** (home), next to the avatar, with a red unread dot or count. It's also reachable from You.
@@ -33,11 +33,11 @@ Web other: `settings/`, `components/EditProfileDialog.tsx`, `AccountDropdown.tsx
   - Add filter chips at the top (All · Friends · Likes & comments · Badges), plus a "Mark all read" action.
   - The **You tab icon** shows a small badge dot when there are unread notifications, so it's visible from any tab.
 - **Web:**
-  - The **bell in the sidebar footer** (already in the redesign mock as a visual) opens a **popover panel** anchored to it, about 380px wide.
+  - The **bell in the sidebar footer** (already in the v3 redesign mock as a visual) opens a **popover panel** anchored to it, about 380px wide.
   - It has the same rows, the same filters, "Mark all read", and "Notification settings →".
   - Unread rows get a tinted background.
 - **Settings → Notifications:** per-type toggles (friend visits, likes, comments, friend requests, badge earned, admin broadcasts) for push and in-app. This extends today's "Push notifications: On · Manage".
-- **Redesign mock status:**
+- **v3 redesign mock status:**
   - Web shows the bell button but it doesn't open anything yet.
   - The mobile mocks have no bell yet, and this needs adding in the merged mobile page.
 
@@ -77,4 +77,4 @@ Web other: `settings/`, `components/EditProfileDialog.tsx`, `AccountDropdown.tsx
 | Activity log | ✅ | ❓ |
 | Email health | ✅ | ❓ |
 
-**Redesign scope:** same functions and data; shared tokens; dark mode; Liquid Glass for the admin tab nav on iOS. **Next step:** the owner will share the specifics of what each admin screen shows. Document each screen's fields and actions here before restyling, and close the ❓ parity gaps.
+**v3 redesign scope:** same functions and data; shared tokens; dark mode; Liquid Glass for the admin tab nav on iOS. **Next step:** the owner will share the specifics of what each admin screen shows. Document each screen's fields and actions here before restyling, and close the ❓ parity gaps.

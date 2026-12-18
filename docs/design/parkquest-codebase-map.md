@@ -1,4 +1,4 @@
-# ParkQuest: codebase map for the redesign handoff
+# ParkQuest: codebase map for the v3 redesign handoff
 
 Repo: `danglorioso/parkquest` (pnpm + turbo monorepo). Snapshot: `26d6092`, Nov 23, 2026. Read the repo's `CLAUDE.md` first. It covers typecheck commands, the production database warning, Liquid Glass gotchas, and the commit and push rules.
 
@@ -20,14 +20,14 @@ Repo: `danglorioso/parkquest` (pnpm + turbo monorepo). Snapshot: `26d6092`, Nov 
 | Passport share | `passport-share.tsx` (+ `PassportExportCard.tsx`, `PassportFace.tsx`, `HolographicShine.tsx`) | (`components/desktop/HolographicShine.tsx` exists) |
 | Other users | `u/[username].tsx`, `user/[id].tsx`, `p/[id].tsx` | `u/[username]/`, `p/[id]/` |
 | Settings | `profile/edit.tsx`, `profile/security.tsx`, `profile/moderation.tsx` | `settings/`, `components/EditProfileDialog.tsx`, `delete-account/` |
-| Planner (trips) | — | `planner/` (+ `components/PlannerMap.tsx`), which the redesign's **Plans** builds on |
+| Planner (trips) | — | `planner/` (+ `components/PlannerMap.tsx`), which the v3 redesign's **Plans** builds on |
 | Support / legal | — | `support/`, `privacy/`, `terms/` |
 | **Admin** | `admin/index, reports, users, posts, visits, badges, parks` (+ `components/AdminMenu.tsx`). Entry: a button at the bottom of Profile, shown when `user.publicMetadata.role === 'admin'` (`(tabs)/profile/index.tsx` ~L1117) | `/admin`: `admin/page.tsx` (dashboard), `reports`, `users`, `posts`, `visits`, `badges`, `parks` (sync, editor, stamp glyphs), `notifications` (Broadcast), `activity`, `email-health`. Guarded by `requireAdmin()` (`lib/admin.ts`); API under `api/admin/*` |
 | Moderation (user side) | `lib/blocking.ts`, `profile/moderation.tsx` | `api/blocks`, `api/reports`, `lib/blocks.ts`, `lib/reportedContent.ts` |
 
-**Redesign scope for admin:** it stays functionally as is and gets a token and theme refresh only. Keep the "ADMIN" pill and the tab nav (Dashboard · Reports · Users · Posts · Visits · Badges · Parks · Broadcast), the red "N unaddressed reports" banner, and the report cards with Open / Dismissed / Actioned filters and Dismiss / Remove content / Ban user actions. On mobile, the entry stays at the bottom of You. (Superseded on web by the Nov 27 admin redesign in `parkquest-design-details.md` → Web admin.)
+**v3 redesign scope for admin:** it stays functionally as is and gets a token and theme refresh only. Keep the "ADMIN" pill and the tab nav (Dashboard · Reports · Users · Posts · Visits · Badges · Parks · Broadcast), the red "N unaddressed reports" banner, and the report cards with Open / Dismissed / Actioned filters and Dismiss / Remove content / Ban user actions. On mobile, the entry stays at the bottom of You. (Superseded on web by the Nov 27 v3 admin redesign in `parkquest-design-details.md` → Web admin.)
 
-## Existing components the redesign should reuse (don't rebuild)
+## Existing components the v3 redesign should reuse (don't rebuild)
 
 - `PostCard.tsx` (both platforms) and `PassportWatermark.tsx` (both): the approved post card with the stamp watermark.
 - `ParkStamp.tsx` (both): the illustrated stamp art. The stamp glyphs are managed in admin (`StampGlyphManager.tsx`).
@@ -47,7 +47,7 @@ What exists:
 - `expo-glass-effect` (`GlassView`, `GlassContainer`, `isLiquidGlassAvailable()`), wrapped in `lib/glass.ts` with fallbacks for Expo Go and older dev clients.
 - Used today in the tab bar (with a press-and-hold droplet bubble), park hero buttons, feed, profile, the lightbox and `GrowTouchable`.
 
-Where the redesign should use glass:
+Where the v3 redesign should use glass:
 - **Tab bar:** match the iOS 26 system pattern. The tabs sit in one glass capsule, the selected tab is a raised glass lens, and **search is a separate circular glass button** to the right of the bar (like Apple Music). The orange + FAB stays as the one colored element.
 - **Floating controls over maps and photos:** map search, designation picker, zoom, home and locate; the park hero's ✕, bookmark, check, share and ⋯; the passport's share and Lantern. Use `glassEffectStyle="clear"`.
 - **Sheets and menus:** the park half sheet's header strip, the ⋯ popovers (Report / Block), the search and notifications sheets, and segmented controls (You / Everyone, Info / Community, All-time / 2026).

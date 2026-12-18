@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, varchar, integer, real,
+  pgTable, text, timestamp, varchar, integer, smallint, real,
   serial, jsonb, boolean, unique, primaryKey, date,
 } from 'drizzle-orm/pg-core';
 
@@ -129,6 +129,8 @@ export const posts = pgTable('posts', {
   photos: jsonb('photos').$type<{ url: string; key: string; name: string }[]>(),
   quoted_post_id: integer('quoted_post_id'),  // set for quote/repost posts
   badge_id: varchar('badge_id', { length: 100 }), // set for badge share posts
+  // Random ID for the post's link. The database makes it (see scripts/add-post-share-ids.mjs).
+  share_id: varchar('share_id', { length: 16 }).unique(),
   // 'public' | 'friends' | 'private' — for visit posts the linked visit's
   // visibility takes precedence (the visit is the source of truth)
   visibility: varchar('visibility', { length: 20 }).default('public'),
@@ -177,7 +179,80 @@ export const customBadges = pgTable('custom_badges', {
   tier: varchar('tier', { length: 20 }).notNull().default('bronze'), // BadgeTier
   colors: jsonb('colors').$type<import('@parkquest/types').BadgeColors>(), // null = tier colors
   conditions: jsonb('conditions').$type<import('@parkquest/types').BadgeCondition[]>().notNull(),
+  // v3 redesign fields (see BadgeDesign). Null until a badge has been given a design.
+  level: smallint('level').$type<import('@parkquest/types').BadgeLevel>(),
+  color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
+  icon: varchar('icon', { length: 40 }),
   enabled: boolean('enabled').default(true).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// One row for each person who has chosen interests or dismissed the check-in
+// card. Suggestions aren't stored (see lib/interests.ts).
+export const userInterests = pgTable('user_interests', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).primaryKey(),
+  interests: jsonb('interests').$type<import('@parkquest/types').InterestId[]>(), // null = never chosen
+  check_in_dismissed_at: timestamp('check_in_dismissed_at'),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Curated park sets on Explore. Hidden until enabled.
+export const collections = pgTable('collections', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 80 }).notNull().unique(),
+  name: varchar('name', { length: 100 }).notNull(),
+  subtitle: varchar('subtitle', { length: 100 }).notNull(),
+  description: text('description').notNull(),
+  icon: varchar('icon', { length: 40 }).notNull(),
+  color_start: varchar('color_start', { length: 7 }).notNull(),
+  color_end: varchar('color_end', { length: 7 }).notNull(),
+  banner_image: text('banner_image'), // null = placeholder
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').CollectionKind>().notNull().default('parks'),
+  enabled: boolean('enabled').default(false).notNull(),
+  sort_order: integer('sort_order').default(0).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// park_code isn't linked to parks. The admin API checks the codes, and reads
+// skip any that aren't parks anymore.
+export const collectionParks = pgTable('collection_parks', {
+  collection_id: integer('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+  park_code: varchar('park_code', { length: 10 }).notNull(),
+  sort_order: integer('sort_order').notNull(),
+}, (t) => [primaryKey({ columns: [t.collection_id, t.park_code] })]);
+
+// Unfinished logs, private to each person. Each person keeps the newest few (see lib/drafts.ts).
+export const visitDrafts = pgTable('visit_drafts', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).notNull(),
+  id: varchar('id', { length: 64 }).notNull(), // made by the client
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').DraftKind>().notNull(),
+  park_name: varchar('park_name', { length: 255 }),
+  edit_visit_id: integer('edit_visit_id'),
+  edit_post_id: integer('edit_post_id'),
+  draft: jsonb('draft').$type<Record<string, unknown>>().notNull(),
+  saved_at: timestamp('saved_at').defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.clerk_user_id, t.id] })]);
+
+// Only what each person has changed. Defaults are filled in when it's read.
+export const userPreferences = pgTable('user_preferences', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).primaryKey(),
+  notifications: jsonb('notifications').$type<Partial<import('@parkquest/types').NotificationPreferences>>().default({}).notNull(),
+  map_view: jsonb('map_view').$type<import('@parkquest/types').MapView>(), // null = never saved
+  privacy: jsonb('privacy').$type<Partial<import('@parkquest/types').PrivacyPreferences>>(), // null = never saved
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Lines for the Explore greeting. Hidden until enabled.
+export const greetings = pgTable('greetings', {
+  id: serial('id').primaryKey(),
+  text: varchar('text', { length: 80 }).notNull().unique(),
+  kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').GreetingKind>().notNull(),
+  conditions: jsonb('conditions').$type<import('@parkquest/types').GreetingConditions>().default({}).notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -228,13 +303,14 @@ export type NewReport = typeof reports.$inferInsert;
 
 export const feedback = pgTable('feedback', {
   id: serial('id').primaryKey(),
-  // Always attached server-side (auth'd user), even for "anonymous" submissions —
-  // used for abuse prevention/follow-up, never shown to the submitter as a caveat.
+  // Always attached server-side (auth'd user), even when the contact info is
+  // blank, for abuse prevention/follow-up. The form says so. It becomes
+  // 'deleted' when the account is deleted (see lib/deleteUser.ts).
   user_id: varchar('user_id', { length: 255 }).notNull(),
   category: varchar('category', { length: 20 }).notNull(), // 'bug' | 'suggestion' | 'question' | 'other'
   page: varchar('page', { length: 100 }),                  // which screen/section they were on, free text
   message: text('message').notNull(),
-  contact_name: varchar('contact_name', { length: 255 }),   // optional — blank means they chose to stay anonymous
+  contact_name: varchar('contact_name', { length: 255 }),   // optional
   contact_email: varchar('contact_email', { length: 255 }),
   status: varchar('status', { length: 20 }).notNull().default('open'), // 'open' | 'read' | 'resolved'
   created_at: timestamp('created_at').defaultNow().notNull(),

@@ -18,7 +18,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    const blockedIds = viewerId ? await getBlockedIds(viewerId) : [];
+    // Signed-out visitors only get the post's count.
+    if (!viewerId) return NextResponse.json([]);
+
+    const blockedIds = await getBlockedIds(viewerId);
 
     const rows = await db
       .select({
@@ -77,7 +80,7 @@ export async function POST(request: Request) {
       const name = actor?.display_name || actor?.username || "Someone";
       // Un-awaited work dies when the serverless response returns; after() keeps
       // the function alive until the push is actually handed to Expo.
-      after(() => sendPushToUser(targetPost.clerk_user_id, { title: "New like", body: `${name} liked your post.`, url: "/map" }).catch(() => {}));
+      after(() => sendPushToUser(targetPost.clerk_user_id, { title: "New like", body: `${name} liked your post.`, url: "/map" }, "likes").catch(() => {}));
     }
 
     return NextResponse.json({ message: 'Liked' });

@@ -5,7 +5,9 @@ import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
 import { getReportedPostIds } from '@/lib/reportedContent';
-import { redactAnonPost } from '@/lib/redactAnonPost';
+import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
+import { postLinkId } from '@/lib/postLinks';
+import { redactAnonPosts } from '@/lib/redactAnonPost';
 
 // GET /api/parks/:park_code/posts — recent community activity for a park's
 // detail page. Splits into the viewer's own posts vs everyone else's, and
@@ -14,7 +16,13 @@ import { redactAnonPost } from '@/lib/redactAnonPost';
 const CANDIDATE_LIMIT = 30;
 const SECTION_LIMIT = 4;
 
-const effectiveVisibility = sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`;
+// The same rule as the content filter below, for counting every post.
+const hasContent = sql`(
+  ${posts.caption} ~ '[^[:space:]]'
+  OR (jsonb_typeof(${posts.photos}) = 'array' AND ${posts.photos} <> '[]')
+  OR EXISTS(SELECT 1 FROM comments c WHERE c.post_id = ${posts.id})
+  OR ${posts.badge_id} <> ''
+)`;
 
 export async function GET(
   request: Request,
@@ -41,23 +49,7 @@ export async function GET(
       : [];
     const friendIdSet = new Set(friendIds);
 
-    const visibilityFilter = viewerId
-      ? or(
-          eq(posts.clerk_user_id, viewerId),
-          sql`${effectiveVisibility} = 'public'`,
-          and(
-            sql`${effectiveVisibility} = 'friends'`,
-            sql`EXISTS(
-              SELECT 1 FROM friendships f
-              WHERE f.status = 'accepted'
-                AND ((f.requester_id = ${viewerId} AND f.recipient_id = ${posts.clerk_user_id})
-                  OR (f.recipient_id = ${viewerId} AND f.requester_id = ${posts.clerk_user_id}))
-            )`
-          )
-        )
-      : sql`${effectiveVisibility} = 'public'`;
-
-    const conditions = [eq(posts.park_code, park_code), visibilityFilter];
+    const conditions = [eq(posts.park_code, park_code), visibilityFilter(viewerId)];
     if (viewerId) {
       const blockedIds = await getBlockedIds(viewerId);
       if (blockedIds.length > 0) conditions.push(notInArray(posts.clerk_user_id, blockedIds));
@@ -68,6 +60,7 @@ export async function GET(
     const rows = await db
       .select({
         id: posts.id,
+        link_id: postLinkId,
         caption: posts.caption,
         photos: posts.photos,
         park_code: posts.park_code,
@@ -131,10 +124,21 @@ export async function GET(
     const yours = viewerId ? normalized.filter((p) => p.clerk_user_id === viewerId).slice(0, SECTION_LIMIT) : [];
     const community = normalized
       .filter((p) => p.clerk_user_id !== viewerId)
-      .slice(0, SECTION_LIMIT)
-      .map((p) => (viewerId ? p : redactAnonPost(p)));
+      .slice(0, SECTION_LIMIT);
+    if (viewerId) return NextResponse.json({ yours, community });
 
-    return NextResponse.json({ yours, community });
+    // For "Sign up to see all N posts".
+    const [{ total }] = await db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(posts)
+      .leftJoin(visits, eq(posts.visit_id, visits.id))
+      .where(and(...conditions, hasContent));
+
+    return NextResponse.json({
+      yours,
+      community: await redactAnonPosts(community),
+      community_total: total,
+    });
   } catch (error) {
     console.error('Error fetching park posts:', error);
     return NextResponse.json({ error: 'Failed to fetch park posts' }, { status: 500 });

@@ -4,6 +4,7 @@ import { eq, and, or, inArray, notInArray, isNotNull, ne, sql } from 'drizzle-or
 import { db } from '@/lib/db';
 import { friendships, visits, posts, userProfiles } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
+import { hasOpenProfile } from '@/lib/profileAccess';
 
 const profileFields = {
   clerk_user_id: userProfiles.clerk_user_id,
@@ -15,8 +16,8 @@ const profileFields = {
 // GET /api/parks/:park_code/visitors — who's visited this park, split into the
 // current user's accepted friends (non-private visits) and everyone else with a
 // publicly visible post from the park. Powers the "N friends and M others have
-// visited" indicator on the park detail screen. Signed-out callers get no
-// friends or blocks, the same public-post avatars, and visitor_count.
+// visited" indicator on the park detail screen. Private profiles only appear to
+// their friends. Signed-out callers only get visitor_count.
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ park_code: string }> }
@@ -79,17 +80,20 @@ export async function GET(
     const blockedIds = userId ? await getBlockedIds(userId) : [];
     const excludedIds = [...(userId ? [userId] : []), ...friendIds, ...blockedIds];
 
-    const otherRows = await db
-      .selectDistinct({ clerk_user_id: posts.clerk_user_id })
-      .from(posts)
-      .leftJoin(visits, eq(posts.visit_id, visits.id))
-      .where(
-        and(
-          eq(posts.park_code, park_code),
-          sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public') = 'public'`,
-          notInArray(posts.clerk_user_id, excludedIds),
-        )
-      );
+    const otherRows = userId
+      ? await db
+          .selectDistinct({ clerk_user_id: posts.clerk_user_id })
+          .from(posts)
+          .leftJoin(visits, eq(posts.visit_id, visits.id))
+          .where(
+            and(
+              eq(posts.park_code, park_code),
+              sql`COALESCE(${visits.visibility}, ${posts.visibility}, 'public') = 'public'`,
+              hasOpenProfile(posts.clerk_user_id),
+              notInArray(posts.clerk_user_id, excludedIds),
+            )
+          )
+      : [];
 
     // Inner join against user_profiles doubles as the deleted-user filter —
     // a poster with no profile row simply doesn't appear.
@@ -112,6 +116,7 @@ export async function GET(
           isNotNull(visits.visited_date),
           eq(visits.is_bucket_list, false),
           ne(visits.visibility, 'private'),
+          hasOpenProfile(visits.clerk_user_id),
         )
       );
 

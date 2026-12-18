@@ -14,6 +14,7 @@ import { parkGradient } from "@/lib/parkGradient";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { useToast } from "@/components/ToastProvider";
 import { AdminStar } from "@/components/AdminStar";
+import { postUrl } from "@parkquest/types";
 
 // Deterministic 0-4 index into the stamp ink palette, hashed from park_code —
 // mirrors parkGradient's hash so a given park's stamp color stays stable
@@ -38,6 +39,7 @@ export interface QuotedPost {
 
 export interface FeedPost {
   id: number;
+  link_id?: string | null;
   caption: string | null;
   photos: string[] | null;
   park_code: string | null;
@@ -1457,7 +1459,7 @@ export function PostCard({
   }
 
   async function handleShare() {
-    const url = `https://parkquest.me/p/${post.id}`;
+    const url = postUrl(post);
     if (navigator.share) {
       try { await navigator.share({ url }); } catch { /* user dismissed */ }
       return;

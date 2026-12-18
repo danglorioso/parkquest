@@ -11,6 +11,9 @@ export function badgeToDef(b: CustomBadgeRow): BadgeDef {
     emoji: b.emoji,
     tier: b.tier as BadgeTier,
     colors: b.colors ?? null,
+    level: b.level,
+    color_family: b.color_family,
+    icon: b.icon,
   };
 }
 
