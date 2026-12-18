@@ -22,6 +22,7 @@ import { markLandingReady } from '@/lib/landingReady';
 import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // The top of Explore (v3 redesign): the date over a greeting that changes
 // with context, season and time of day (lib/greeting.ts), the bell and your
@@ -109,6 +110,14 @@ function Bone({ w, h, r = 8, pulse, style }: {
   );
 }
 
+// The count's digits the last time it loaded, so its placeholder is as wide
+// as the number that replaces it and "of 64" doesn't move. One until it's
+// known: most people have stamped fewer than 10. Read at startup, well
+// before Explore draws.
+const COUNT_DIGITS_KEY = 'pq_sixty_four_digits';
+let countDigits = 1;
+AsyncStorage.getItem(COUNT_DIGITS_KEY).then(v => { if (v === '2') countDigits = 2; }).catch(() => {});
+
 // ── The Sixty-Four ────────────────────────────────────────────────────────────
 
 function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse, onPress, onOpenStamp }: {
@@ -129,6 +138,12 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   const count = nationalParks.filter(p => visited.has(p.park_code)).length;
   const inner = width - H_PAD * 2 - 36;
   const dot = Math.floor((inner - 15 * 5) / 16);
+  useEffect(() => {
+    const digits = String(count).length;
+    if (!loaded || digits === countDigits) return;
+    countDigits = digits;
+    AsyncStorage.setItem(COUNT_DIGITS_KEY, String(digits)).catch(() => {});
+  }, [loaded, count]);
 
   // A ring around the dot you touch (Dan, Dec 11): the dots are small enough
   // that a finger hides which one it's on. One ring, always mounted and
@@ -189,11 +204,11 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
       >
         {loaded
           ? <Text style={styles.bigNum}>{count}</Text>
-          // An unseen two-digit number keeps the line box and the baseline
-          // "of 64" sits on, so nothing moves when the count arrives.
+          // An unseen number as many digits long as last time keeps the
+          // line box, width and baseline, so nothing moves when it arrives.
           : (
             <View>
-              <Text style={[styles.bigNum, styles.bigNumHidden]}>00</Text>
+              <Text style={[styles.bigNum, styles.bigNumHidden]}>{'0'.repeat(countDigits)}</Text>
               <Bone w="100%" h={46} r={14} pulse={pulse} style={styles.bigNumBone} />
             </View>
           )}
