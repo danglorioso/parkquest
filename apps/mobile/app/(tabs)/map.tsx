@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, DeviceEventEmitter, Dimensions, Easing, Keyboard, Platform,
+  Animated, DeviceEventEmitter, Dimensions, Keyboard, Platform,
   Pressable, StyleSheet,
   Text, TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
@@ -51,6 +51,7 @@ const SEARCH_H = 42;
 // Where the park's half sheet tops out (SHEET_PEEK in park/[id].tsx): the
 // controls lift to 12pt above it while a park is open.
 const HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
+const HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
 
 // ── Park label declutter ────────────────────────────────────────────────────────
 // Below LABEL_ZOOM_GATE, labels aren't gated by zoom at all — parks are unevenly
@@ -754,11 +755,11 @@ function MapScreen() {
   const [selectedPark, setSelectedPark] = useState<ParkForMap | null>(null);
   // A park's half sheet covers the map's lower half on iPhone (not iPad's side panel).
   const sheetOverMap = !!selectedPark && !sidePanel;
-  // The map controls ride up above the park's half sheet while one is open
-  // (v3 redesign), and back down when it closes. The half sheet's top sits
-  // at mid-screen (SHEET_PEEK in park/[id].tsx); at full height the sheet
-  // covers them anyway.
-  const controlsUp = useRef(new Animated.Value(0)).current;
+  // The park sheet's top edge (sheetPosition in park/[id].tsx: 0 = full,
+  // SCREEN_H = gone). The map controls ride 12pt above it while it's open
+  // and follow it live as it's dragged (Dan, Dec 17), up to the half
+  // sheet's height; above that the sheet slides over them.
+  const sheetPosition = useRef(new Animated.Value(SCREEN_H)).current;
   // The floating + hides while a park sheet is open here on iPhone (the
   // sheet's own Log a visit bar sits where it floats), and comes back when
   // the sheet closes or another tab shows. iPad's side column doesn't overlap.
@@ -767,12 +768,11 @@ function MapScreen() {
     DeviceEventEmitter.emit(PARK_SHEET_EVENT, sheetOver);
     return () => { DeviceEventEmitter.emit(PARK_SHEET_EVENT, false); };
   }, [sheetOver]));
+  // A sheet closed without its own close animation (a filter change, say)
+  // still lets the controls back down.
   useEffect(() => {
-    Animated.timing(controlsUp, {
-      // iPad's side column doesn't cover them, so they stay put.
-      toValue: selectedPark && !sidePanel ? 1 : 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start();
-  }, [selectedPark, controlsUp, sidePanel]);
+    if (!selectedPark) Animated.timing(sheetPosition, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }).start();
+  }, [selectedPark, sheetPosition]);
   const [loading, setLoading]           = useState(true);
   // Kept mounted a beat past `loading` going false so the compass spinner can
   // fade out instead of popping off instantly.
@@ -1395,6 +1395,11 @@ function MapScreen() {
   const leftControlsBottom = insets.bottom + 68;
   const rightLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - rightControlsBottom);
   const leftLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - leftControlsBottom);
+  // 1:1 with the sheet's top edge between where it reaches the controls and
+  // the half sheet; iPad's side column doesn't cover them, so they stay put.
+  const rideSheet = (lift: number) => (sidePanel || lift <= 0 ? 0 : sheetPosition.interpolate({
+    inputRange: [HALF_SHEET_Y, HALF_SHEET_Y + lift], outputRange: [-lift, 0], extrapolate: 'clamp',
+  }));
 
   return (
     <View style={styles.screen}>
@@ -1477,7 +1482,7 @@ function MapScreen() {
       <Animated.View
         style={[styles.mapControls, {
           bottom: rightControlsBottom,
-          transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -rightLift] }) }],
+          transform: [{ translateY: rideSheet(rightLift) }],
         }]}
       >
         {/* While a park's half sheet is open on iPhone only Home stays: the
@@ -1518,7 +1523,7 @@ function MapScreen() {
       <Animated.View
         style={[styles.mapControlsLeft, {
           bottom: leftControlsBottom,
-          transform: [{ translateY: controlsUp.interpolate({ inputRange: [0, 1], outputRange: [0, -leftLift] }) }],
+          transform: [{ translateY: rideSheet(leftLift) }],
         }]}
       >
         <GlassButton style={styles.mapControlCircle} onPress={handleLocatePress} accessibilityLabel="My location">
@@ -1593,6 +1598,7 @@ function MapScreen() {
             key={selectedPark.park_code}
             {...parkSheetProps(selectedPark)}
             inSheet
+            sheetPosition={sheetPosition}
             onDismiss={() => setSelectedPark(null)}
           />
         </View>

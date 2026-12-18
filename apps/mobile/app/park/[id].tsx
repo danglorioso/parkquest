@@ -4,7 +4,7 @@ import {
   useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -434,6 +434,11 @@ type ParkProfileScreenProps = {
   // The route wrapper below supplies router.back(); map.tsx supplies
   // whatever clears its `selectedPark` state.
   onDismiss?: () => void;
+  // The sheet's position (its top edge, 0 = full, screen height = gone),
+  // owned by map.tsx so its controls can ride the sheet's top edge live
+  // while it's dragged. Reset to off-screen on mount; left out, the sheet
+  // keeps its own.
+  sheetPosition?: Animated.Value;
 };
 
 // Route entry point for the plain pushed page (/park/[id], from the parks
@@ -478,7 +483,7 @@ export default function ParkDetailRoute() {
 export function ParkProfileScreen({
   id, seedName, seedStates, seedDescription,
   seedLatitude, seedLongitude, seedImageUrl, seedStatus,
-  inSheet, onDismiss,
+  inSheet, onDismiss, sheetPosition,
 }: ParkProfileScreenProps) {
   const router = useRouter();
   // The map already has every park loaded (it draws all the dots) — a dot
@@ -1014,7 +1019,15 @@ export function ParkProfileScreen({
   // dragging stays on the native-driver/UI thread (see the hero's own
   // "Geometry" comment below for why this file already avoids animating
   // layout for anything touch-driven).
-  const sheetY = useRef(new Animated.Value(inSheet ? SH : 0)).current;
+  const ownSheetY = useRef(new Animated.Value(inSheet ? SH : 0)).current;
+  const sheetY = sheetPosition ?? ownSheetY;
+  // A shared position still holds wherever the last park's sheet left it;
+  // start this one off-screen, before the entrance animation and first paint.
+  useLayoutEffect(() => {
+    if (sheetPosition) { sheetPosition.stopAnimation(); sheetPosition.setValue(inSheet ? SH : 0); }
+  // Mount only, like the entrance animation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // JS-driven mirror of sheetY, kept in sync via addListener. Needed
   // because sheetY's own snap/dismiss/entrance animations run
   // useNativeDriver: true (the sheet's primary translateY has to stay
