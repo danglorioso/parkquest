@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActionSheetIOS, Linking, ScrollView, type NativeScrollEvent, type NativeSyntheticEvent, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import {
@@ -42,17 +42,6 @@ export default function SettingsHub() {
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
-  // A fast fling back up stops at the top instead of rubber-banding past it
-  // (Dan, Dec 11), so bounce is off while an upward fling coasts. Everywhere
-  // else it stays on: the sheet only takes over a drag down at the top (swipe
-  // down to close) when the list can pull past its top edge, so bounce off at
-  // rest made Settings impossible to swipe closed (Dan, Dec 18).
-  const [bounces, setBounces] = useState(true);
-  const onScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, targetContentOffset } = e.nativeEvent;
-    if (targetContentOffset && targetContentOffset.y < contentOffset.y) setBounces(false);
-  }, []);
-  const bounceAgain = useCallback(() => setBounces(true), []);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [offline, setOffline] = useState<string>('');
 
@@ -97,10 +86,6 @@ export default function SettingsHub() {
         style={settingsStyles.screen}
         contentContainerStyle={settingsStyles.content}
         showsVerticalScrollIndicator={false}
-        bounces={bounces}
-        onScrollEndDrag={onScrollEndDrag}
-        onMomentumScrollEnd={bounceAgain}
-        onScrollBeginDrag={bounceAgain}
       >
         <SettingsTop title="Settings" />
         <View style={settingsStyles.body}>
