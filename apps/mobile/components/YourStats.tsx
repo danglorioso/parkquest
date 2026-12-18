@@ -328,8 +328,12 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
 function FactLine({ fact, color }: { fact: Fact; color: string }) {
   return (
     <View style={styles.factRow}>
-      <Ionicons name={fact.icon} size={20} color={color} style={styles.factIcon} />
-      <Text style={styles.fact}>{fact.text}</Text>
+      <Ionicons name={fact.icon} size={20} color={color} />
+      {/* The text in its own flex View: as a flex: 1 Text, iOS could drop
+          its last line (Dan, Dec 18: the firsts lost "and 1 more."). */}
+      <View style={styles.factBody}>
+        <Text style={styles.fact}>{fact.text}</Text>
+      </View>
     </View>
   );
 }
@@ -394,9 +398,10 @@ const styles = StyleSheet.create({
   // Facts: a sentence a line, each with its icon in front.
   factList: { gap: 12 },
   factListSep: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 12 },
-  factRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  factIcon: { marginTop: 1 },
-  fact: { flex: 1, fontSize: 16, lineHeight: 22, color: C.ink },
+  // The icon centered on the text however many lines it takes (Dan, Dec 18).
+  factRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  factBody: { flex: 1, minWidth: 0 },
+  fact: { fontSize: 16, lineHeight: 22, color: C.ink },
   yearScroller: { marginHorizontal: -16, minHeight: BAR_MAX + 34 },
   yearContent: { paddingHorizontal: 16, gap: YEAR_GAP, alignItems: 'flex-end', justifyContent: 'center' },
   yearCol: { alignItems: 'center', gap: 4 },
