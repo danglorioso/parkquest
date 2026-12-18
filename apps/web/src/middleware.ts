@@ -1,12 +1,18 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { withoutMalformedTokens } from '@/lib/malformedTokens';
+import { isInstallPath } from '@/lib/installLinks';
 
 const withClerk = clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
   
   // Always allow landing page
   if (req.nextUrl.pathname === '/') {
+    return NextResponse.next();
+  }
+
+  // Install links (parkquest.me/app, /get, …) are for people without an account
+  if (isInstallPath(req.nextUrl.pathname)) {
     return NextResponse.next();
   }
 

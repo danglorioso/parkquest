@@ -46,6 +46,10 @@ interface Stats {
   app_store_redownloads_30d: number;
   app_store_conversion_30d: number | null;
   app_store_devices_30d: { device: string; downloads: number }[];
+  install_links_30d: {
+    word: string | null; where: string; campaign: string;
+    ios: number; android: number; other: number; downloads: number;
+  }[];
   deltas_24h: {
     users: number; posts: number; visits: number;
     badges: number; likes: number; comments: number; friendships: number; reports: number;
@@ -236,6 +240,51 @@ function AcquisitionCard({ stats }: { stats: Stats }) {
   );
 }
 
+// Which install link brought people in: taps are counted by our own
+// redirect (live), downloads come from Apple's campaign data (~48h behind,
+// and only for people who share analytics with developers, so it runs low).
+function InstallLinksCard({ stats }: { stats: Stats }) {
+  const rows = stats.install_links_30d;
+  if (!rows?.length) return null;
+  const cell = 'px-3 py-2 text-right tabular-nums';
+  return (
+    <Card className="border-hairline p-5 shadow-[var(--shadow-card)]">
+      <h2 className="text-sm font-bold uppercase tracking-wide text-ink-mute">Install links</h2>
+      <p className="mb-4 mt-1 text-xs text-ink-mute">
+        Last 30 days. Taps are counted as they happen; downloads are Apple&apos;s, about 48h behind, and only
+        count people who share analytics with developers.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-hairline text-xs text-ink-mute">
+              <th className="px-3 py-2 text-left font-semibold">Link</th>
+              <th className={`${cell} font-semibold`}>iPhone/iPad taps</th>
+              <th className={`${cell} font-semibold`}>Android taps</th>
+              <th className={`${cell} font-semibold`}>Computer taps</th>
+              <th className={`${cell} font-semibold`}>Downloads</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.campaign} className="border-b border-hairline last:border-0">
+                <td className="px-3 py-2">
+                  <div className="font-semibold text-ink">{r.word ? `parkquest.me/${r.word}` : r.campaign}</div>
+                  <div className="text-xs text-ink-mute">{r.where}</div>
+                </td>
+                <td className={cell}>{r.ios.toLocaleString()}</td>
+                <td className={cell}>{r.android.toLocaleString()}</td>
+                <td className={cell}>{r.other.toLocaleString()}</td>
+                <td className={`${cell} font-semibold text-ink`}>{r.downloads.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 export default async function AdminDashboardPage() {
   const stats = await getStats();
   const d = stats.deltas_24h;
@@ -322,6 +371,8 @@ export default async function AdminDashboardPage() {
       </div>
 
       <AcquisitionCard stats={stats} />
+
+      <InstallLinksCard stats={stats} />
 
       <Card className="border-hairline p-5 shadow-[var(--shadow-card)]">
         <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-ink-mute">Activity — last 12 months</h2>
