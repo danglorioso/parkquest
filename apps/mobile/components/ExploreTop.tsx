@@ -9,6 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import { MenuView } from '@react-native-menu/menu';
 import Svg, { Line } from 'react-native-svg';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
@@ -549,6 +550,25 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
     : null;
   const goYou = () => router.navigate('/(tabs)/profile' as never);
   const pulse = usePulse(!loaded || !greeting);
+  // Your avatar opens a menu of your own places (Dan, Dec 18). The You page
+  // takes a fresh `at` with each ask, so asking twice still works.
+  const menuInk = dark ? '#FFFBF1' : '#26231C';
+  const youMenu = [
+    { id: 'passport', title: 'Your passport', image: 'book.closed' },
+    { id: 'stamps', title: 'Stamps', image: 'seal' },
+    { id: 'journal', title: 'Journal', image: 'text.book.closed' },
+    { id: 'badges', title: 'Badges', image: 'rosette' },
+    { id: 'friends', title: 'Friends', image: 'person.2' },
+    { id: 'settings', title: 'Settings', image: 'gearshape' },
+  ];
+  const onYouMenu = (id: string) => {
+    const at = String(Date.now());
+    if (id === 'passport') router.navigate({ pathname: '/profile', params: { passport: '1', at } } as never);
+    else if (id === 'stamps' || id === 'journal' || id === 'badges') {
+      router.navigate({ pathname: '/profile', params: { tab: id, at } } as never);
+    } else if (id === 'friends') router.push('/profile/friends' as never);
+    else if (id === 'settings') router.push('/settings' as never);
+  };
 
   return (
     <View style={styles.wrap}>
@@ -561,9 +581,15 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
           {!IS_PAD && (
             <View style={styles.headerBtns}>
               <NotificationBell style={styles.bell} />
-              <TouchableOpacity onPress={goYou} activeOpacity={0.8} style={styles.avatarRing} accessibilityLabel="You">
-                <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
-              </TouchableOpacity>
+              <MenuView
+                title={user?.fullName ?? (user?.username ? `@${user.username}` : undefined)}
+                actions={youMenu.map(a => ({ ...a, imageColor: menuInk }))}
+                onPressAction={({ nativeEvent }) => onYouMenu(nativeEvent.event)}
+              >
+                <View style={styles.avatarRing} accessible accessibilityRole="button" accessibilityLabel="You" accessibilityHint="Opens a menu: your passport, stamps, journal, badges, friends and settings">
+                  <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
+                </View>
+              </MenuView>
             </View>
           )}
         </View>

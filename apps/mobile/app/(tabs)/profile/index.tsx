@@ -5,7 +5,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
@@ -508,6 +508,17 @@ export default function ProfileScreen() {
       toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true,
     }).start();
   }, [passportForeground]);
+
+  // Explore's avatar menu can open the passport: /profile with passport=1
+  // and a fresh `at`, once the card has been measured (it zooms from there).
+  const { passport: askedPassport, at: askedAt } = useLocalSearchParams<{ passport?: string; at?: string }>();
+  const passportAskedAt = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (askedPassport !== '1' || !askedAt || passportAskedAt.current === askedAt) return;
+    if (!cardMeasured || passportOpen) return;
+    passportAskedAt.current = askedAt;
+    openPassport();
+  }, [askedPassport, askedAt, cardMeasured, passportOpen, openPassport]);
 
   const closePassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
