@@ -53,6 +53,16 @@ export interface InstallLinkRow {
   downloads: number;
 }
 
+/** Today so far (Eastern, from midnight), whatever range the page shows. */
+export interface TodayStats {
+  /** YYYY-MM-DD, Eastern. */
+  day: string;
+  /** cur: today so far. prev: yesterday up to this time of day, so a morning isn't held against a whole day. */
+  counts: Record<Metric, Period>;
+  /** Today's new members, newest first. */
+  joined: { clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string }[];
+}
+
 export interface AdminDashboard {
   range: AdminRange;
   rangeLabel: string;
@@ -80,6 +90,7 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
+  today: TodayStats;
 }
 
 export interface LatestEvent {
@@ -142,16 +153,17 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
   const sinceTs = sql`(${since}::date - 1)::timestamp`;
 
   // One tagged stream of everything the tiles count.
-  const events = sql`
-    SELECT 'signups' AS m, clerk_user_id AS u, created_at AS t FROM user_profiles WHERE created_at >= ${sinceTs}
-    UNION ALL SELECT 'visits', clerk_user_id, created_at FROM visits WHERE created_at >= ${sinceTs} AND is_bucket_list = false AND visited_date IS NOT NULL
-    UNION ALL SELECT 'posts', clerk_user_id, created_at FROM posts WHERE created_at >= ${sinceTs}
-    UNION ALL SELECT 'likes', user_id, created_at FROM likes WHERE created_at >= ${sinceTs}
-    UNION ALL SELECT 'comments', user_id, created_at FROM comments WHERE created_at >= ${sinceTs}
-    UNION ALL SELECT 'friendships', requester_id, updated_at FROM friendships WHERE status = 'accepted' AND updated_at >= ${sinceTs}
-    UNION ALL SELECT 'badges', clerk_user_id, earned_at FROM user_badges WHERE earned_at >= ${sinceTs}
-    UNION ALL SELECT 'active', user_id, created_at FROM (${ACTIVE_EVENTS}) a WHERE created_at >= ${sinceTs}
+  const eventsSince = (from: ReturnType<typeof sql>) => sql`
+    SELECT 'signups' AS m, clerk_user_id AS u, created_at AS t FROM user_profiles WHERE created_at >= ${from}
+    UNION ALL SELECT 'visits', clerk_user_id, created_at FROM visits WHERE created_at >= ${from} AND is_bucket_list = false AND visited_date IS NOT NULL
+    UNION ALL SELECT 'posts', clerk_user_id, created_at FROM posts WHERE created_at >= ${from}
+    UNION ALL SELECT 'likes', user_id, created_at FROM likes WHERE created_at >= ${from}
+    UNION ALL SELECT 'comments', user_id, created_at FROM comments WHERE created_at >= ${from}
+    UNION ALL SELECT 'friendships', requester_id, updated_at FROM friendships WHERE status = 'accepted' AND updated_at >= ${from}
+    UNION ALL SELECT 'badges', clerk_user_id, earned_at FROM user_badges WHERE earned_at >= ${from}
+    UNION ALL SELECT 'active', user_id, created_at FROM (${ACTIVE_EVENTS}) a WHERE created_at >= ${from}
   `;
+  const events = eventsSince(sinceTs);
 
   const bucketStep = sql.raw(unit === 'week' ? `'1 week'` : `'1 day'`);
   const bucketOf = (expr: ReturnType<typeof sql>) =>
@@ -160,6 +172,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
     funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
+    todayRes, joinedRes,
   ] = await Promise.all([
     db.execute(sql`
       WITH ev AS (${events}), d AS (SELECT m, u, ${etDay('t')} AS day FROM ev)
@@ -358,18 +371,51 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
              COALESCE(i.downloads, 0) AS downloads
       FROM taps t FULL JOIN installs i ON i.campaign = t.campaign
     `).catch(() => ({ rows: [] })),
+    // Today so far, and yesterday up to the same time (timestamps are naive UTC).
+    db.execute(sql`
+      WITH ev AS (${eventsSince(sql`(NOW() AT TIME ZONE 'UTC') - INTERVAL '3 days'`)}),
+      d AS (SELECT m, u, t, ${etDay('t')} AS day FROM ev)
+      SELECT m,
+        COUNT(*) FILTER (WHERE day = ${end}::date)::int AS cur,
+        COUNT(*) FILTER (WHERE day = ${end}::date - 1 AND t <= (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day')::int AS prev,
+        COUNT(DISTINCT u) FILTER (WHERE day = ${end}::date)::int AS cur_users,
+        COUNT(DISTINCT u) FILTER (WHERE day = ${end}::date - 1 AND t <= (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day')::int AS prev_users
+      FROM d GROUP BY m
+    `),
+    db.execute(sql`
+      SELECT clerk_user_id, username, display_name, avatar_url, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+      FROM user_profiles
+      WHERE created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 days' AND ${etDay('created_at')} = ${end}::date
+      ORDER BY created_at DESC
+      LIMIT 20
+    `),
   ]);
 
   // ── Tiles ──
-  const periodRows = periodsRes.rows as { m: Metric; cur: number; prev: number; cur_users: number; prev_users: number }[];
-  const periods = {} as Record<Metric, Period>;
-  for (const m of ['signups', 'active', 'visits', 'posts', 'likes', 'comments', 'friendships', 'badges'] as Metric[]) {
-    const row = periodRows.find(r => r.m === m);
-    // Active counts people, not events.
-    const cur = m === 'active' ? num(row?.cur_users) : num(row?.cur);
-    const prev = m === 'active' ? num(row?.prev_users) : num(row?.prev);
-    periods[m] = { cur, prev: prevStart ? prev : null };
-  }
+  type PeriodRow = { m: Metric; cur: number; prev: number; cur_users: number; prev_users: number };
+  const toPeriods = (rows: PeriodRow[], hasPrev: boolean) => {
+    const out = {} as Record<Metric, Period>;
+    for (const m of ['signups', 'active', 'visits', 'posts', 'likes', 'comments', 'friendships', 'badges'] as Metric[]) {
+      const row = rows.find(r => r.m === m);
+      // Active counts people, not events.
+      const cur = m === 'active' ? num(row?.cur_users) : num(row?.cur);
+      const prev = m === 'active' ? num(row?.prev_users) : num(row?.prev);
+      out[m] = { cur, prev: hasPrev ? prev : null };
+    }
+    return out;
+  };
+  const periods = toPeriods(periodsRes.rows as PeriodRow[], !!prevStart);
+  const today: TodayStats = {
+    day: end,
+    counts: toPeriods(todayRes.rows as PeriodRow[], true),
+    joined: (joinedRes.rows as Record<string, unknown>[]).map(r => ({
+      clerk_user_id: String(r.clerk_user_id),
+      username: (r.username as string) ?? null,
+      display_name: (r.display_name as string) ?? null,
+      avatar_url: (r.avatar_url as string) ?? null,
+      at: String(r.at),
+    })),
+  };
 
   const series = (seriesRes.rows as Record<string, unknown>[]).map(r => ({
     bucket: String(r.bucket),
@@ -497,6 +543,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
       detail: (r.detail as string) ?? null,
     })),
     installLinks: installLinkRows(installRes.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[]),
+    today,
   };
 }
 

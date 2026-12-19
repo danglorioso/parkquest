@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { getAdminUsage, type AdminUsage } from '@/lib/api';
-import { getAdminDashboard, useAdminRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
+import { getAdminDashboard, useAdminRange, type AdminDashboard, type CheckStatus, type Metric, type TodayStats } from '@/lib/adminPages';
+import { Avatar } from '@/components/Avatar';
 import {
   AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
-  bucketLabel, dayLabel, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
+  bucketLabel, dayLabel, etTime, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
@@ -55,6 +57,7 @@ export default function Dashboard() {
       <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
+          {d.today && <Today t={d.today} go={go} />}
           <TopTiles d={d} go={go} />
           <ActiveMembers d={d} />
           <NeedsAttention d={d} go={go} />
@@ -107,6 +110,51 @@ export default function Dashboard() {
         </View>
       )}
     </AdminScreen>
+  );
+}
+
+// Always today, whatever the range: each number against yesterday up to the
+// same time, so a morning isn't compared with a whole day.
+const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
+  { key: 'signups', label: 'Sign-ups', href: '/admin/users' },
+  { key: 'active', label: 'Active members', href: '/admin/activity' },
+  { key: 'visits', label: 'Visits logged', href: '/admin/visits' },
+  { key: 'posts', label: 'Posts', href: '/admin/posts' },
+  { key: 'likes', label: 'Likes', href: '/admin/activity' },
+  { key: 'comments', label: 'Comments', href: '/admin/activity' },
+  { key: 'friendships', label: 'New friendships', href: '/admin/activity' },
+  { key: 'badges', label: 'Badges earned', href: '/admin/badges' },
+];
+
+function Today({ t, go }: { t: TodayStats; go: (href: string) => void }) {
+  const router = useRouter();
+  return (
+    <Panel title="Today" sub={`${dayLabel(t.day)}, since midnight Eastern, compared with yesterday up to this time`}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
+        {TODAY_METRICS.map(m => (
+          <Pressable key={m.key} onPress={() => go(m.href)} style={{ width: '50%', paddingRight: 10 }}>
+            <Text style={st.tileLabel} numberOfLines={1}>{m.label}</Text>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink, letterSpacing: -0.4, fontVariant: ['tabular-nums'] }}>{fmt(t.counts[m.key].cur)}</Text>
+            <Comparison cur={t.counts[m.key].cur} prev={t.counts[m.key].prev} priorLabel="yesterday by now" />
+          </Pressable>
+        ))}
+      </View>
+      {t.joined.length > 0 && (
+        <View style={{ marginTop: 16 }}>
+          <Text style={[st.rowTitle, { marginBottom: 2 }]}>Joined today</Text>
+          {t.joined.map((j, i) => (
+            <Row key={j.clerk_user_id} first={i === 0} onPress={() => router.push(`/user/${j.clerk_user_id}` as never)}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Avatar url={j.avatar_url} name={j.display_name ?? j.username} size={30} />
+                <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{j.username ? `@${j.username}` : 'No username yet'}</Text>
+                <Text style={st.rowMeta}>{etTime(j.at)}</Text>
+                <Chevron />
+              </View>
+            </Row>
+          ))}
+        </View>
+      )}
+    </Panel>
   );
 }
 

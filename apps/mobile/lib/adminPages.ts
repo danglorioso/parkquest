@@ -96,6 +96,17 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
+  /** Missing from an API older than the Today panel. */
+  today?: TodayStats;
+}
+
+/** Today so far (Eastern, from midnight), whatever the range. */
+export interface TodayStats {
+  day: string;
+  /** cur: today so far. prev: yesterday up to this time of day. */
+  counts: Record<Metric, Period>;
+  /** Today's new members, newest first. */
+  joined: { clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string }[];
 }
 
 export interface InstallLinkRow {

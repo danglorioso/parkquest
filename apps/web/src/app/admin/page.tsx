@@ -5,10 +5,10 @@ import {
   MessageCircle, Users, Award, Flag, Star, Trees,
 } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
-import { getAdminDashboard, parseAdminRange, type AdminDashboard, type CheckStatus, type LatestEvent } from '@/lib/adminDashboard';
+import { getAdminDashboard, parseAdminRange, type AdminDashboard, type CheckStatus, type LatestEvent, type Metric } from '@/lib/adminDashboard';
 import { statesLabel } from '@/lib/stateNames';
 import {
-  AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, dayLabel, fmt,
+  AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, PersonAvatar, dayLabel, etTime, fmt,
 } from '@/components/admin/kit';
 import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
 import { UsageGauges } from './UsageGauges';
@@ -43,6 +43,58 @@ function ago(iso: string) {
 }
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
+
+// ── Today ─────────────────────────────────────────────────────────────────────
+// Always today, whatever the range: each number against yesterday up to the
+// same time, so a morning isn't compared with a whole day.
+
+const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
+  { key: 'signups', label: 'Sign-ups', href: '/admin/users' },
+  { key: 'active', label: 'Active members', href: '/admin/activity' },
+  { key: 'visits', label: 'Visits logged', href: '/admin/visits' },
+  { key: 'posts', label: 'Posts', href: '/admin/posts' },
+  { key: 'likes', label: 'Likes', href: '/admin/activity' },
+  { key: 'comments', label: 'Comments', href: '/admin/activity' },
+  { key: 'friendships', label: 'New friendships', href: '/admin/activity' },
+  { key: 'badges', label: 'Badges earned', href: '/admin/badges' },
+];
+
+function Today({ d }: { d: AdminDashboard }) {
+  const t = d.today;
+  return (
+    <Panel title="Today" sub={`${dayLabel(t.day)}, since midnight Eastern, compared with yesterday up to this time`}>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+        {TODAY_METRICS.map(m => (
+          <Link key={m.key} href={m.href} style={{ textDecoration: 'none', minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, color: 'var(--ink-mute)', fontWeight: 550, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.label}</div>
+            <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--ink)', lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>{fmt(t.counts[m.key].cur)}</div>
+            <Comparison cur={t.counts[m.key].cur} prev={t.counts[m.key].prev} priorLabel="yesterday by now" />
+          </Link>
+        ))}
+      </div>
+      {t.joined.length > 0 && (
+        <div style={{ marginTop: 16, paddingTop: 12, borderTop: '0.5px solid var(--hairline-soft)' }}>
+          <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)', marginBottom: 8 }}>Joined today</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px' }}>
+            {t.joined.map((j, i) => {
+              const who = (
+                <>
+                  <PersonAvatar url={j.avatar_url} name={j.display_name ?? j.username} size={26} />
+                  <span style={{ fontWeight: 650, color: 'var(--ink)' }}>{j.username ? `@${j.username}` : 'No username yet'}</span>
+                  <span style={{ color: 'var(--ink-mute)' }}>{etTime(j.at)}</span>
+                </>
+              );
+              const style = { display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, textDecoration: 'none' } as const;
+              return j.username
+                ? <Link key={j.username} href={`/admin/users/${encodeURIComponent(j.username)}`} className="pq-admin-person" style={style}>{who}</Link>
+                : <div key={`anon-${i}`} style={style}>{who}</div>;
+            })}
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
 
 function ActiveHero({ d }: { d: AdminDashboard }) {
   const side = [
@@ -371,6 +423,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <AdminPageHeader title="Dashboard" subtitle={subtitle} actions={<RangeControl value={range} basePath="/admin" />} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Today d={d} />
+
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <StatTile label="Members" value={fmt(d.members.total)} href="/admin/users"
             compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />} />
