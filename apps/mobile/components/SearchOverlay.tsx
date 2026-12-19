@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Keyboard, LayoutAnimation, Modal,
+  Keyboard, LayoutAnimation, Modal,
   ScrollView, StyleSheet,
   Text, TextInput, TouchableOpacity, View,
   useWindowDimensions,
@@ -11,6 +11,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Reanimated, {
+  Easing, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { TeamStar } from '@/components/AdminStar';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
@@ -20,6 +24,9 @@ import {
 } from '@/lib/recentSearches';
 
 const UNVISITED = '#A8A29A';
+// Let go this far down (points), or flick down this fast (points a second), and search closes.
+const CLOSE_DRAG = 120;
+const CLOSE_FLICK = 800;
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -144,6 +151,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const keyboardHRef = useRef(keyboardH);
   const openedAt = useRef(0);
   const closing = useRef(false);
+  // The page being dragged down (the keyboard goes away as it starts).
+  const sheetDragging = useRef(false);
 
   const [query, setQuery]             = useState('');
   const [parks, setParks]             = useState<ParkLite[]>([]);
@@ -165,40 +174,102 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   // (results scroll under it). The field focuses itself as it appears
   // (autoFocus, then onShow as a fallback), so the keyboard comes up while
   // the page fades in.
-  const dragY = useRef(new Animated.Value(-12)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  //
+  // It closes like a sheet (Dan, Dec 19): drag it down from the top of the
+  // results and it follows your finger; let go past CLOSE_DRAG, or flick it,
+  // and it slides off at the flick's speed; otherwise it springs back and
+  // the keyboard returns. Cancel and picking a result slide it down too.
+  // (It used to fade out when you swiped the keyboard away, which felt slow,
+  // and a slow swipe could close it with the finger still down and leave a
+  // blank page.)
+  const ty = useSharedValue(-12);
+  const opacity = useSharedValue(0);
+  const scrollY = useSharedValue(0);
+  const dragBase = useSharedValue(0);
+  const keyboardAway = useSharedValue(false);
 
-  const animateIn = useCallback(() => {
-    Animated.parallel([
-      Animated.timing(dragY, { toValue: 0, duration: 220, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-    ]).start();
-  }, [dragY, backdropOpacity]);
+  const sheetStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: ty.value }],
+  }));
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const finishClose = useCallback(() => { onCloseRef.current(); }, []);
 
   // Runs once per open, however many ways it's closed at the same time.
-  const dismiss = useCallback(() => {
+  // `speed` is the flick's, in points per second; 0 from Cancel or a result.
+  const dismiss = useCallback((speed = 0) => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
-    Animated.parallel([
-      Animated.timing(dragY, { toValue: -12, duration: 180, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-    ]).start(() => {
-      onClose();
-    });
-  }, [dragY, backdropOpacity, onClose]);
+    const left = Math.max(0, windowH - ty.value);
+    const duration = speed > 0
+      ? Math.min(320, Math.max(140, (left / Math.max(speed, 1400)) * 1000))
+      : 280;
+    ty.value = withTiming(
+      windowH,
+      { duration, easing: speed > 0 ? Easing.out(Easing.quad) : Easing.inOut(Easing.cubic) },
+      // Closes even if something interrupts the slide, so it can't get stuck.
+      () => { runOnJS(finishClose)(); },
+    );
+  }, [windowH, ty, finishClose]);
   const dismissRef = useRef(dismiss);
   dismissRef.current = dismiss;
 
   useEffect(() => {
     if (visible) {
       closing.current = false;
+      sheetDragging.current = false;
       openedAt.current = Date.now();
-      dragY.setValue(-12);
-      backdropOpacity.setValue(0);
-      animateIn();
+      ty.value = -12;
+      opacity.value = 0;
+      scrollY.value = 0;
+      ty.value = withTiming(0, { duration: 220 });
+      opacity.value = withTiming(1, { duration: 200 });
     }
-  }, [visible, dragY, backdropOpacity, animateIn]);
+  }, [visible, ty, opacity, scrollY]);
+
+  const onDragStart = useCallback(() => { sheetDragging.current = true; }, []);
+  const putKeyboardAway = useCallback(() => { Keyboard.dismiss(); }, []);
+  const onDragEnd = useCallback((close: boolean, speed: number, hadKeyboardAway: boolean) => {
+    sheetDragging.current = false;
+    if (close) dismissRef.current(speed);
+    else if (hadKeyboardAway) inputRef.current?.focus();
+  }, []);
+
+  // The list scrolls as usual; once it's at the top, dragging further down
+  // moves the whole page instead.
+  const scrollHandler = useAnimatedScrollHandler({ onScroll: e => { scrollY.value = e.contentOffset.y; } });
+  const { listGesture, sheetGesture } = useMemo(() => {
+    const listGesture = Gesture.Native();
+    const sheetGesture = Gesture.Pan()
+      .activeOffsetY(10)
+      .failOffsetX([-24, 24])
+      .simultaneousWithExternalGesture(listGesture)
+      .onStart(e => {
+        dragBase.value = e.translationY;
+        keyboardAway.value = false;
+        runOnJS(onDragStart)();
+      })
+      .onUpdate(e => {
+        if (scrollY.value > 0.5 && ty.value <= 0) { dragBase.value = e.translationY; return; }
+        const y = Math.max(0, e.translationY - dragBase.value);
+        ty.value = y;
+        if (y > 6 && !keyboardAway.value) { keyboardAway.value = true; runOnJS(putKeyboardAway)(); }
+      })
+      .onEnd(e => {
+        const moved = ty.value;
+        const close = moved > CLOSE_DRAG || (moved > 24 && e.velocityY > CLOSE_FLICK);
+        if (!close && moved > 0) ty.value = withSpring(0, { damping: 24, stiffness: 280, velocity: e.velocityY });
+        runOnJS(onDragEnd)(close, Math.max(0, e.velocityY), keyboardAway.value);
+      })
+      .onFinalize((_, success) => {
+        // A cancelled drag (another touch took over) settles back.
+        if (!success && ty.value > 0 && ty.value < windowH) ty.value = withSpring(0, { damping: 24, stiffness: 280 });
+      });
+    return { listGesture, sheetGesture };
+  }, [windowH, ty, scrollY, dragBase, keyboardAway, onDragStart, putKeyboardAway, onDragEnd]);
 
   // Follow the keyboard's height while open: the first open's estimate, or a
   // different keyboard (emoji, another language). Hiding the keyboard leaves
@@ -214,10 +285,12 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       LayoutAnimation.configureNext({ duration, update: { duration, type: LayoutAnimation.Types.keyboard } });
       setKeyboardH(h);
     });
-    // Putting the keyboard away closes search too: the page is for typing.
-    // (Tapping a result closes first, so this just finds it closing.)
+    // Putting the keyboard away another way (an iPad's hide-keyboard key)
+    // closes search too: the page is for typing. Dragging the page puts it
+    // away on purpose, and the drag decides on release.
     const hide = Keyboard.addListener('keyboardWillHide', () => {
-      if (!closing.current && Date.now() - openedAt.current > 400) dismissRef.current();
+      if (closing.current || sheetDragging.current || Date.now() - openedAt.current <= 400) return;
+      dismissRef.current();
     });
     return () => { sub.remove(); hide.remove(); };
   }, [visible]);
@@ -381,18 +454,13 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       onShow={() => { if (!closing.current) inputRef.current?.focus(); }}
       statusBarTranslucent
     >
-      <View style={{ flex: 1, justifyContent: 'flex-start' }}>
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              height: windowH,
-              paddingTop: insets.top + 6,
-              opacity: backdropOpacity,
-              transform: [{ translateY: dragY }],
-            },
-          ]}
-        >
+      {/* A modal is its own native root, so gestures need their own root view. */}
+      <GestureHandlerRootView style={{ flex: 1, justifyContent: 'flex-start' }}>
+        <GestureDetector gesture={sheetGesture}>
+        {/* Moves and fades only: the page color is on the plain View inside
+            (dynamic colors crash in Reanimated styles). */}
+        <Reanimated.View style={[{ height: windowH }, sheetStyle]}>
+        <View style={[styles.sheet, { height: windowH, paddingTop: insets.top + 6 }]}>
           {/* Search field with Cancel (v2.1 redesign) */}
           <View style={styles.searchWrap}>
             <View style={styles.searchBar}>
@@ -437,16 +505,21 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
           )}
 
           {/* Results */}
-          <ScrollView
-            style={styles.resultsScroll}
+          {/* The top rule is on a plain View: dynamic colors crash in Reanimated styles. */}
+          <View style={styles.resultsScroll}>
+          <GestureDetector gesture={listGesture}>
+          <Reanimated.ScrollView
+            style={{ flex: 1 }}
             // Room to scroll the last results out from under the keyboard.
             contentContainerStyle={{ paddingBottom: keyboardH }}
             keyboardShouldPersistTaps="handled"
-            // Swipe down into the keyboard to put it away, which closes
-            // search (tester, Dec 18). The list bounces even when short, so
-            // the swipe works right above the keyboard on any page.
-            keyboardDismissMode="interactive"
-            alwaysBounceVertical
+            // Swiping down closes search by moving the whole page (the
+            // sheet gesture above), so the list itself doesn't bounce at the
+            // top or drag the keyboard.
+            keyboardDismissMode="none"
+            bounces={false}
+            onScroll={scrollHandler}
+            scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >
             {suggestions ? (
@@ -538,10 +611,14 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               </>
             )}
             <View style={{ height: 8 }} />
-          </ScrollView>
+          </Reanimated.ScrollView>
+          </GestureDetector>
+          </View>
 
-        </Animated.View>
-      </View>
+        </View>
+        </Reanimated.View>
+        </GestureDetector>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
