@@ -4,6 +4,8 @@ import { ACTIVE_EVENTS } from '@/lib/activeEvents';
 import { ADMIN_RANGES, type AdminRange } from '@/lib/adminRange';
 import { getNeonUsage } from '@/lib/neonUsage';
 import { INSTALL_LINKS } from '@/lib/installLinks';
+import { signInsFor, type SignIn } from '@/lib/clerkSignIn';
+import type { SignupPlatform } from '@parkquest/types';
 
 export { parseAdminRange, type AdminRange } from '@/lib/adminRange';
 
@@ -60,7 +62,13 @@ export interface TodayStats {
   /** cur: today so far. prev: yesterday up to this time of day, so a morning isn't held against a whole day. */
   counts: Record<Metric, Period>;
   /** Today's new members, newest first. */
-  joined: { clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string }[];
+  joined: {
+    clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string;
+    /** Null when not recorded yet (it's set on their first visit). */
+    signup_platform: SignupPlatform | null;
+    /** Null when Clerk didn't answer. */
+    sign_in: SignIn | null;
+  }[];
 }
 
 export interface AdminDashboard {
@@ -383,7 +391,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
       FROM d GROUP BY m
     `),
     db.execute(sql`
-      SELECT clerk_user_id, username, display_name, avatar_url, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+      SELECT clerk_user_id, username, display_name, avatar_url, signup_platform, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
       FROM user_profiles
       WHERE created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 days' AND ${etDay('created_at')} = ${end}::date
       ORDER BY created_at DESC
@@ -405,11 +413,15 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
     return out;
   };
   const periods = toPeriods(periodsRes.rows as PeriodRow[], !!prevStart);
+  const joinedRows = joinedRes.rows as Record<string, unknown>[];
+  const joinedSignIns = await signInsFor(joinedRows.map(r => String(r.clerk_user_id)));
   const today: TodayStats = {
     day: end,
     counts: toPeriods(todayRes.rows as PeriodRow[], true),
-    joined: (joinedRes.rows as Record<string, unknown>[]).map(r => ({
+    joined: joinedRows.map(r => ({
       clerk_user_id: String(r.clerk_user_id),
+      signup_platform: (r.signup_platform as SignupPlatform) ?? null,
+      sign_in: joinedSignIns.get(String(r.clerk_user_id)) ?? null,
       username: (r.username as string) ?? null,
       display_name: (r.display_name as string) ?? null,
       avatar_url: (r.avatar_url as string) ?? null,

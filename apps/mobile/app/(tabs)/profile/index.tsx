@@ -29,6 +29,7 @@ import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } fro
 import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
 import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
+import { CLIENT_HEADERS } from '@/lib/clientPlatform';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -84,7 +85,7 @@ interface BadgeSummary extends BadgeDesign {
 
 
 async function apiFetch<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${BASE}${path}`, { headers: { ...CLIENT_HEADERS, Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

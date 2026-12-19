@@ -15,6 +15,7 @@ import { UsageGauges } from './UsageGauges';
 import { AppHealthPanel } from '@/components/admin/AppHealthPanel';
 import { getStoredHealth } from '@/lib/appHealth';
 import { getAdminAlertSettings } from '@/lib/adminAlerts';
+import { SIGNUP_PLATFORM_LABEL } from '@parkquest/types';
 
 // v2.1 redesign admin dashboard (session 41). The range control drives every
 // number; each one is compared with the period of the same length before it.
@@ -47,6 +48,8 @@ function ago(iso: string) {
 // ── Today ─────────────────────────────────────────────────────────────────────
 // Always today, whatever the range: each number against yesterday up to the
 // same time, so a morning isn't compared with a whole day.
+
+const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
 
 const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
   { key: 'signups', label: 'Sign-ups', href: '/admin/users' },
@@ -81,7 +84,9 @@ function Today({ d }: { d: AdminDashboard }) {
                 <>
                   <PersonAvatar url={j.avatar_url} name={j.display_name ?? j.username} size={26} />
                   <span style={{ fontWeight: 650, color: 'var(--ink)' }}>{j.username ? `@${j.username}` : 'No username yet'}</span>
-                  <span style={{ color: 'var(--ink-mute)' }}>{etTime(j.at)}</span>
+                  <span style={{ color: 'var(--ink-mute)' }}>
+                    {[etTime(j.at), j.signup_platform && SIGNUP_PLATFORM_LABEL[j.signup_platform], j.sign_in && SIGN_IN_WORD[j.sign_in]].filter(Boolean).join(' · ')}
+                  </span>
                 </>
               );
               const style = { display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, textDecoration: 'none' } as const;

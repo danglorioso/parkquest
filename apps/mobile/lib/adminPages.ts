@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { BadgeColorFamily, BadgeColors } from '@parkquest/types';
 import { req } from '@/lib/api';
+import type { SignupPlatform } from '@parkquest/types';
 
 // The app's admin (v2.1 redesign, item 58) reads the web admin's own data:
 // /api/admin/dashboard and /api/admin/pages/{section}. These types mirror
@@ -106,7 +107,11 @@ export interface TodayStats {
   /** cur: today so far. prev: yesterday up to this time of day. */
   counts: Record<Metric, Period>;
   /** Today's new members, newest first. */
-  joined: { clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string }[];
+  joined: {
+    clerk_user_id: string; username: string | null; display_name: string | null; avatar_url: string | null; at: string;
+    signup_platform?: SignupPlatform | null;
+    sign_in?: 'apple' | 'google' | 'email' | null;
+  }[];
 }
 
 export interface InstallLinkRow {
@@ -185,6 +190,8 @@ export interface AdminUser {
   posts: number;
   last_active: string | null;
   private: boolean;
+  /** Where the account was made; null for members from before Dec 19, 2026 (and older APIs). */
+  signup_platform?: SignupPlatform | null;
   email: string | null;
   sign_in: 'apple' | 'google' | 'email' | null;
   banned: boolean;

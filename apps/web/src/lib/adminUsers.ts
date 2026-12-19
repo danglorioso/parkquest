@@ -5,12 +5,15 @@ import { ACTIVE_EVENTS } from '@/lib/activeEvents';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 import type { PillTone } from '@/components/admin/kit';
+import type { SignupPlatform } from '@parkquest/types';
+import { signInOf, type SignIn } from '@/lib/clerkSignIn';
+
+export type { SignIn } from '@/lib/clerkSignIn';
 
 // The v2.1 redesign's admin Users page and person page (session 42). Everyone
 // is read at once (it's a small table) so statuses, the sign-in split and the
 // chip counts all agree; Clerk adds email, sign-in method and suspension.
 
-export type SignIn = 'apple' | 'google' | 'email';
 export type UserStatus = 'new' | 'active' | 'dormant' | 'suspended' | 'deleted';
 
 /** How each status reads as a pill. */
@@ -41,6 +44,8 @@ export interface AdminUser {
   /** ISO UTC, or null when they've never done anything. */
   last_active: string | null;
   private: boolean;
+  /** Where the account was made; null for members from before Dec 19, 2026. */
+  signup_platform: SignupPlatform | null;
   email: string | null;
   sign_in: SignIn | null;
   banned: boolean;
@@ -51,13 +56,6 @@ export interface AdminUser {
 }
 
 interface ClerkInfo { email: string | null; sign_in: SignIn; banned: boolean; last_signed_in_at: string | null }
-
-function signInOf(accounts: { provider: string }[]): SignIn {
-  const p = accounts.map(a => a.provider.toLowerCase());
-  if (p.some(x => x.includes('apple'))) return 'apple';
-  if (p.some(x => x.includes('google'))) return 'google';
-  return 'email';
-}
 
 type ClerkUser = Awaited<ReturnType<Awaited<ReturnType<typeof clerkClient>>['users']['getUser']>>;
 
@@ -112,7 +110,8 @@ const USER_ROWS = sql`
          COALESCE(v.np, 0)::int AS national_parks, COALESCE(v.areas, 0)::int AS park_areas,
          COALESCE(po.n, 0)::int AS posts,
          ${ISO('a.last_active')} AS last_active,
-         COALESCE(pr.privacy->>'private_profile', 'false') = 'true' AS private
+         COALESCE(pr.privacy->>'private_profile', 'false') = 'true' AS private,
+         up.signup_platform
   FROM user_profiles up
   LEFT JOIN a ON a.user_id = up.clerk_user_id
   LEFT JOIN v ON v.clerk_user_id = up.clerk_user_id

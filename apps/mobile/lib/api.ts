@@ -1,11 +1,14 @@
 import type { StatsRanks, EnrichedPost, EnrichedComment, PublicProfile, UserProfile, ParkWithStatus, BadgesResponse, Friend, FriendRequest, BlockedUser, ReportTargetType, ReportReason, EnrichedReport, Report, FeedbackCategory } from '@parkquest/types';
 
+import { CLIENT_HEADERS } from '@/lib/clientPlatform';
+
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export async function req<T>(path: string, token: string | null, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
+      ...CLIENT_HEADERS,
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers ?? {}),

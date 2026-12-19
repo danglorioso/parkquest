@@ -1,6 +1,8 @@
 import { after } from 'next/server';
+import { headers } from 'next/headers';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
+import { platformFromHeaders } from '@/lib/signupPlatform';
 
 // Per-instance throttle: Fluid Compute reuses warm instances, so this map
 // usually persists across requests. On a cold instance the worst case is one
@@ -16,6 +18,10 @@ const THROTTLE_MS = 5 * 60_000;
 //
 // after() because Vercel kills un-awaited work when the response freezes —
 // same rule as push sends. Never blocks or fails the calling request.
+//
+// It also records where a new account was made (user_profiles.signup_platform):
+// the first touch from an account under a day old, if nothing's recorded yet.
+// Only called from Route Handlers, where headers() works inside after().
 export function touchActivity(userId: string) {
   const now = Date.now();
   if (now - (lastTouch.get(userId) ?? 0) < THROTTLE_MS) return;
@@ -23,10 +29,14 @@ export function touchActivity(userId: string) {
 
   after(async () => {
     try {
+      const platform = platformFromHeaders(await headers());
       // Only if they have a profile, so a deleted account isn't recorded again.
       await db.execute(sql`
         WITH seen AS (
-          UPDATE user_profiles SET last_seen_at = NOW()
+          UPDATE user_profiles SET last_seen_at = NOW(),
+            signup_platform = COALESCE(signup_platform, CASE
+              WHEN created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day' THEN ${platform}::varchar
+            END)
           WHERE clerk_user_id = ${userId}
           RETURNING clerk_user_id
         )

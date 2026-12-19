@@ -84,6 +84,10 @@ export const userProfiles = pgTable('user_profiles', {
   // once-per-week rename cooldown in /api/profile.
   username_changed_at: timestamp('username_changed_at'),
   display_name_changed_at: timestamp('display_name_changed_at'),
+  // Where the account was made: 'iphone' | 'ipad' | 'ios' | 'android' | 'web'
+  // (SignupPlatform in @parkquest/types). Set once by touchActivity() on a new
+  // account's first visit; null for members from before Dec 19, 2026.
+  signup_platform: varchar('signup_platform', { length: 16 }),
   created_at: timestamp('created_at').defaultNow(),
   updated_at: timestamp('updated_at').defaultNow(),
 });

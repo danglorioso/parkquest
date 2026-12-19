@@ -9,6 +9,7 @@ import {
   ago, dayLabel, fmt,
 } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
+import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
 
 // v2.1 redesign admin Users (session 42): a sign-in split, status chips, and
 // a table where clicking a row opens the person (/admin/users/[username]).
@@ -78,6 +79,11 @@ export default async function AdminUsersPage({ searchParams }: {
   for (const u of all) if (u.sign_in) signIns[u.sign_in]++;
   const noRecord = all.filter(u => !u.sign_in).length;
 
+  // Where accounts were made, recorded from Dec 19, 2026 on.
+  const platforms = Object.fromEntries(SIGNUP_PLATFORMS.map(p => [p, 0])) as Record<SignupPlatform, number>;
+  for (const u of all) if (u.signup_platform && u.signup_platform in platforms) platforms[u.signup_platform]++;
+  const notRecorded = all.filter(u => !u.signup_platform).length;
+
   const SortHead = ({ k, children, align = 'left' }: { k: Sort; children: React.ReactNode; align?: 'left' | 'right' }) => (
     <Link href={`/admin/users${params({ sort: k === 'joined' ? undefined : k, page: undefined })}`} scroll={false}
       style={{ color: sort === k ? 'var(--ink)' : 'var(--ink-mute)', fontWeight: sort === k ? 700 : 600, textDecoration: 'none', textAlign: align }}>
@@ -118,6 +124,14 @@ export default async function AdminUsersPage({ searchParams }: {
             { label: 'Google', value: signIns.google },
             { label: 'Email', value: signIns.email },
             ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
+          ]} />
+        </Panel>
+
+        <Panel title="Where people signed up" sub="Recorded from Dec 19, 2026, on each new account’s first visit. iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.">
+          <SplitBar parts={[
+            ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
+              .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
+            ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded }] : []),
           ]} />
         </Panel>
 
@@ -172,7 +186,9 @@ export default async function AdminUsersPage({ searchParams }: {
                   </span>
                 </span>
               </span>
-              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)' }}>{u.sign_in ? SIGN_IN_LABEL[u.sign_in] : '—'}</span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {[u.sign_in && SIGN_IN_LABEL[u.sign_in], u.signup_platform && SIGNUP_PLATFORM_LABEL[u.signup_platform]].filter(Boolean).join(' · ') || '—'}
+              </span>
               <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== b.end.slice(0, 4))}</span>
               <span className="hidden md:flex" style={{ alignItems: 'center', gap: 9, minWidth: 0 }}>
                 <span style={{ fontSize: 13, fontWeight: 650, color: 'var(--ink)', width: 22, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{u.national_parks}</span>

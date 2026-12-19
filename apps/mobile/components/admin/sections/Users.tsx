@@ -11,6 +11,9 @@ import {
   AdminScreen, Chips, Comparison, Panel, Pill, RangeHeader, Row, SearchField, ShowMore, SplitBar, Tile, TileGrid,
   ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone,
 } from '@/components/admin/AdminKit';
+import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
+
+const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'email' } as const;
 
 // The app's admin people list (v2.1 redesign, item 58), on the web admin's
 // data (/api/admin/pages/users). Status, sort and search are all on the phone.
@@ -73,6 +76,10 @@ export default function Users() {
   const signIns = { apple: 0, google: 0, email: 0 };
   for (const u of all) if (u.sign_in) signIns[u.sign_in]++;
   const noRecord = all.filter(u => !u.sign_in).length;
+  // Where accounts were made, recorded from Dec 19, 2026 on.
+  const platforms = Object.fromEntries(SIGNUP_PLATFORMS.map(p => [p, 0])) as Record<SignupPlatform, number>;
+  for (const u of all) if (u.signup_platform && u.signup_platform in platforms) platforms[u.signup_platform]++;
+  const notRecorded = all.filter(u => !u.signup_platform).length;
 
   const toggleBan = (u: AdminUser) => {
     const go = async () => {
@@ -131,6 +138,17 @@ export default function Users() {
             ]} />
           </Panel>
 
+          <Panel
+            title="Where people signed up"
+            sub="Recorded from Dec 19, 2026, on each new account’s first visit. iOS app means a build older than 2.1, which doesn’t say iPhone or iPad."
+          >
+            <SplitBar parts={[
+              ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
+                .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
+              ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded }] : []),
+            ]} />
+          </Panel>
+
           <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, @handle or email" />
           <Chips
             items={FILTERS.map(f => ({ key: f, label: FILTER_LABEL[f], count: count(f) }))}
@@ -156,6 +174,8 @@ export default function Users() {
                   <Text style={st.rowMeta} numberOfLines={2}>
                     {u.national_parks} National Park{u.national_parks === 1 ? '' : 's'} · {u.park_areas} other · {u.posts} post{u.posts === 1 ? '' : 's'}
                     {` · joined ${dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== todayET().slice(0, 4))}`}
+                    {u.signup_platform ? ` on ${SIGNUP_PLATFORM_LABEL[u.signup_platform]}` : ''}
+                    {u.sign_in ? ` with ${SIGN_IN_WORD[u.sign_in]}` : ''}
                     {u.last_active ? ` · active ${ago(u.last_active)}` : ''}
                   </Text>
                 </View>

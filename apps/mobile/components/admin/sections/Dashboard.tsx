@@ -16,6 +16,7 @@ import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
 import { AppHealthPanel } from '@/components/admin/AppHealth';
+import { SIGNUP_PLATFORM_LABEL } from '@parkquest/types';
 
 // The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
 // data (/api/admin/dashboard) and words. The range control drives every
@@ -115,6 +116,8 @@ export default function Dashboard() {
 
 // Always today, whatever the range: each number against yesterday up to the
 // same time, so a morning isn't compared with a whole day.
+const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
+
 const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
   { key: 'signups', label: 'Sign-ups', href: '/admin/users' },
   { key: 'active', label: 'Active members', href: '/admin/activity' },
@@ -147,7 +150,9 @@ function Today({ t, go }: { t: TodayStats; go: (href: string) => void }) {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Avatar url={j.avatar_url} name={j.display_name ?? j.username} size={30} />
                 <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{j.username ? `@${j.username}` : 'No username yet'}</Text>
-                <Text style={st.rowMeta}>{etTime(j.at)}</Text>
+                <Text style={st.rowMeta}>
+                  {[j.signup_platform && SIGNUP_PLATFORM_LABEL[j.signup_platform], j.sign_in && SIGN_IN_WORD[j.sign_in], etTime(j.at)].filter(Boolean).join(' · ')}
+                </Text>
                 <Chevron />
               </View>
             </Row>
