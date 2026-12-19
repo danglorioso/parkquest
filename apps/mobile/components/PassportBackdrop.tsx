@@ -761,16 +761,17 @@ export function PassportBackdrop({
               strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
             />
           </Svg>
-          {/* A sheet's grabber; tapping it brings the stats up. */}
+          {/* A chevron down, not a sheet's grabber pill (Dan, Dec 19): it
+              says there's more below. Tapping it brings the stats up. */}
           <TouchableOpacity
             onPress={scrollToStats}
             activeOpacity={0.6}
             hitSlop={{ top: 10, bottom: 10, left: 30, right: 30 }}
-            style={st.grabberHit}
+            style={st.chevronHit}
             accessibilityRole="button"
             accessibilityLabel="See your stats"
           >
-            <View style={[st.grabber, { backgroundColor: isDark ? 'rgba(232,220,192,0.3)' : 'rgba(58,46,28,0.22)' }]} />
+            <Ionicons name="chevron-down" size={24} color={isDark ? 'rgba(232,220,192,0.5)' : 'rgba(58,46,28,0.42)'} />
           </TouchableOpacity>
 
           <Text style={st.sectionTitle}>Your stats</Text>
@@ -891,10 +892,10 @@ const st = StyleSheet.create({
     overflow: 'hidden', backgroundColor: C.bg,
     borderTopLeftRadius: SHEET_R, borderTopRightRadius: SHEET_R, borderCurve: 'continuous',
   },
-  grabberHit: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center', paddingVertical: 2 },
-  grabber: { width: 36, height: 5, borderRadius: 2.5 },
+  // The glyph sits above the stitches at 22.
+  chevronHit: { position: 'absolute', top: -1, left: 0, right: 0, alignItems: 'center' },
   fold: { position: 'absolute', top: 0, left: 0, right: 0, height: 22 },
-  // Under the grabber.
+  // Under the chevron.
   stitches: { position: 'absolute', top: 22, left: 0 },
   pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
   sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 38, paddingBottom: 12 },
