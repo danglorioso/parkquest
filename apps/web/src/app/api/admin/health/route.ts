@@ -23,7 +23,7 @@ export async function POST() {
     await recordHealthRun(results, { alert: shouldAlert() });
     return NextResponse.json(await getStoredHealth());
   }
-  // Running locally: show the results without storing them.
+  // A preview or a laptop: show the results without storing them.
   const now = new Date().toISOString();
   return NextResponse.json({ lastRunAt: now, checks: results.map(r => ({ ...r, since: now, checkedAt: now })) });
 }

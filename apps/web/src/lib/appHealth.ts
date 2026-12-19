@@ -174,8 +174,14 @@ async function checkDatabase(): Promise<HealthResult> {
   }
 }
 
+// Previews don't get production's email key or cron secret, on purpose, so
+// they'd always fail these two. Production's own runs check them.
+const onPreview = () => process.env.VERCEL_ENV === 'preview';
+const PREVIEW_NOTE = 'Previews don’t have production’s email key or cron secret; production’s own runs check this.';
+
 async function checkEmail(): Promise<HealthResult> {
   const id = 'email';
+  if (onPreview()) return { id, status: 'ok', label: 'Email is checked on production', detail: PREVIEW_NOTE };
   const key = process.env.RESEND_API_KEY;
   if (!key) return { id, status: 'bad', label: 'Email key is missing', detail: 'RESEND_API_KEY isn’t set, so no email can send, including these alerts.' };
   try {
@@ -215,6 +221,7 @@ const describe = (gaps: { feature: string; names: string[] }[]) =>
 
 function checkSettings(): HealthResult {
   const id = 'settings';
+  if (onPreview()) return { id, status: 'ok', label: 'Settings are checked on production', detail: PREVIEW_NOTE };
   if (process.env.VERCEL_ENV === 'production' && process.env.CLERK_SECRET_KEY?.startsWith('sk_test_')) {
     return { id, status: 'bad', label: 'Production is using Clerk’s test keys', detail: 'CLERK_SECRET_KEY starts with sk_test_. Real accounts can’t sign in.' };
   }
@@ -324,7 +331,10 @@ export async function getStoredHealth(): Promise<AppHealth> {
   };
 }
 
-/** Results only get stored (and alerts sent) from deployments, never a laptop. */
-export const canStoreHealth = () => Boolean(process.env.VERCEL_ENV);
-/** Only production alerts; a preview's "Check now" stores but stays quiet. */
+/**
+ * Results only get stored (and alerts sent) from production. Previews and
+ * laptops share its database, so their Check now shows results without
+ * storing them, or they'd overwrite production's with their own settings.
+ */
+export const canStoreHealth = () => process.env.VERCEL_ENV === 'production';
 export const shouldAlert = () => process.env.VERCEL_ENV === 'production';
