@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { MenuView } from '@react-native-menu/menu';
+import * as Haptics from 'expo-haptics';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
@@ -148,33 +148,35 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
         </TouchableOpacity>
       )}
     >
-      <MenuView
-        shouldOpenOnLongPress
-        actions={[{
-          id: 'unfriend', title: 'Unfriend', image: 'person.badge.minus',
-          imageColor: '#FF3B30', attributes: { destructive: true },
-        }]}
-        onPressAction={({ nativeEvent }) => { if (nativeEvent.event === 'unfriend') onUnfriend(close); }}
+      {/* Long-press goes straight to the Unfriend confirm. It used to open a
+          native long-press menu (MenuView) wrapped around the row, and with it
+          a tap on the row didn't open the profile (tester, Dec 18). */}
+      <TouchableOpacity
+        style={styles.friendRow}
+        onPress={onOpen}
+        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); onUnfriend(close); }}
+        delayLongPress={450}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityHint="Opens their profile. Long-press to unfriend."
       >
-        <TouchableOpacity style={styles.friendRow} onPress={onOpen} activeOpacity={0.7}>
-          <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={styles.friendTop}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
-                <Text style={[styles.friendName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(friend)}</Text>
-                <TeamStar id={friend.clerk_user_id} username={friend.username} size={14} />
-              </View>
-              {friend.parks_visited != null && (
-                <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || 64}</Text>
-              )}
+        <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={styles.friendTop}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+              <Text style={[styles.friendName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(friend)}</Text>
+              <TeamStar id={friend.clerk_user_id} username={friend.username} size={14} />
             </View>
-            <Text style={[styles.friendAct, act.live && { color: C.visited, fontWeight: '600' }]} numberOfLines={1}>
-              {act.text}
-            </Text>
+            {friend.parks_visited != null && (
+              <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || 64}</Text>
+            )}
           </View>
-          <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
-        </TouchableOpacity>
-      </MenuView>
+          <Text style={[styles.friendAct, act.live && { color: C.visited, fontWeight: '600' }]} numberOfLines={1}>
+            {act.text}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
+      </TouchableOpacity>
     </ReanimatedSwipeable>
   );
 }
