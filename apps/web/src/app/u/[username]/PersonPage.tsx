@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
-import { profileUrl, type DatePrecision } from "@parkquest/types";
+import { hiddenStampsLine, profileUrl, type DatePrecision, type HiddenStamps } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
@@ -80,6 +80,7 @@ interface Person {
   friendship_status: FriendshipStatus;
   badges: PersonBadge[];
   visited_parks: VisitedPark[];
+  hidden_stamps?: HiddenStamps;
 }
 interface MyVisit extends LightboxVisit { park_code: string; is_bucket_list: boolean }
 interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null }
@@ -550,12 +551,10 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
             </div>
 
             {tab === "stamps" && (stamps.length === 0 ? (
-              // parks_visited counts every visit, private ones too, so a
-              // profile with only private visits isn't really empty.
+              // Stamps you can't see aren't no stamps (hiddenStamps.ts).
               <p style={empty}>
-                {!isOwn && person.parks_visited > 0
-                  ? `${first} has stamped ${person.parks_visited} National ${person.parks_visited === 1 ? "Park" : "Parks"}, all kept private.`
-                  : `${isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.`}
+                {(!isOwn && hiddenStampsLine(first, person.hidden_stamps, person.parks_visited))
+                  || `${isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.`}
               </p>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>

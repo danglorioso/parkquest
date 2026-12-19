@@ -304,3 +304,4 @@ export interface ParkWithStatus extends Park {
   visit?: Visit;
 }
 export * from './visitation';
+export * from './hiddenStamps';

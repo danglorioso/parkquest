@@ -149,6 +149,20 @@ export async function GET(
       !isLocked && canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
 
+    // National Parks with stamps the viewer can't see any visit to, by what
+    // hides them (lib/hiddenStamps in @parkquest/types words the Stamps tab):
+    // 'friends' if any visit to the park is set to Friends, else 'private'.
+    const visibleParks = new Set(visibleVisits.filter((v) => v.is_national_park).map((v) => v.park_code));
+    const hiddenFriends = new Set<string>();
+    const hiddenPrivate = new Set<string>();
+    if (!isLocked) {
+      for (const v of allVisitsRaw) {
+        if (!v.is_national_park || visibleParks.has(v.park_code)) continue;
+        (v.visibility === 'friends' ? hiddenFriends : hiddenPrivate).add(v.park_code);
+      }
+      for (const code of hiddenFriends) hiddenPrivate.delete(code);
+    }
+
     const journal = visibleVisits.map((v) => ({
       visit_id:     v.visit_id,
       visited_date: v.visited_date,
@@ -189,6 +203,7 @@ export async function GET(
       friend_count: friendCountRow.count,
       friendship_status,
       badges,
+      hidden_stamps: { friends: hiddenFriends.size, private: hiddenPrivate.size },
       visited_parks: visibleVisits.map((v) => ({
         park_code:    v.park_code,
         name:         v.park_name,

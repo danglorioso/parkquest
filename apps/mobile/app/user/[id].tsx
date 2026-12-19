@@ -10,7 +10,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { profileUrl, shortParkName, type BadgeDesign } from '@parkquest/types';
+import { hiddenStampsLine, profileUrl, shortParkName, type BadgeDesign, type HiddenStamps } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
@@ -84,6 +84,7 @@ interface Person {
   mutual_preview?: { clerk_user_id: string; username: string; display_name: string | null; avatar_url: string | null }[];
   badges: ProfileBadge[];
   visited_parks: VisitedPark[];
+  hidden_stamps?: HiddenStamps;
 }
 
 interface MyVisit {
@@ -586,12 +587,10 @@ export default function UserProfileScreen() {
 
         {tab === 'stamps' && (
           stamps.length === 0 ? (
-            // parks_visited counts every visit, private ones too, so a
-            // profile with only private visits isn't really empty.
+            // Stamps you can't see aren't no stamps (hiddenStamps.ts).
             <Text style={styles.empty}>
-              {person.parks_visited > 0
-                ? `${first} has stamped ${person.parks_visited} National ${person.parks_visited === 1 ? 'Park' : 'Parks'}, all kept private.`
-                : `${first} hasn't stamped any National Parks yet.`}
+              {hiddenStampsLine(first, person.hidden_stamps, person.parks_visited)
+                ?? `${first} hasn't stamped any National Parks yet.`}
             </Text>
           ) : (
             <View style={styles.grid}>
