@@ -1,0 +1,36 @@
+diff --git a/ios/Shared/MenuViewImplementation.swift b/ios/Shared/MenuViewImplementation.swift
+index 5c4e0da4292b15d3a27b5ea1555f11452a470815..a1bd2f94c7f180c9a84f27552c515063b9eb11f3 100644
+--- a/ios/Shared/MenuViewImplementation.swift
++++ b/ios/Shared/MenuViewImplementation.swift
+@@ -71,6 +71,31 @@ public class MenuViewImplementation: UIButton {
+         sendMenuClose()
+     }
+ 
++    // ParkQuest: a MenuView with testID "menu-opens-below" opens its menu
++    // under the button. iOS 26 grows a button's menu out of the button,
++    // covering it, and ignores menuAttachmentPoint; it grows from the
++    // highlight preview instead, so that points at a sliver just below
++    // (Explore's avatar, Dan, Dec 18).
++    private var opensBelow: Bool { superview?.accessibilityIdentifier == "menu-opens-below" }
++
++    private func previewBelow() -> UITargetedPreview {
++        let sliver = UIView(frame: CGRect(x: 0, y: 0, width: bounds.width, height: 2))
++        let parameters = UIPreviewParameters()
++        parameters.backgroundColor = .clear
++        let target = UIPreviewTarget(container: self, center: CGPoint(x: bounds.midX, y: bounds.maxY + 6))
++        return UITargetedPreview(view: sliver, parameters: parameters, target: target)
++    }
++
++    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
++        if opensBelow { return previewBelow() }
++        return super.contextMenuInteraction(interaction, previewForHighlightingMenuWithConfiguration: configuration)
++    }
++
++    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
++        if opensBelow { return previewBelow() }
++        return super.contextMenuInteraction(interaction, previewForDismissingMenuWithConfiguration: configuration)
++    }
++
+     func setup () {
+         let menu = UIMenu(title: _title,
+             identifier: nil,

@@ -23,6 +23,9 @@ patchedDependencies:
   '@expo/metro-runtime@4.0.1':
     hash: a1d736b20b3716aa5dbad49d2eca656423e50b0c140c8038706f99b16f1cc33e
     path: patches/@expo__metro-runtime@4.0.1.patch
+  '@react-native-menu/menu@2.0.0':
+    hash: 2eb3e67a8ee7207c0b16a7f88231eb8fb3b36ad54bbee3c87f125ad2d2d2549d
+    path: patches/@react-native-menu__menu@2.0.0.patch
   expo-dev-launcher@6.0.21:
     hash: a6956ba9c748451247a9e73b695dc4550eef13a175299a4812f491efef84404b
     path: patches/expo-dev-launcher.patch
@@ -75,7 +78,7 @@ importers:
         version: 0.3.2(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
       '@react-native-menu/menu':
         specifier: 2.0.0
-        version: 2.0.0(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
+        version: 2.0.0(patch_hash=2eb3e67a8ee7207c0b16a7f88231eb8fb3b36ad54bbee3c87f125ad2d2d2549d)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
       '@react-native-segmented-control/segmented-control':
         specifier: 2.5.7
         version: 2.5.7(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
@@ -11922,7 +11925,7 @@ snapshots:
       react: 19.1.0
       react-native: 0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0)
 
-  '@react-native-menu/menu@2.0.0(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)':
+  '@react-native-menu/menu@2.0.0(patch_hash=2eb3e67a8ee7207c0b16a7f88231eb8fb3b36ad54bbee3c87f125ad2d2d2549d)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)':
     dependencies:
       react: 19.1.0
       react-native: 0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0)

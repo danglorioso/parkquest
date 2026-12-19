@@ -584,11 +584,14 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
             <View style={styles.headerBtns}>
               <NotificationBell style={styles.bell} />
               <MenuView
+                // Opens under the avatar, not grown out of it over the photo
+                // (Dan, Dec 18; patches/@react-native-menu__menu@2.0.0.patch).
+                testID="menu-opens-below"
                 title={user?.fullName ?? (user?.username ? `@${user.username}` : undefined)}
                 actions={youMenu.map(a => ({ ...a, imageColor: menuInk }))}
                 onPressAction={({ nativeEvent }) => onYouMenu(nativeEvent.event)}
               >
-                <View style={styles.avatarRing} accessible accessibilityRole="button" accessibilityLabel="You" accessibilityHint="Opens a menu: your passport, stamps, journal, badges, friends and settings">
+                <View style={styles.avatarRing} accessible accessibilityRole="button" accessibilityLabel="You" accessibilityHint="Opens a menu: your passport, stamps, journal, badges, friends, and settings">
                   <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
                 </View>
               </MenuView>
