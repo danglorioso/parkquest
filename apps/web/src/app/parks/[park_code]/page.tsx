@@ -315,7 +315,8 @@ function InfoChip({ children, muted, href }: { children: React.ReactNode; muted?
 
 // ── StatTile ──────────────────────────────────────────────────────────────────
 
-function StatTile({ label, value, unit, border, sm }: { label: string; value: string; unit?: string; border?: boolean; sm?: boolean }) {
+/** value null: still loading, a short bar where the value goes. */
+function StatTile({ label, value, unit, border, sm }: { label: string; value: string | null; unit?: string; border?: boolean; sm?: boolean }) {
   return (
     <div
       style={{
@@ -344,8 +345,11 @@ function StatTile({ label, value, unit, border, sm }: { label: string; value: st
           lineHeight: 1.2,
         }}
       >
-        {value}
-        {unit && (
+        {value === null ? (
+          // The value's line height (22 × 1.2), so nothing moves when it arrives.
+          <span style={{ display: "inline-block", width: 34, height: 12, margin: "7.2px 0", borderRadius: 6, background: "var(--hairline)", verticalAlign: "top" }} />
+        ) : value}
+        {value !== null && unit && (
           <span style={{ fontSize: 11, color: "var(--ink-mute)", fontWeight: 500, marginLeft: 3 }}>
             {unit}
           </span>
@@ -953,6 +957,7 @@ function ParkInfoContent({
   forecast,
   allParks,
   visits,
+  visitsLoaded,
   isSignedIn,
   activitiesExpanded,
   setActivitiesExpanded,
@@ -971,6 +976,7 @@ function ParkInfoContent({
   forecast: WeatherForecast | null;
   allParks: ParkData[];
   visits: VisitData[];
+  visitsLoaded: boolean;
   isSignedIn: boolean | null | undefined;
   activitiesExpanded: boolean;
   setActivitiesExpanded: (v: boolean) => void;
@@ -1149,8 +1155,8 @@ function ParkInfoContent({
               codes ("WY, MT, ID") where the full names won't fit a tile. */}
           <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 0", display: "grid", gridTemplateColumns: `repeat(${distanceLabel ? 4 : 3}, 1fr)` }}>
             <StatTile label={park.states.includes(",") ? "States" : "State"} value={statesLabel(park.states, distanceLabel ? 14 : 20)} />
-            <StatTile label="Status" value={status === "visited" ? "Visited" : status === "bucketList" ? "Bucket list" : "Not yet"} border />
-            <StatTile label="Visits" value={visits.filter((v) => !v.is_bucket_list && v.visited_date).length.toString()} border />
+            <StatTile label="Status" value={!visitsLoaded ? null : status === "visited" ? "Visited" : status === "bucketList" ? "Bucket list" : "Not yet"} border />
+            <StatTile label="Visits" value={!visitsLoaded ? null : visits.filter((v) => !v.is_bucket_list && v.visited_date).length.toString()} border />
             {distanceLabel && <StatTile label="Distance" value={distanceLabel} border />}
           </div>
         </div>
@@ -1467,6 +1473,9 @@ export default function ParkDetailPage({
 
   const [park, setPark]       = useState<ParkData | null>(null);
   const [visits, setVisits]   = useState<VisitData[]>([]);
+  // Until /api/visits answers, Status and Visits show a loading bar, not a
+  // guessed "Not yet" and 0 that then jump (Dan, Dec 19).
+  const [visitsLoaded, setVisitsLoaded] = useState(false);
   const [allParks, setAllParks] = useState<ParkData[]>([]);
   const [loading, setLoading] = useState(true);
   const [logVisitOpen, setLogVisitOpen]   = useState(false);
@@ -1514,6 +1523,7 @@ export default function ParkDetailPage({
   // Fetch visits only when signed in
   useEffect(() => {
     if (!isSignedIn) return;
+    setVisitsLoaded(false);
     fetch("/api/visits")
       .then((r) => r.ok ? r.json() : [])
       .then((allVisits) => {
@@ -1521,7 +1531,8 @@ export default function ParkDetailPage({
         setVisits(parkVisits);
         setJournalOpen(parkVisits.some((v) => !v.is_bucket_list && v.visited_date));
       })
-      .catch(console.error);
+      .catch(console.error)
+      .finally(() => setVisitsLoaded(true));
   }, [isSignedIn, park_code]);
 
   const openLogVisit = () => {
@@ -1580,6 +1591,7 @@ export default function ParkDetailPage({
     forecast,
     allParks,
     visits,
+    visitsLoaded,
     isSignedIn,
     activitiesExpanded,
     setActivitiesExpanded,

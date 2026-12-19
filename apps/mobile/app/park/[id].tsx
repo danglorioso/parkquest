@@ -2118,7 +2118,10 @@ export function ParkProfileScreen({
             <View style={styles.statDivider} />
             <StatCell
               label="Status"
-              value={parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
+              // Without the map's seed, "Not yet" before visits load would be a guess.
+              value={!visitsLoaded && !hasSeed && parkStatus !== 'visited'
+                ? (isOnline ? null : '—')
+                : parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
               valueColor={parkStatus === 'visited' ? C.visited : onBucket ? C.bucket : C.inkMute}
             />
           </View>
@@ -2126,7 +2129,9 @@ export function ParkProfileScreen({
           <View style={styles.statsRow}>
             <StatCell
               label="Visits"
-              value={String(visits.length)}
+              // Not 0 while loading: that's a wrong number, then a jump (Dan,
+              // Dec 19). Offline, visits never load here, so a dash.
+              value={visitsLoaded ? String(visits.length) : isOnline ? null : '—'}
               onPress={() => { setPageTab('community'); setJournalTabOverride('you'); }}
             />
             {distanceLabel && (
@@ -3031,13 +3036,16 @@ export function ParkProfileScreen({
 // ── Stat cell ─────────────────────────────────────────────────────────────────
 
 // Two to a row, each half the width.
+/** value null: still loading, a short bar where the value goes. */
 function StatCell({ label, value, valueColor, onPress }: {
-  label: string; value: string; valueColor?: ColorValue; onPress?: () => void;
+  label: string; value: string | null; valueColor?: ColorValue; onPress?: () => void;
 }) {
   const body = (
     <>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>
+      {value === null
+        ? <View style={styles.statValueLoading} />
+        : <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>}
     </>
   );
   if (onPress) {
@@ -3273,6 +3281,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: C.ink,
     textAlign: 'center',
+  },
+  // statValue's line height, so nothing moves when the value arrives.
+  statValueLoading: {
+    width: 28,
+    height: 10,
+    marginVertical: 4,
+    borderRadius: 5,
+    backgroundColor: C.hairline,
   },
   statDivider: {
     width: 0.5,
