@@ -1155,7 +1155,15 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        removeClippedSubviews
+        // NOT removeClippedSubviews (iOS's default is off). With it on, React
+        // Native 0.81's iOS view keeps a second list of the rows it has
+        // detached, and that list can fall out of step with the real rows.
+        // The next row insert then crashes the app: "NSRangeException
+        // -[__NSArrayM insertObject:atIndex:]: index 24 beyond bounds
+        // [0 .. 18]", Sentry REACT-NATIVE-E, Dec 19, 2026. It came moments
+        // after a visit was saved and the visits refetch changed these rows.
+        // React Native fixed crashes in this code after 0.81. windowSize
+        // still caps how many rows exist at once. See also the feed's note.
         windowSize={7}
         maxToRenderPerBatch={8}
       />
