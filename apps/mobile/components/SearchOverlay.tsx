@@ -15,6 +15,9 @@ import { TeamStar } from '@/components/AdminStar';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
+import {
+  addRecentSearch, clearRecentSearches, loadRecentSearches, recentSearchId, type RecentSearch,
+} from '@/lib/recentSearches';
 
 const UNVISITED = '#A8A29A';
 
@@ -149,6 +152,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const [friends, setFriends]         = useState<UserResult[]>([]);
   const [scope, setScope]             = useState<Scope>('all');
   const [searching, setSearching]     = useState(false);
+  const [recents, setRecents]         = useState<RecentSearch[]>([]);
 
   const parksLoaded = useRef(false);
   const timer       = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,6 +224,13 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   // ── Data loading ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (!visible) return;
+    let live = true;
+    loadRecentSearches(userId).then(list => { if (live) setRecents(list); });
+    return () => { live = false; };
+  }, [visible, userId]);
+
+  useEffect(() => {
+    if (!visible) return;
     (async () => {
       const tok = await getTokenRef.current();
       if (!tok) return;
@@ -279,7 +290,15 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     dismiss();
   };
 
+  const remember = (item: RecentSearch) => {
+    addRecentSearch(userId, item).then(setRecents).catch(() => {});
+  };
+
   const openPark = (park: ParkLite) => {
+    remember({
+      kind: 'park', park_code: park.park_code, name: park.name, states: park.states,
+      is_national_park: park.is_national_park, designation: park.designation ?? null,
+    });
     close();
     router.push({
       pathname: '/park/[id]',
@@ -287,9 +306,18 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     } as never);
   };
 
-  const openUser = (id: string) => {
+  const openUser = (u: UserResult) => {
+    remember({
+      kind: 'user', clerk_user_id: u.clerk_user_id, username: u.username,
+      display_name: u.display_name, avatar_url: u.avatar_url,
+    });
     close();
-    router.push(`/user/${id}` as never);
+    router.push(`/user/${u.clerk_user_id}` as never);
+  };
+
+  const clearRecents = () => {
+    setRecents([]);
+    clearRecentSearches(userId).catch(() => {});
   };
 
   const trimmedQuery = query.trim().toLowerCase();
@@ -413,6 +441,26 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
           >
             {suggestions ? (
               <>
+                {recents.length > 0 && (
+                  <>
+                    <View style={styles.sectionHead}>
+                      <Text style={[styles.sectionTitle, styles.sectionTitleInHead]}>Recent searches</Text>
+                      <TouchableOpacity onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
+                        <Text style={[styles.sectionAction, { color: T.primary }]}>Clear</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {recents.map(r => r.kind === 'park' ? (
+                      <ParkRow
+                        key={recentSearchId(r)}
+                        park={parksWithStatus.find(p => p.park_code === r.park_code)
+                          ?? { ...r, designation: r.designation ?? null, status: resolveParkStatus(r.park_code, visits) }}
+                        onPress={() => openPark(r)}
+                      />
+                    ) : (
+                      <UserRow key={recentSearchId(r)} u={r} onPress={() => openUser(r)} />
+                    ))}
+                  </>
+                )}
                 {suggestions.recent.length > 0 && (
                   <>
                     <Text style={styles.sectionTitle}>Recently visited</Text>
@@ -441,7 +489,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                   <>
                     <Text style={styles.sectionTitle}>People</Text>
                     {friends.slice(0, 3).map(u => (
-                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u.clerk_user_id)} />
+                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}
                   </>
                 )}
@@ -473,7 +521,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                   <>
                     <Text style={styles.sectionTitle}>People</Text>
                     {userResults.map(u => (
-                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u.clerk_user_id)} />
+                      <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}
                   </>
                 )}
@@ -552,6 +600,14 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 2,
   },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingRight: 16,
+  },
+  sectionTitleInHead: { flexShrink: 1 },
+  sectionAction: { fontSize: 13, fontWeight: '600' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
