@@ -1,13 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { ACTIVE_EVENTS } from '@/lib/activeEvents';
-import { ADMIN_RANGES, type AdminRange } from '@/lib/adminRange';
+import { DASHBOARD_RANGES, type DashboardRange } from '@/lib/adminRange';
 import { getNeonUsage } from '@/lib/neonUsage';
 import { INSTALL_LINKS } from '@/lib/installLinks';
 import { signInsFor, type SignIn } from '@/lib/clerkSignIn';
 import type { SignupPlatform } from '@parkquest/types';
 
-export { parseAdminRange, type AdminRange } from '@/lib/adminRange';
+export { parseAdminRange, parseDashboardRange, type AdminRange, type DashboardRange } from '@/lib/adminRange';
 
 // The v2.1 redesign's admin dashboard (session 41). One range (7 days, 30 days,
 // 90 days or all time) drives every number on the page, and each number is
@@ -55,7 +55,7 @@ export interface InstallLinkRow {
   downloads: number;
 }
 
-/** Today so far (Eastern, from midnight), whatever range the page shows. */
+/** Today so far (Eastern, from midnight), shown when the dashboard's range is Today. */
 export interface TodayStats {
   /** YYYY-MM-DD, Eastern. */
   day: string;
@@ -72,7 +72,7 @@ export interface TodayStats {
 }
 
 export interface AdminDashboard {
-  range: AdminRange;
+  range: DashboardRange;
   rangeLabel: string;
   /** "prior 30 days"; null for all time (nothing to compare with). */
   priorLabel: string | null;
@@ -98,7 +98,8 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
-  today: TodayStats;
+  /** Only for the Today range. */
+  today: TodayStats | null;
 }
 
 export interface LatestEvent {
@@ -116,9 +117,9 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 const numOrNull = (v: unknown) => (v == null ? null : Number(v));
 
 export interface RangeBounds {
-  range: AdminRange;
+  range: DashboardRange;
   label: string;
-  /** "prior 30 days"; null for all time. */
+  /** "prior 30 days"; null for all time and for today (its own panel compares with yesterday by now). */
   priorLabel: string | null;
   start: string;
   end: string;
@@ -130,8 +131,8 @@ export interface RangeBounds {
 }
 
 /** The range's Eastern days, the period before it, and the chart bucket size. */
-export async function getRangeBounds(range: AdminRange): Promise<RangeBounds> {
-  const def = ADMIN_RANGES.find(r => r.key === range)!;
+export async function getRangeBounds(range: DashboardRange): Promise<RangeBounds> {
+  const def = DASHBOARD_RANGES.find(r => r.key === range)!;
   const end = etToday();
   let start: string;
   if (def.days) {
@@ -140,19 +141,23 @@ export async function getRangeBounds(range: AdminRange): Promise<RangeBounds> {
     const first = await db.execute(sql`SELECT to_char(MIN(${etDay('created_at')}), 'YYYY-MM-DD') AS d FROM user_profiles`);
     start = ((first.rows[0] as { d: string | null })?.d) ?? end;
   }
-  const prevEnd = def.days ? addDays(start, -1) : null;
-  const prevStart = def.days ? addDays(start, -def.days) : null;
+  // Today has no prior period: a full yesterday against a morning misleads.
+  const hasPrev = def.days != null && range !== 'today';
+  const prevEnd = hasPrev ? addDays(start, -1) : null;
+  const prevStart = hasPrev ? addDays(start, -def.days!) : null;
   const spanDays = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
   return {
-    range, label: def.label, priorLabel: def.days ? `prior ${def.label}` : null,
+    range, label: def.label, priorLabel: hasPrev ? `prior ${def.label}` : null,
     start, end, prevStart, prevEnd, since: prevStart ?? start,
     unit: spanDays > 120 ? 'week' : 'day',
   };
 }
 
-export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboard> {
-  const def = ADMIN_RANGES.find(r => r.key === range)!;
-  const { start, end, prevStart, prevEnd, since, unit } = await getRangeBounds(range);
+export async function getAdminDashboard(range: DashboardRange): Promise<AdminDashboard> {
+  const def = DASHBOARD_RANGES.find(r => r.key === range)!;
+  const { start, end, prevStart, prevEnd, since, unit, priorLabel } = await getRangeBounds(range);
+  const isToday = range === 'today';
+  const none = Promise.resolve({ rows: [] as Record<string, unknown>[] });
 
   const inCur = (col: string) => sql`${etDay(col)} BETWEEN ${start}::date AND ${end}::date`;
   const inPrev = (col: string) => prevStart
@@ -380,7 +385,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
       FROM taps t FULL JOIN installs i ON i.campaign = t.campaign
     `).catch(() => ({ rows: [] })),
     // Today so far, and yesterday up to the same time (timestamps are naive UTC).
-    db.execute(sql`
+    !isToday ? none : db.execute(sql`
       WITH ev AS (${eventsSince(sql`(NOW() AT TIME ZONE 'UTC') - INTERVAL '3 days'`)}),
       d AS (SELECT m, u, t, ${etDay('t')} AS day FROM ev)
       SELECT m,
@@ -390,7 +395,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
         COUNT(DISTINCT u) FILTER (WHERE day = ${end}::date - 1 AND t <= (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 day')::int AS prev_users
       FROM d GROUP BY m
     `),
-    db.execute(sql`
+    !isToday ? none : db.execute(sql`
       SELECT clerk_user_id, username, display_name, avatar_url, signup_platform, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
       FROM user_profiles
       WHERE created_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 days' AND ${etDay('created_at')} = ${end}::date
@@ -414,8 +419,8 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
   };
   const periods = toPeriods(periodsRes.rows as PeriodRow[], !!prevStart);
   const joinedRows = joinedRes.rows as Record<string, unknown>[];
-  const joinedSignIns = await signInsFor(joinedRows.map(r => String(r.clerk_user_id)));
-  const today: TodayStats = {
+  const joinedSignIns = isToday ? await signInsFor(joinedRows.map(r => String(r.clerk_user_id))) : new Map();
+  const today: TodayStats | null = !isToday ? null : {
     day: end,
     counts: toPeriods(todayRes.rows as PeriodRow[], true),
     joined: joinedRows.map(r => ({
@@ -529,7 +534,7 @@ export async function getAdminDashboard(range: AdminRange): Promise<AdminDashboa
   return {
     range,
     rangeLabel: def.label,
-    priorLabel: def.days ? `prior ${def.label}` : null,
+    priorLabel,
     start,
     end,
     unit,

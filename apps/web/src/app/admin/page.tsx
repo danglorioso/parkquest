@@ -5,7 +5,8 @@ import {
   MessageCircle, Users, Award, Flag, Star, Trees,
 } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
-import { getAdminDashboard, parseAdminRange, type AdminDashboard, type CheckStatus, type LatestEvent, type Metric } from '@/lib/adminDashboard';
+import { DASHBOARD_RANGES } from '@/lib/adminRange';
+import { getAdminDashboard, parseDashboardRange, type AdminDashboard, type TodayStats, type CheckStatus, type LatestEvent, type Metric } from '@/lib/adminDashboard';
 import { statesLabel } from '@/lib/stateNames';
 import {
   AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, PersonAvatar, dayLabel, etTime, fmt,
@@ -19,6 +20,8 @@ import { SIGNUP_PLATFORM_LABEL } from '@parkquest/types';
 
 // v2.1 redesign admin dashboard (session 41). The range control drives every
 // number; each one is compared with the period of the same length before it.
+// Today puts its own panel first (against yesterday by now) and the rest
+// covers just today, without comparisons.
 
 export const dynamic = 'force-dynamic';
 
@@ -46,8 +49,8 @@ function ago(iso: string) {
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
 // ── Today ─────────────────────────────────────────────────────────────────────
-// Always today, whatever the range: each number against yesterday up to the
-// same time, so a morning isn't compared with a whole day.
+// The Today range's first panel: each number against yesterday up to the same
+// time, so a morning isn't compared with a whole day.
 
 const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
 
@@ -62,10 +65,9 @@ const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
   { key: 'badges', label: 'Badges earned', href: '/admin/badges' },
 ];
 
-function Today({ d }: { d: AdminDashboard }) {
-  const t = d.today;
+function Today({ t }: { t: TodayStats }) {
   return (
-    <Panel title="Today" sub={`${dayLabel(t.day)}, since midnight Eastern, compared with yesterday up to this time`}>
+    <Panel title="So far today" sub="Compared with yesterday up to this time">
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
         {TODAY_METRICS.map(m => (
           <Link key={m.key} href={m.href} style={{ textDecoration: 'none', minWidth: 0 }}>
@@ -117,7 +119,7 @@ function ActiveHero({ d }: { d: AdminDashboard }) {
             {fmt(d.periods.active.cur)}
           </div>
           <div style={{ marginTop: 6 }}>
-            <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />
+            <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />
           </div>
         </div>
         <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap' }}>
@@ -410,29 +412,31 @@ function LatestActivity({ d }: { d: AdminDashboard }) {
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const admin = await requireAdmin();
   if (!admin) redirect('/');
-  const range = parseAdminRange((await searchParams).range);
+  const range = parseDashboardRange((await searchParams).range);
   const [d, health, alerts] = await Promise.all([
     getAdminDashboard(range),
     getStoredHealth().catch(() => null),
     getAdminAlertSettings(admin.id).catch(() => ({ push_signups: false, push_health: false })),
   ]);
-  const since = `Since ${dayLabel(d.start, true)}`;
+  const since = range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`;
   const a = d.appStore;
 
-  const subtitle = d.priorLabel
-    ? <>{dayLabel(d.start)} – {dayLabel(d.end)}, compared with the {d.rangeLabel} before</>
-    : <>Everything since {dayLabel(d.start, true)}</>;
+  const subtitle = range === 'today'
+    ? <>{dayLabel(d.start)}, since midnight Eastern</>
+    : d.priorLabel
+      ? <>{dayLabel(d.start)} – {dayLabel(d.end)}, compared with the {d.rangeLabel} before</>
+      : <>Everything since {dayLabel(d.start, true)}</>;
 
   return (
     <>
-      <AdminPageHeader title="Dashboard" subtitle={subtitle} actions={<RangeControl value={range} basePath="/admin" />} />
+      <AdminPageHeader title="Dashboard" subtitle={subtitle} actions={<RangeControl value={range} basePath="/admin" ranges={DASHBOARD_RANGES} />} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <Today d={d} />
+        {d.today && <Today t={d.today} />}
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <StatTile label="Members" value={fmt(d.members.total)} href="/admin/users"
-            compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />} />
+            compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${range === 'today' ? 'today' : `since ${dayLabel(d.start, true)}`}`} />} />
           <StatTile label="Downloads" value={fmt(a.downloads.cur)}
             compare={<Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
           <StatTile label="App Store conversion" value={a.conversion.cur != null ? `${a.conversion.cur.toFixed(1)}%` : '—'}
@@ -454,7 +458,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
 
         <InstallLinks d={d} />
 
-        <div>
+        {/* Today's own panel already has these, against yesterday by now. */}
+        {!d.today && <div>
           <h2 style={{ margin: '6px 0 10px', fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>Engagement</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {ENGAGEMENT.map(m => (
@@ -464,7 +469,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
               </StatTile>
             ))}
           </div>
-        </div>
+        </div>}
 
         <Panel title="When people use ParkQuest" sub="Every action and app open in the range, by day and hour (Eastern)">
           <DayHourHeatmap cells={d.heatmap} />

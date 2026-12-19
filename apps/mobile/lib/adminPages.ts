@@ -8,6 +8,8 @@ import type { SignupPlatform } from '@parkquest/types';
 // apps/web/src/lib/admin*.ts; keep them in step when those change.
 
 export type AdminRange = '7d' | '30d' | '90d' | 'all';
+/** The dashboard also has Today: its own panel first, then the rest for today. */
+export type DashboardRange = 'today' | AdminRange;
 
 export const ADMIN_RANGES: { key: AdminRange; label: string }[] = [
   { key: '7d', label: '7 days' },
@@ -16,20 +18,29 @@ export const ADMIN_RANGES: { key: AdminRange; label: string }[] = [
   { key: 'all', label: 'All time' },
 ];
 
+export const DASHBOARD_RANGES: { key: DashboardRange; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  ...ADMIN_RANGES,
+];
+
 // One range for every admin screen, so switching it on the dashboard carries
 // over to Users, Posts and the rest (the web keeps it in the URL instead).
-let currentRange: AdminRange = '30d';
+// Today is the dashboard's alone: the other screens keep the last other range.
+let currentRange: DashboardRange = '30d';
+let lastRange: AdminRange = '30d';
 const listeners = new Set<() => void>();
-export function setAdminRange(r: AdminRange) {
+export function setAdminRange(r: DashboardRange) {
   if (r === currentRange) return;
   currentRange = r;
+  if (r !== 'today') lastRange = r;
   listeners.forEach(l => l());
 }
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 export function useAdminRange(): AdminRange {
-  return useSyncExternalStore(
-    cb => { listeners.add(cb); return () => { listeners.delete(cb); }; },
-    () => currentRange,
-  );
+  return useSyncExternalStore(subscribe, () => lastRange);
+}
+export function useDashboardRange(): DashboardRange {
+  return useSyncExternalStore(subscribe, () => currentRange);
 }
 
 export interface Period { cur: number; prev: number | null }
@@ -73,7 +84,7 @@ export interface LatestEvent {
 }
 
 export interface AdminDashboard {
-  range: AdminRange;
+  range: DashboardRange;
   rangeLabel: string;
   priorLabel: string | null;
   start: string;
@@ -98,7 +109,8 @@ export interface AdminDashboard {
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
   /** Missing from an API older than the Today panel. */
-  today?: TodayStats;
+  /** Only for the Today range. */
+  today?: TodayStats | null;
 }
 
 /** Today so far (Eastern, from midnight), whatever the range. */
@@ -355,7 +367,7 @@ export interface ReportsSummary {
 
 // ── Fetchers ─────────────────────────────────────────────────────────────────
 
-export const getAdminDashboard = (token: string, range: AdminRange) =>
+export const getAdminDashboard = (token: string, range: DashboardRange) =>
   req<AdminDashboard>(`/api/admin/dashboard?range=${range}`, token);
 
 /** The latest automatic run (every 10 minutes). */

@@ -8,7 +8,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
-import { ADMIN_RANGES, setAdminRange, type AdminRange } from '@/lib/adminPages';
+import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
 // The app's admin kit (v2.1 redesign, item 58), after the web admin's
 // components/admin/kit.tsx: the gold "Admin mode" bar, the range control,
@@ -202,24 +202,28 @@ export function AdminScreen({ children, refreshing, onRefresh, loading, error }:
 }
 
 /** The screen's date span under the range control. */
-export function RangeHeader({ value, start, end, priorLabel, rangeLabel }: {
-  value: AdminRange; start?: string; end?: string; priorLabel?: string | null; rangeLabel?: string;
+type RangeList = readonly { key: DashboardRange; label: string }[];
+
+export function RangeHeader({ value, start, end, priorLabel, rangeLabel, ranges }: {
+  value: DashboardRange; start?: string; end?: string; priorLabel?: string | null; rangeLabel?: string; ranges?: RangeList;
 }) {
-  const sub = !start ? ' ' : priorLabel && end
-    ? `${dayLabel(start)} – ${dayLabel(end)}, compared with the ${rangeLabel ?? ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before`
-    : `Everything since ${dayLabel(start, true)}`;
+  const sub = !start ? ' ' : value === 'today'
+    ? `${dayLabel(start)}, since midnight Eastern`
+    : priorLabel && end
+      ? `${dayLabel(start)} – ${dayLabel(end)}, compared with the ${rangeLabel ?? ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before`
+      : `Everything since ${dayLabel(start, true)}`;
   return (
     <View style={{ gap: 8 }}>
-      <RangeControl value={value} />
+      <RangeControl value={value} ranges={ranges} />
       <Text style={st.sub}>{sub}</Text>
     </View>
   );
 }
 
-export function RangeControl({ value }: { value: AdminRange }) {
+export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: DashboardRange; ranges?: RangeList }) {
   return (
     <View style={st.segTrack}>
-      {ADMIN_RANGES.map(r => {
+      {ranges.map(r => {
         const on = r.key === value;
         return (
           <Pressable key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>

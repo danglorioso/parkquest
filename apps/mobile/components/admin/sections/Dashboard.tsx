@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { getAdminUsage, type AdminUsage } from '@/lib/api';
-import { getAdminDashboard, useAdminRange, type AdminDashboard, type CheckStatus, type Metric, type TodayStats } from '@/lib/adminPages';
+import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus, type Metric, type TodayStats } from '@/lib/adminPages';
 import { Avatar } from '@/components/Avatar';
 import {
   AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
@@ -40,7 +40,7 @@ const ENGAGEMENT = [
 
 export default function Dashboard() {
   const go = useAdminLink();
-  const range = useAdminRange();
+  const range = useDashboardRange();
   const dash = useAdminData(tok => getAdminDashboard(tok, range), [range]);
   const d = dash.data;
 
@@ -55,7 +55,7 @@ export default function Dashboard() {
 
   return (
     <AdminScreen refreshing={dash.refreshing} onRefresh={dash.refresh} loading={dash.loading} error={dash.error}>
-      <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} />
+      <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           {d.today && <Today t={d.today} go={go} />}
@@ -66,15 +66,18 @@ export default function Dashboard() {
           <Funnel d={d} />
           <InstallLinks d={d} />
 
-          <Text style={st.sectionTitle}>Engagement</Text>
-          <TileGrid>
-            {ENGAGEMENT.map(m => (
-              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
-                compare={<Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />}>
-                <Sparkline values={d.series.map(s => s[m.key])} />
-              </Tile>
-            ))}
-          </TileGrid>
+          {/* Today's own panel already has these, against yesterday by now. */}
+          {!d.today && <>
+            <Text style={st.sectionTitle}>Engagement</Text>
+            <TileGrid>
+              {ENGAGEMENT.map(m => (
+                <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
+                  compare={<Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />}>
+                  <Sparkline values={d.series.map(s => s[m.key])} />
+                </Tile>
+              ))}
+            </TileGrid>
+          </>}
 
           <Panel title="When people use ParkQuest" sub="Every action and app open in the range, by day and hour (Eastern)">
             <DayHourHeatmap cells={d.heatmap} />
@@ -114,8 +117,8 @@ export default function Dashboard() {
   );
 }
 
-// Always today, whatever the range: each number against yesterday up to the
-// same time, so a morning isn't compared with a whole day.
+// The Today range's first panel: each number against yesterday up to the same
+// time, so a morning isn't compared with a whole day.
 const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
 
 const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
@@ -132,7 +135,7 @@ const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
 function Today({ t, go }: { t: TodayStats; go: (href: string) => void }) {
   const router = useRouter();
   return (
-    <Panel title="Today" sub={`${dayLabel(t.day)}, since midnight Eastern, compared with yesterday up to this time`}>
+    <Panel title="So far today" sub="Compared with yesterday up to this time">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
         {TODAY_METRICS.map(m => (
           <Pressable key={m.key} onPress={() => go(m.href)} style={{ width: '50%', paddingRight: 10 }}>
@@ -168,7 +171,7 @@ function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) 
   return (
     <TileGrid>
       <Tile label="Members" value={fmt(d.members.total)} onPress={() => go('/admin/users')}
-        compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />} />
+        compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${d.range === 'today' ? 'today' : `since ${dayLabel(d.start, true)}`}`} />} />
       <Tile label="Downloads" value={fmt(a.downloads.cur)}
         compare={<Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
       <Tile label="App Store conversion" value={a.conversion.cur != null ? `${a.conversion.cur.toFixed(1)}%` : '—'}
@@ -192,7 +195,7 @@ function ActiveMembers({ d }: { d: AdminDashboard }) {
     <Panel title="Active members">
       <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.periods.active.cur)}</Text>
       <View style={{ marginTop: 4 }}>
-        <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />
+        <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />
       </View>
       <View style={{ flexDirection: 'row', marginTop: 14, marginBottom: 16 }}>
         {side.map(s => (

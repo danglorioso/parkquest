@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ADMIN_RANGES, type AdminRange } from "@/lib/adminRange";
+import { ADMIN_RANGES, type DashboardRange } from "@/lib/adminRange";
 
 // Shared pieces for the v2.1 redesign admin pages (session 41): the page
 // header, the range control, panels, stat tiles with a comparison against the
@@ -32,11 +32,14 @@ export function AdminPageHeader({ title, subtitle, actions }: { title: string; s
   );
 }
 
-/** 7 days / 30 days / 90 days / All time. Drives every number on the page via ?range=. */
-export function RangeControl({ value, basePath, query = "" }: { value: AdminRange; basePath: string; /** Other params to keep, "&type=posts". */ query?: string }) {
+/** 7 days / 30 days / 90 days / All time (the dashboard adds Today). Drives every number on the page via ?range=. */
+export function RangeControl({ value, basePath, query = "", ranges = ADMIN_RANGES }: {
+  value: DashboardRange; basePath: string; /** Other params to keep, "&type=posts". */ query?: string;
+  ranges?: readonly { key: DashboardRange; label: string }[];
+}) {
   return (
     <div role="group" aria-label="Date range" style={{ display: "inline-flex", padding: 3, borderRadius: 11, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)" }}>
-      {ADMIN_RANGES.map(r => {
+      {ranges.map(r => {
         const on = r.key === value;
         return (
           <Link
