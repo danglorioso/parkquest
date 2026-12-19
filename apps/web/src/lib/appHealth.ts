@@ -207,7 +207,8 @@ const REQUIRED: Record<string, string[]> = {
 };
 const OPTIONAL: Record<string, string[]> = {
   'Web push': ['NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'],
-  'App Store stats': ['APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_PRIVATE_KEY', 'APP_STORE_CONNECT_VENDOR_NUMBER', 'APP_STORE_CONNECT_APP_ID'],
+  // APP_STORE_CONNECT_APP_ID isn't listed: lib/appStoreConnect.ts has the app's ID as its default.
+  'App Store stats': ['APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_PRIVATE_KEY', 'APP_STORE_CONNECT_VENDOR_NUMBER'],
   'Database size meter': ['NEON_API_KEY', 'NEON_PROJECT_ID'],
 };
 
