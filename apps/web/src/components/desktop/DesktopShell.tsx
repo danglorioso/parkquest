@@ -213,9 +213,10 @@ function NavLink({ item, count, onNavigate }: { item: NavItem; count?: number; o
 }
 
 // The app's Log a visit colors (PadSidebar, the iPhone +): a fixed orange,
-// top to bottom, with a light inner top edge and a warm drop shadow.
+// top to bottom, with a light inner top edge and a warm glow even all around
+// (no offset; 14px blur fits inside the sidebar's 14px side padding).
 const LOG_GRADIENT = "linear-gradient(180deg, #D97A47, #C2602F)";
-const LOG_SHADOW = "inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 14px rgba(197,107,61,0.35)";
+const LOG_SHADOW = "inset 0 1px 0 rgba(255,255,255,0.35), 0 0 14px rgba(197,107,61,0.45)";
 
 function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNavigate }: {
   counts: ShellCounts;
