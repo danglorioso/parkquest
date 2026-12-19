@@ -651,6 +651,9 @@ export function ParkProfileScreen({
   // Seeded from this session's last look at the park, so reopening shows it
   // straight away (Dan, Dec 5: it came in well after everything else).
   const [visitors, setVisitors] = useState<ParkVisitorsSummary | null>(() => visitorsCache.get(id) ?? null);
+  // Whether the visitors fetch has settled once (either way), so the row's
+  // placeholder can't outlive a failed request.
+  const [visitorsSettled, setVisitorsSettled] = useState(() => visitorsCache.has(id));
   const [showFriendsSheet, setShowFriendsSheet] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const isOnline = useIsOnline();
@@ -729,7 +732,7 @@ export function ParkProfileScreen({
       npsPromise.then(setNps).catch(() => {}).finally(() => setNpsLoaded(true));
       // Who's visited shows as soon as it lands too, not after all five.
       const visitorsPromise = apiFetch<ParkVisitorsSummary>(`/api/parks/${id}/visitors`, tok);
-      visitorsPromise.then(v => { visitorsCache.set(id, v); setVisitors(v); }).catch(() => {});
+      visitorsPromise.then(v => { visitorsCache.set(id, v); setVisitors(v); }).catch(() => {}).finally(() => setVisitorsSettled(true));
 
       const [parkData, npsData, visitsData, postsData, visitorsData] = await Promise.allSettled([
         parkPromise,
@@ -2148,6 +2151,15 @@ export function ParkProfileScreen({
               needed — it's a nice-to-have, not core content) and while
               offline, since this depends on the current user's live friends
               list rather than anything cached for offline viewing. */}
+          {/* Holds the row's place while it loads, so the card doesn't grow
+              when it lands (Dan, Dec 19). Parks nobody else has visited
+              still lose the row once that's known. */}
+          {isOnline && !visitors && !visitorsSettled && (
+            <>
+              <View style={styles.statsCardDivider} />
+              <FriendsVisitedPlaceholder />
+            </>
+          )}
           {isOnline && visitors && (visitors.total > 0 || (visitors.others_total ?? 0) > 0) && (
             <>
               <View style={styles.statsCardDivider} />
@@ -3122,6 +3134,20 @@ function FriendsVisitedRow({ friends, others, onPress }: {
   );
 }
 
+// FriendsVisitedRow's shape while it loads: a face and a line, the same
+// height as the real row (the hidden line of text sizes it at any text size).
+function FriendsVisitedPlaceholder() {
+  return (
+    <View style={styles.mutualsRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.mutualsSkelFace} />
+      <View style={styles.mutualsSkelTextWrap}>
+        <Text style={[styles.mutualsText, { opacity: 0 }]} numberOfLines={1}>0</Text>
+        <View style={styles.mutualsSkelLine} />
+      </View>
+    </View>
+  );
+}
+
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
@@ -3343,6 +3369,24 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: C.inkSoft,
+  },
+  mutualsSkelFace: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: C.hairline,
+  },
+  mutualsSkelTextWrap: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  mutualsSkelLine: {
+    position: 'absolute',
+    left: 0,
+    width: 170,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: C.hairline,
   },
 
   // Actions
