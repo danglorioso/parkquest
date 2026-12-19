@@ -158,11 +158,26 @@ export function StampLightbox({
     return () => { cancelled = true; clearTimeout(fallback); };
   }, [backdrop, card]);
 
+  // A stamp you haven't earned shakes side to side with a warning buzz, like
+  // trying a locked door. Reduce Motion keeps the buzz.
+  const shakeStamp = useCallback(() => {
+    if (closing.current) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    if (reduceMotion.current) return;
+    shake.setValue(0);
+    Animated.sequence([-1, 0.85, -0.55, 0.25, 0].map(v =>
+      Animated.timing(shake, { toValue: v, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    )).start();
+  }, [shake]);
+
   useEffect(() => {
     if (reduce === null || !stampReady) return;
+    // Opening one you don't have shakes it once, after the card has slid
+    // in (Dan, Dec 18). Tapping it shakes it again.
+    const nudge = unearned ? setTimeout(shakeStamp, 350) : undefined;
     if (reduce) {
       press.setValue(1);
-      return;
+      return () => clearTimeout(nudge);
     }
     // A stamp you don't have yet isn't pressed: no slam, no thud. It sits
     // at rest, in gray, slowly fading in and out like a ghost (Dan, Dec 11).
@@ -172,29 +187,21 @@ export function StampLightbox({
         Animated.timing(ghost, { toValue: to, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
       const haunt = Animated.loop(Animated.sequence([breathe(1), breathe(0)]));
       haunt.start();
-      return () => haunt.stop();
+      return () => { haunt.stop(); clearTimeout(nudge); };
     }
     // The stamp lands at 60% of its press: a light thud there.
     Animated.timing(press, { toValue: 1, duration: 550, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     const thud = setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), 260);
     return () => clearTimeout(thud);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduce, stampReady, press, ghost]);
+  }, [reduce, stampReady, press, ghost, shakeStamp]);
 
   // Tapping the stamp (Dan, Dec 17): yours squishes like a rubber stamp
   // bouncing on its handle and splashes a few specks of its ink; one you
   // haven't earned only shakes, still a blur. Reduce Motion keeps the haptic.
   const onStampPress = () => {
     if (closing.current) return;
-    if (unearned) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-      if (reduceMotion.current) return;
-      shake.setValue(0);
-      Animated.sequence([-1, 0.85, -0.55, 0.25, 0].map(v =>
-        Animated.timing(shake, { toValue: v, duration: 80, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      )).start();
-      return;
-    }
+    if (unearned) { shakeStamp(); return; }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (!reduceMotion.current) setTaps(n => n + 1);
   };
