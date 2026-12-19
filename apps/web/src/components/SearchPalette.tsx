@@ -8,12 +8,15 @@ import {
 } from "@/components/ui/command";
 import { fullStateName, statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
+import { npsSized } from "@/components/explore/format";
 
 // The ⌘K search palette (v2.1 redesign, session 32): one centered CommandDialog
 // for the sidebar's Search, ⌘K anywhere, and later the public header and the
 // map's "Find a park" (sessions 34 and 39; the map passes onPickPark).
 // - Empty, signed in: Recently visited, On your bucket list, People (friends).
 // - Empty, signed out: Popular parks (the 10 busiest), no People.
+// - Empty, Log a visit's park picker (parksOnly): Recently visited, then
+//   every park A to Z under its letter, as in the app (Dan, Dec 19).
 // - Typing: National Parks (5), Park Areas (4) and People, each word matching
 //   the name, the state or the designation.
 // - Scope pills: All · National Parks · Park Areas · People. A scope shows its
@@ -126,6 +129,16 @@ export function SearchPalette({
   }, [visits]);
 
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
+  // Every park under its first letter, A to Z (the park picker's list).
+  const byLetter = useMemo(() => {
+    const groups = new Map<string, Park[]>();
+    for (const p of [...parks].sort((a, b) => a.name.localeCompare(b.name))) {
+      const c = (p.name[0] ?? "#").toUpperCase();
+      const letter = /[A-Z]/.test(c) ? c : "#";
+      groups.set(letter, [...(groups.get(letter) ?? []), p]);
+    }
+    return [...groups];
+  }, [parks]);
 
   const matches = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -152,7 +165,8 @@ export function SearchPalette({
     return (
       <CommandItem key={`${group}-${p.park_code}`} value={`${group}-${p.park_code}`} onSelect={() => openPark(p.park_code)}>
         <div style={{ width: 38, height: 38, borderRadius: 9, overflow: "hidden", flexShrink: 0, background: "var(--surface-alt)" }}>
-          {p.image_url ? <img src={p.image_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+          {/* A small copy, loaded as it scrolls in: the picker lists every park. */}
+          {p.image_url ? <img src={npsSized(p.image_url, 120) ?? undefined} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
@@ -194,7 +208,23 @@ export function SearchPalette({
   let body: React.ReactNode;
   if (!matches) {
     const pick = (codes: string[]) => codes.map(c => byCode.get(c)).filter((p): p is Park => !!p);
-    if (!signedIn) {
+    const inScope = (p: Park) => scope === "all" || (scope === "np" ? !!p.is_national_park : !p.is_national_park);
+    if (parksOnly) {
+      // Latest first: visits come back newest first from /api/visits.
+      const seen = new Set<string>();
+      const recent = visits.filter(v => !v.is_bucket_list && v.visited_date && !seen.has(v.park_code) && seen.add(v.park_code))
+        .slice(0, 5).map(v => v.park_code);
+      const recentParks = pick(recent).filter(inScope);
+      body = (
+        <>
+          {recentParks.length > 0 && <CommandGroup heading="Recently visited">{recentParks.map(p => parkRow(p, "recent"))}</CommandGroup>}
+          {byLetter.map(([letter, ps]) => {
+            const shown = ps.filter(inScope);
+            return shown.length ? <CommandGroup key={letter} heading={letter}>{shown.map(p => parkRow(p, "az"))}</CommandGroup> : null;
+          })}
+        </>
+      );
+    } else if (!signedIn) {
       body = <CommandGroup heading="Popular parks">{pick([...MOST_VISITED]).map(p => parkRow(p, "pop"))}</CommandGroup>;
     } else {
       // Latest first: visits come back newest first from /api/visits.
