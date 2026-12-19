@@ -28,7 +28,7 @@ import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
-import type { BadgeDesign } from '@parkquest/types';
+import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -462,7 +462,7 @@ export default function ProfileScreen() {
 
   // MRZ-style bottom strip — encodes real user data in passport MRZ format
   const mrzLine1 = (() => {
-    const parts = displayName.toUpperCase().replace(/[^A-Z ]/g, '').split(' ');
+    const parts = mrzNameParts(displayName);
     const surname = (parts[0] ?? 'UNKNOWN').slice(0, 12);
     const given = (parts.slice(1).join('<') || 'EXPLORER').slice(0, 10);
     const raw = `P<USA<<${surname}<<${given}`;
@@ -475,7 +475,7 @@ export default function ProfileScreen() {
       ? new Date(user.createdAt).toISOString().slice(2, 10).replace(/-/g, '')
       : '000000';
     const parks3 = String(parksVisited).padStart(3, '0');
-    const uname = username.toUpperCase().slice(0, 9).padEnd(9, '<');
+    const uname = mrzHandle(username).slice(0, 9).padEnd(9, '<');
     const raw = `${uid}<USA${joined}${parks3}${uname}`;
     return raw.padEnd(44, '<').slice(0, 44);
   })();

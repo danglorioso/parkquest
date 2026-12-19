@@ -2,6 +2,8 @@
 // profile page's passport card, and the export/share card so all three
 // print identical "official document" fields (number, MRZ strip).
 
+import { mrzHandle, mrzNameParts } from '@parkquest/types';
+
 export function passportNo(username: string): string {
   const n = ((username.length * 73291 + 41023) % 9999999).toString().padStart(7, '0');
   return `PQ${n}`;
@@ -24,7 +26,7 @@ export interface MrzInput {
 // Machine-readable-zone strip, two 44-char lines — encodes real user data
 // in passport MRZ format.
 export function buildMrzLines({ name, username, userId, createdAt, visitedCount }: MrzInput): [string, string] {
-  const parts = name.toUpperCase().replace(/[^A-Z ]/g, '').split(' ');
+  const parts = mrzNameParts(name);
   const surname = (parts[0] ?? 'UNKNOWN').slice(0, 12);
   const given = (parts.slice(1).join('<') || 'EXPLORER').slice(0, 10);
   const line1 = `P<USA<<${surname}<<${given}`.padEnd(44, '<').slice(0, 44);
@@ -34,7 +36,7 @@ export function buildMrzLines({ name, username, userId, createdAt, visitedCount 
     ? new Date(createdAt).toISOString().slice(2, 10).replace(/-/g, '')
     : '000000';
   const parks3 = String(visitedCount).padStart(3, '0');
-  const uname = username.toUpperCase().slice(0, 9).padEnd(9, '<');
+  const uname = mrzHandle(username).slice(0, 9).padEnd(9, '<');
   const line2 = `${uid}<USA${joined}${parks3}${uname}`.padEnd(44, '<').slice(0, 44);
 
   return [line1, line2];

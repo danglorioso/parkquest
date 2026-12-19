@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
+import { mrzHandle, mrzNameParts } from "@parkquest/types";
 import { TeamStar } from "@/components/AdminStar";
 
 // The passport card on the web (v2.1 redesign, session 35; design doc: Web →
@@ -67,13 +68,13 @@ export function passportMrz({ name, userId, joinedAt, username, stamped }: {
   username: string | null;
   stamped: number;
 }): [string, string] {
-  const parts = (name ?? "Explorer").toUpperCase().replace(/[^A-Z ]/g, "").split(" ");
+  const parts = mrzNameParts(name ?? "Explorer");
   const surname = (parts[0] ?? "UNKNOWN").slice(0, 12);
   const given = (parts.slice(1).join("<") || "EXPLORER").slice(0, 10);
   const line1 = `P<USA<<${surname}<<${given}`.padEnd(44, "<").slice(0, 44);
   const uid = userId?.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(-7).padStart(7, "0") ?? "0000000";
   const joined = joinedAt ? new Date(joinedAt).toISOString().slice(2, 10).replace(/-/g, "") : "000000";
-  const uname = (username ?? "").toUpperCase().slice(0, 9).padEnd(9, "<");
+  const uname = mrzHandle(username ?? "").slice(0, 9).padEnd(9, "<");
   const line2 = `${uid}<USA${joined}${String(stamped).padStart(3, "0")}${uname}`.padEnd(44, "<").slice(0, 44);
   return [line1, line2];
 }
