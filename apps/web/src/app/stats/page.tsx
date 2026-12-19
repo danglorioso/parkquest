@@ -37,6 +37,14 @@ const REGIONS: Record<string, string> = {
   VI: "Caribbean", PR: "Caribbean",
 };
 
+// What the Highlights and Regions cards show before any visits (as in the app).
+const EMPTY_HIGHLIGHTS = [
+  { label: "First stamp", value: "Not yet" },
+  { label: "Most visited", value: "Not yet" },
+  { label: "Longest trip", value: "Not yet" },
+];
+const EMPTY_REGIONS: [string, number][] = [...new Set(Object.values(REGIONS))].sort().map(r => [r, 0]);
+
 const RANK_LABELS: Record<RankMetric, string> = {
   parks: "National Parks", areas: "Park Areas", states: "States",
   visits: "Visits", days: "Days in parks", badges: "Badges",
@@ -127,6 +135,10 @@ export default function StatsPage() {
       const first = new Date(dated[0].visited_date!).getUTCFullYear();
       const last = Math.max(new Date().getFullYear(), new Date(dated[dated.length - 1].visited_date!).getUTCFullYear());
       for (let y = first; y <= last; y++) yearList.push({ year: y, n: years.get(y) ?? 0 });
+    } else {
+      // No visits yet: the last five years, empty, so the chart still shows (as in the app).
+      const now = new Date().getFullYear();
+      for (let y = now - 4; y <= now; y++) yearList.push({ year: y, n: 0 });
     }
     const busiestMonth = months.some(n => n > 0) ? months.indexOf(Math.max(...months)) : -1;
     const seasonCounts: Record<string, number> = {};
@@ -178,7 +190,7 @@ export default function StatsPage() {
         { label: "Visits", value: `${dated.length}` },
       ],
       yearList, months, busiestMonth, favSeason: favSeason && favSeason[1] > 0 ? favSeason[0] : null,
-      highlights: [
+      highlights: dated.length === 0 ? EMPTY_HIGHLIGHTS : [
         ...(dated[0] ? [{ label: "First stamp", value: `${nameOf(dated[0].park_code)}, ${fmtDate(dated[0].visited_date)}` }] : []),
         ...(dated.length > 1 ? [{ label: "Latest", value: `${nameOf(dated[dated.length - 1].park_code)}, ${fmtDate(dated[dated.length - 1].visited_date)}` }] : []),
         ...(most && most[1] > 1 ? [{ label: "Most visited", value: `${nameOf(most[0])}, ${most[1]} times` }] : []),
@@ -186,7 +198,7 @@ export default function StatsPage() {
         ...(avgRating ? [{ label: "Average rating", value: `${avgRating.toFixed(1)} of 5` }] : []),
         ...(states.size ? [{ label: "States", value: [...states].map(s => fullStateName(s)).sort().slice(0, 6).join(", ") + (states.size > 6 ? ` and ${states.size - 6} more` : "") }] : []),
       ],
-      regions: [...regions.entries()].sort((a, b) => b[1] - a[1]),
+      regions: regions.size ? [...regions.entries()].sort((a, b) => b[1] - a[1]) : EMPTY_REGIONS,
       facts,
       empty: dated.length === 0,
     };
@@ -245,11 +257,13 @@ export default function StatsPage() {
               ))}
             </div>
 
-            {stats.empty ? (
-              <div style={{ fontSize: 16, color: "var(--ink-mute)", textAlign: "center", padding: "40px 0" }}>
+            {/* With no visits yet, the cards still show, empty, under this line (as in the app). */}
+            {stats.empty && (
+              <div style={{ fontSize: 16, color: "var(--ink-mute)", textAlign: "center", padding: "8px 0" }}>
                 Log a visit and your stats start here.
               </div>
-            ) : (
+            )}
+            {(
               <>
                 {stats.facts.length > 0 && (
                   <div style={{ ...card, gap: 12 }}>
@@ -332,7 +346,7 @@ export default function StatsPage() {
                       <h2 style={cardTitle}>Regions</h2>
                       {stats.regions.map(([name, n]) => (
                         <div key={name} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <div style={{ width: 132, flexShrink: 0, fontSize: 15, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</div>
+                          <div style={{ width: 148, flexShrink: 0, fontSize: 15, color: "var(--ink)" }}>{name}</div>
                           <div style={{ flex: 1, height: 8, borderRadius: 4, background: "var(--surface-alt)", overflow: "hidden" }}>
                             <div style={{ height: "100%", borderRadius: 4, width: `${(n / regionMax) * 100}%`, background: "var(--primary)" }} />
                           </div>

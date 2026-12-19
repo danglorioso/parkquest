@@ -39,6 +39,14 @@ const REGIONS: Record<string, string> = {
   VI: 'Caribbean', PR: 'Caribbean',
 };
 
+// What the Highlights and Regions cards show before any visits.
+const EMPTY_HIGHLIGHTS = [
+  { label: 'First stamp', value: 'Not yet' },
+  { label: 'Most visited', value: 'Not yet' },
+  { label: 'Longest trip', value: 'Not yet' },
+];
+const EMPTY_REGIONS: [string, number][] = [...new Set(Object.values(REGIONS))].sort().map(r => [r, 0]);
+
 
 const RANK_LABELS: Record<RankMetric, string> = {
   parks: 'National Parks', areas: 'Park Areas', states: 'States',
@@ -121,6 +129,10 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
       const first = new Date(dated[0].visited_date!).getFullYear();
       const last = Math.max(new Date().getFullYear(), new Date(dated[dated.length - 1].visited_date!).getFullYear());
       for (let y = first; y <= last; y++) yearList.push({ year: y, n: years.get(y) ?? 0 });
+    } else {
+      // No visits yet: the last five years, empty, so the chart still shows.
+      const now = new Date().getFullYear();
+      for (let y = now - 4; y <= now; y++) yearList.push({ year: y, n: 0 });
     }
     const busiestMonth = months.some(n => n > 0) ? months.indexOf(Math.max(...months)) : -1;
     const seasonCounts: Record<string, number> = {};
@@ -172,7 +184,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
         visits: { label: 'Visits', value: `${dated.length}` },
       } as Record<TotalKey, { label: string; value: string; of?: string }>,
       yearList, months, busiestMonth, favSeason: favSeason && favSeason[1] > 0 ? favSeason[0] : null,
-      highlights: [
+      highlights: dated.length === 0 ? EMPTY_HIGHLIGHTS : [
         ...(dated[0] ? [{ label: 'First stamp', value: `${nameOf(dated[0].park_code)}, ${fmtDate(dated[0].visited_date)}` }] : []),
         ...(dated.length > 1 ? [{ label: 'Latest', value: `${nameOf(dated[dated.length - 1].park_code)}, ${fmtDate(dated[dated.length - 1].visited_date)}` }] : []),
         ...(most && most[1] > 1 ? [{ label: 'Most visited', value: `${nameOf(most[0])}, ${most[1]} times` }] : []),
@@ -180,7 +192,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
         ...(avgRating ? [{ label: 'Average rating', value: `${avgRating.toFixed(1)} of 5` }] : []),
         ...(states.size ? [{ label: 'States', value: [...states].map(s => fullStateName(s)).sort().slice(0, 6).join(', ') + (states.size > 6 ? ` and ${states.size - 6} more` : '') }] : []),
       ],
-      regions: [...regions.entries()].sort((a, b) => b[1] - a[1]),
+      regions: regions.size ? [...regions.entries()].sort((a, b) => b[1] - a[1]) : EMPTY_REGIONS,
       facts,
       empty: dated.length === 0,
     };
@@ -259,9 +271,10 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
           </View>
         )}
 
-        {stats.empty ? (
-          <Text style={styles.empty}>Log a visit and your stats start here.</Text>
-        ) : (
+        {/* With no visits yet, the cards still show, empty, under this line
+            (tester, Dec 18: the page was a long blank scroll). */}
+        {stats.empty && <Text style={styles.empty}>Log a visit and your stats start here.</Text>}
+        {(
           <>
             {stats.facts.length > 0 && (
               <View style={[card, styles.factList]}>
@@ -311,7 +324,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
                 <Text style={styles.cardTitle}>Regions</Text>
                 {stats.regions.map(([name, n]) => (
                   <View key={name} style={styles.regionRow}>
-                    <Text style={styles.regionName} numberOfLines={1}>{name}</Text>
+                    <Text style={styles.regionName}>{name}</Text>
                     <View style={styles.regionTrack}>
                       <View style={[styles.regionFill, { width: `${(n / regionMax) * 100}%`, backgroundColor: T.primary }]} />
                     </View>
@@ -388,7 +401,7 @@ const styles = StyleSheet.create({
   stripLabel: { fontSize: 12.5, fontWeight: '600', color: C.inkMute },
   stripValue: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: C.ink },
   stripOf: { fontSize: 13, fontWeight: '600', color: C.inkMute },
-  empty: { fontSize: 16, color: C.inkMute, textAlign: 'center', paddingVertical: 40 },
+  empty: { fontSize: 16, color: C.inkMute, textAlign: 'center', paddingVertical: 8 },
   card: {
     borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
     padding: 16, gap: 10,
@@ -418,7 +431,8 @@ const styles = StyleSheet.create({
   lineValue: { flex: 1, fontSize: 15, fontWeight: '600', color: C.ink },
   rankNext: { fontSize: 13, color: C.inkMute, marginTop: 2 },
   regionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  regionName: { width: 132, fontSize: 15, color: C.ink },
+  // Wide enough for Pacific Northwest; a longer name wraps instead of being cut off.
+  regionName: { width: 148, fontSize: 15, color: C.ink },
   regionTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt, overflow: 'hidden' },
   regionFill: { height: '100%', borderRadius: 4 },
   regionCount: { width: 26, textAlign: 'right', fontSize: 14, fontWeight: '700', color: C.ink },
