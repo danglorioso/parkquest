@@ -1,7 +1,7 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Heart, MessageCircle, Share,
@@ -12,11 +12,11 @@ import {
   Sun, CloudSun, Cloud, CloudRain, CloudLightning, Snowflake, CloudFog, Wind,
 } from "lucide-react";
 import Link from "next/link";
-import { parkGradient } from "@/lib/parkGradient";
+import { parkColor, parkGradient } from "@/lib/parkGradient";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { useToast } from "@/components/ToastProvider";
 import { AdminStar } from "@/components/AdminStar";
-import { postUrl, type BadgeDesign } from "@parkquest/types";
+import { postUrl, routeDrawing, routeStats, type BadgeDesign } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -94,6 +94,12 @@ export interface FeedPost {
   // Only present on the single-post detail fetch (/api/posts/[id]), not feed lists
   visit_notes?: string | null;
   visit_would_return?: string | null;
+  // An attached GPX hike, if any (see RouteSlide)
+  visit_distance_meters?: number | null;
+  visit_duration_seconds?: number | null;
+  visit_elevation_gain_meters?: number | null;
+  visit_route_polyline?: string | null;
+  visit_external_source?: string | null;
 }
 
 // ── Badge lookup ──────────────────────────────────────────────────────────────
@@ -466,10 +472,15 @@ function Lightbox({ photos, startIdx, onClose }: {
 
 // ── PhotoCarousel ─────────────────────────────────────────────────────────────
 
-function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; parkCode: string | null; height?: number }) {
+function PhotoCarousel({ photos, parkCode, height = 480, route }: {
+  photos: string[]; parkCode: string | null; height?: number;
+  /** A GPX hike's route, shown as the last slide (see RouteSlide). */
+  route?: ReactNode;
+}) {
   const [idx, setIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const n = photos.length;
+  const n = photos.length + (route ? 1 : 0);
+  const onRoute = !!route && idx === photos.length;
 
   return (
     <>
@@ -502,6 +513,11 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
             )}
           </div>
         ))}
+        {route && (
+          <div style={{ position: "absolute", inset: 0, opacity: onRoute ? 1 : 0, transition: "opacity 280ms ease" }}>
+            {route}
+          </div>
+        )}
 
         {/* Top-right: counter + expand button */}
         <div style={{ position: "absolute", top: 10, right: 10, display: "flex", alignItems: "center", gap: 6 }}>
@@ -515,7 +531,7 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
               {idx + 1} / {n}
             </div>
           )}
-          <button
+          {!onRoute && <button
             className="pq-expand-btn"
             onClick={e => { e.stopPropagation(); setLightboxIdx(idx); }}
             style={{
@@ -527,7 +543,7 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
             }}
           >
             <Maximize2 size={15} strokeWidth={2} />
-          </button>
+          </button>}
         </div>
 
         {idx > 0 && (
@@ -564,7 +580,7 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
             position: "absolute", bottom: 14, left: 0, right: 0,
             display: "flex", justifyContent: "center", gap: 5, pointerEvents: "none",
           }}>
-            {photos.map((_, k) => (
+            {Array.from({ length: n }, (_, k) => (
               <div
                 key={k}
                 style={{
@@ -582,6 +598,57 @@ function PhotoCarousel({ photos, parkCode, height = 480 }: { photos: string[]; p
         .pq-photo-frame:hover .pq-expand-btn { opacity: 1 !important; }
       `}</style>
     </>
+  );
+}
+
+// ── RouteSlide ────────────────────────────────────────────────────────────────
+// A GPX hike as a slide after the photos, or on its own: the route's shape on
+// the park's color, with its distance, time, and elevation gain under it, as
+// in the app (packages/types/src/route.ts; Dan, Dec 18).
+
+const ROUTE_INK = "#FFFBF1";
+
+function RouteSlide({ post, height }: { post: FeedPost; height: number }) {
+  // Drawn at the slide's real width, so the route fills it on any card.
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const short = height < 300; // the compact cards
+  const viewH = Math.max(60, height - (short ? 80 : 96));
+  const drawing = width ? routeDrawing(post.visit_route_polyline, width, viewH, short ? 20 : 32) : null;
+  const stats = routeStats({
+    distanceMeters: post.visit_distance_meters,
+    durationSeconds: post.visit_duration_seconds,
+    elevationGainMeters: post.visit_elevation_gain_meters,
+  });
+  const bg = parkColor(post.park_code ?? "xx");
+  return (
+    <div ref={ref} role="img" aria-label={`Route. ${stats.map(st => `${st.label} ${st.value}`).join(", ")}`}
+      style={{ position: "absolute", inset: 0, background: bg }}>
+      {drawing && (
+        <svg width={width} height={viewH} viewBox={`0 0 ${width} ${viewH}`} style={{ position: "absolute", left: 0, top: 0 }}>
+          <path d={drawing.d} stroke={ROUTE_INK} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Start filled, finish a ring. */}
+          <circle cx={drawing.end.x} cy={drawing.end.y} r={6} fill={bg} stroke={ROUTE_INK} strokeWidth={3} />
+          <circle cx={drawing.start.x} cy={drawing.start.y} r={6} fill={ROUTE_INK} />
+        </svg>
+      )}
+      {/* Clear of the carousel's dots, 14px from the bottom. */}
+      <div style={{ position: "absolute", left: 22, right: 22, bottom: short ? 30 : 36, display: "flex", gap: short ? 22 : 28 }}>
+        {stats.map(st => (
+          <div key={st.label}>
+            <div style={{ color: ROUTE_INK, fontSize: 20, fontWeight: 700, lineHeight: "24px" }}>{st.value}</div>
+            <div style={{ color: "rgba(255,251,241,0.72)", fontSize: 12.5, fontWeight: 600, marginTop: 2 }}>{st.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1379,6 +1446,10 @@ export function PostCard({
     !user || isBadgePost || !post.park_code || isOwnPost ? null : post.viewer_visited ? "been" : "bucket";
   const strip = isBadgePost ? [] : stripItems(post);
   const hasPicture = !isBadgePost && (hasPhotos || !!post.visit_id);
+  // A GPX hike shows as a slide in the photos, or alone (RouteSlide).
+  const hasRoute = !isBadgePost && !!post.visit_external_source && post.visit_distance_meters != null
+    && !!routeDrawing(post.visit_route_polyline, 100, 100, 0);
+  const pictureH = compact ? 200 : 440;
   const profileHref = `/u/${post.username}${from ? `?from=${from}` : ""}`;
 
   async function handleToggleBucketList() {
@@ -1750,11 +1821,16 @@ export function PostCard({
         {isBadgePost && post.badge_id && <BadgePostBody badgeId={post.badge_id} />}
 
         {/* Picture: the photos, or the park's own image for a photo-less visit. */}
-        {!isBadgePost && !hasPhotos && post.visit_id && <ParkHeroBanner post={post} height={compact ? 130 : 180} />}
+        {!isBadgePost && !hasPhotos && !hasRoute && post.visit_id && <ParkHeroBanner post={post} height={compact ? 130 : 180} />}
         {/* Same 16px inset as the text: the photo, the rating and the bucket-list action end on one right edge. */}
-        {!isBadgePost && hasPhotos && (
+        {!isBadgePost && (hasPhotos || hasRoute) && (
           <div style={{ margin: "0 16px", borderRadius: 16, overflow: "hidden" }}>
-            <PhotoCarousel photos={photos} parkCode={post.park_code} height={compact ? 200 : 440} />
+            <PhotoCarousel
+              photos={hasPhotos ? photos : []}
+              parkCode={post.park_code}
+              height={pictureH}
+              route={hasRoute ? <RouteSlide post={post} height={pictureH} /> : null}
+            />
           </div>
         )}
 

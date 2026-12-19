@@ -502,8 +502,9 @@ export default function FeedScreen() {
         // NOT removeClippedSubviews — this crashed in production:
         // -[AIRMap insertReactSubview:atIndex:]: object cannot be nil, inside
         // RCTLegacyViewManagerInteropComponentView's finalizeUpdates. Posts
-        // with an attached GPX hike render a react-native-maps MapView
-        // (HikeStatsCard); react-native-maps still runs through RN's legacy-
+        // with an attached GPX hike rendered a react-native-maps MapView
+        // (HikeStatsCard; since Dec 18 a drawn route slide instead, but keep
+        // this off); react-native-maps still runs through RN's legacy-
         // view-manager compatibility shim under Fabric, and that shim is a
         // documented source of exactly this crash when the native view it's
         // mid-mutation on gets torn down by clipping — removeClippedSubviews

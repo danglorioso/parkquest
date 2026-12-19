@@ -25,34 +25,9 @@ export function fmtPace(meters: number, seconds: number): string {
 
 export interface LatLng { latitude: number; longitude: number; }
 
-// Google's encoded polyline algorithm — Strava's `summary_polyline` uses it.
-// No existing dependency in this codebase covers it; the algorithm is short
-// enough to not warrant pulling one in.
-export function decodePolyline(encoded: string): LatLng[] {
-  const points: LatLng[] = [];
-  let index = 0, lat = 0, lng = 0;
-
-  while (index < encoded.length) {
-    let shift = 0, result = 0, byte: number;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20);
-    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
-
-    shift = 0; result = 0;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20);
-    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
-
-    points.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
-  }
-  return points;
-}
+// Google's encoded polyline format, decoded by the same code the post card's
+// route slide uses (packages/types/src/route.ts).
+export { decodeRoutePolyline as decodePolyline } from '@parkquest/types';
 
 // Inverse of decodePolyline — used to store a GPX-imported route in the same
 // route_polyline column Strava activities fill in.

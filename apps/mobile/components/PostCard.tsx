@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, memo } from 'react';
+import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, FlatList, TextInput,
   Modal, Dimensions, Alert, ActivityIndicator, Share,
@@ -33,7 +33,8 @@ import { BadgePatch } from '@/components/BadgePatch';
 import { PostActionIcon } from '@/components/PostActionIcon';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { postUrl, type ReportTargetType, type ReportReason, type DatePrecision } from '@parkquest/types';
+import { postUrl, routeDrawing, routeStats, type ReportTargetType, type ReportReason, type DatePrecision } from '@parkquest/types';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -376,7 +377,11 @@ const CARD_W_FALLBACK = SCREEN_W - 32;
 
 const CAROUSEL_CHROME_FADE_DELAY = 1200;
 
-function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: string | null }) {
+function PhotoCarousel({ photos, parkCode, route }: {
+  photos: string[]; parkCode: string | null;
+  /** A GPX hike's route, drawn as the last slide (see RouteSlide). */
+  route?: ((size: number) => ReactNode) | null;
+}) {
   const [activeIdx, setActiveIdx] = useState(0);
   // Measured from the carousel's own layout rather than assumed from screen
   // width — square, so this doubles as both the paging width and photo height.
@@ -385,7 +390,7 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
   // carousel to the next photo underneath it.
   const [zooming, setZooming] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const n = photos.length;
+  const n = photos.length + (route ? 1 : 0);
   const fallbackColor = parkColor(parkCode ?? 'xx');
 
   // Arrows + counter fade out after a few seconds of no interaction, and
@@ -452,6 +457,7 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
             onZoomChange={setZooming}
           />
         ))}
+        {route && <View style={{ width: boxW, height: boxW }}>{route(boxW)}</View>}
       </ScrollView>
 
       {/* Counter badge — fades after a few seconds of inactivity */}
@@ -496,7 +502,7 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
       {/* Dot strip */}
       {n > 1 && (
         <View style={styles.carouselDots}>
-          {photos.map((_, k) => (
+          {Array.from({ length: n }, (_, k) => (
             <View
               key={k}
               style={[
@@ -508,6 +514,48 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
         </View>
       )}
 
+    </View>
+  );
+}
+
+// ── RouteSlide ────────────────────────────────────────────────────────────────
+// A GPX hike as a slide after the photos, or on its own: the route's shape
+// on the park's color, with its distance, time, and elevation gain under it
+// (Dan, Dec 18). The web draws the same (packages/types/src/route.ts).
+
+const ROUTE_STATS_H = 96;
+const ROUTE_INK = '#FFFBF1';
+
+function RouteSlide({ post, size }: { post: FeedPost; size: number }) {
+  const drawing = routeDrawing(post.visit_route_polyline, size, size - ROUTE_STATS_H, 32);
+  const stats = routeStats({
+    distanceMeters: post.visit_distance_meters,
+    durationSeconds: post.visit_duration_seconds,
+    elevationGainMeters: post.visit_elevation_gain_meters,
+  });
+  const bg = parkColor(post.park_code ?? 'xx');
+  return (
+    <View
+      style={{ width: size, height: size, backgroundColor: bg }}
+      accessible
+      accessibilityLabel={`Route. ${stats.map(st => `${st.label} ${st.value}`).join(', ')}`}
+    >
+      {drawing && (
+        <Svg width={size} height={size - ROUTE_STATS_H}>
+          <Path d={drawing.d} stroke={ROUTE_INK} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Start filled, finish a ring. */}
+          <Circle cx={drawing.end.x} cy={drawing.end.y} r={6} fill={bg} stroke={ROUTE_INK} strokeWidth={3} />
+          <Circle cx={drawing.start.x} cy={drawing.start.y} r={6} fill={ROUTE_INK} />
+        </Svg>
+      )}
+      <View style={styles.routeStats}>
+        {stats.map(st => (
+          <View key={st.label}>
+            <Text style={styles.routeStatValue}>{st.value}</Text>
+            <Text style={styles.routeStatLabel}>{st.label}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -1316,7 +1364,10 @@ function PostCardImpl({
   const hasFacts = !isBadge && (hasVisitDetails(post, { chips: true }) || !!post.visit_notes);
   const hasChips = !isBadge && hasVisitChips(post);
   const hasMeters = !isBadge && hasVisitMeters(post);
-  const hasHike = !isBadge && hasVisitHike(post);
+  // A hike with a route shows as a slide in the photos instead (RouteSlide);
+  // one without keeps its stats card in the body.
+  const hasRoute = !isBadge && hasVisitHike(post) && !!routeDrawing(post.visit_route_polyline, 100, 100, 0);
+  const hasHike = !isBadge && hasVisitHike(post) && !hasRoute;
   const hasBody = !isBadge && (hasStory || hasFacts || hasChips || hasMeters || hasHike);
   const hasPicture = !isBadge && (hasPhotos || !!post.visit_id);
   // Nobody else sees a private post, so there's nothing to like, comment
@@ -1533,16 +1584,20 @@ function PostCardImpl({
       )}
 
       {/* Picture — the photos, or the park's own image for a photo-less visit */}
-      {!isBadge && !hasPhotos && !!post.visit_id && (
+      {!isBadge && !hasPhotos && !hasRoute && !!post.visit_id && (
         <View style={styles.padH}>
           <ParkHeroBanner post={post} onPress={post.park_code ? goPark : undefined} />
         </View>
       )}
       {/* Same 16pt inset as the text, so the photo, the rating and the
           bucket-list pill all end on one right edge. */}
-      {!isBadge && hasPhotos && (
+      {!isBadge && (hasPhotos || hasRoute) && (
         <View style={styles.photoInset}>
-          <PhotoCarousel photos={photos} parkCode={post.park_code} />
+          <PhotoCarousel
+            photos={hasPhotos ? photos : []}
+            parkCode={post.park_code}
+            route={hasRoute ? size => <RouteSlide post={post} size={size} /> : null}
+          />
         </View>
       )}
 
@@ -2031,6 +2086,10 @@ const styles = StyleSheet.create({
   },
   padH: { paddingHorizontal: 16 },
   photoInset: { marginHorizontal: 16, borderRadius: 16, overflow: 'hidden' },
+  // Clear of the carousel's dots, which sit 14 from the bottom.
+  routeStats: { position: 'absolute', left: 22, right: 22, bottom: 36, flexDirection: 'row', gap: 28 },
+  routeStatValue: { color: ROUTE_INK, fontSize: 20, fontWeight: '700' },
+  routeStatLabel: { color: 'rgba(255,251,241,0.72)', fontSize: 12.5, fontWeight: '600', marginTop: 2 },
   // Instagram's spacing, measured from the ink: an icon sits 18 from the next
   // one, a count 6 after its icon and 13 before the next, so the row only
   // stretches by the count's own width.
