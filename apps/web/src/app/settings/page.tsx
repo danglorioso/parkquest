@@ -179,7 +179,7 @@ function AppearanceSection() {
   return (
     <>
       <Group title="Mode">
-        {MODES.map(m => <RadioRow key={m.mode} label={m.label} sub={m.mode === "system" ? "Follows your device" : undefined} checked={mode === m.mode} onClick={() => setMode(m.mode)} />)}
+        {MODES.map(m => <RadioRow key={m.mode} label={m.label} sub={m.mode === "system" ? "Matches your device" : undefined} checked={mode === m.mode} onClick={() => setMode(m.mode)} />)}
       </Group>
       <Group title="Theme">
         {PALETTES.map(p => (
