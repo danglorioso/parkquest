@@ -2118,8 +2118,10 @@ export function ParkProfileScreen({
             <View style={styles.statDivider} />
             <StatCell
               label="Status"
-              // Without the map's seed, "Not yet" before visits load would be a guess.
-              value={!visitsLoaded && !hasSeed && parkStatus !== 'visited'
+              // Only the map's seed knows the status before visits load. Explore,
+              // search and the rest pass a name but no status, so "Not yet"
+              // then would be a guess that flips (Dan, Dec 19).
+              value={!visitsLoaded && !seedStatus
                 ? (isOnline ? null : '—')
                 : parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
               valueColor={parkStatus === 'visited' ? C.visited : onBucket ? C.bucket : C.inkMute}
@@ -3043,9 +3045,15 @@ function StatCell({ label, value, valueColor, onPress }: {
   const body = (
     <>
       <Text style={styles.statLabel}>{label}</Text>
-      {value === null
-        ? <View style={styles.statValueLoading} />
-        : <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>}
+      {value === null ? (
+        // An invisible line of value text holds the exact height the value
+        // will take, at any text size, so the card doesn't resize when it
+        // arrives (Dan, Dec 19). The bar sits centered over it.
+        <View style={styles.statValueLoadingWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.statValue, { opacity: 0 }]}>0</Text>
+          <View style={styles.statValueLoading} />
+        </View>
+      ) : <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>}
     </>
   );
   if (onPress) {
@@ -3282,11 +3290,16 @@ const styles = StyleSheet.create({
     color: C.ink,
     textAlign: 'center',
   },
-  // statValue's line height, so nothing moves when the value arrives.
+  // Sized by the hidden line of statValue text inside it (see StatCell).
+  statValueLoadingWrap: {
+    minWidth: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   statValueLoading: {
+    position: 'absolute',
     width: 28,
     height: 10,
-    marginVertical: 4,
     borderRadius: 5,
     backgroundColor: C.hairline,
   },
