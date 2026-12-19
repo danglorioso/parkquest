@@ -305,7 +305,7 @@ export default function FriendsPage() {
               <h2 style={h2}>People you may know</h2>
               {waiting > 0 && <span style={{ fontSize: 13.5, color: "var(--ink-mute)" }}>Sent · {waiting} waiting</span>}
             </div>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 4, margin: "0 -4px", padding: "0 4px 4px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto", margin: "-4px -4px 0", padding: "4px 4px 4px" }}>
               {suggestions.map(u => (
                 <Link key={u.clerk_user_id} href={u.username ? `/u/${u.username}` : "#"} className="pq-lift" style={{
                   position: "relative", flex: "0 0 160px", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "18px 12px 14px",

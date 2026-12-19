@@ -177,7 +177,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
               {active.length ? "Edit" : "Pick interests"}
             </button>
           </div>
-          <div className="pq-rail" style={{ display: "flex", gap: 14, overflowX: "auto", scrollSnapType: "x mandatory", paddingBottom: 6 }}>
+          <div className="pq-rail" style={{ display: "flex", gap: 14, overflowX: "auto", scrollSnapType: "x mandatory", marginTop: -4, paddingTop: 4, paddingBottom: 6 }}>
             {picks.map(p => (
               <PickCard
                 key={p.park.park_code} park={p.park} why={p.why} season={p.season}
