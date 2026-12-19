@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
+  AccessibilityInfo, ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
   PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
@@ -271,6 +271,15 @@ function openNow(hours: { standardHours?: Record<string, string> } | undefined, 
 // with it.
 const SECTION_GAP = 12;
 const SECTION_EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
+
+// The hero photo strip's glides (RN Animated takes a plain function).
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// How long the strip takes to finish a let-go swipe: an ease-out starts at
+// three times its average speed, so this starts it at the finger's speed.
+function flingMs(from: number, to: number, speed: number) {
+  return Math.round(Math.min(420, Math.max(200, (3 * Math.abs(to - from)) / Math.max(speed, 0.5))));
+}
 
 function Section({ title, children, defaultOpen = true, collapsedTag }: {
   title: string; children: React.ReactNode;
@@ -627,8 +636,9 @@ export function ParkProfileScreen({
   const [bucketBusy,   setBucketBusy]   = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [heroIdx,      setHeroIdx]      = useState(0);
+  // Slides of the hero's photo strip; see heroX below.
+  const [heroV,        setHeroV]        = useState(0);
   const [heroLoaded,   setHeroLoaded]   = useState(false);
-  const [prevHeroImage, setPrevHeroImage] = useState<string | null>(null);
   const [actionBtnHeight, setActionBtnHeight] = useState<number | null>(null);
   const [bottomOverlayHeight, setBottomOverlayHeight] = useState(0);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
@@ -641,7 +651,6 @@ export function ParkProfileScreen({
   const [showFriendsSheet, setShowFriendsSheet] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const isOnline = useIsOnline();
-  const prevHeroRef = useRef<string | null>(null);
   const npsRef = useRef<NpsData | null>(null);
   npsRef.current = nps;
   const scrollRef = useRef<ScrollView>(null);
@@ -887,8 +896,6 @@ export function ParkProfileScreen({
   useEffect(() => {
     setHeroIdx(0);
     setHeroLoaded(false);
-    setPrevHeroImage(null);
-    prevHeroRef.current = null;
   }, [nps]);
 
   const totalImgs = nps?.images?.length ?? 0;
@@ -898,14 +905,12 @@ export function ParkProfileScreen({
     ? nps!.images
     : park?.image_url ? [{ url: park.image_url, title: park.name }] : [];
   const heroImage = npsImage(totalImgs > 0 ? nps!.images[heroIdx]?.url : park?.image_url);
-
-  useEffect(() => {
-    if (!heroImage) return;
-    if (prevHeroRef.current !== heroImage) {
-      setPrevHeroImage(prevHeroRef.current);
-      prevHeroRef.current = heroImage;
-    }
-  }, [heroImage]);
+  // What the hero's photo strip holds: the photo shown and, once NPS's set
+  // is in, the ones before and after it (wrapping), so a swipe has
+  // something to bring in.
+  const heroSlots: { v: number; url: string }[] = totalImgs >= 2
+    ? [-1, 0, 1].map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
+    : heroImage ? [{ v: heroV, url: heroImage }] : [];
 
   // Header icons flip to dark ink over bright covers (sky-heavy photos) —
   // the glass itself is untouched. Each button samples the cover region
@@ -922,7 +927,9 @@ export function ParkProfileScreen({
   // cover crop (from the photo's own size), averaged over the button's area,
   // with a lower cutoff for dark ink.
   const [headerLight, setHeaderLight] = useState({ back: false, slot1: false, slot2: false, slot3: false });
-  const [heroNatural, setHeroNatural] = useState<{ url: string; w: number; h: number } | null>(null);
+  // Each photo's real size, by URL: the strip loads the photos either side
+  // of the one shown too (see heroSlots).
+  const [heroSizes, setHeroSizes] = useState<Record<string, { w: number; h: number }>>({});
   useEffect(() => {
     let cancelled = false;
     if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
@@ -937,7 +944,7 @@ export function ParkProfileScreen({
         // The hero box, and where the photo sits in it (cover, top-aligned).
         const boxW = sidePanel ? MAP_PANEL_W : winW;
         const boxH = heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top);
-        const nat = heroNatural?.url === heroImage ? heroNatural : { w: 3, h: 2 };
+        const nat = heroSizes[heroImage] ?? { w: 3, h: 2 };
         const scale = Math.max(boxW / nat.w, boxH / nat.h);
         const dispW = nat.w * scale, dispH = nat.h * scale;
         const offX = (dispW - boxW) / 2;
@@ -962,7 +969,7 @@ export function ParkProfileScreen({
       .catch(() => {});
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroImage, heroNatural, insets.top, headerTop, winW, sidePanel]);
+  }, [heroImage, heroSizes, insets.top, headerTop, winW, sidePanel]);
   const inkFor = (light: boolean) => light && liquidGlassAvailable ? '#26231C' : '#FFFBF1';
   const backInk = inkFor(headerLight.back);
   const slot1Ink = inkFor(headerLight.slot1);
@@ -975,28 +982,104 @@ export function ParkProfileScreen({
   // an auto-advance could land right after the user swiped.
   const [heroSwipeEpoch, setHeroSwipeEpoch] = useState(0);
 
+  // The photos sit side by side in a strip that slides (heroX), so a swipe
+  // moves them with the finger and the next one comes in from the side,
+  // instead of swapping once the swipe passed a threshold (testers, Dec 18).
+  // heroV counts slides and never wraps, so each photo box keeps its place
+  // in the strip while it's on screen; heroIdx is the photo shown and wraps
+  // both ways, so swiping back from the first photo shows the last.
+  const heroBoxW = sidePanel ? MAP_PANEL_W : winW;
+  const heroBoxWRef = useRef(heroBoxW);
+  heroBoxWRef.current = heroBoxW;
+  const heroVRef = useRef(0);
+  heroVRef.current = heroV;
+  const heroIdxRef = useRef(0);
+  heroIdxRef.current = heroIdx;
+  const heroX = useRef(new Animated.Value(0)).current;
+  // Where a drag left the strip, and how fast the finger was going (pt/ms)
+  // when a swipe changes photo, so the photo carries on at that speed.
+  // heroFlingRef is null for the timer and strip taps, which glide instead.
+  const heroDragPosRef = useRef(0);
+  const heroFlingRef = useRef<number | null>(null);
+  const reduceMotionRef = useRef(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(r => { reduceMotionRef.current = r; }).catch(() => {});
+  }, []);
+  useEffect(() => { heroX.setValue(-heroVRef.current * heroBoxW); }, [heroBoxW, heroX]);
+  useEffect(() => {
+    const to = -heroV * heroBoxWRef.current;
+    const fling = heroFlingRef.current;
+    heroFlingRef.current = null;
+    if (fling == null && reduceMotionRef.current) { heroX.setValue(to); return; }
+    Animated.timing(heroX, fling == null
+      ? { toValue: to, duration: 560, easing: easeInOutCubic, useNativeDriver: true }
+      : { toValue: to, duration: flingMs(heroDragPosRef.current, to, fling), easing: easeOutCubic, useNativeDriver: true },
+    ).start();
+  }, [heroV, heroX]);
+
+  const stepHero = useCallback((dir: 1 | -1) => {
+    const total = npsRef.current?.images.length ?? 0;
+    if (total < 2) return;
+    setHeroIdx(prev => (prev + dir + total) % total);
+    setHeroV(v => v + dir);
+  }, []);
+
+  // A finger on the photo holds the cycle (testers, Dec 18), and a photo
+  // stays at least 5 seconds after the finger lifts. Refs, not state: a
+  // re-render of this whole screen on every touch would land just as a
+  // swipe starts.
+  const heroHeldRef = useRef(false);
+  const heroTouchedAtRef = useRef(0);
+  const holdHero = useCallback((held: boolean) => {
+    heroHeldRef.current = held;
+    heroTouchedAtRef.current = Date.now();
+  }, []);
+
   useEffect(() => {
     // Paused while collapsed — the hero is just a thin strip behind the
     // frozen title there, so cycling covers is invisible churn.
     if (!heroLoaded || !nps || nps.images.length < 2 || titleCollapsed) return;
     const tid = setInterval(() => {
-      setHeroIdx(prev => (prev + 1) % npsRef.current!.images.length);
+      if (heroHeldRef.current || Date.now() - heroTouchedAtRef.current < 5000) return;
+      stepHero(1);
     }, 5000);
     return () => clearInterval(tid);
-  }, [heroLoaded, nps, heroSwipeEpoch, titleCollapsed]);
+  }, [heroLoaded, nps, heroSwipeEpoch, titleCollapsed, stepHero]);
 
   const goHero = useCallback((dir: 1 | -1) => {
-    const total = npsRef.current?.images.length ?? 0;
-    if (total < 2) return;
-    setHeroIdx(prev => (prev + dir + total) % total);
+    stepHero(dir);
     setHeroSwipeEpoch(e => e + 1);
-  }, []);
+  }, [stepHero]);
 
-  // Tapping a strip photo shows it in the hero (and restarts the timer).
+  // Tapping a strip photo slides it into the hero (and restarts the timer).
   const pickHero = useCallback((idx: number) => {
+    const cur = heroIdxRef.current;
+    if (idx === cur) return;
+    setHeroV(v => v + (idx > cur ? 1 : -1));
     setHeroIdx(idx);
     setHeroSwipeEpoch(e => e + 1);
   }, []);
+
+  // A sideways drag let go: a quick flick or a drag past about a third of
+  // the photo moves on (the way it was going); otherwise it slides back.
+  const heroDragBaseRef = useRef(0);
+  const heroGrantDxRef = useRef(0);
+  const settleHeroDrag = useCallback((vx: number) => {
+    const w = heroBoxWRef.current;
+    const off = heroDragPosRef.current + heroVRef.current * w; // > 0: pulled right, the photo before coming in
+    const dir: 0 | 1 | -1 = Math.abs(vx) >= 0.3
+      ? (vx < 0 && off < 0 ? 1 : vx > 0 && off > 0 ? -1 : 0)
+      : (off <= -w * 0.35 ? 1 : off >= w * 0.35 ? -1 : 0);
+    if (dir !== 0 && (npsRef.current?.images.length ?? 0) >= 2) {
+      heroFlingRef.current = Math.abs(vx);
+      goHero(dir);
+      return;
+    }
+    const to = -heroVRef.current * w;
+    Animated.timing(heroX, {
+      toValue: to, duration: flingMs(heroDragPosRef.current, to, Math.abs(vx)), easing: easeOutCubic, useNativeDriver: true,
+    }).start();
+  }, [goHero, heroX]);
 
   // Keep the hero's photo in view in the strip, centered where it can be.
   const stripRef = useRef<ScrollView>(null);
@@ -1199,21 +1282,36 @@ export function ParkProfileScreen({
         }
         return false;
       },
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (_, { dx }) => {
         if (heroDragModeRef.current === 'vertical') {
           sheetY.stopAnimation(v => { sheetYBase.current = v; });
+        } else if (heroDragModeRef.current === 'horizontal') {
+          // Follows the finger from here, without first jumping the few
+          // points it took to tell this was a sideways drag. Picks up
+          // mid-glide if the timer had just moved the photos.
+          heroGrantDxRef.current = dx;
+          heroDragBaseRef.current = -heroVRef.current * heroBoxWRef.current;
+          heroDragPosRef.current = heroDragBaseRef.current;
+          heroX.stopAnimation(v => { heroDragBaseRef.current = v; heroDragPosRef.current = v; });
         }
       },
-      onPanResponderMove: (_, { dy }) => {
+      onPanResponderMove: (_, { dx, dy }) => {
         if (heroDragModeRef.current === 'vertical') onSheetDragMove(dy);
+        else if (heroDragModeRef.current === 'horizontal' && (npsRef.current?.images.length ?? 0) >= 2) {
+          heroDragPosRef.current = heroDragBaseRef.current + dx - heroGrantDxRef.current;
+          heroX.setValue(heroDragPosRef.current);
+        }
       },
-      onPanResponderRelease: (_, { dx, dy, vx, vy }) => {
+      onPanResponderRelease: (_, { dy, vx, vy }) => {
         if (heroDragModeRef.current === 'vertical') {
           onSheetDragRelease(dy, vy);
         } else if (heroDragModeRef.current === 'horizontal') {
-          if (dx <= -40 || vx <= -0.5) goHero(1);
-          else if (dx >= 40 || vx >= 0.5) goHero(-1);
+          settleHeroDrag(vx);
         }
+        heroDragModeRef.current = null;
+      },
+      onPanResponderTerminate: () => {
+        if (heroDragModeRef.current === 'horizontal') settleHeroDrag(0);
         heroDragModeRef.current = null;
       },
     })
@@ -1856,7 +1954,13 @@ export function ParkProfileScreen({
           // Over the hero, inside the scroll content: taps open the photo,
           // sideways swipes change it (heroPan claims only those), and
           // vertical drags fall through to the page's own scrolling.
-          <View style={[styles.heroTouch, { height: heroMax }]} {...heroPan.panHandlers}>
+          <View
+            style={[styles.heroTouch, { height: heroMax }]}
+            {...heroPan.panHandlers}
+            onTouchStart={() => holdHero(true)}
+            onTouchEnd={() => holdHero(false)}
+            onTouchCancel={() => holdHero(false)}
+          >
             <TouchableOpacity
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
@@ -2421,7 +2525,12 @@ export function ParkProfileScreen({
         // drag over the photo scrolls the page (Dan, Dec 5). In the map's
         // sheet a vertical drag here moves the sheet instead, as before.
         pointerEvents={inSheet ? 'auto' : 'none'}
-        {...(inSheet ? heroPan.panHandlers : {})}
+        {...(inSheet ? {
+          ...heroPan.panHandlers,
+          onTouchStart: () => holdHero(true),
+          onTouchEnd: () => holdHero(false),
+          onTouchCancel: () => holdHero(false),
+        } : {})}
       >
         <Animated.View
           style={{
@@ -2429,35 +2538,14 @@ export function ParkProfileScreen({
             transform: [{ translateY: heroImageCounterY }, { scale: heroImageScale }],
           }}
         >
-          {/* Previous image stays visible as background during cross-dissolve */}
-          {prevHeroImage && (
-            <ExpoImage
-              source={{ uri: prevHeroImage }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              contentPosition="top"
-              cachePolicy="memory-disk"
-              allowDownscaling={false}
-            />
-          )}
-          {heroImage && (
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={0.95}
-              disabled={!nps?.images?.length}
-              onPress={() => {
-                // At half, a tap on the cover expands to full instead of
-                // opening the lightbox straight away — matches every other
-                // tap in the peeked area (see contentPan above); tap again
-                // once full to actually open it.
-                if (inSheet && !sheetFull) { snapSheetTo(0); return; }
-                lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} });
-              }}
-            >
+          {/* The photo strip: the photo shown and the one either side, each
+              box at its own place along the strip (heroV), slid by heroX. */}
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: heroX }] }]}>
+            {heroSlots.map(({ v, url }) => (
               <ExpoImage
-                key={heroImage}
-                source={{ uri: heroImage }}
-                style={StyleSheet.absoluteFill}
+                key={v}
+                source={{ uri: url }}
+                style={{ position: 'absolute', top: 0, bottom: 0, left: v * heroBoxW, width: heroBoxW }}
                 contentFit="cover"
                 contentPosition="top"
                 cachePolicy="memory-disk"
@@ -2469,10 +2557,26 @@ export function ParkProfileScreen({
                 onLoad={e => {
                   if (!heroLoaded) setHeroLoaded(true);
                   // Its real size, for the header icons' colors (headerLight).
-                  setHeroNatural({ url: heroImage, w: e.source.width, h: e.source.height });
+                  const { width: w, height: h } = e.source;
+                  setHeroSizes(prev => prev[url]?.w === w && prev[url]?.h === h ? prev : { ...prev, [url]: { w, h } });
                 }}
               />
-            </TouchableOpacity>
+            ))}
+          </Animated.View>
+          {inSheet && heroImage && (
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              disabled={!nps?.images?.length}
+              onPress={() => {
+                // At half, a tap on the cover expands to full instead of
+                // opening the lightbox straight away — matches every other
+                // tap in the peeked area (see contentPan above); tap again
+                // once full to actually open it.
+                if (inSheet && !sheetFull) { snapSheetTo(0); return; }
+                lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} });
+              }}
+            />
           )}
           <LinearGradient
             colors={['rgba(0,0,0,0.78)', 'rgba(0,0,0,0.42)', 'transparent']}
