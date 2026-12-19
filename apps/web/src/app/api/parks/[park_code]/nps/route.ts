@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { toNpsCode } from "@/lib/npsCodeMap";
+import { isParkCode } from "@/lib/parkCodes";
 
 export interface NpsImage {
   url: string;
@@ -41,7 +42,10 @@ export async function GET(
   { params }: { params: Promise<{ park_code: string }> }
 ) {
   const { park_code } = await params;
-  const npsCode = toNpsCode(park_code);
+  if (!(await isParkCode(park_code))) {
+    return NextResponse.json({ error: "Park not found" }, { status: 404, headers: { "Cache-Control": "public, s-maxage=300" } });
+  }
+  const npsCode = encodeURIComponent(toNpsCode(park_code));
   const apiKey = process.env.NPS_API_KEY;
 
   if (!apiKey) {
