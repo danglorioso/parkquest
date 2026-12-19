@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { ParkVisitation } from '@parkquest/types';
 import { toNpsCode } from '@/lib/npsCodeMap';
+import { isParkCode } from '@/lib/parkCodes';
 
 // GET /api/parks/:park_code/visitation — how busy a park is each month, from
 // NPS's own visitor counts (the IRMA statistics service, public, no key).
@@ -21,6 +22,9 @@ export async function GET(
   const { park_code } = await params;
   if (!/^[a-z]{4}$/.test(park_code)) {
     return NextResponse.json({ error: 'Invalid park code' }, { status: 400 });
+  }
+  if (!(await isParkCode(park_code))) {
+    return NextResponse.json({ error: 'Park not found' }, { status: 404, headers: { 'Cache-Control': 'public, s-maxage=300' } });
   }
   const unit = toNpsCode(park_code).toUpperCase();
   const lastYear = new Date().getFullYear() - 1;
