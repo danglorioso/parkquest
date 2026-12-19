@@ -162,8 +162,9 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   // ── Animation ─────────────────────────────────────────────────────────────
   // A full-screen page over the app (Dan, Dec 5): it fades in with a small
   // drop rather than sliding down, and the keyboard covers its lower part
-  // (results scroll under it). The keyboard is focused as soon as the modal
-  // shows (onShow), so it comes up while the page fades in.
+  // (results scroll under it). The field focuses itself as it appears
+  // (autoFocus, then onShow as a fallback), so the keyboard comes up while
+  // the page fades in.
   const dragY = useRef(new Animated.Value(-12)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
@@ -398,6 +399,10 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               <Ionicons name="search" size={16} color={C.inkMute} />
               <TextInput
                 ref={inputRef}
+                // Focuses as soon as the field is on screen, a little before
+                // the modal reports it's shown (onShow, kept as a fallback),
+                // so the keyboard starts sooner (tester, Dec 18).
+                autoFocus
                 style={styles.searchInput}
                 value={query}
                 onChangeText={handleChange}
@@ -437,6 +442,11 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
             // Room to scroll the last results out from under the keyboard.
             contentContainerStyle={{ paddingBottom: keyboardH }}
             keyboardShouldPersistTaps="handled"
+            // Swipe down into the keyboard to put it away, which closes
+            // search (tester, Dec 18). The list bounces even when short, so
+            // the swipe works right above the keyboard on any page.
+            keyboardDismissMode="interactive"
+            alwaysBounceVertical
             showsVerticalScrollIndicator={false}
           >
             {suggestions ? (
