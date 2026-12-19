@@ -23,7 +23,8 @@ import { SignInSecurity } from "@/components/settings/SignInSecurity";
 import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from "@/lib/settings";
 import { setTemperatureUnit, useTemperatureUnit } from "@/lib/temperature.client";
-import { TEMP_UNIT_LABEL, type TempUnit } from "@parkquest/types";
+import { setDistanceUnit, useDistanceUnit } from "@/lib/distance.client";
+import { DISTANCE_UNIT_LABEL, TEMP_UNIT_LABEL, type DistanceUnit, type TempUnit } from "@parkquest/types";
 import { interestList, loadInterests, openInterestsDialog, type InterestsState } from "@/lib/interests.client";
 import { browserPushState, enableWebPush, forgetWebPush, type BrowserPush } from "@/lib/webPush.client";
 
@@ -176,6 +177,7 @@ function useSavePrefs(setPrefs: PrefsProps["setPrefs"]) {
 function AppearanceSection() {
   const { mode, setMode, palette, setPalette } = useTheme();
   const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
   return (
     <>
       <Group title="Mode">
@@ -191,6 +193,12 @@ function AppearanceSection() {
       <Group title="Temperature">
         {(["F", "C"] as TempUnit[]).map(u => (
           <RadioRow key={u} label={TEMP_UNIT_LABEL[u]} checked={tempUnit === u} onClick={() => setTemperatureUnit(u)} />
+        ))}
+      </Group>
+      {/* Miles and feet, or kilometers and meters, for how far a park is and hike stats, as in the app. Kept in this browser. */}
+      <Group title="Distance">
+        {(["mi", "km"] as DistanceUnit[]).map(u => (
+          <RadioRow key={u} label={DISTANCE_UNIT_LABEL[u]} checked={distanceUnit === u} onClick={() => setDistanceUnit(u)} />
         ))}
       </Group>
     </>

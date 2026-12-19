@@ -1,4 +1,5 @@
-import type { DatePrecision } from '@parkquest/types';
+import { DISTANCE_UNIT_WORD, fmtDistanceNumber, type DatePrecision } from '@parkquest/types';
+import { useDistanceUnit } from '@/lib/distance';
 import {
   Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
@@ -272,6 +273,7 @@ export default function JournalEntryScreen() {
   const router = useRouter();
   const s = useThemedStyles(makeStyles);
   const T = useColors();
+  const distanceUnit = useDistanceUnit();
   const isDark = useColorScheme() === 'dark';
   const { width: winW, height: winH } = useWindowDimensions();
   const heroH = heroHeightFor(winW, winH) + topInset;
@@ -416,7 +418,7 @@ export default function JournalEntryScreen() {
   const stats = [
     ...(r ? [{ value: r % 1 === 0 ? r.toFixed(0) : r.toFixed(1), label: 'Rating', star: true }] : []),
     ...(days > 0 ? [{ value: String(days), label: days === 1 ? 'Day' : 'Days' }] : []),
-    ...(hasHike ? [{ value: (entry.distance_meters! / 1609.34).toFixed(1), label: 'Miles' }] : []),
+    ...(hasHike ? [{ value: fmtDistanceNumber(entry.distance_meters!, distanceUnit), label: DISTANCE_UNIT_WORD[distanceUnit] }] : []),
     ...(photos.length > 0 ? [{ value: String(photos.length), label: photos.length === 1 ? 'Photo' : 'Photos' }] : []),
   ];
 

@@ -33,7 +33,9 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { parkColor } from '@/lib/parkColors';
 import { relTime } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
-import { fmtDuration, fmtElevationFt, fmtMiles } from '@/lib/hikeStats';
+import { fmtDuration } from '@/lib/hikeStats';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtDistance, fmtElevation } from '@parkquest/types';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -1768,6 +1770,7 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
   onPickGpx: () => void;
   gpxLoading: boolean;
 }) {
+  const distanceUnit = useDistanceUnit();
   const C = useColors();
   const v = draft.difficulty;
   return (
@@ -1789,9 +1792,9 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }}>GPX route attached</Text>
               <Text style={{ fontSize: 12.5, color: C.inkMute }}>
-                {draft.distanceMeters != null ? fmtMiles(draft.distanceMeters) : ''}
+                {draft.distanceMeters != null ? fmtDistance(draft.distanceMeters, distanceUnit) : ''}
                 {draft.durationSeconds != null ? ` · ${fmtDuration(draft.durationSeconds)}` : ''}
-                {draft.elevationGainMeters != null ? ` · ${fmtElevationFt(draft.elevationGainMeters)} gain` : ''}
+                {draft.elevationGainMeters != null ? ` · ${fmtElevation(draft.elevationGainMeters, distanceUnit)} gain` : ''}
               </Text>
             </View>
             <TouchableOpacity onPress={onClearHike} hitSlop={8}>

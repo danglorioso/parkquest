@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { ChevronLeft, Flag, Gem, Navigation, Sun, Trophy, Users } from "lucide-react";
-import { MOST_VISITED, shortParkName, type RankMetric, type StatRank, type StatsRanks } from "@parkquest/types";
+import { MOST_VISITED, fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from "@parkquest/types";
+import { useDistanceUnit } from "@/lib/distance.client";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { fullStateName } from "@/lib/stateNames";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
@@ -102,6 +103,7 @@ export default function StatsPage() {
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [parks, setParks] = useState<Park[] | null>(null);
   const [ranks, setRanks] = useState<StatsRanks | null>(null);
+  const distanceUnit = useDistanceUnit();
 
   useEffect(() => {
     // Ranks load on their own; the page doesn't wait for them.
@@ -177,7 +179,7 @@ export default function StatsPage() {
     const totalNP = parks.filter(p => p.is_national_park).length || NATIONAL_PARK_COUNT_FALLBACK;
 
     const facts: Fact[] = [];
-    if (span && span.miles > 50) facts.push({ key: "span", icon: Navigation, text: `Your parks span ${Math.round(span.miles).toLocaleString()} miles, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
+    if (span && span.miles > 50) facts.push({ key: "span", icon: Navigation, text: `Your parks span ${fmtMilesLong(span.miles, distanceUnit)}, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
     if (topTen > 0) facts.push({ key: "busiest", icon: Users, text: `You've seen ${topTen} of the 10 busiest national parks.` });
     if (totalDays > 1) facts.push({ key: "days", icon: Sun, text: `That's ${totalDays} days in the parks.` });
     if (npCodes.length) facts.push({ key: "progress", icon: Flag, text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
@@ -202,7 +204,7 @@ export default function StatsPage() {
       facts,
       empty: dated.length === 0,
     };
-  }, [visits, parks]);
+  }, [visits, parks, distanceUnit]);
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));

@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { MenuView } from '@react-native-menu/menu';
 import { openImageLightbox } from '@/lib/imageLightbox';
+import { useDistanceUnit } from '@/lib/distance';
 import { PinchZoomPhoto } from '@/components/PinchZoomPhoto';
 import { Avatar } from '@/components/Avatar';
 import { AdminStar, TeamStar } from '@/components/AdminStar';
@@ -528,11 +529,12 @@ const ROUTE_INK = '#FFFBF1';
 
 function RouteSlide({ post, size }: { post: FeedPost; size: number }) {
   const drawing = routeDrawing(post.visit_route_polyline, size, size - ROUTE_STATS_H, 32);
+  const unit = useDistanceUnit();
   const stats = routeStats({
     distanceMeters: post.visit_distance_meters,
     durationSeconds: post.visit_duration_seconds,
     elevationGainMeters: post.visit_elevation_gain_meters,
-  });
+  }, unit);
   const bg = parkColor(post.park_code ?? 'xx');
   return (
     <View

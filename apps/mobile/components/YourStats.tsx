@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
+import { fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
+import { useDistanceUnit } from '@/lib/distance';
 import type { ParkDetail, VisitEntry } from '@/lib/api';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { dayCount, fmtDate } from '@/lib/dates';
@@ -96,6 +97,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
   paper?: boolean;
 }) {
   const T = useColors();
+  const distanceUnit = useDistanceUnit();
   const isDark = useColorScheme() === 'dark';
   // C.surface at 85%, just enough for the print to show at the edges.
   // Plain rgba: a dynamic color can't take an alpha.
@@ -171,7 +173,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
     const totalNP = parks.filter(p => p.is_national_park).length || 64;
 
     const facts: Fact[] = [];
-    if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', text: `Your parks span ${Math.round(span.miles).toLocaleString()} miles, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
+    if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', text: `Your parks span ${fmtMilesLong(span.miles, distanceUnit)}, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
     if (topTen > 0) facts.push({ icon: 'people-outline', text: `You've seen ${topTen} of the 10 busiest national parks.` });
     if (totalDays > 1) facts.push({ icon: 'sunny-outline', text: `That's ${totalDays} days in the parks.` });
     if (npCodes.length) facts.push({ icon: 'flag-outline', text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
@@ -196,7 +198,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
       facts,
       empty: dated.length === 0,
     };
-  }, [visits, parks]);
+  }, [visits, parks, distanceUnit]);
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));

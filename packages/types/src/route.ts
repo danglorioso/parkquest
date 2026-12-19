@@ -3,6 +3,8 @@
 // same on the app and the web (Dan, Dec 18). No map under it, so nothing to
 // load and no map view in every feed card.
 
+import { fmtDistance, fmtElevation, type DistanceUnit } from './distance';
+
 export interface RouteLatLng { latitude: number; longitude: number }
 
 // Google's encoded polyline format, which visits.route_polyline stores.
@@ -84,27 +86,19 @@ export function routeDrawing(
   return { d, start: at(0), end: at(pts.length - 1) };
 }
 
-export function fmtRouteMiles(meters: number): string {
-  return `${(meters / 1609.34).toFixed(meters >= 1609.34 * 10 ? 0 : 1)} mi`;
-}
-
-export function fmtRouteElevationFt(meters: number): string {
-  return `${Math.round(meters * 3.28084).toLocaleString('en-US')} ft`;
-}
-
 export function fmtRouteDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
   return h > 0 ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 }
 
-/** The stats under the route: distance, time, and elevation gain, each only if logged. */
+/** The stats under the route: distance, time, and elevation gain, each only if logged, in miles and feet or kilometers and meters. */
 export function routeStats(hike: {
   distanceMeters?: number | null; durationSeconds?: number | null; elevationGainMeters?: number | null;
-}): { value: string; label: string }[] {
+}, unit: DistanceUnit): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
-  if (hike.distanceMeters != null) out.push({ value: fmtRouteMiles(hike.distanceMeters), label: 'Distance' });
+  if (hike.distanceMeters != null) out.push({ value: fmtDistance(hike.distanceMeters, unit), label: 'Distance' });
   if (hike.durationSeconds != null && hike.durationSeconds > 0) out.push({ value: fmtRouteDuration(hike.durationSeconds), label: 'Time' });
-  if (hike.elevationGainMeters != null) out.push({ value: fmtRouteElevationFt(hike.elevationGainMeters), label: 'Elevation' });
+  if (hike.elevationGainMeters != null) out.push({ value: fmtElevation(hike.elevationGainMeters, unit), label: 'Elevation' });
   return out;
 }

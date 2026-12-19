@@ -33,6 +33,8 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
 import { distanceMiles } from '@/lib/location';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtMilesAway, type DistanceUnit } from '@parkquest/types';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { GlassButton } from '@/components/GlassButton';
 
@@ -105,8 +107,8 @@ function parkDistance(park: Park, loc: { lat: number; lng: number } | null): num
   return distanceMiles(loc.lat, loc.lng, parseFloat(park.latitude), parseFloat(park.longitude));
 }
 
-function formatDistance(mi: number): string {
-  return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+function formatDistance(mi: number, unit: DistanceUnit): string {
+  return fmtMilesAway(mi, unit);
 }
 
 async function apiFetch<T>(path: string, token: string): Promise<T> {
@@ -165,6 +167,7 @@ function ParkCard({
 }: { park: Park; status: ParkStatus; descLines?: number; onTitleLayout?: (lines: number) => void; distance?: number | null; priority?: 'high' | 'low' }) {
   const router = useRouter();
   const { primary } = useColors();
+  const unit = useDistanceUnit();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
   // Every state; codes when the line is tight, tighter still beside a
@@ -205,7 +208,7 @@ function ParkCard({
             {stateText}
           </Text>
           {distance != null && (
-            <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 0 }]} numberOfLines={1}>{formatDistance(distance)}</Text>
+            <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 0 }]} numberOfLines={1}>{formatDistance(distance, unit)}</Text>
           )}
         </View>
         <Text
@@ -265,12 +268,13 @@ function ParkListRow({
 }: { park: Park; status: ParkStatus; visitCount: number; distance?: number | null; priority?: 'high' | 'low' }) {
   const router = useRouter();
   const { primary } = useColors();
+  const unit = useDistanceUnit();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
   const statusLine =
     status === 'visited'    ? `Visited · ${visitCount} ${visitCount === 1 ? 'trip' : 'trips'}` :
     status === 'bucketList' ? 'On bucket list' :
-    distance != null        ? formatDistance(distance) :
+    distance != null        ? formatDistance(distance, unit) :
     null;
   const statusColor =
     status === 'visited'    ? C.visited :

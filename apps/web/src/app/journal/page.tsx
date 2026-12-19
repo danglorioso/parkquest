@@ -9,6 +9,8 @@ import { LightboxModal } from "@/components/LightboxModal";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { useTheme } from "@/components/ThemeProvider";
+import { useDistanceUnit } from "@/lib/distance.client";
+import { DISTANCE_UNIT_WORD, fmtDistance, fmtDistanceNumber, fmtElevation } from "@parkquest/types";
 import {
   Avatar, Meter, CROWD_LABELS, DIFF_LABELS, STAR, WEATHER_CHIPS, parkStampColorIdx,
 } from "@/components/PostCard";
@@ -135,13 +137,11 @@ function ratingText(r: number) {
   return r % 1 === 0 ? r.toFixed(0) : r.toFixed(1);
 }
 
-function fmtMiles(m: number) { return `${(m / 1609.34).toFixed(m >= 16093.4 ? 0 : 1)} mi`; }
 function fmtDuration(sec: number) {
   const h = Math.floor(sec / 3600);
   const m = Math.round((sec % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
-function fmtFeet(m: number) { return `${Math.round(m * 3.28084).toLocaleString()} ft`; }
 
 // ── Entry card ────────────────────────────────────────────────────────────────
 
@@ -267,6 +267,7 @@ function EntryDetail({
   onDelete: () => void;
 }) {
   const { dark } = useTheme();
+  const distanceUnit = useDistanceUnit();
   const imgs = photos(entry);
   const cover = entry.cover_photo ?? imgs[0] ?? null;
   const coverIdx = cover ? Math.max(0, imgs.indexOf(cover)) : 0;
@@ -353,7 +354,7 @@ function EntryDetail({
   const stats = [
     ...(entry.rating ? [{ value: ratingText(entry.rating), label: "Rating", star: true }] : []),
     ...(days > 0 ? [{ value: String(days), label: days === 1 ? "Day" : "Days" }] : []),
-    ...(hasHike ? [{ value: (entry.distance_meters! / 1609.34).toFixed(1), label: "Miles" }] : []),
+    ...(hasHike ? [{ value: fmtDistanceNumber(entry.distance_meters!, distanceUnit), label: DISTANCE_UNIT_WORD[distanceUnit] }] : []),
     ...(imgs.length > 0 ? [{ value: String(imgs.length), label: imgs.length === 1 ? "Photo" : "Photos" }] : []),
   ];
 
@@ -393,9 +394,9 @@ function EntryDetail({
   ];
 
   const hike = hasHike ? [
-    { value: fmtMiles(entry.distance_meters!), label: "Distance" },
+    { value: fmtDistance(entry.distance_meters!, distanceUnit), label: "Distance" },
     ...(entry.duration_seconds != null ? [{ value: fmtDuration(entry.duration_seconds), label: "Time" }] : []),
-    ...(entry.elevation_gain_meters != null ? [{ value: fmtFeet(entry.elevation_gain_meters), label: "Elevation" }] : []),
+    ...(entry.elevation_gain_meters != null ? [{ value: fmtElevation(entry.elevation_gain_meters, distanceUnit), label: "Elevation" }] : []),
   ] : [];
 
   const roundBtn: React.CSSProperties = {

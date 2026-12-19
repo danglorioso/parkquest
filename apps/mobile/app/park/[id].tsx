@@ -42,6 +42,8 @@ import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
 import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtMilesAway } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SW = Dimensions.get('window').width;
@@ -498,6 +500,7 @@ export function ParkProfileScreen({
   const router = useRouter();
   const fmtTemp = useFormatTemp();
   const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
   // The map already has every park loaded (it draws all the dots) — a dot
   // tap carries that data along as seed props (see parkSheetProps in
   // map.tsx) so this screen paints the hero instantly instead of opening on
@@ -1671,7 +1674,7 @@ export function ParkProfileScreen({
     ? distanceMiles(userLocation.lat, userLocation.lng, parseFloat(park.latitude), parseFloat(park.longitude))
     : null;
   const distanceLabel = distanceAway != null
-    ? (distanceAway < 10 ? `${distanceAway.toFixed(1)} mi` : `${Math.round(distanceAway)} mi`)
+    ? fmtMilesAway(distanceAway, distanceUnit)
     : null;
 
   // Pinned, locking hero: the cover photo is an absolute overlay (not a

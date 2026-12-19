@@ -1,26 +1,12 @@
 // Formatting + polyline decoding shared by the GPX import step (log-visit
-// wizard) and the route/stat display on visit detail + post cards.
-
-export function fmtMiles(meters: number): string {
-  return `${(meters / 1609.34).toFixed(meters >= 1609.34 * 10 ? 0 : 1)} mi`;
-}
-
-export function fmtElevationFt(meters: number): string {
-  return `${Math.round(meters * 3.28084).toLocaleString()} ft`;
-}
+// wizard) and the route/stat display on visit detail + post cards. Distance,
+// elevation, and pace follow the Distance setting: fmtDistance, fmtElevation,
+// and fmtPace in @parkquest/types, with useDistanceUnit() from lib/distance.
 
 export function fmtDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
-export function fmtPace(meters: number, seconds: number): string {
-  if (meters <= 0) return '—';
-  const paceSecPerMile = seconds / (meters / 1609.34);
-  const m = Math.floor(paceSecPerMile / 60);
-  const s = Math.round(paceSecPerMile % 60);
-  return `${m}:${String(s).padStart(2, '0')} /mi`;
 }
 
 export interface LatLng { latitude: number; longitude: number; }

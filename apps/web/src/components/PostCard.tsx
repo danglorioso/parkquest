@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { fullStateName } from "@/lib/stateNames";
 import { openLogVisit } from "@/lib/logVisit.client";
+import { useDistanceUnit } from "@/lib/distance.client";
 
 // Deterministic 0-4 index into the stamp ink palette, hashed from park_code —
 // mirrors parkGradient's hash so a given park's stamp color stays stable
@@ -622,11 +623,12 @@ function RouteSlide({ post, height }: { post: FeedPost; height: number }) {
   const short = height < 300; // the compact cards
   const viewH = Math.max(60, height - (short ? 80 : 96));
   const drawing = width ? routeDrawing(post.visit_route_polyline, width, viewH, short ? 20 : 32) : null;
+  const unit = useDistanceUnit();
   const stats = routeStats({
     distanceMeters: post.visit_distance_meters,
     durationSeconds: post.visit_duration_seconds,
     elevationGainMeters: post.visit_elevation_gain_meters,
-  });
+  }, unit);
   const bg = parkColor(post.park_code ?? "xx");
   return (
     <div ref={ref} role="img" aria-label={`Route. ${stats.map(st => `${st.label} ${st.value}`).join(", ")}`}

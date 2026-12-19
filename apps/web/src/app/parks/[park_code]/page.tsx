@@ -26,6 +26,8 @@ import { statesLabel } from "@/lib/stateNames";
 import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
 import { useFormatTemp, useTemperatureUnit } from "@/lib/temperature.client";
+import { useDistanceUnit } from "@/lib/distance.client";
+import { fmtMilesAway } from "@parkquest/types";
 
 const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
 
@@ -987,6 +989,7 @@ function ParkInfoContent({
 }) {
   const fmtTemp = useFormatTemp();
   const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
   const [heroLoaded, setHeroLoaded] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const npsRef = useRef(nps);
@@ -1045,7 +1048,7 @@ function ParkInfoContent({
     return () => { cancelled = true; };
   }, [park.latitude, park.longitude, isSignedIn]);
   const distanceLabel = distanceMi == null ? null
-    : distanceMi < 10 ? `${distanceMi.toFixed(1)} mi` : `${Math.round(distanceMi).toLocaleString()} mi`;
+    : fmtMilesAway(distanceMi, distanceUnit);
 
   // Hero image and strip computation
   const totalImgs = nps?.images?.length ?? 0;

@@ -6,13 +6,14 @@ import {
   APP_VERSION, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
-import { TEMP_UNIT_LABEL, type MapShow, type TempUnit, type UserPreferences } from '@parkquest/types';
+import { DISTANCE_UNIT_LABEL, TEMP_UNIT_LABEL, type DistanceUnit, type MapShow, type TempUnit, type UserPreferences } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { PALETTES, STATIC as C, useColors, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
 import { setTemperatureUnit, useTemperatureUnit } from '@/lib/temperature';
+import { setDistanceUnit, useDistanceUnit } from '@/lib/distance';
 import { agoText } from '@/lib/dates';
 
 // Settings hub (v2.1 redesign): Appearance on top, then Profile, Privacy,
@@ -42,6 +43,7 @@ export default function SettingsHub() {
 
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
   const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
@@ -155,6 +157,17 @@ export default function SettingsHub() {
                 ActionSheetIOS.showActionSheetWithOptions(
                   { title: 'Temperature', options: [...units.map(u => TEMP_UNIT_LABEL[u]), 'Cancel'], cancelButtonIndex: units.length },
                   i => { if (i < units.length) setTemperatureUnit(units[i]); },
+                );
+              }}
+            />
+            {/* Miles and feet, or kilometers and meters, for how far a park is and hike stats (Dan, Dec 18). Kept on the phone. */}
+            <SettingsRow
+              icon="navigate" tint="#5DB582" label="Distance" sub={DISTANCE_UNIT_LABEL[distanceUnit]} chevron={false}
+              onPress={() => {
+                const units: DistanceUnit[] = ['mi', 'km'];
+                ActionSheetIOS.showActionSheetWithOptions(
+                  { title: 'Distance', options: [...units.map(u => DISTANCE_UNIT_LABEL[u]), 'Cancel'], cancelButtonIndex: units.length },
+                  i => { if (i < units.length) setDistanceUnit(units[i]); },
                 );
               }}
             />
