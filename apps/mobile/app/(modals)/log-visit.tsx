@@ -1,6 +1,6 @@
 import {
   ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
-  Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput,
+  Pressable, ScrollView, StyleSheet, Text, TextInput,
   Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -20,7 +20,8 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { fullStateName, statesLabel } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
+import { ParkPickerSheet } from '@/components/ParkPicker';
 import { CompanionSearch, type CompanionUser } from '@/components/CompanionSearch';
 import { ActivityChips } from '@/components/ActivityChips';
 import { STATIC as C, dyn, useColors, useReassertThemeOnUnmount } from '@/lib/palette';
@@ -1127,179 +1128,6 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
         <Text style={styles.photoReorderHint}>Press and hold a photo to reorder</Text>
       )}
     </View>
-  );
-}
-
-// ── ParkPickerSheet ───────────────────────────────────────────────────────────
-
-const AZ_INDEX = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-
-function groupParksByLetter(list: ParkInfo[]): { title: string; data: ParkInfo[] }[] {
-  const map = new Map<string, ParkInfo[]>();
-  for (const p of list) {
-    const c = (p.name[0] ?? '#').toUpperCase();
-    const letter = /[A-Z]/.test(c) ? c : '#';
-    if (!map.has(letter)) map.set(letter, []);
-    map.get(letter)!.push(p);
-  }
-  // `list` arrives pre-sorted by name, so Map insertion order is already
-  // alphabetical — no extra sort needed here.
-  return [...map.entries()].map(([title, data]) => ({ title, data }));
-}
-
-function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
-  visible: boolean; parks: ParkInfo[]; selected: string;
-  onClose: () => void; onPick: (code: string) => void;
-}) {
-  const C = useColors();
-  const [q, setQ] = useState('');
-  const insets = useSafeAreaInsets();
-  const listRef = useRef<SectionList<ParkInfo>>(null);
-  const [railH, setRailH] = useState(0);
-  const [activeLetter, setActiveLetter] = useState<string | null>(null);
-
-  // Every word has to match the name, a state (code or full name) or the
-  // designation: "utah monument", "grand", "wy" (v2.1 redesign).
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const filtered = (words.length
-    ? parks.filter(p => {
-        const states = p.states.split(',').map(st => st.trim());
-        const hay = [p.name, ...states, ...states.map(st => fullStateName(st)), p.designation ?? ''].join(' ').toLowerCase();
-        return words.every(w => hay.includes(w));
-      })
-    : parks
-  ).sort((a, b) => a.name.localeCompare(b.name));
-
-  // While searching, results are grouped National Parks, then Park Areas;
-  // otherwise A to Z with the letter rail.
-  const sections = useMemo(() => (words.length
-    ? [
-        { title: 'National Parks', data: filtered.filter(p => p.is_national_park) },
-        { title: 'Park Areas', data: filtered.filter(p => !p.is_national_park) },
-      ].filter(sec => sec.data.length).map(sec => ({ ...sec, title: `${sec.title} (${sec.data.length})` }))
-    : groupParksByLetter(filtered)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [filtered, words.length]);
-  // Grouping/jumping only makes sense against the unfiltered alphabet — once
-  // the user is typing a query, the search box is already doing the work.
-  const showIndexRail = !q.trim() && sections.length > 1;
-
-  const jumpToLetter = (letter: string) => {
-    const titles = sections.map(s => s.title);
-    let idx = titles.indexOf(letter);
-    if (idx === -1) idx = titles.findIndex(t => t > letter);
-    if (idx === -1) idx = titles.length - 1;
-    if (idx < 0) return;
-    if (letter !== activeLetter) setActiveLetter(letter);
-    listRef.current?.scrollToLocation({ sectionIndex: idx, itemIndex: 0, animated: false, viewOffset: 0 });
-  };
-
-  const letterAtY = (y: number) =>
-    AZ_INDEX[Math.min(AZ_INDEX.length - 1, Math.max(0, Math.floor((y / railH) * AZ_INDEX.length)))];
-
-  // Recreated each render so its handlers close over the latest sections/railH —
-  // cheap here, and avoids stale-closure bugs from caching via useRef.
-  const panResponder = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: e => { Haptics.selectionAsync(); jumpToLetter(letterAtY(e.nativeEvent.locationY)); },
-    onPanResponderMove: e => jumpToLetter(letterAtY(e.nativeEvent.locationY)),
-    onPanResponderRelease: () => setActiveLetter(null),
-    onPanResponderTerminate: () => setActiveLetter(null),
-  });
-
-  const availableLetters = useMemo(() => new Set(sections.map(s => s.title)), [sections]);
-
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.pickerContainer, { paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
-        {/* Header */}
-        <View style={styles.pickerHeader}>
-          <TouchableOpacity onPress={onClose}>
-            <Text style={{ fontSize: 17, color: C.inkMute }}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: C.ink }}>Which park?</Text>
-          <View style={{ width: 64 }} />
-        </View>
-
-        {/* Search */}
-        <View style={styles.pickerSearch}>
-          <Ionicons name="search" size={15} color={C.inkMute} />
-          <TextInput
-            value={q} onChangeText={setQ} placeholder="Search by name, state or type"
-            placeholderTextColor={C.inkMute} style={{ flex: 1, fontSize: 15, color: C.ink }}
-            autoFocus autoCorrect={false}
-          />
-          {q.length > 0 && (
-            <TouchableOpacity onPress={() => setQ('')}>
-              <Ionicons name="close-circle" size={17} color={C.inkMute} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* List + A–Z index rail */}
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <SectionList
-            ref={listRef}
-            sections={sections}
-            keyExtractor={p => p.park_code}
-            keyboardShouldPersistTaps="handled"
-            stickySectionHeadersEnabled
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 20, paddingRight: showIndexRail ? 28 : 10 }}
-            onScrollToIndexFailed={() => {}}
-            renderSectionHeader={({ section }) => (
-              <View style={[styles.pickerSectionHeader, { backgroundColor: C.surface }]}>
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: C.inkMute }}>{section.title}</Text>
-              </View>
-            )}
-            renderItem={({ item: p }) => {
-              const on = selected === p.park_code;
-              const state2 = p.states.split(',')[0].trim().slice(0, 2).toUpperCase();
-              return (
-                <TouchableOpacity onPress={() => { onPick(p.park_code); onClose(); }} activeOpacity={0.7}
-                  style={[styles.parkRow, { backgroundColor: on ? C.surfaceAlt : 'transparent' }]}>
-                  <View style={[styles.parkBadge, { backgroundColor: C.primary }]}>
-                    <Text style={{ color: C.onPrimary, fontWeight: '800', fontSize: 13 }}>{state2}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 13.5, color: C.ink }}>{p.name}</Text>
-                    <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1}>
-                      {statesLabel(p.states, !p.is_national_park && p.designation ? 18 : 34)}
-                      {!p.is_national_park && p.designation ? ` · ${p.designation}` : ''}
-                    </Text>
-                  </View>
-                  {on && <Ionicons name="checkmark" size={17} color={C.primary} />}
-                </TouchableOpacity>
-              );
-            }}
-          />
-          {showIndexRail && (
-            <View
-              style={styles.pickerAzRail}
-              onLayout={e => setRailH(e.nativeEvent.layout.height)}
-              {...panResponder.panHandlers}
-            >
-              {AZ_INDEX.map(letter => (
-                <Text
-                  key={letter}
-                  style={[
-                    styles.pickerAzRailLetter,
-                    {
-                      color: C.primary,
-                      opacity: activeLetter === letter ? 1 : availableLetters.has(letter) ? 0.55 : 0.22,
-                      fontWeight: activeLetter === letter ? '800' : '700',
-                    },
-                  ]}
-                >
-                  {letter}
-                </Text>
-              ))}
-            </View>
-          )}
-        </View>
-      </View>
-    </Modal>
   );
 }
 
@@ -3089,41 +2917,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5, color: 'rgba(255,251,241,0.6)',
   },
 
-  // Park picker
-  pickerContainer: {
-    flex: 1, backgroundColor: C.surface,
-  },
-  pickerHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingBottom: 14,
-    borderBottomWidth: 0.5, borderBottomColor: C.hairline,
-  },
-  pickerSearch: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    margin: 12, backgroundColor: C.surfaceAlt, borderRadius: 12,
-    padding: 10, borderWidth: 0.5, borderColor: C.hairline,
-  },
-  parkRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 11,
-    padding: 10, borderRadius: 10,
-  },
-  parkBadge: {
-    width: 34, height: 34, borderRadius: 9,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  pickerSectionHeader: {
-    paddingHorizontal: 14, paddingVertical: 4,
-  },
-  // Fixed width, full-height touch/drag target — letters are spaced out with
-  // justify-content so a tap or vertical drag anywhere maps to a letter via
-  // (touchY / railHeight) * 26 in ParkPickerSheet's letterAtY.
-  pickerAzRail: {
-    width: 22, alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 6,
-  },
-  pickerAzRailLetter: {
-    fontSize: 10, lineHeight: 12,
-  },
 
   // Date sheet
   dateBackdrop: {
