@@ -10,7 +10,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { hiddenStampsLine, profileUrl, shortParkName, type BadgeDesign, type HiddenStamps } from '@parkquest/types';
+import { hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, type BadgeDesign, type HiddenStamps } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
@@ -593,7 +593,8 @@ export default function UserProfileScreen() {
                 ?? `${first} hasn't stamped any National Parks yet.`}
             </Text>
           ) : (
-            <View style={styles.grid}>
+            <>
+              <View style={styles.grid}>
               {stamps.map(s => {
                 const been = mineVisited.has(s.park_code);
                 return (
@@ -610,7 +611,13 @@ export default function UserProfileScreen() {
                   </TouchableOpacity>
                 );
               })}
-            </View>
+              </View>
+              {/* The passport total counts these too, so say why the grid is shorter. */}
+              {(() => {
+                const more = hiddenStampsMoreLine(person.hidden_stamps, stamps.length, person.parks_visited);
+                return more ? <Text style={styles.moreHidden}>{more}</Text> : null;
+              })()}
+            </>
           )
         )}
 
@@ -811,6 +818,7 @@ const styles = StyleSheet.create({
   cellName: { fontSize: 12.5, fontWeight: '700', lineHeight: 15, textAlign: 'center', color: C.ink },
   cellSub: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   empty: { paddingVertical: 26, textAlign: 'center', fontSize: 14, color: C.inkMute },
+  moreHidden: { paddingTop: 18, textAlign: 'center', fontSize: 13.5, color: C.inkMute },
 
   lockCard: {
     borderRadius: 20, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,

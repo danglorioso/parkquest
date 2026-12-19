@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
-import { hiddenStampsLine, profileUrl, type DatePrecision, type HiddenStamps } from "@parkquest/types";
+import { hiddenStampsLine, hiddenStampsMoreLine, profileUrl, type DatePrecision, type HiddenStamps } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
@@ -557,7 +557,8 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                   || `${isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.`}
               </p>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
                 {stamps.map(s => {
                   const been = !isOwn && mineVisited.has(s.park_code);
                   return (
@@ -572,7 +573,13 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                     </button>
                   );
                 })}
-              </div>
+                </div>
+                {/* The passport total counts these too, so say why the grid is shorter. */}
+                {!isOwn && (() => {
+                  const more = hiddenStampsMoreLine(person.hidden_stamps, stamps.length, person.parks_visited);
+                  return more ? <p style={{ ...empty, fontSize: 14, marginTop: 20 }}>{more}</p> : null;
+                })()}
+              </>
             ))}
 
             {tab === "journal" && (posts.length === 0 ? (
