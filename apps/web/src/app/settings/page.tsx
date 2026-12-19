@@ -22,6 +22,8 @@ import { Group, Pill, RadioRow, Row, SwitchRow, settingsCss } from "@/components
 import { SignInSecurity } from "@/components/settings/SignInSecurity";
 import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { getDefaultVisibility, setDefaultVisibility, type DefaultVisibility } from "@/lib/settings";
+import { setTemperatureUnit, useTemperatureUnit } from "@/lib/temperature.client";
+import { TEMP_UNIT_LABEL, type TempUnit } from "@parkquest/types";
 import { interestList, loadInterests, openInterestsDialog, type InterestsState } from "@/lib/interests.client";
 import { browserPushState, enableWebPush, forgetWebPush, type BrowserPush } from "@/lib/webPush.client";
 
@@ -173,6 +175,7 @@ function useSavePrefs(setPrefs: PrefsProps["setPrefs"]) {
 
 function AppearanceSection() {
   const { mode, setMode, palette, setPalette } = useTheme();
+  const tempUnit = useTemperatureUnit();
   return (
     <>
       <Group title="Mode">
@@ -182,6 +185,12 @@ function AppearanceSection() {
         {PALETTES.map(p => (
           <RadioRow key={p.id} label={p.label} checked={palette === p.id} onClick={() => setPalette(p.id)}
             icon={<span style={{ width: 22, height: 22, borderRadius: 11, background: p.color, border: "1px solid rgba(255,255,255,0.4)" }} />} />
+        ))}
+      </Group>
+      {/* °F or °C for forecasts and Great in {month}, as in the app. Kept in this browser. */}
+      <Group title="Temperature">
+        {(["F", "C"] as TempUnit[]).map(u => (
+          <RadioRow key={u} label={TEMP_UNIT_LABEL[u]} checked={tempUnit === u} onClick={() => setTemperatureUnit(u)} />
         ))}
       </Group>
     </>

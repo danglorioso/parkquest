@@ -25,6 +25,7 @@ import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStampVersions } from '@/lib/stampVersions';
+import { useFormatTemp } from '@/lib/temperature';
 
 // The top of Explore (v2.1 redesign): the date over a greeting that changes
 // with context, season and time of day (lib/greeting.ts), the bell and your
@@ -289,7 +290,8 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
 
 function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boolean }) {
   const router = useRouter();
-  const [weather, setWeather] = useState<string | null>(null);
+  const fmtTemp = useFormatTemp();
+  const [weather, setWeather] = useState<{ temp: number; unit: string; text: string } | null>(null);
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -306,7 +308,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
       .then(r => (r.ok ? r.json() : null))
       .then(w => {
         const p = w?.periods?.[0];
-        if (active && p) setWeather(`${p.temperature}° · ${p.shortForecast}`);
+        if (active && p) setWeather({ temp: p.temperature, unit: p.temperatureUnit, text: p.shortForecast });
       })
       .catch(() => {});
     return () => { active = false; };
@@ -344,7 +346,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
             </View>
             <Text style={styles.youreInText}>You're in</Text>
           </View>
-          {weather ? <Text style={styles.weather} numberOfLines={1}>{weather}</Text> : null}
+          {weather ? <Text style={styles.weather} numberOfLines={1}>{fmtTemp(weather.temp, weather.unit)} · {weather.text}</Text> : null}
         </View>
         <View style={{ marginTop: 56 }}>
           <Text style={styles.inParkState} numberOfLines={1}>{statesLabel(park.states, 34)}</Text>

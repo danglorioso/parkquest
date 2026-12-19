@@ -41,6 +41,7 @@ import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/a
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
+import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SW = Dimensions.get('window').width;
@@ -486,6 +487,8 @@ export function ParkProfileScreen({
   inSheet, onDismiss, sheetPosition,
 }: ParkProfileScreenProps) {
   const router = useRouter();
+  const fmtTemp = useFormatTemp();
+  const tempUnit = useTemperatureUnit();
   // The map already has every park loaded (it draws all the dots) — a dot
   // tap carries that data along as seed props (see parkSheetProps in
   // map.tsx) so this screen paints the hero instantly instead of opening on
@@ -2310,8 +2313,8 @@ export function ParkProfileScreen({
                   <View key={day.startTime} style={styles.weatherCard}>
                     <Text style={styles.weatherDay} numberOfLines={1}>{dayLabel(day)}</Text>
                     <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
-                    <Text style={styles.weatherTemp}>{day.temperature}°{day.temperatureUnit}</Text>
-                    {night && <Text style={styles.weatherLow}>{night.temperature}° low</Text>}
+                    <Text style={styles.weatherTemp}>{fmtTemp(day.temperature, day.temperatureUnit)}{tempUnit}</Text>
+                    {night && <Text style={styles.weatherLow}>{fmtTemp(night.temperature, night.temperatureUnit)} low</Text>}
                     <Text style={styles.weatherDesc} numberOfLines={2}>{day.shortForecast}</Text>
                   </View>
                 ))}

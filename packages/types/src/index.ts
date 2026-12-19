@@ -21,6 +21,7 @@ export * from './badgePatch';
 export * from './badgeIcons';
 export * from './badgeRarity';
 export * from './mrz';
+export * from './temperature';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 

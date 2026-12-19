@@ -17,6 +17,7 @@ import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
 import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W } from '@/lib/responsive';
+import { useFormatTemp } from '@/lib/temperature';
 
 // The bottom of Explore (v2.1 redesign; Dan, Dec 5), between Collections and
 // All parks: your recent trips, what's trending in the community, and, while
@@ -199,6 +200,7 @@ let greatCache: GreatNow | null = null;
 
 function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
+  const fmtTemp = useFormatTemp();
   const { accent } = useColors();
   const [data, setData] = useState<GreatNow | null>(greatCache);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
@@ -241,7 +243,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
               activeOpacity={0.7}
               onPress={() => router.push(`/park/${g.park_code}` as never)}
               accessibilityRole="button"
-              accessibilityLabel={`${shortPark(park.name)}, ${sub}, highs around ${g.high}, lows around ${g.low}`}
+              accessibilityLabel={`${shortPark(park.name)}, ${sub}, highs around ${fmtTemp(g.high)}, lows around ${fmtTemp(g.low)}`}
             >
               <View style={[styles.greatThumb, rail && styles.railGreatThumb, { backgroundColor: parkColor(g.park_code) }]}>
                 {park.image_url ? (
@@ -252,7 +254,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
                 <Text style={styles.greatName} numberOfLines={1}>{shortPark(park.name)}</Text>
                 <Text style={styles.greatSub} numberOfLines={1}>{sub}</Text>
               </View>
-              <Text style={[styles.greatTemps, { color: accent }]}>{g.high}° / {g.low}°</Text>
+              <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>
             </TouchableOpacity>
           );
         })}

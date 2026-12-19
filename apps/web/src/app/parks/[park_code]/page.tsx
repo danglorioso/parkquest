@@ -25,6 +25,7 @@ import { ParkGuide } from "@/components/park/ParkGuide";
 import { statesLabel } from "@/lib/stateNames";
 import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
+import { useFormatTemp, useTemperatureUnit } from "@/lib/temperature.client";
 
 const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
 
@@ -984,6 +985,8 @@ function ParkInfoContent({
   /** Signed-out actions that need an account (log a visit, bucket list) open the sign-in prompt. */
   onAuthRequired?: () => void;
 }) {
+  const fmtTemp = useFormatTemp();
+  const tempUnit = useTemperatureUnit();
   const [heroLoaded, setHeroLoaded] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const npsRef = useRef(nps);
@@ -1406,8 +1409,8 @@ function ParkInfoContent({
                     <div key={i} style={{ flex: "0 0 112px", scrollSnapAlign: "start", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 14, padding: "12px 8px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-mute)" }}>{shortDay}</div>
                       <div style={{ fontSize: 30, lineHeight: 1 }}>{weatherEmoji(period.shortForecast)}</div>
-                      <div style={{ fontWeight: 800, fontSize: 15, color: "var(--ink)", lineHeight: 1 }}>{period.temperature}°{period.temperatureUnit}</div>
-                      {night && <div style={{ fontSize: 11, color: "var(--ink-mute)", fontWeight: 500 }}>{night.temperature}°</div>}
+                      <div style={{ fontWeight: 800, fontSize: 15, color: "var(--ink)", lineHeight: 1 }}>{fmtTemp(period.temperature, period.temperatureUnit)}{tempUnit}</div>
+                      {night && <div style={{ fontSize: 11, color: "var(--ink-mute)", fontWeight: 500 }}>{fmtTemp(night.temperature, night.temperatureUnit)}</div>}
                       <div style={{ fontSize: 12, color: "var(--ink-soft)", lineHeight: 1.3, marginTop: 2 }}>{period.shortForecast}</div>
                     </div>
                   );

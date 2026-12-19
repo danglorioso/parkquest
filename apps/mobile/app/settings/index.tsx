@@ -6,12 +6,13 @@ import {
   APP_VERSION, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
-import type { MapShow, UserPreferences } from '@parkquest/types';
+import { TEMP_UNIT_LABEL, type MapShow, type TempUnit, type UserPreferences } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { PALETTES, STATIC as C, useColors, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
+import { setTemperatureUnit, useTemperatureUnit } from '@/lib/temperature';
 import { agoText } from '@/lib/dates';
 
 // Settings hub (v2.1 redesign): Appearance on top, then Profile, Privacy,
@@ -40,6 +41,7 @@ export default function SettingsHub() {
   const signOut = useSignOut();
 
   const [interests, setInterests] = useState(() => interestList(activeInterests(cachedInterests()), ', '));
+  const tempUnit = useTemperatureUnit();
   const [mapTypes, setMapTypes] = useState<string[] | null>(null);
   const [mapShow, setMapShow] = useState<MapShow | null>(null);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
@@ -145,6 +147,17 @@ export default function SettingsHub() {
             />
             <SettingsRow icon="map" tint="#6FA3C7" label="Default map view" sub={mapDefaultLine(mapShow, mapTypes)} onPress={go('/settings/map')} />
             <SettingsRow icon="download" tint="#A8A29A" label="Offline data" sub={offline} onPress={go('/settings/offline')} />
+            {/* °F or °C for forecasts and Great in {month} (tester, Dec 18). Kept on the phone. */}
+            <SettingsRow
+              icon="thermometer" tint="#E0A050" label="Temperature" sub={TEMP_UNIT_LABEL[tempUnit]} chevron={false}
+              onPress={() => {
+                const units: TempUnit[] = ['F', 'C'];
+                ActionSheetIOS.showActionSheetWithOptions(
+                  { title: 'Temperature', options: [...units.map(u => TEMP_UNIT_LABEL[u]), 'Cancel'], cancelButtonIndex: units.length },
+                  i => { if (i < units.length) setTemperatureUnit(units[i]); },
+                );
+              }}
+            />
           </SettingsGroup>
 
           <SettingsGroup title="Help">

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { MapPin } from "lucide-react";
+import { useFormatTemp } from "@/lib/temperature.client";
 import { monthPart, rankGreatNow, seasonWord, type GreatNow } from "@parkquest/types";
 import { activeInterests, cachedInterests, loadInterests, onInterestsChange } from "@/lib/interests.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
@@ -88,6 +89,7 @@ function RailSkeleton({ rows }: { rows: number }) {
 }
 
 function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
+  const fmtTemp = useFormatTemp();
   const [data, setData] = useState<GreatNow | null>(greatCache);
   const [interests, setInterests] = useState(() => activeInterests(cachedInterests()));
   useEffect(() => {
@@ -131,7 +133,7 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
                 <div style={{ fontSize: 15, fontWeight: 800, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shortPark(park.name)}</div>
                 <div style={{ fontSize: 13, color: "var(--ink-mute)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>
               </div>
-              <div style={{ fontSize: 14.5, fontWeight: 800, color: "var(--accent)", flexShrink: 0 }}>{g.high}° / {g.low}°</div>
+              <div style={{ fontSize: 14.5, fontWeight: 800, color: "var(--accent)", flexShrink: 0 }}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</div>
             </Link>
           );
         })}
