@@ -4,6 +4,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
 import { userProfiles, type UserProfile } from '@/lib/db/schema';
 import { notifyAdminNewUser } from '@/lib/notifyAdmin';
+import { pushAdmins } from '@/lib/adminAlerts';
 
 // Minimal shape both `currentUser()` (session-bound) and the Clerk
 // `user.created` webhook payload (arbitrary user, no session) can supply.
@@ -53,6 +54,11 @@ async function createProfileRow(userId: string, clerkUser: ClerkUserSnapshot | n
     clerkUserId: userId,
     username: created.username,
     displayName: created.display_name,
+  }).catch(() => {}));
+  after(() => pushAdmins('signups', {
+    title: 'New ParkQuest member',
+    body: created.display_name ? `${created.display_name} (@${created.username}) just joined` : `@${created.username} just joined`,
+    url: `https://parkquest.me/u/${created.username}`,
   }).catch(() => {}));
 
   return created;
