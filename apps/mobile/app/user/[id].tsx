@@ -586,7 +586,13 @@ export default function UserProfileScreen() {
 
         {tab === 'stamps' && (
           stamps.length === 0 ? (
-            <Text style={styles.empty}>{first} hasn't stamped any National Parks yet.</Text>
+            // parks_visited counts every visit, private ones too, so a
+            // profile with only private visits isn't really empty.
+            <Text style={styles.empty}>
+              {person.parks_visited > 0
+                ? `${first} has stamped ${person.parks_visited} National ${person.parks_visited === 1 ? 'Park' : 'Parks'}, all kept private.`
+                : `${first} hasn't stamped any National Parks yet.`}
+            </Text>
           ) : (
             <View style={styles.grid}>
               {stamps.map(s => {

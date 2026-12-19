@@ -550,7 +550,13 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
             </div>
 
             {tab === "stamps" && (stamps.length === 0 ? (
-              <p style={empty}>{isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.</p>
+              // parks_visited counts every visit, private ones too, so a
+              // profile with only private visits isn't really empty.
+              <p style={empty}>
+                {!isOwn && person.parks_visited > 0
+                  ? `${first} has stamped ${person.parks_visited} National ${person.parks_visited === 1 ? "Park" : "Parks"}, all kept private.`
+                  : `${isOwn ? "You haven't" : `${first} hasn't`} stamped any National Parks yet.`}
+              </p>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
                 {stamps.map(s => {
