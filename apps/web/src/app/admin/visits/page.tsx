@@ -5,8 +5,7 @@ import { requireAdmin } from '@/lib/admin';
 import { parseAdminRange } from '@/lib/adminRange';
 import { VISIT_FILTERS, getAdminVisits, type AdminVisit, type VisitFilter } from '@/lib/adminVisits';
 import {
-  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, SplitBar, dayHeading, dayLabel, etTime, fmt, listOf,
-} from '@/components/admin/kit';
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, SplitBar, dayHeading, dayLabel, etTime, fmt, listOf, rangeSince } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 
 // v2.1 redesign admin Visits (session 43): a visibility split, and a log where
@@ -98,7 +97,7 @@ export default async function AdminVisitsPage({ searchParams }: { searchParams: 
   const page = Math.max(1, Number(sp.page) || 1);
   const d = await getAdminVisits(range, filter, page);
   const b = d.bounds;
-  const since = `Since ${dayLabel(b.start, true)}`;
+  const since = rangeSince(b);
   const q = (f: VisitFilter) => `?range=${range}${f === 'all' ? '' : `&filter=${f}`}`;
 
   const days: { day: string; groups: AdminVisit[][] }[] = [];
@@ -113,7 +112,7 @@ export default async function AdminVisitsPage({ searchParams }: { searchParams: 
     <>
       <AdminPageHeader
         title="Visits"
-        subtitle={<>Everything logged in {b.label.toLowerCase()}, newest first. Times are Eastern.</>}
+        subtitle={<>Everything logged {b.during}, newest first. Times are Eastern.</>}
         actions={<RangeControl value={range} basePath="/admin/visits" query={filter === 'all' ? '' : `&filter=${filter}`} />}
       />
       <style>{`details[open] > summary .pq-batch-chev { transform: rotate(90deg); } details > summary::-webkit-details-marker { display: none; }`}</style>
@@ -129,7 +128,7 @@ export default async function AdminVisitsPage({ searchParams }: { searchParams: 
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Of visits logged</div>} />
         </StatStrip>
 
-        <Panel title="Who can see them" sub={`Visits logged in ${b.label.toLowerCase()}`}>
+        <Panel title="Who can see them" sub={`Visits logged ${b.during}`}>
           <SplitBar parts={[
             { label: 'Private', value: d.visibility.private },
             { label: 'Friends', value: d.visibility.friends },
@@ -141,7 +140,7 @@ export default async function AdminVisitsPage({ searchParams }: { searchParams: 
 
         <Panel>
           {days.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing logged in {b.label.toLowerCase()}.</p>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing logged {b.during}.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               {days.map(day => (

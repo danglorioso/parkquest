@@ -3,6 +3,8 @@ import { db } from '@/lib/db';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
 import type { AdminRange } from '@/lib/adminRange';
 
+const ET = 'America/New_York';
+
 // The v2.1 redesign's admin Activity log (session 42): every event in one
 // timeline, read straight from each table (there's no audit table). The
 // notifications that likes, comments and friend requests create aren't
@@ -88,6 +90,8 @@ export interface ActivityPage {
   counts: Record<string, number>;
   prevCounts: Record<string, number> | null;
   series: { bucket: string; count: number }[];
+  /** Today only: per Eastern hour, 0 to 23, null for hours still to come. A day series would be one bar. */
+  hours: { hour: number; count: number | null }[] | null;
   events: ActivityEvent[];
   hasMore: boolean;
 }
@@ -100,7 +104,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
   const step = sql.raw(unit === 'week' ? `'1 week'` : `'1 day'`);
   const bucketOf = (e: ReturnType<typeof sql>) => (unit === 'week' ? sql`date_trunc('week', ${e})::date` : e);
 
-  const [countsRes, prevRes, seriesRes, rowsRes] = await Promise.all([
+  const [countsRes, prevRes, seriesRes, rowsRes, hoursRes] = await Promise.all([
     db.execute(sql`SELECT ev.type, COUNT(*)::int AS n FROM (${EVENTS}) ev WHERE ${inCur} GROUP BY ev.type`),
     prevStart
       ? db.execute(sql`SELECT ev.type, COUNT(*)::int AS n FROM (${EVENTS}) ev WHERE ${etDay('ev.at')} BETWEEN ${prevStart}::date AND ${prevEnd}::date GROUP BY ev.type`)
@@ -131,6 +135,16 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
       ORDER BY ev.at DESC
       LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
     `),
+    range !== 'today' ? Promise.resolve(null) : db.execute(sql`
+      WITH d AS (
+        SELECT EXTRACT(HOUR FROM ev.at AT TIME ZONE 'UTC' AT TIME ZONE ${sql.raw(`'${ET}'`)})::int AS h
+        FROM (${EVENTS}) ev WHERE ${inCur} AND ${typeFilter(filter.types)}
+      )
+      SELECT hs.h AS hour, COUNT(d.h)::int AS count,
+             EXTRACT(HOUR FROM NOW() AT TIME ZONE ${sql.raw(`'${ET}'`)})::int AS now_h
+      FROM generate_series(0, 23) AS hs(h) LEFT JOIN d ON d.h = hs.h
+      GROUP BY hs.h ORDER BY hs.h
+    `),
   ]);
 
   const tally = (res: { rows: unknown[] }) => {
@@ -147,6 +161,11 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
     counts: tally(countsRes),
     prevCounts: prevRes ? tally(prevRes) : null,
     series: (seriesRes.rows as { bucket: string; count: number }[]).map(r => ({ bucket: r.bucket, count: Number(r.count) })),
+    hours: hoursRes
+      ? (hoursRes.rows as { hour: number; count: number; now_h: number }[]).map(r => ({
+          hour: Number(r.hour), count: Number(r.hour) > Number(r.now_h) ? null : Number(r.count),
+        }))
+      : null,
     events: rows.slice(0, pageSize).map(r => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified })),
     hasMore: rows.length > pageSize,
   };

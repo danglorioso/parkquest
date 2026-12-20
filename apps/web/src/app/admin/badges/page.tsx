@@ -7,7 +7,7 @@ import { getAdminBadges, type AdminBadge } from '@/lib/adminBadges';
 import { describeCondition } from '@/lib/badges';
 import { badgeLevel, badgeFamily } from '@parkquest/types';
 import { BadgePatch } from '@/components/badges/BadgePatch';
-import { AdminPageHeader, RangeControl, StatTile, StatStrip, Comparison, Chips, Meter, StatusPill, dayLabel, fmt } from '@/components/admin/kit';
+import { AdminPageHeader, RangeControl, StatTile, StatStrip, Comparison, Chips, Meter, StatusPill, fmt, rangeSince } from '@/components/admin/kit';
 import { BadgeEditor } from './BadgeEditor';
 
 // v2.1 redesign admin Badges (session 43): a card grid with each patch, its
@@ -70,7 +70,7 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
       />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <StatStrip>
-          <StatTile label="Earned" value={fmt(d.earned.cur)} compare={<Comparison {...d.earned} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+          <StatTile label="Earned" value={fmt(d.earned.cur)} compare={<Comparison {...d.earned} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
           <StatTile label="With a badge" value={`${Math.round(pct(d.membersWithBadge))}%`}
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(d.membersWithBadge)} members</div>} />
           <StatTile label="Most earned" value={<span style={{ fontSize: 20 }}>{top?.name ?? '—'}</span>}
@@ -109,7 +109,7 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
                     </span>
                   </div>
                   {x.earned_in_range > 0 && b.priorLabel && (
-                    <div style={{ fontSize: 12, color: 'var(--status-good)', marginTop: 3 }}>+{x.earned_in_range} in {b.label.toLowerCase()}</div>
+                    <div style={{ fontSize: 12, color: 'var(--status-good)', marginTop: 3 }}>+{x.earned_in_range} {b.during}</div>
                   )}
                 </div>
               </Link>

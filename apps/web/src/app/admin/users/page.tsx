@@ -6,8 +6,7 @@ import { parseAdminRange } from '@/lib/adminRange';
 import { ACTIVE_DAYS, NEW_DAYS, STATUS, getAdminUsers, type AdminUser } from '@/lib/adminUsers';
 import {
   AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, SplitBar, StatusPill, PersonAvatar, Meter,
-  ago, dayLabel, fmt,
-} from '@/components/admin/kit';
+  ago, dayLabel, fmt, rangeSince } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
 
@@ -102,9 +101,9 @@ export default async function AdminUsersPage({ searchParams }: {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <StatStrip>
           <StatTile label="Members" value={fmt(all.length)}
-            compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={`Since ${dayLabel(b.start, true)}`} />} />
-          <StatTile label={`Active in ${b.label.toLowerCase()}`} value={fmt(d.active.cur)}
-            compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+            compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={rangeSince(b)} />} />
+          <StatTile label={`Active ${b.during}`} value={fmt(d.active.cur)}
+            compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
           <StatTile label="New" value={fmt(count('new'))} href={`/admin/users${params({ status: 'new', page: undefined })}`}
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Joined in the last {NEW_DAYS} days</div>} />
           <StatTile label="Dormant" value={fmt(count('dormant'))} href={`/admin/users${params({ status: 'dormant', page: undefined })}`}

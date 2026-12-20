@@ -121,6 +121,8 @@ export interface RangeBounds {
   label: string;
   /** "prior 30 days"; null for all time and for today (its own panel compares with yesterday by now). */
   priorLabel: string | null;
+  /** The range as a phrase after a verb: "today", "in 30 days", "in all time". */
+  during: string;
   start: string;
   end: string;
   prevStart: string | null;
@@ -148,6 +150,7 @@ export async function getRangeBounds(range: DashboardRange): Promise<RangeBounds
   const spanDays = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
   return {
     range, label: def.label, priorLabel: hasPrev ? `prior ${def.label}` : null,
+    during: range === 'today' ? 'today' : `in ${def.label.toLowerCase()}`,
     start, end, prevStart, prevEnd, since: prevStart ?? start,
     unit: spanDays > 120 ? 'week' : 'day',
   };

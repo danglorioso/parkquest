@@ -7,8 +7,7 @@ import { getAdminParks, type AdminPark } from '@/lib/adminParks';
 import { fullStateName } from '@/lib/stateNames';
 import { npsSized } from '@/components/explore/format';
 import {
-  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, Meter, Dots, dayLabel, fmt,
-} from '@/components/admin/kit';
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, Meter, Dots, fmt, rangeSince } from '@/components/admin/kit';
 import { ParkEditDialog, ParksHeaderActions, SyncBanner } from './ParkDialogs';
 
 // v2.1 redesign admin Parks (session 43). The old accordions are gone: NPS
@@ -84,7 +83,7 @@ export default async function AdminParksPage({ searchParams }: {
     const s = p.toString();
     return s ? `?${s}` : '';
   };
-  const since = `Since ${dayLabel(b.start, true)}`;
+  const since = rangeSince(b);
   const editing = sp.edit ? all.find(p => p.park_code === sp.edit) : undefined;
 
   const SortHead = ({ k, children }: { k: Sort; children: React.ReactNode }) => (
@@ -116,7 +115,7 @@ export default async function AdminParksPage({ searchParams }: {
           <StatTile label="Average rating" value={d.rating.cur != null ? d.rating.cur.toFixed(1) : '—'}
             compare={d.rating.cur != null && d.rating.prev != null && b.priorLabel
               ? <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{d.rating.prev.toFixed(1)} {b.priorLabel}</div>
-              : <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Of visits logged in {b.label.toLowerCase()}</div>} />
+              : <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>Of visits logged {b.during}</div>} />
           <StatTile label="Never visited" value={fmt(all.filter(MATCH.never).length)} href={`/admin/parks${params({ filter: 'never' })}`}
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(all.filter(p => p.is_national_park && p.visits === 0).length)} of them National Parks</div>} />
           <StatTile label="Full stamps" value={fmt(all.filter(p => p.full_stamp).length)} href={`/admin/parks${params({ filter: 'custom' })}`}

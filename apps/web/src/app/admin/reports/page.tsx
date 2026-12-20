@@ -4,7 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
 import { parseAdminRange } from '@/lib/adminRange';
 import { getEnrichedReports, getReportsSummary } from '@/lib/adminReports';
-import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, StatusPill, REASON_LABEL, ago, dayLabel, fmt } from '@/components/admin/kit';
+import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, StatusPill, REASON_LABEL, ago, fmt, rangeSince } from '@/components/admin/kit';
 import { ReportCard } from './ReportCard';
 
 // v2.1 redesign admin Reports (session 42): Open / Dismissed / Actioned, "All
@@ -30,7 +30,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
   const status: Status = (STATUSES as readonly string[]).includes(sp.status ?? '') ? (sp.status as Status) : 'open';
   const [s, list] = await Promise.all([getReportsSummary(range), getEnrichedReports(status)]);
   const b = s.bounds;
-  const since = `Since ${dayLabel(b.start, true)}`;
+  const since = rangeSince(b);
   const q = (st: Status) => `?range=${range}${st === 'open' ? '' : `&status=${st}`}`;
 
   return (
@@ -49,7 +49,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
           <StatTile label="Time to resolve" value={s.medianHours.cur != null ? duration(s.medianHours.cur) : '—'}
             compare={s.medianHours.cur != null && s.medianHours.prev != null && b.priorLabel
               ? <div style={{ fontSize: 12.5, color: s.medianHours.cur <= s.medianHours.prev ? 'var(--status-good)' : 'var(--destructive)', fontWeight: 600 }}>{s.medianHours.cur <= s.medianHours.prev ? '↓' : '↑'} median <span style={{ color: 'var(--ink-mute)', fontWeight: 500 }}>vs {duration(s.medianHours.prev)} {b.priorLabel}</span></div>
-              : <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{s.medianHours.cur != null ? 'Median' : `Nothing resolved in ${b.label.toLowerCase()}`}</div>} />
+              : <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{s.medianHours.cur != null ? 'Median' : `Nothing resolved ${b.during}`}</div>} />
           <StatTile label="All time" value={fmt(s.byStatus.open + s.byStatus.dismissed + s.byStatus.actioned)}
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(s.byStatus.actioned)} actioned · {fmt(s.byStatus.dismissed)} dismissed</div>} />
         </StatStrip>

@@ -5,8 +5,7 @@ import { parseAdminRange } from '@/lib/adminRange';
 import { ACTIVITY_FILTERS, getActivity } from '@/lib/adminActivity';
 import { ActivityDays } from '@/components/admin/ActivityRows';
 import {
-  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, dayLabel, fmt,
-} from '@/components/admin/kit';
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, fmt, rangeSince } from '@/components/admin/kit';
 import { Columns } from '@/components/admin/DashboardCharts';
 import { Pagination } from '../Pagination';
 import { LiveToggle } from './LiveToggle';
@@ -71,20 +70,31 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
               label={t.label}
               value={fmt(a.counts[t.key] ?? 0)}
               href={`/admin/activity${qs(t.key)}`}
-              compare={<Comparison cur={a.counts[t.key] ?? 0} prev={a.prevCounts?.[t.key] ?? null} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />}
+              compare={<Comparison cur={a.counts[t.key] ?? 0} prev={a.prevCounts?.[t.key] ?? null} priorLabel={b.priorLabel} fallback={rangeSince(b)} />}
             />
           ))}
         </StatStrip>
 
-        <Panel title={`${type === 'all' ? 'Events' : filterLabel} per ${b.unit}`}>
-          <Columns
-            points={a.series.map(p => ({ bucket: p.bucket, value: p.count }))}
-            unit={b.unit}
-            noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
-            average={b.unit === 'day' ? 7 : undefined}
-            idle={<>{fmt(total)} in {b.label.toLowerCase()} · {perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a {b.unit} on average</>}
-          />
-        </Panel>
+        {a.hours ? (
+          <Panel title={`${type === 'all' ? 'Events' : filterLabel} per hour`}>
+            <Columns
+              points={a.hours.map(p => ({ bucket: String(p.hour), value: p.count }))}
+              unit="hour"
+              noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
+              idle={<>{fmt(total)} since midnight, Eastern</>}
+            />
+          </Panel>
+        ) : (
+          <Panel title={`${type === 'all' ? 'Events' : filterLabel} per ${b.unit}`}>
+            <Columns
+              points={a.series.map(p => ({ bucket: p.bucket, value: p.count }))}
+              unit={b.unit}
+              noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
+              average={b.unit === 'day' ? 7 : undefined}
+              idle={<>{fmt(total)} {b.during} · {perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a {b.unit} on average</>}
+            />
+          </Panel>
+        )}
 
         <Chips
           label="Event type"
@@ -93,7 +103,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
 
         <Panel>
           {a.events.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing in {b.label.toLowerCase()}.</p>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing {b.during}.</p>
           ) : (
             <ActivityDays events={a.events} today={b.end} dayCounts={perDay} />
           )}

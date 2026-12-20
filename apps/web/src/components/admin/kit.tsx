@@ -13,8 +13,24 @@ export function dayLabel(day: string, withYear = false) {
   return `${MONTHS[m - 1]} ${d}${withYear ? `, ${y}` : ""}`;
 }
 
-/** A series bucket's label: "Dec 4" for a day, "Week of Dec 1" for a week. */
-export function bucketLabel(bucket: string, unit: "day" | "week") {
+/** A comparison's fallback when there's no prior period: "Since midnight" for today, or "Since Dec 1, 2026". */
+export function rangeSince(b: { range: string; start: string }) {
+  return b.range === "today" ? "Since midnight" : `Since ${dayLabel(b.start, true)}`;
+}
+
+/** "3 pm" for an Eastern hour, 0 to 23. */
+export function hourLabel(h: number) {
+  return `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** A series bucket's label: "Dec 4" for a day, "Week of Dec 1" for a week, "3–4 pm" for an hour ("15"). */
+export function bucketLabel(bucket: string, unit: "day" | "week" | "hour") {
+  if (unit === "hour") {
+    const h = Number(bucket);
+    const [a, ap] = hourLabel(h).split(" ");
+    const [b, bp] = hourLabel((h + 1) % 24).split(" ");
+    return ap === bp ? `${a}–${b} ${bp}` : `${a} ${ap}–${b} ${bp}`;
+  }
   return unit === "week" ? `Week of ${dayLabel(bucket)}` : dayLabel(bucket);
 }
 

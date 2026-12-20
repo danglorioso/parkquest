@@ -16,7 +16,7 @@ export function Columns({
   points, unit, noun, height = 120, color = "var(--primary)", average, idle,
 }: {
   points: { bucket: string; value: number | null }[];
-  unit: "day" | "week";
+  unit: "day" | "week" | "hour";
   /** "active members", "downloads". */
   noun: string;
   height?: number;
@@ -48,7 +48,7 @@ export function Columns({
           <>
             <span style={{ color: "var(--ink)", fontWeight: 650 }}>{bucketLabel(h.bucket, unit)}</span>
             {" · "}
-            {h.value == null ? "not reported yet" : `${fmt(h.value)} ${noun}`}
+            {h.value == null ? (unit === "hour" ? "still to come" : "not reported yet") : `${fmt(h.value)} ${noun}`}
             {avg && avg[hover!] != null && <> · {avg[hover!]!.toFixed(1)} average</>}
           </>
         ) : idle}
@@ -85,9 +85,15 @@ export function Columns({
       </div>
       {n > 0 && (
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--ink-mute)", marginTop: 6 }}>
-          <span>{bucketLabel(points[0].bucket, unit)}</span>
-          {n > 6 && <span>{bucketLabel(points[Math.floor(n / 2)].bucket, unit)}</span>}
-          <span>{unit === "day" && n > 1 ? "Today" : bucketLabel(points[n - 1].bucket, unit)}</span>
+          {unit === "hour" ? (
+            <><span>12 am</span><span>12 pm</span><span>11 pm</span></>
+          ) : (
+            <>
+              <span>{bucketLabel(points[0].bucket, unit)}</span>
+              {n > 6 && <span>{bucketLabel(points[Math.floor(n / 2)].bucket, unit)}</span>}
+              <span>{unit === "day" && n > 1 ? "Today" : bucketLabel(points[n - 1].bucket, unit)}</span>
+            </>
+          )}
         </div>
       )}
     </div>

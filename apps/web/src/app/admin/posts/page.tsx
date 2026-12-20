@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/admin';
 import { parseAdminRange } from '@/lib/adminRange';
 import { POST_FILTERS, getAdminPosts, type PostFilter } from '@/lib/adminPosts';
-import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, dayLabel, fmt } from '@/components/admin/kit';
+import { AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, fmt, rangeSince } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 import { PostTile } from './PostTile';
 
@@ -19,14 +19,14 @@ export default async function AdminPostsPage({ searchParams }: { searchParams: P
   const page = Math.max(1, Number(sp.page) || 1);
   const d = await getAdminPosts(range, filter, page);
   const b = d.bounds;
-  const since = `Since ${dayLabel(b.start, true)}`;
+  const since = rangeSince(b);
   const q = (f: PostFilter) => `?range=${range}${f === 'all' ? '' : `&filter=${f}`}`;
 
   return (
     <>
       <AdminPageHeader
         title="Posts"
-        subtitle={<>Everything shared in {b.label.toLowerCase()}, newest first</>}
+        subtitle={<>Everything shared {b.during}, newest first</>}
         actions={<RangeControl value={range} basePath="/admin/posts" query={filter === 'all' ? '' : `&filter=${filter}`} />}
       />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -43,7 +43,7 @@ export default async function AdminPostsPage({ searchParams }: { searchParams: P
 
         <Panel>
           {d.posts.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>No posts here in {b.label.toLowerCase()}.</p>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>No posts here {b.during}.</p>
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-3 lg:grid-cols-4">
               {d.posts.map(p => <PostTile key={p.id} post={p} />)}
