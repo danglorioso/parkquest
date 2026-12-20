@@ -52,6 +52,21 @@ case "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" in
     ;;
 esac
 
+# app/_layout.tsx skips Sentry.init when the DSN is blank, so a missing
+# variable ships a build that reports no crashes or sessions at all (2.0.5
+# never appeared in Sentry). Fail the build instead, same as the Clerk key.
+if [ -z "$EXPO_PUBLIC_SENTRY_DSN" ]; then
+  echo "error: EXPO_PUBLIC_SENTRY_DSN is not set in the Xcode Cloud workflow environment" >&2
+  exit 1
+fi
+case "$EXPO_PUBLIC_SENTRY_DSN" in
+  https://*) ;;
+  *)
+    echo "error: EXPO_PUBLIC_SENTRY_DSN must be a Sentry DSN (https://...)" >&2
+    exit 1
+    ;;
+esac
+
 # Builds use the production API. The v2.1 redesign's TestFlight workflow sets
 # EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
 # branch may use it, so the variable can't end up in another workflow's builds.
@@ -71,7 +86,7 @@ cat > "$CI_PRIMARY_REPOSITORY_PATH/apps/mobile/.env.local" <<EOF
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
 EXPO_PUBLIC_API_URL=${API_URL}
 EXPO_PUBLIC_PROJECT_ID=${EXPO_PUBLIC_PROJECT_ID:-2689b440-3af8-4807-9f93-e606c68556bb}
-EXPO_PUBLIC_SENTRY_DSN=${EXPO_PUBLIC_SENTRY_DSN:-}
+EXPO_PUBLIC_SENTRY_DSN=${EXPO_PUBLIC_SENTRY_DSN}
 EOF
 
 CMAKE_VERSION=3.31.5
