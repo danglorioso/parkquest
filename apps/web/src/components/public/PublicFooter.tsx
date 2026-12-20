@@ -72,8 +72,11 @@ export function PublicFooter({ bottomClearance = 0 }: {
   const { isSignedIn } = useUser();
 
   return (
-    <footer className="pq-footer" style={{ containerType: "inline-size", background: "#FAF3E0", borderTop: "0.5px solid var(--hairline)" }}>
+    <footer className="pq-footer" style={{ containerType: "inline-size", borderTop: "0.5px solid var(--hairline)" }}>
       <style>{`
+        /* Cream paper in light mode; the text is theme ink, so dark mode needs a dark surface under it. */
+        .pq-footer { background: #FAF3E0; }
+        .dark .pq-footer { background: var(--surface-alt); }
         .pq-footer-grid { display: grid; grid-template-columns: minmax(220px, 1.5fr) repeat(4, auto); gap: 40px 44px; }
         .pq-footer-link { color: var(--ink-soft); text-decoration: none; font-size: 13.5px; }
         .pq-footer-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
