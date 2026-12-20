@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { ACTIVITY_FILTERS, getAdminPage, useAdminRange } from '@/lib/adminPages';
 import {
   AdminScreen, BarChart, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
-  bucketLabel, dayLabel, fmt, st, useAdminPaged,
+  bucketLabel, fmt, st, useAdminPaged, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { ActivityDays } from '@/components/admin/ActivityRows';
 
@@ -44,23 +44,35 @@ export default function Activity() {
           <TileGrid>
             {TILES.map(t => (
               <Tile key={t.key} label={t.label} value={fmt(a.counts[t.key] ?? 0)} onPress={() => setType(t.key)}
-                compare={<Comparison cur={a.counts[t.key] ?? 0} prev={a.prevCounts?.[t.key] ?? null} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+                compare={<Comparison cur={a.counts[t.key] ?? 0} prev={a.prevCounts?.[t.key] ?? null} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
             ))}
           </TileGrid>
 
-          <Panel title={`${type === 'all' ? 'Events' : filterLabel} per ${b.unit}`}>
-            <BarChart
-              data={a.series.map(p => ({ bucket: p.bucket.slice(0, 10), value: p.count }))}
-              idle={`${fmt(total)} in ${b.label.toLowerCase()} · ${perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a ${b.unit} on average`}
-              label={(bk, v) => `${bucketLabel(bk, b.unit)} · ${fmt(v ?? 0)} ${noun}`}
-            />
-          </Panel>
+          {a.hours ? (
+            // Today: one bar per Eastern hour, since a day series would be one bar.
+            <Panel title={`${type === 'all' ? 'Events' : filterLabel} per hour`}>
+              <BarChart
+                data={a.hours.map(p => ({ bucket: String(p.hour), value: p.count }))}
+                idle={`${fmt(total)} since midnight, Eastern`}
+                label={(bk, v) => `${bucketLabel(bk, 'hour')} · ${v == null ? 'still to come' : `${fmt(v)} ${noun}`}`}
+                ends={['12 am', '11 pm']}
+              />
+            </Panel>
+          ) : (
+            <Panel title={`${type === 'all' ? 'Events' : filterLabel} per ${b.unit}`}>
+              <BarChart
+                data={a.series.map(p => ({ bucket: p.bucket.slice(0, 10), value: p.count }))}
+                idle={`${fmt(total)} ${rangeDuring(b)} · ${perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a ${b.unit} on average`}
+                label={(bk, v) => `${bucketLabel(bk, b.unit)} · ${fmt(v ?? 0)} ${noun}`}
+              />
+            </Panel>
+          )}
 
           <Chips items={ACTIVITY_FILTERS.map(f => ({ key: f.key, label: f.label, count: a.counts[f.key] ?? 0 }))} value={type} onChange={setType} />
 
           <Panel sub="Everything anyone did, newest first. Times are Eastern.">
             {res.all.length === 0
-              ? <Text style={st.empty}>Nothing in {b.label.toLowerCase()}.</Text>
+              ? <Text style={st.empty}>Nothing {rangeDuring(b)}.</Text>
               : <ActivityDays events={res.all} dayCounts={perDay} />}
             <ShowMore hasMore={res.hasMore} loading={res.loadingMore} onPress={res.loadMore} />
           </Panel>

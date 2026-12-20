@@ -8,7 +8,7 @@ import { fullStateName } from '@/lib/stateNames';
 import { getAdminPage, useAdminRange, type AdminPark } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, GOLD_INK, GOOD, Meter, Panel, RangeHeader, Row, SearchField, ShowMore, Tile, TileGrid,
-  dayLabel, fmt, st, useAdminData,
+  fmt, st, useAdminData, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 
 // The app's admin parks (v2.1 redesign, item 58), on the web admin's data
@@ -86,7 +86,7 @@ export default function Parks() {
       .sort(SORT_FN[sort]);
   }, [all, filter, sort, q]);
   const maxVisits = Math.max(1, ...all.map(p => p.visits));
-  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+  const since = b ? rangeSince(b) : undefined;
 
   return (
     <AdminScreen refreshing={res.refreshing} onRefresh={res.refresh} loading={res.loading} error={res.error}>
@@ -98,7 +98,7 @@ export default function Parks() {
             <Tile label="Parks visited" value={fmt(d.parksVisited.cur)} compare={<Comparison {...d.parksVisited} priorLabel={b.priorLabel} fallback={since} />} />
             <Tile label="Average rating" value={d.rating.cur != null ? d.rating.cur.toFixed(1) : '—'}
               compare={<Text style={st.compareMute}>
-                {d.rating.cur != null && d.rating.prev != null && b.priorLabel ? `${d.rating.prev.toFixed(1)} ${b.priorLabel}` : `Of visits logged in ${b.label.toLowerCase()}`}
+                {d.rating.cur != null && d.rating.prev != null && b.priorLabel ? `${d.rating.prev.toFixed(1)} ${b.priorLabel}` : `Of visits logged ${rangeDuring(b)}`}
               </Text>} />
             <Tile label="Never visited" value={fmt(all.filter(MATCH.never).length)} onPress={() => setFilter('never')}
               compare={<Text style={st.compareMute}>{fmt(all.filter(p => p.is_national_park && p.visits === 0).length)} of them National Parks</Text>} />

@@ -7,7 +7,7 @@ import { STATIC as C } from '@/lib/palette';
 import { getAdminPage, POST_FILTERS, useAdminRange, type AdminPost, type PostFilter } from '@/lib/adminPages';
 import {
   AdminScreen, BAD, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
-  dayLabel, fmt, st, useAdminPaged, useIsWide,
+  dayLabel, fmt, st, useAdminPaged, useIsWide, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { useAdminLink } from '@/components/admin/AdminNav';
 
@@ -26,7 +26,7 @@ export default function Posts() {
   );
   const d = res.data;
   const b = d?.bounds;
-  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+  const since = b ? rangeSince(b) : undefined;
   const cols = useIsWide() ? 4 : 2;
 
   return (
@@ -47,7 +47,7 @@ export default function Posts() {
 
           <Panel>
             {res.all.length === 0 ? (
-              <Text style={st.empty}>No posts here in {b.label.toLowerCase()}.</Text>
+              <Text style={st.empty}>No posts here {rangeDuring(b)}.</Text>
             ) : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 18 }}>
                 {res.all.map(p => (

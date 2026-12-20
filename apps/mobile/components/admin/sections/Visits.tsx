@@ -6,7 +6,7 @@ import { STATIC as C, colorStr } from '@/lib/palette';
 import { getAdminPage, useAdminRange, VISIT_FILTERS, type AdminVisit, type VisitFilter } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, Panel, RangeHeader, Row, ShowMore, SplitBar, Tile, TileGrid,
-  dayHeading, dayLabel, etTime, fmt, listOf, st, todayET, useAdminPaged,
+  dayHeading, dayLabel, etTime, fmt, listOf, st, todayET, useAdminPaged, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 
 // The app's admin visits (v2.1 redesign, item 58), on the web admin's data
@@ -53,7 +53,7 @@ export default function Visits() {
   );
   const d = res.data;
   const b = d?.bounds;
-  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+  const since = b ? rangeSince(b) : undefined;
   const today = todayET();
 
   const days: { day: string; groups: AdminVisit[][] }[] = [];
@@ -80,7 +80,7 @@ export default function Visits() {
               compare={<Text style={st.compareMute}>Of visits logged</Text>} />
           </TileGrid>
 
-          <Panel title="Who can see them" sub={`Visits logged in ${b.label.toLowerCase()}`}>
+          <Panel title="Who can see them" sub={`Visits logged ${rangeDuring(b)}`}>
             <SplitBar parts={[
               { label: 'Private', value: d.visibility.private },
               { label: 'Friends', value: d.visibility.friends },
@@ -91,7 +91,7 @@ export default function Visits() {
           <Chips items={VISIT_FILTERS.map(f => ({ key: f.key, label: f.label, count: d.counts[f.key] }))} value={filter} onChange={setFilter} />
 
           <Panel>
-            {days.length === 0 && <Text style={st.empty}>Nothing logged in {b.label.toLowerCase()}.</Text>}
+            {days.length === 0 && <Text style={st.empty}>Nothing logged {rangeDuring(b)}.</Text>}
             <View style={{ gap: 14 }}>
               {days.map(day => (
                 <View key={day.day}>

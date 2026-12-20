@@ -9,7 +9,7 @@ import { actOnReport, getAdminReports } from '@/lib/api';
 import { getAdminPage, useAdminRange } from '@/lib/adminPages';
 import {
   AdminScreen, BAD, Chips, Comparison, GOOD, Panel, Pill, REASON_LABEL, RangeHeader, Row, Tile, TileGrid,
-  ago, dayLabel, fmt, st, useAdminData,
+  ago, fmt, st, useAdminData, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 
 // The app's admin reports (v2.1 redesign, item 58): Open / Dismissed /
@@ -41,7 +41,7 @@ export default function Reports() {
 
   const s = sum.data;
   const b = s?.bounds;
-  const since = b ? `Since ${dayLabel(b.start, true)}` : undefined;
+  const since = b ? rangeSince(b) : undefined;
 
   const act = async (r: EnrichedReport, a: Action) => {
     setBusy(r.id);
@@ -90,7 +90,7 @@ export default function Reports() {
               ? <Text style={[st.compare, { color: s.medianHours.cur <= s.medianHours.prev ? GOOD : BAD }]}>
                   {s.medianHours.cur <= s.medianHours.prev ? '↓' : '↑'} median <Text style={st.compareMute}>vs {duration(s.medianHours.prev)} {b.priorLabel}</Text>
                 </Text>
-              : <Text style={st.compareMute}>{s.medianHours.cur != null ? 'Median' : `Nothing resolved in ${b.label.toLowerCase()}`}</Text>} />
+              : <Text style={st.compareMute}>{s.medianHours.cur != null ? 'Median' : `Nothing resolved ${rangeDuring(b)}`}</Text>} />
           <Tile label="All time" value={fmt(s.byStatus.open + s.byStatus.dismissed + s.byStatus.actioned)}
             compare={<Text style={st.compareMute}>{fmt(s.byStatus.actioned)} actioned · {fmt(s.byStatus.dismissed)} dismissed</Text>} />
         </TileGrid>

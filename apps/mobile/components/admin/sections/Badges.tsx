@@ -5,7 +5,7 @@ import { BadgePatch } from '@/components/BadgePatch';
 import { getAdminPage, useAdminRange, type AdminBadge } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, GOOD, Meter, Panel, Pill, RangeHeader, Row, Tile, TileGrid,
-  dayLabel, fmt, st, useAdminData,
+  fmt, st, useAdminData, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 
 // The app's admin badges (v2.1 redesign, item 58), on the web admin's data
@@ -45,7 +45,7 @@ export default function Badges() {
       {d && b && (
         <>
           <TileGrid>
-            <Tile label="Earned" value={fmt(d.earned.cur)} compare={<Comparison {...d.earned} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+            <Tile label="Earned" value={fmt(d.earned.cur)} compare={<Comparison {...d.earned} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
             <Tile label="With a badge" value={`${Math.round(pct(d.membersWithBadge))}%`}
               compare={<Text style={st.compareMute}>{fmt(d.membersWithBadge)} members</Text>} />
             <Tile label="Most earned" value={<Text style={{ fontSize: 19 }}>{top?.name ?? '—'}</Text>}
@@ -80,8 +80,8 @@ export default function Badges() {
                         <Text style={st.person}>{fmt(x.earned)}</Text> · {share >= 10 || share === 0 ? Math.round(share) : share.toFixed(1)}%
                       </Text>
                     </View>
-                    {x.earned_in_range > 0 && b.priorLabel && (
-                      <Text style={{ fontSize: 12, color: GOOD, marginTop: 3 }}>+{x.earned_in_range} in {b.label.toLowerCase()}</Text>
+                    {x.earned_in_range > 0 && b.range !== 'all' && (
+                      <Text style={{ fontSize: 12, color: GOOD, marginTop: 3 }}>+{x.earned_in_range} {rangeDuring(b)}</Text>
                     )}
                   </View>
                 </Row>

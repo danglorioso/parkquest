@@ -108,7 +108,7 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
                       <b style={{ color: 'var(--ink)' }}>{fmt(x.earned)}</b> · {share >= 10 || share === 0 ? Math.round(share) : share.toFixed(1)}%
                     </span>
                   </div>
-                  {x.earned_in_range > 0 && b.priorLabel && (
+                  {x.earned_in_range > 0 && b.range !== 'all' && (
                     <div style={{ fontSize: 12, color: 'var(--status-good)', marginTop: 3 }}>+{x.earned_in_range} {b.during}</div>
                   )}
                 </div>

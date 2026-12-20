@@ -7,37 +7,37 @@ import type { SignupPlatform } from '@parkquest/types';
 // /api/admin/dashboard and /api/admin/pages/{section}. These types mirror
 // apps/web/src/lib/admin*.ts; keep them in step when those change.
 
-export type AdminRange = '7d' | '30d' | '90d' | 'all';
-/** The dashboard also has Today: its own panel first, then the rest for today. */
-export type DashboardRange = 'today' | AdminRange;
+/**
+ * Today is on every screen (Dan, Dec 19), not just the dashboard: since
+ * midnight Eastern, with no prior period. The dashboard also opens it with
+ * its own panel against yesterday by now.
+ */
+export type AdminRange = 'today' | '7d' | '30d' | '90d' | 'all';
+/** The dashboard's range: the same list now that every screen has Today. */
+export type DashboardRange = AdminRange;
 
 export const ADMIN_RANGES: { key: AdminRange; label: string }[] = [
+  { key: 'today', label: 'Today' },
   { key: '7d', label: '7 days' },
   { key: '30d', label: '30 days' },
   { key: '90d', label: '90 days' },
   { key: 'all', label: 'All time' },
 ];
 
-export const DASHBOARD_RANGES: { key: DashboardRange; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  ...ADMIN_RANGES,
-];
+export const DASHBOARD_RANGES = ADMIN_RANGES;
 
 // One range for every admin screen, so switching it on the dashboard carries
 // over to Users, Posts and the rest (the web keeps it in the URL instead).
-// Today is the dashboard's alone: the other screens keep the last other range.
-let currentRange: DashboardRange = '30d';
-let lastRange: AdminRange = '30d';
+let currentRange: AdminRange = '30d';
 const listeners = new Set<() => void>();
-export function setAdminRange(r: DashboardRange) {
+export function setAdminRange(r: AdminRange) {
   if (r === currentRange) return;
   currentRange = r;
-  if (r !== 'today') lastRange = r;
   listeners.forEach(l => l());
 }
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
 export function useAdminRange(): AdminRange {
-  return useSyncExternalStore(subscribe, () => lastRange);
+  return useSyncExternalStore(subscribe, () => currentRange);
 }
 export function useDashboardRange(): DashboardRange {
   return useSyncExternalStore(subscribe, () => currentRange);
@@ -48,8 +48,10 @@ export interface Period { cur: number; prev: number | null }
 export interface RangeBounds {
   range: AdminRange;
   label: string;
-  /** "prior 30 days"; null for all time. */
+  /** "prior 30 days"; null for all time and today. */
   priorLabel: string | null;
+  /** "today", "in 30 days", "in all time". Optional: older servers don't send it. */
+  during?: string;
   start: string;
   end: string;
   prevStart: string | null;
@@ -182,6 +184,8 @@ export interface ActivityPage {
   counts: Record<string, number>;
   prevCounts: Record<string, number> | null;
   series: { bucket: string; count: number }[];
+  /** Today only: per Eastern hour, 0 to 23, null for hours still to come. */
+  hours?: { hour: number; count: number | null }[] | null;
   events: ActivityEvent[];
   hasMore: boolean;
 }

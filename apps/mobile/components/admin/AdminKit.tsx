@@ -35,9 +35,30 @@ export function dayLabel(day: string, withYear = false) {
   return `${MONTHS[m - 1]} ${d}${withYear ? `, ${y}` : ''}`;
 }
 
-/** "Dec 4" for a day, "Week of Dec 1" for a week. */
-export function bucketLabel(bucket: string, unit: 'day' | 'week') {
+/** "3 pm" for an Eastern hour, 0 to 23. */
+export function hourLabel(h: number) {
+  return `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** "Dec 4" for a day, "Week of Dec 1" for a week, "3–4 pm" for an hour ("15"). */
+export function bucketLabel(bucket: string, unit: 'day' | 'week' | 'hour') {
+  if (unit === 'hour') {
+    const h = Number(bucket);
+    const [a, ap] = hourLabel(h).split(' ');
+    const [b, bp] = hourLabel((h + 1) % 24).split(' ');
+    return ap === bp ? `${a}–${b} ${bp}` : `${a} ${ap}–${b} ${bp}`;
+  }
   return unit === 'week' ? `Week of ${dayLabel(bucket)}` : dayLabel(bucket);
+}
+
+/** The range as a phrase after a verb: "today", "in 30 days". */
+export function rangeDuring(b: { range: string; label: string; during?: string }) {
+  return b.during ?? (b.range === 'today' ? 'today' : `in ${b.label.toLowerCase()}`);
+}
+
+/** A comparison's fallback when there's no prior period: "Since midnight" for today, or "Since Dec 1, 2026". */
+export function rangeSince(b: { range: string; start: string }) {
+  return b.range === 'today' ? 'Since midnight' : `Since ${dayLabel(b.start, true)}`;
 }
 
 const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -454,13 +475,15 @@ export function Empty({ children }: { children: React.ReactNode }) {
  * Columns you can scrub: press and drag to read a bucket's value in the line
  * above the chart. Null values are a gap (Apple hasn't published that day).
  */
-export function BarChart({ data, height = 110, color = GOOD, label, idle }: {
+export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }: {
   data: { bucket: string; value: number | null }[];
   height?: number; color?: ColorValue;
   /** The scrub line for one bucket. */
   label: (bucket: string, value: number | null) => string;
   /** What the line says when nobody's scrubbing. */
   idle?: string;
+  /** The axis's first and last labels, when buckets aren't days ("12 am", "11 pm"). */
+  ends?: [string, string];
 }) {
   const max = Math.max(1, ...data.map(d => d.value ?? 0));
   const [width, setWidth] = useState(0);
@@ -512,9 +535,9 @@ export function BarChart({ data, height = 110, color = GOOD, label, idle }: {
       </View>
       {data.length > 0 && (
         <View style={st.axis}>
-          <Text style={st.axisText}>{dayLabel(data[0].bucket)}</Text>
+          <Text style={st.axisText}>{ends ? ends[0] : dayLabel(data[0].bucket)}</Text>
           <Text style={st.axisText}>Peak {fmt(max)}</Text>
-          <Text style={st.axisText}>{dayLabel(data[data.length - 1].bucket)}</Text>
+          <Text style={st.axisText}>{ends ? ends[1] : dayLabel(data[data.length - 1].bucket)}</Text>
         </View>
       )}
     </View>

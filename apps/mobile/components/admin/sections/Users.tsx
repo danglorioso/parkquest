@@ -9,7 +9,7 @@ import { setUserBanned } from '@/lib/api';
 import { getAdminPage, useAdminRange, type AdminUser, type UserStatus } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, Panel, Pill, RangeHeader, Row, SearchField, ShowMore, SplitBar, Tile, TileGrid,
-  ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone,
+  ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
 
@@ -115,9 +115,9 @@ export default function Users() {
         <>
           <TileGrid>
             <Tile label="Members" value={fmt(all.length)}
-              compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={`Since ${dayLabel(b.start, true)}`} />} />
-            <Tile label={`Active in ${b.label.toLowerCase()}`} value={fmt(d.active.cur)}
-              compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={`Since ${dayLabel(b.start, true)}`} />} />
+              compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={rangeSince(b)} />} />
+            <Tile label={`Active ${rangeDuring(b)}`} value={fmt(d.active.cur)}
+              compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
             <Tile label="New" value={fmt(count('new'))} onPress={() => setFilter('new')} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />
             <Tile label="Dormant" value={fmt(count('dormant'))} onPress={() => setFilter('dormant')} compare={<Text style={st.compareMute}>Nothing in 30 days</Text>} />
             <Tile label="Private" value={fmt(count('private'))} onPress={() => setFilter('private')} />
