@@ -245,7 +245,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Park code is required' }, { status: 400 });
     }
 
-    // Every trip to this park: there can be more than one.
+    // POST keeps one visit per user and park, but the schema doesn't enforce
+    // that, so everything below handles any number of rows.
     const visitsToDelete = and(eq(visits.clerk_user_id, userId), eq(visits.park_code, park_code));
     const linkedPosts = inArray(posts.visit_id, db.select({ id: visits.id }).from(visits).where(visitsToDelete));
 
