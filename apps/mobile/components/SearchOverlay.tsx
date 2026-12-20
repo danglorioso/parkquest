@@ -153,6 +153,9 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const closing = useRef(false);
   // The page being dragged down (the keyboard goes away as it starts).
   const sheetDragging = useRef(false);
+  // The drag put the keyboard away. Its keyboardWillHide can arrive after
+  // you've let go (a short, hesitant drag), and mustn't close search then.
+  const dragHidKeyboard = useRef(false);
 
   const [query, setQuery]             = useState('');
   const [parks, setParks]             = useState<ParkLite[]>([]);
@@ -221,6 +224,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     if (visible) {
       closing.current = false;
       sheetDragging.current = false;
+      dragHidKeyboard.current = false;
       openedAt.current = Date.now();
       ty.value = -12;
       opacity.value = 0;
@@ -231,7 +235,10 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   }, [visible, ty, opacity, scrollY]);
 
   const onDragStart = useCallback(() => { sheetDragging.current = true; }, []);
-  const putKeyboardAway = useCallback(() => { Keyboard.dismiss(); }, []);
+  const putKeyboardAway = useCallback(() => {
+    dragHidKeyboard.current = true;
+    Keyboard.dismiss();
+  }, []);
   const onDragEnd = useCallback((close: boolean, speed: number, hadKeyboardAway: boolean) => {
     sheetDragging.current = false;
     if (close) dismissRef.current(speed);
@@ -277,6 +284,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   useEffect(() => {
     if (!visible) return;
     const sub = Keyboard.addListener('keyboardWillShow', e => {
+      dragHidKeyboard.current = false;
       const h = e.endCoordinates.height;
       lastKeyboardHeight = h;
       if (Math.abs(h - keyboardHRef.current) < 1) return;
@@ -289,6 +297,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     // closes search too: the page is for typing. Dragging the page puts it
     // away on purpose, and the drag decides on release.
     const hide = Keyboard.addListener('keyboardWillHide', () => {
+      if (dragHidKeyboard.current) { dragHidKeyboard.current = false; return; }
       if (closing.current || sheetDragging.current || Date.now() - openedAt.current <= 400) return;
       dismissRef.current();
     });
