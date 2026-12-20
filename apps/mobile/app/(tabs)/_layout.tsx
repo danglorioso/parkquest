@@ -76,6 +76,10 @@ function LogVisitButton() {
   );
 }
 
+// The search overlay has closed (useTabTaps leaves the Search tab then, if
+// it's still selected).
+const SEARCH_CLOSED = 'pq-search-closed';
+
 // Search is a tab only so iOS draws its circle. A transparent button sits on
 // top of the circle and opens the search overlay over whatever page is
 // showing, so the tab is never selected by a tap. On iPad the sidebar's
@@ -88,6 +92,11 @@ function SearchButton() {
     const sub = DeviceEventEmitter.addListener('openSearch', () => setOpen(true));
     return () => sub.remove();
   }, []);
+
+  const onClose = () => {
+    setOpen(false);
+    DeviceEventEmitter.emit(SEARCH_CLOSED);
+  };
 
   return (
     <>
@@ -102,7 +111,7 @@ function SearchButton() {
           style={({ pressed }) => [styles.searchHit, { bottom }, pressed && styles.searchHitPressed]}
         />
       )}
-      <SearchOverlay visible={open} onClose={() => setOpen(false)} />
+      <SearchOverlay visible={open} onClose={onClose} />
     </>
   );
 }
@@ -115,8 +124,34 @@ function SearchButton() {
 //   Feed scrolls to the top and refreshes, and Map goes back to its home view.
 //   iOS's own scroll to top only finds a scroll view along each screen's first
 //   children, and You's sits behind its passport backdrop, so it never fired.
-// - Selecting the Search tab some other way, such as with VoiceOver: open the
-//   overlay and go straight back to the tab that was showing.
+// - Selecting the Search tab itself (a tap at the circle's edge that misses
+//   the button over it, or VoiceOver): open the overlay, then go back to the
+//   tab that was showing once the overlay covers the screen, and check that
+//   iOS really left the Search page (see leaveSearch).
+//
+// Why check: expo-router hands the native bar a deferred copy of the selected
+// tab (useDeferredValue in NativeTabsView). When iOS selects Search itself
+// and navigation goes straight back, React can skip the render where that
+// copy showed Search, so the bar is never told to leave it. Navigation is
+// back on the old tab while iOS still shows the Search tab's blank page with
+// its circle lit (Dan, Dec 20). The Search page's own appear and disappear
+// events (searchPage) say what iOS shows.
+const SEARCH_RETURN_DELAY = 300;
+const SEARCH_RETURN_CHECKS = 8;
+
+// Whether iOS is showing the Search tab's blank page, from the page's native
+// appear and disappear events, which expo-router passes through from the
+// trigger's options (they aren't in its types).
+const SEARCH_PAGE_SHOWN = 'pq-search-page-shown';
+const searchPage = { shown: false };
+const searchPageEvents = {
+  onWillAppear: () => {
+    searchPage.shown = true;
+    DeviceEventEmitter.emit(SEARCH_PAGE_SHOWN);
+  },
+  onWillDisappear: () => { searchPage.shown = false; },
+};
+
 type NavState = { index?: number; routes: { name: string; state?: NavState }[] };
 
 // Expo Router nests the app under a root route, so look for the tabs at any depth.
@@ -132,14 +167,77 @@ function findTabs(state: NavState | undefined): NavState | undefined {
 function useTabTaps() {
   const navigation = useNavigationContainerRef();
   useEffect(() => {
-    return navigation.addListener('__unsafe_action__', ({ data }) => {
+    // The tab to go back to after Search was selected, and checks left.
+    let returnTo: string | null = null;
+    let checksLeft = 0;
+    // Checks in a row that found the bar on Search after navigation left it.
+    let barBehind = 0;
+    // Set while navigation is moved to Search to match the bar, so the
+    // listener below doesn't take it for a tap (it runs inside dispatch).
+    let matchingBar = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const currentTab = () => {
+      const tabs = findTabs(navigation.getRootState() as NavState | undefined);
+      return tabs?.routes[tabs.index ?? 0]?.name;
+    };
+    const jumpTo = (name: string) => navigation.dispatch({ type: 'JUMP_TO', payload: { name } });
+
+    // Leave the Search tab, then check again until iOS has left it too.
+    const leaveSearch = () => {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      if (!returnTo) return;
+      if (currentTab() === 'search') {
+        barBehind = 0;
+        jumpTo(returnTo);
+      } else if (searchPage.shown) {
+        // Navigation left Search but the bar didn't. It can just be late
+        // (it caught up by itself in the simulator), so wait one check.
+        // Still there: it was never told, so go back to Search to make the
+        // two agree, then leave again on the next check.
+        barBehind += 1;
+        if (barBehind >= 2) {
+          barBehind = 0;
+          matchingBar = true;
+          jumpTo('search');
+          matchingBar = false;
+        }
+      } else {
+        barBehind = 0;
+        returnTo = null;
+        return;
+      }
+      checksLeft -= 1;
+      if (checksLeft > 0) timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
+    };
+    const startLeaving = (from: string) => {
+      returnTo = from;
+      checksLeft = SEARCH_RETURN_CHECKS;
+      barBehind = 0;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
+    };
+
+    const closed = DeviceEventEmitter.addListener(SEARCH_CLOSED, () => {
+      if (!returnTo) return;
+      checksLeft = SEARCH_RETURN_CHECKS;
+      leaveSearch();
+    });
+    // iOS showed the Search page without the tap reaching navigation first.
+    const shown = DeviceEventEmitter.addListener(SEARCH_PAGE_SHOWN, () => {
+      if (returnTo) return;
+      const now = currentTab();
+      if (now && now !== 'search') startLeaving(now);
+    });
+    const unsubscribe = navigation.addListener('__unsafe_action__', ({ data }) => {
       if (data.action.type !== 'JUMP_TO') return;
       const name = (data.action.payload as { name?: string } | undefined)?.name;
-      const tabs = findTabs(navigation.getRootState() as NavState | undefined);
-      const selected = tabs?.routes[tabs.index ?? 0]?.name;
+      const selected = currentTab();
       if (name === 'search' && selected && selected !== 'search') {
+        if (matchingBar) return;
+        startLeaving(selected);
         DeviceEventEmitter.emit('openSearch');
-        setTimeout(() => navigation.dispatch({ type: 'JUMP_TO', payload: { name: selected } }), 0);
         return;
       }
       if (!name || name !== selected) return;
@@ -148,6 +246,12 @@ function useTabTaps() {
       if (name === 'map') DeviceEventEmitter.emit('mapTabPress');
       if (name === 'profile') DeviceEventEmitter.emit('profileTabPress');
     });
+    return () => {
+      unsubscribe();
+      closed.remove();
+      shown.remove();
+      if (timer) clearTimeout(timer);
+    };
   }, [navigation]);
 }
 
@@ -245,7 +349,7 @@ function PhoneTabs() {
               carry the count, and the You page has no bell to explain it. */}
           <Icon sf={{ default: 'person', selected: 'person.fill' }} />
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="search" role="search">
+        <NativeTabs.Trigger name="search" role="search" options={searchPageEvents as never}>
           <Label>Search</Label>
         </NativeTabs.Trigger>
       </NativeTabs>
