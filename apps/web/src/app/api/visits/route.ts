@@ -258,44 +258,65 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Park code is required' }, { status: 400 });
     }
 
+    // POST keeps one visit per user and park, but the schema doesn't enforce
+    // that, so everything below handles any number of rows.
     const visitsToDelete = and(eq(visits.clerk_user_id, userId), eq(visits.park_code, park_code));
+    const linkedPosts = inArray(posts.visit_id, db.select({ id: visits.id }).from(visits).where(visitsToDelete));
 
-    const [visit] = await db
-      .select({ id: visits.id, photos: visits.photos, cover_photo: visits.cover_photo })
-      .from(visits)
-      .where(visitsToDelete)
-      .limit(1);
+    if (skipPhotoCleanup) {
+      // A park move, not a delete: the post stays and keeps the visit's
+      // visibility. Both steps are one transaction.
+      await db.batch([
+        db
+          .update(posts)
+          .set({
+            visibility: sql`COALESCE((SELECT v.visibility FROM visits v WHERE v.id = ${posts.visit_id}), ${posts.visibility})`,
+          })
+          .where(linkedPosts),
+        db.delete(visits).where(visitsToDelete),
+      ]);
+    } else {
+      // A real delete takes its posts out of the feed (Dan, Dec 20). A post
+      // with no caption and no photos is only the "visited this park" post
+      // that logging made, so it goes with the visit. A post with the
+      // member's own words or photos stays, but only they can see it now that
+      // the visit it reported is gone. Before this, both kept the visit's
+      // visibility and stayed public, with no park photo and no visit behind
+      // them.
+      const postIsEmpty = sql`COALESCE(btrim(${posts.caption}), '') = '' AND CASE WHEN jsonb_typeof(${posts.photos}) = 'array' THEN jsonb_array_length(${posts.photos}) = 0 ELSE true END`;
 
-    // A linked post stays after its visit is deleted, so it keeps the visit's
-    // visibility. Both steps are one transaction.
-    await db.batch([
-      db
-        .update(posts)
-        .set({
-          visibility: sql`COALESCE((SELECT v.visibility FROM visits v WHERE v.id = ${posts.visit_id}), ${posts.visibility})`,
-        })
-        .where(inArray(posts.visit_id, db.select({ id: visits.id }).from(visits).where(visitsToDelete))),
-      db.delete(visits).where(visitsToDelete),
-    ]);
+      const [doomed, keptPosts] = await Promise.all([
+        db
+          .select({ photos: visits.photos, cover_photo: visits.cover_photo })
+          .from(visits)
+          .where(visitsToDelete),
+        db
+          .select({ photos: posts.photos })
+          .from(posts)
+          .where(and(linkedPosts, sql`NOT (${postIsEmpty})`)),
+      ]);
+
+      await db.batch([
+        db.delete(posts).where(and(linkedPosts, postIsEmpty)),
+        db.update(posts).set({ visibility: 'private' }).where(linkedPosts),
+        db.delete(visits).where(visitsToDelete),
+      ]);
+
+      // The visits' photos, except any a kept post still shows (posts reuse
+      // their visit's photo URLs).
+      const stillShown = new Set(keptPosts.flatMap(p => extractPhotoUrls(p.photos)));
+      const urls = doomed
+        .flatMap(v => [...extractPhotoUrls(v.photos), ...(v.cover_photo ? [v.cover_photo] : [])])
+        .filter(url => !stillShown.has(url));
+      if (urls.length > 0) {
+        after(() => deleteR2PhotosForUser(urls, userId).catch(e => console.error('Visit photo cleanup failed:', e)));
+      }
+    }
 
     // Deleting a visit only ever shrinks a user's stats, so this only needs to
     // check for badges they've now dropped below — the award side still runs
     // lazily on the next GET /api/badges.
     await revokeUnqualifiedBadges(userId).catch(e => console.error('Badge revocation check failed:', e));
-
-    if (visit && !skipPhotoCleanup) {
-      // If a post still points at this visit, it survives the delete (visit_id -> null
-      // via the FK) and keeps using these same photos — leave storage alone in that case.
-      const [linkedPost] = await db
-        .select({ id: posts.id })
-        .from(posts)
-        .where(eq(posts.visit_id, visit.id))
-        .limit(1);
-      if (!linkedPost) {
-        const urls = [...extractPhotoUrls(visit.photos), ...(visit.cover_photo ? [visit.cover_photo] : [])];
-        deleteR2PhotosForUser(urls, userId).catch(e => console.error('Visit photo cleanup failed:', e));
-      }
-    }
 
     return NextResponse.json({ message: 'Visit removed successfully' });
   } catch (error) {
