@@ -29,6 +29,9 @@ patchedDependencies:
   expo-dev-launcher@6.0.21:
     hash: a6956ba9c748451247a9e73b695dc4550eef13a175299a4812f491efef84404b
     path: patches/expo-dev-launcher.patch
+  expo-linear-gradient@15.0.8:
+    hash: a17597cf089d29d5af1538c2548f35119631102fb61a2a7728ec4e56a2cda368
+    path: patches/expo-linear-gradient@15.0.8.patch
   expo-router@6.0.24:
     hash: 250b8bcaf81b258c25928ad4363adc870525c63525e54cf7ec4e50146508da71
     path: patches/expo-router@6.0.24.patch
@@ -135,7 +138,7 @@ importers:
         version: 17.0.11(expo@54.0.38)
       expo-linear-gradient:
         specifier: ~15.0.8
-        version: 15.0.8(expo@54.0.38)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
+        version: 15.0.8(patch_hash=a17597cf089d29d5af1538c2548f35119631102fb61a2a7728ec4e56a2cda368)(expo@54.0.38)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
       expo-linking:
         specifier: ~8.0.12
         version: 8.0.12(expo@54.0.38)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)
@@ -15013,7 +15016,7 @@ snapshots:
       expo: 54.0.38(@babel/core@7.29.19)(@expo/metro-runtime@4.0.1(patch_hash=a1d736b20b3716aa5dbad49d2eca656423e50b0c140c8038706f99b16f1cc33e)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0)))(bufferutil@4.2.0)(expo-router@6.0.24)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       react: 19.1.0
 
-  expo-linear-gradient@15.0.8(expo@54.0.38)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0):
+  expo-linear-gradient@15.0.8(patch_hash=a17597cf089d29d5af1538c2548f35119631102fb61a2a7728ec4e56a2cda368)(expo@54.0.38)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0):
     dependencies:
       expo: 54.0.38(@babel/core@7.29.19)(@expo/metro-runtime@4.0.1(patch_hash=a1d736b20b3716aa5dbad49d2eca656423e50b0c140c8038706f99b16f1cc33e)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0)))(bufferutil@4.2.0)(expo-router@6.0.24)(react-native@0.81.5(patch_hash=6dcb0719697645789b72ca87770bbe121fd70000ed4f39ced3708a8cc6f033e4)(@babel/core@7.29.19)(@react-native/metro-config@0.85.3(@babel/core@7.29.19)(bufferutil@4.2.0)(utf-8-validate@6.1.0))(@types/react@19.2.15)(bufferutil@4.2.0)(react@19.1.0)(utf-8-validate@6.1.0))(react@19.1.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       react: 19.1.0
