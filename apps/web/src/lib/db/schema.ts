@@ -455,3 +455,15 @@ export const adminAlertSettings = pgTable('admin_alert_settings', {
   push_health: boolean('push_health').notNull().default(false),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Usernames an admin has set aside (admin › Usernames), on top of the
+// RESERVED_USERNAMES in @parkquest/types that are always reserved. Nobody new
+// can take one; whoever already has it keeps it. Lowercase, 3 to 20 characters.
+export const reservedUsernames = pgTable('reserved_usernames', {
+  username: varchar('username', { length: 20 }).notNull().primaryKey(),
+  note: text('note'),
+  reserved_by: varchar('reserved_by', { length: 255 }).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+});
+
+export type ReservedUsernameRow = typeof reservedUsernames.$inferSelect;

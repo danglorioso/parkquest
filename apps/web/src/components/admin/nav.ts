@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, Activity, Trees, Image as ImageIcon, Users, Award, MapPin, Megaphone, Mail, Flag, LayoutGrid,
+  LayoutDashboard, Activity, Trees, Image as ImageIcon, Users, Award, MapPin, Megaphone, Mail, Flag, LayoutGrid, AtSign,
 } from "lucide-react";
 
 // The admin sidebar's groups (v2.1 redesign, session 41). Shared by the sidebar
@@ -40,6 +40,7 @@ export const ADMIN_NAV: { heading: string | null; items: AdminNavItem[] }[] = [
       { href: "/admin/notifications", label: "Broadcast", icon: Megaphone },
       { href: "/admin/email-health", label: "Email", icon: Mail },
       { href: "/admin/reports", label: "Reports", icon: Flag, count: "reports" },
+      { href: "/admin/usernames", label: "Usernames", icon: AtSign },
     ],
   },
 ];

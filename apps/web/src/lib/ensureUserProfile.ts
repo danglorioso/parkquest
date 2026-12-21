@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { userProfiles, type UserProfile } from '@/lib/db/schema';
 import { notifyAdminNewUser } from '@/lib/notifyAdmin';
 import { pushAdmins } from '@/lib/adminAlerts';
+import { reservedAmong } from '@/lib/reservedUsernames';
 
 // Minimal shape both `currentUser()` (session-bound) and the Clerk
 // `user.created` webhook payload (arbitrary user, no session) can supply.
@@ -22,12 +23,17 @@ async function createProfileRow(userId: string, clerkUser: ClerkUserSnapshot | n
     `user_${userId.slice(-8)}`;
   const baseUsername = rawUsername.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 50);
 
-  const taken = await db
-    .select({ username: userProfiles.username })
-    .from(userProfiles)
-    .where(eq(userProfiles.username, baseUsername))
-    .limit(1);
-  const username = taken.length > 0 ? `${baseUsername}_${userId.slice(-4)}` : baseUsername;
+  // A reserved name is handled like a taken one: the profile gets a suffix,
+  // even when Clerk's username is the reserved name itself.
+  const [taken, reserved] = await Promise.all([
+    db
+      .select({ username: userProfiles.username })
+      .from(userProfiles)
+      .where(eq(userProfiles.username, baseUsername))
+      .limit(1),
+    reservedAmong([baseUsername]),
+  ]);
+  const username = taken.length > 0 || reserved.has(baseUsername) ? `${baseUsername}_${userId.slice(-4)}` : baseUsername;
 
   const [created] = await db
     .insert(userProfiles)
