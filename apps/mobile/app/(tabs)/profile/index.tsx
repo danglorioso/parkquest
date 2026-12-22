@@ -1,5 +1,5 @@
 import {
-  ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
   Text, TouchableOpacity, View, Alert,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +30,7 @@ import { flushDrafts } from '@/lib/drafts';
 import Svg, { Path } from 'react-native-svg';
 import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 import { CLIENT_HEADERS } from '@/lib/clientPlatform';
+import { loadPassportCache, savePassportCache, type PassportCache, type PassportParkScopes } from '@/lib/passportCache';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -242,7 +243,6 @@ export default function ProfileScreen() {
     );
   }, []);
   const [rawVisits, setRawVisits] = useState<any[]>([]);
-  const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState(false);
   // Per-fetch success flags — sections show skeletons until their data has
   // actually arrived, so an offline/slow start never looks like an empty account
@@ -340,70 +340,90 @@ export default function ProfileScreen() {
     }).start();
   }, [compactShown, compactAnim]);
 
-  // Pull-to-refresh spins its OWN native indicator — must not also swap the
-  // whole page to the full-screen loading state (the `loading && !profile`
-  // branch below), which is why this takes an isRefresh flag rather than
-  // just reusing `loading` for both.
+  // Each part of the page fills in as soon as its own data is known: from
+  // the copy saved on the phone (lib/passportCache.ts) the moment the tab
+  // opens, then from each request as it returns. It used to be one
+  // full-screen spinner until all four requests had finished (Dan, Dec 22).
+  const applyProfile = useCallback((p: ProfileInfo) => {
+    setProfile(p);
+    // The iPad sidebar shows the same name and @handle.
+    setSidebarCounts({ name: p.display_name, username: p.username, avatarUrl: p.avatar_url });
+  }, []);
+  const applyVisits = useCallback((vs: any[]) => {
+    setRawVisits(vs);
+    setVisitsLoaded(true);
+    setSidebarCounts({ journal: journalCount(vs) });
+  }, []);
+  const applyBadges = useCallback((all: (BadgeSummary & BadgeCellData)[], scopes: PassportParkScopes | undefined) => {
+    const earned = all.filter(b => b.earned).length;
+    setBadgesEarned(earned);
+    setTotalBadges(all.length);
+    setSidebarCounts({ badgesEarned: earned, badgesTotal: all.length });
+    if (scopes?.national_park) { setParksVisited(scopes.national_park.visited); setParksTotal(scopes.national_park.total); }
+    if (scopes?.all) setAreasVisited(scopes.all.visited);
+    setAllBadges(all);
+    setBadgesLoaded(true);
+  }, []);
+  const applyFriendCount = useCallback((n: number) => {
+    setFriendCount(n);
+    setFriendsLoaded(true);
+  }, []);
+
+  // Which parts the network has already filled in this session, so a slow
+  // read of the saved copy never paints over newer data.
+  const liveRef = useRef({ profile: false, visits: false, badges: false, friends: false });
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    let cancelled = false;
+    loadPassportCache(uid).then(c => {
+      if (cancelled || !c) return;
+      const live = liveRef.current;
+      if (c.profile && !live.profile) applyProfile(c.profile);
+      if (Array.isArray(c.visits) && !live.visits) applyVisits(c.visits);
+      if (Array.isArray(c.badges) && !live.badges) applyBadges(c.badges, c.parkScopes);
+      if (typeof c.friendCount === 'number' && !live.friends) applyFriendCount(c.friendCount);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
+
+  // Pull-to-refresh spins its own native indicator; a plain load shows the
+  // sections' skeletons (or the saved copy) instead.
   const [refreshing, setRefreshing] = useState(false);
   const loadData = useCallback(async (isRefresh = false) => {
     const tok = await getTokenRef.current();
-    if (!tok) { setLoading(false); setRefreshing(false); return; }
-    if (isRefresh) setRefreshing(true); else setLoading(true);
+    if (!tok) { setRefreshing(false); return; }
+    if (isRefresh) setRefreshing(true);
     setError(false);
+    const uid = user?.id;
+    const live = liveRef.current;
+    const fresh: PassportCache = {};
     try {
-      const [profRes, visitsRes, badgesRes, friendsRes] = await Promise.allSettled([
-        apiFetch<ProfileInfo>('/api/profile', tok),
-        apiFetch<any[]>('/api/visits', tok),
-        apiFetch<{ badges: (BadgeSummary & BadgeCellData)[]; stats?: { parkScopes?: {
-          national_park?: { visited: number; total: number };
-          all?: { visited: number; total: number };
-        } } }>('/api/badges', tok),
-        apiFetch<any[]>(`/api/friends?userId=${user?.id}&type=friends`, tok),
+      const results = await Promise.allSettled([
+        apiFetch<ProfileInfo>('/api/profile', tok).then(p => {
+          live.profile = true; applyProfile(p); fresh.profile = p;
+        }),
+        apiFetch<any[]>('/api/visits', tok).then(vs => {
+          live.visits = true; applyVisits(vs); fresh.visits = vs;
+        }),
+        apiFetch<{ badges: (BadgeSummary & BadgeCellData)[]; stats?: { parkScopes?: PassportParkScopes } }>('/api/badges', tok).then(r => {
+          const all = r.badges ?? [];
+          const scopes = r.stats?.parkScopes;
+          live.badges = true; applyBadges(all, scopes);
+          fresh.badges = all;
+          if (scopes) fresh.parkScopes = scopes;
+        }),
+        apiFetch<any[]>(`/api/friends?userId=${uid}&type=friends`, tok).then(fs => {
+          const n = Array.isArray(fs) ? fs.length : 0;
+          live.friends = true; applyFriendCount(n); fresh.friendCount = n;
+        }),
       ]);
-
-      if ([profRes, visitsRes, badgesRes, friendsRes].every(r => r.status === 'rejected')) {
-        setError(true);
-      }
-
-      if (profRes.status === 'fulfilled') {
-        setProfile(profRes.value);
-        // The iPad sidebar shows the same name and @handle.
-        setSidebarCounts({ name: profRes.value.display_name, username: profRes.value.username, avatarUrl: profRes.value.avatar_url });
-      }
-      if (visitsRes.status === 'fulfilled') {
-        const vs = visitsRes.value;
-        setRawVisits(vs);
-        setVisitsLoaded(true);
-        setSidebarCounts({ journal: journalCount(vs) });
-      }
-      if (badgesRes.status === 'fulfilled') {
-        const all = badgesRes.value.badges ?? [];
-        const earned = all
-          .filter((b: any) => b.earned)
-          // Most recently earned first; badges with no timestamp sink to the end.
-          .sort((a: any, b: any) => (b.earned_at ?? '').localeCompare(a.earned_at ?? ''));
-        setBadgesEarned(earned.length);
-        setTotalBadges(all.length);
-        setSidebarCounts({ badgesEarned: earned.length, badgesTotal: all.length });
-        const npScope = badgesRes.value.stats?.parkScopes?.national_park;
-        if (npScope) { setParksVisited(npScope.visited); setParksTotal(npScope.total); }
-        const allScope = badgesRes.value.stats?.parkScopes?.all;
-        if (allScope) setAreasVisited(allScope.visited);
-        setAllBadges(all);
-        setBadgesLoaded(true);
-      }
-      if (friendsRes.status === 'fulfilled') {
-        setFriendCount(Array.isArray(friendsRes.value) ? friendsRes.value.length : 0);
-        setFriendsLoaded(true);
-      }
-    } catch (e) {
-      console.error('Profile load error:', e);
-      setError(true);
+      if (results.every(r => r.status === 'rejected')) setError(true);
+      if (uid && Object.keys(fresh).length) savePassportCache(uid, fresh);
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
 
   const handleRefresh = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -595,23 +615,10 @@ export default function ProfileScreen() {
     </Animated.View>
   );
 
-  // The loading and error states sit in the same full-width layer as the
-  // page, so on iPad the sides around the column match it (they showed the
-  // tab's default light background in dark mode).
-  if (loading && !profile) {
-    return (
-      <View style={styles.outer}>
-      <View style={styles.screen}>
-        {pageHeader}
-        <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={C.primary} />
-        </View>
-        <TopFade />
-      </View>
-      </View>
-    );
-  }
-
+  // The error state sits in the same full-width layer as the page, so on
+  // iPad the sides around the column match it (they showed the tab's
+  // default light background in dark mode). Only when nothing loaded and
+  // nothing was saved: the page itself shows skeletons while loading.
   if (error && !profile) {
     return (
       <View style={styles.outer}>

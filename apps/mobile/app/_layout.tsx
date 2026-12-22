@@ -30,6 +30,7 @@ import { useAuthBootstrapReady } from '../lib/network';
 import { useLandingReady } from '../lib/landingReady';
 import { getLastAccount, syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
 import { endDraftsSession, startDraftsSession } from '../lib/drafts';
+import { clearPassportCaches } from '../lib/passportCache';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
 import { whatsNewToShow } from '../lib/whatsNew';
@@ -91,10 +92,11 @@ function AuthSync() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  // Log drafts are the signed-in account's own (lib/drafts.ts). Signing out
-  // forgets them on this device.
+  // Log drafts and the You tab's saved passport are the signed-in account's
+  // own (lib/drafts.ts, lib/passportCache.ts). Signing out forgets them on
+  // this device.
   useEffect(() => {
-    if (isLoaded && !isSignedIn) endDraftsSession();
+    if (isLoaded && !isSignedIn) { endDraftsSession(); clearPassportCaches(); }
   }, [isLoaded, isSignedIn]);
 
   useEffect(() => {

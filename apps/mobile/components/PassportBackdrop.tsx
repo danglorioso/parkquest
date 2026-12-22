@@ -23,6 +23,7 @@ import { YourStats, shortPark } from '@/components/YourStats';
 import { dayCount, fmtDate } from '@/lib/dates';
 import { PassportWatermark } from '@/components/PassportWatermark';
 import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
+import { loadOfflineParks } from '@/lib/offlineParks';
 import { STATIC as C } from '@/lib/palette';
 import type { StatsRanks } from '@parkquest/types';
 
@@ -289,11 +290,21 @@ export function PassportBackdrop({
   getTokenRef.current = getToken;
 
   useEffect(() => {
+    // The parks list the Parks and Explore tabs last saved on the phone, so
+    // "Your stats" draws without waiting; the fresh list replaces it.
+    let fresh = false;
+    loadOfflineParks().then(cache => {
+      if (fresh || !cache?.parks?.length) return;
+      setAllParks(cache.parks);
+      setParksLoading(false);
+    });
     (async () => {
       const tok = await getTokenRef.current();
       if (!tok) { setParksLoading(false); return; }
       try {
-        setAllParks(await getParks(tok));
+        const parks = await getParks(tok);
+        fresh = true;
+        setAllParks(parks);
       } catch (e) {
         console.error('Passport backdrop parks load:', e);
       } finally {
