@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import {
   AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View, useWindowDimensions,
   type ImageSourcePropType,
 } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
-import Reanimated, {
-  cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withTiming,
-} from 'react-native-reanimated';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { LoopView, startLoop, stopLoop, type LoopViewProps } from '@/modules/core-animation-loop';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import LAYOUT from '../assets/splash/layout.json';
@@ -108,6 +106,13 @@ const DEVICE = Platform.OS === 'ios' && Platform.isPad ? 'pad' : 'phone';
 const IMG = IMAGES[DEVICE];
 const SPEC = LAYOUT[DEVICE];
 const IMAGE_COUNT = Object.keys(IMG).length;
+// The four light layers, in the order of overlayOpacity's tracks.
+const LIGHT_LAYERS = [
+  { key: 'lightL', source: IMG.lightL },
+  { key: 'shadeL', source: IMG.shadeL },
+  { key: 'shadeR', source: IMG.shadeR },
+  { key: 'glowR', source: IMG.glowR },
+];
 // If the layers haven't all loaded by then, skip the overlay rather than show
 // it half-drawn, so a slow decode never holds the app on the launch screen.
 const HANDOFF_TIMEOUT_MS = 3000;
@@ -143,8 +148,10 @@ const segment = (t: number, t0: number, t1: number, v0: number, v1: number, ease
 // climbs up and left from its place in the icon, leaves through the top of the
 // ring while still rising, goes around out of view, and comes back up from
 // behind the right-hand peak. It's clipped to the inner ring and drawn behind
-// the peaks, so it never shows outside the emblem's scene. 3.2s per loop, on
-// the UI thread (Reanimated), so it doesn't step while JS starts the app.
+// the peaks, so it never shows outside the emblem's scene. 3.2s per loop, in
+// Core Animation (modules/core-animation-loop), so it keeps moving while the
+// app's first screen is built underneath: Reanimated, like React Native's
+// native driver, steps on the main thread and froze mid-arc then (Dec 22).
 const ARC_X = 5;
 const ARC_Y = 68;
 const ARC_R = 72.8;
@@ -169,18 +176,11 @@ const SUN_LOOP_MS = 3200;
 const T_HOLD = 300 / SUN_LOOP_MS;
 const T_SET = 1300 / SUN_LOOP_MS;
 const T_GONE = 1700 / SUN_LOOP_MS;
-// The sun starts at the handoff, partway into its hold, so it sets as soon as
-// the native launch screen has faded rather than a whole hold later. `sun`
-// runs once from 0 to 1 - SUN_START (back home) and the styles read it shifted
-// by this much.
+// The loop starts at the handoff, partway into its hold, so the sun sets as
+// soon as the native launch screen has faded rather than a whole hold later.
 const SUN_START = Math.max(0, T_HOLD - LAUNCH_FADE_MS / SUN_LOOP_MS);
-const sunPhase = (v: number) => {
-  'worklet';
-  return (v + SUN_START) % 1;
-};
 
 function sunAngle(t: number) {
-  'worklet';
   if (t < T_HOLD) return HOME_A;
   if (t < T_SET) {
     const p = (t - T_HOLD) / (T_SET - T_HOLD);
@@ -196,18 +196,15 @@ function sunAngle(t: number) {
 }
 
 const smooth = (x: number) => {
-  'worklet';
   return x * x * (3 - 2 * x);
 };
 const sunHeight = (y: number) => {
-  'worklet';
   return Math.min(1, Math.max(0, (69 - y) / 55));
 };
 
 // Light on the mountains, from the sun's position: left face warm light, left
 // face shadow, right face shadow, right face sunrise glow (§2.1.1.9's formulas).
 function lightAt(x: number, y: number): [number, number, number, number] {
-  'worklet';
   const sx = Math.min(1, Math.max(-1, (x - 44) / 30));
   const h = sunHeight(y);
   return [
@@ -226,7 +223,6 @@ const LIGHT_ENTER = lightAt(...arcPoint(HOME_A + ENTER_A));
 const GLOW_HOME = 0.8 + 0.2 * smooth(sunHeight(HOME_Y));
 
 function overlayOpacity(t: number, i: number) {
-  'worklet';
   let v: number;
   if (t >= T_SET && t < T_GONE) {
     // Out of view: blend from where the light was as the sun left to where it
@@ -239,6 +235,24 @@ function overlayOpacity(t: number, i: number) {
   }
   return Math.max(0, v - LIGHT_HOME[i]);
 }
+
+// The loop as keyframes for Core Animation, which draws straight lines between
+// them: 10ms apart, so the arc and the easing stay smooth. Offsets are in the
+// emblem's 0–100 units (scaled to points per window size below); keyframe 0 is
+// home, where every overlay is clear and the glow is at full strength.
+const SUN_KEYS = 320;
+const KEY_TIMES = Array.from({ length: SUN_KEYS + 1 }, (_, i) => i / SUN_KEYS);
+const SUN_DX = KEY_TIMES.map((t) => ARC_X + ARC_R * Math.cos(sunAngle(t)) - HOME_X);
+const SUN_DY = KEY_TIMES.map((t) => ARC_Y + ARC_R * Math.sin(sunAngle(t)) - HOME_Y);
+const GLOW_OPACITY = KEY_TIMES.map((t) => {
+  const y = ARC_Y + ARC_R * Math.sin(sunAngle(t));
+  return Math.min(1, (0.8 + 0.2 * smooth(sunHeight(y))) / GLOW_HOME);
+});
+const OVERLAY_OPACITY = [0, 1, 2, 3].map((i) => KEY_TIMES.map((t) => overlayOpacity(t, i)));
+
+// Without the native module (a dev client built before it), the layers rest
+// at home. Plain Views ignore the loop props.
+const Loop = (LoopView ?? View) as ComponentType<LoopViewProps>;
 
 // Status lines take turns, a third of the loop apart. Each fades in (and
 // rises 6pt) by 6% of its turn, stays to 28%, and is gone by 34%. They're
@@ -261,7 +275,7 @@ const STATUS_RISE = STATUS.map((_, line) => sampled((t) => {
 export default function LoadingScreen({ visible }: { visible: boolean }) {
   const { width: W, height: H } = useWindowDimensions();
 
-  const sun = useSharedValue(0);
+  const loopGroup = useRef(`launch-${Math.random().toString(36).slice(2)}`).current;
   const status = useRef(new Animated.Value(0)).current;
   const wordsOpacity = useRef(new Animated.Value(1)).current;
   const emblemScale = useRef(new Animated.Value(1)).current;
@@ -288,15 +302,10 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     handoffStarted.current = true;
     const ready = loaded.size >= IMAGE_COUNT;
     if (!ready) setDone(true);
-    // The sun starts here, on the UI thread, instead of after a JS timer and a
+    // The sun starts here, with one call, instead of after a JS timer and a
     // re-render: JS is busiest right now, which delayed it. Its first moments
     // are still, so the native launch screen fades over a still frame.
-    // It goes round once and rests at home (Dan, Dec 22): repeating meant a
-    // launch past ~3s showed it rise, stop at home, then set again just as the
-    // app opened. Slower launches still have the status lines.
-    if (ready && !reduceMotionRef.current) {
-      sun.value = withTiming(1 - SUN_START, { duration: (1 - SUN_START) * SUN_LOOP_MS, easing: REasing.linear });
-    }
+    if (ready && !reduceMotionRef.current) startLoop(loopGroup);
     SplashScreen.hideAsync()
       .catch(() => {})
       .finally(() => { if (ready) setTimeout(() => setShowing(true), LAUNCH_FADE_MS); });
@@ -312,35 +321,17 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
 
   // Reduce Motion can resolve after the handoff: put the sun back home.
   useEffect(() => {
-    if (!reduceMotion) return;
-    cancelAnimation(sun);
-    sun.value = 0;
-  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => cancelAnimation(sun), []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (reduceMotion) stopLoop(loopGroup);
+  }, [reduceMotion, loopGroup]);
+  useEffect(() => () => stopLoop(loopGroup), [loopGroup]);
 
-  // The emblem's size, for turning icon units into points on the UI thread.
+  // The loop's offsets in points for this window's emblem size.
   const emblemSize = Math.max(W / SPEC.canvas.w, H / SPEC.canvas.h) * SPEC.emblem.size;
-  const sunStyle = useAnimatedStyle(() => {
-    const a = sunAngle(sunPhase(sun.value));
+  const sunTrack = useMemo(() => {
     const k = emblemSize / 100;
-    return {
-      transform: [
-        { translateX: (ARC_X + ARC_R * Math.cos(a) - HOME_X) * k },
-        { translateY: (ARC_Y + ARC_R * Math.sin(a) - HOME_Y) * k },
-      ],
-    };
+    return { x: SUN_DX.map((d) => d * k), y: SUN_DY.map((d) => d * k) };
   }, [emblemSize]);
-  // The glow keeps its size; only its brightness follows the sun's height
-  // (80% near the horizon to 100% high up), relative to home.
-  const glowStyle = useAnimatedStyle(() => {
-    const a = sunAngle(sunPhase(sun.value));
-    const y = ARC_Y + ARC_R * Math.sin(a);
-    return { opacity: Math.min(1, (0.8 + 0.2 * smooth(sunHeight(y))) / GLOW_HOME) };
-  });
-  const lightLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 0) }));
-  const shadeLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 1) }));
-  const shadeRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 2) }));
-  const glowRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 3) }));
+  const loopTiming = { group: loopGroup, keyTimes: KEY_TIMES, duration: SUN_LOOP_MS, timeOffset: SUN_START };
 
   // Status lines wait, and never start once the exit has begun.
   useEffect(() => {
@@ -453,24 +444,27 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
               borderRadius: emblem * CLIP_R, overflow: 'hidden',
             }}
           >
-            <Reanimated.View
-              style={[{ position: 'absolute', left: -clipInset, top: -clipInset, width: emblem, height: emblem }, sunStyle]}
+            <Loop
+              {...loopTiming}
+              translateX={sunTrack.x}
+              translateY={sunTrack.y}
+              style={{ position: 'absolute', left: -clipInset, top: -clipInset, width: emblem, height: emblem }}
             >
-              <Reanimated.Image
-                source={IMG.glow}
-                onLoad={onLayerLoaded('glow')}
-                onError={onLayerLoaded('glow')}
-                style={[emblemFill, glowStyle]}
-              />
+              {/* The glow keeps its size; only its brightness follows the sun's
+                  height (80% near the horizon to 100% high up), relative to home. */}
+              <Loop {...loopTiming} opacity={GLOW_OPACITY} style={emblemFill}>
+                <Image source={IMG.glow} onLoad={onLayerLoaded('glow')} onError={onLayerLoaded('glow')} style={emblemFill} />
+              </Loop>
               <Image source={IMG.core} onLoad={onLayerLoaded('core')} onError={onLayerLoaded('core')} style={emblemFill} />
-            </Reanimated.View>
+            </Loop>
           </View>
           <Image source={IMG.front} onLoad={onLayerLoaded('front')} onError={onLayerLoaded('front')} style={emblemFill} />
           {/* Light on the mountains follows the sun; all four are clear at home. */}
-          <Reanimated.Image source={IMG.lightL} onLoad={onLayerLoaded('lightL')} onError={onLayerLoaded('lightL')} style={[emblemFill, lightLStyle]} />
-          <Reanimated.Image source={IMG.shadeL} onLoad={onLayerLoaded('shadeL')} onError={onLayerLoaded('shadeL')} style={[emblemFill, shadeLStyle]} />
-          <Reanimated.Image source={IMG.shadeR} onLoad={onLayerLoaded('shadeR')} onError={onLayerLoaded('shadeR')} style={[emblemFill, shadeRStyle]} />
-          <Reanimated.Image source={IMG.glowR} onLoad={onLayerLoaded('glowR')} onError={onLayerLoaded('glowR')} style={[emblemFill, glowRStyle]} />
+          {LIGHT_LAYERS.map(({ key, source }, i) => (
+            <Loop key={key} {...loopTiming} opacity={OVERLAY_OPACITY[i]} style={[emblemFill, { opacity: 0 }]}>
+              <Image source={source} onLoad={onLayerLoaded(key)} onError={onLayerLoaded(key)} style={emblemFill} />
+            </Loop>
+          ))}
           {/* The snow cap, meadow and river sit above the light, as in the icon. */}
           <Image source={IMG.top} onLoad={onLayerLoaded('top')} onError={onLayerLoaded('top')} style={emblemFill} />
         </Animated.View>
