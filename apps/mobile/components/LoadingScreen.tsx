@@ -7,12 +7,10 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import Reanimated, {
   cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, Mask, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import LAYOUT from '../assets/splash/layout.json';
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 export function CompassSpinner({ size = 44, dark = false }: { size?: number; dark?: boolean }) {
   const rotation = useRef(new Animated.Value(0)).current;
@@ -117,6 +115,13 @@ const HANDOFF_TIMEOUT_MS = 3000;
 // Emblem geometry, as fractions of the emblem's size (the design's 0–100 box).
 const CLIP_R = 0.346;          // the sun is clipped to this circle, inside the ring
 
+// The exit's hole is a ring (a circle with a border thick enough to cover the
+// screen) scaled up on the native driver, so it runs on the GPU with JS busy
+// starting the app. It starts with a hole this fraction of its final size,
+// which the first frame of the ease-out passes anyway; a cover hides it until
+// then.
+const RING_SCALE = 24;
+
 // Builds an interpolation from a curve over one loop, sampled finely enough
 // that the steps don't show. The status loop is a single linear timing, so it
 // runs entirely on the native driver while JS is busy starting the app.
@@ -164,6 +169,14 @@ const SUN_LOOP_MS = 3200;
 const T_HOLD = 300 / SUN_LOOP_MS;
 const T_SET = 1300 / SUN_LOOP_MS;
 const T_GONE = 1700 / SUN_LOOP_MS;
+// The sun starts at the handoff, partway into its hold, so it rises as soon as
+// the native launch screen has faded rather than a whole hold later. `sun`
+// runs 0→1 each loop and the styles read it shifted by this much.
+const SUN_START = Math.max(0, T_HOLD - LAUNCH_FADE_MS / SUN_LOOP_MS);
+const sunPhase = (v: number) => {
+  'worklet';
+  return (v + SUN_START) % 1;
+};
 
 function sunAngle(t: number) {
   'worklet';
@@ -253,16 +266,19 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
   const emblemScale = useRef(new Animated.Value(1)).current;
   const emblemOpacity = useRef(new Animated.Value(1)).current;
   const fade = useRef(new Animated.Value(1)).current;
-  const holeRadius = useRef(new Animated.Value(0)).current;
+  const hole = useRef(new Animated.Value(0)).current;
 
   const loaded = useRef(new Set<string>()).current;
   const handoffStarted = useRef(false);
   const [showing, setShowing] = useState(false); // the native launch screen has faded out
   const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotionRef = useRef(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((on) => { reduceMotionRef.current = on; setReduceMotion(on); })
+      .catch(() => {});
   }, []);
 
   // Hand off from the native launch screen once every layer has drawn.
@@ -271,6 +287,12 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     handoffStarted.current = true;
     const ready = loaded.size >= IMAGE_COUNT;
     if (!ready) setDone(true);
+    // The sun starts here, on the UI thread, instead of after a JS timer and a
+    // re-render: JS is busiest right now, which delayed it. Its first moments
+    // are still, so the native launch screen fades over a still frame.
+    if (ready && !reduceMotionRef.current) {
+      sun.value = withRepeat(withTiming(1, { duration: SUN_LOOP_MS, easing: REasing.linear }), -1, false);
+    }
     SplashScreen.hideAsync()
       .catch(() => {})
       .finally(() => { if (ready) setTimeout(() => setShowing(true), LAUNCH_FADE_MS); });
@@ -284,18 +306,19 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     return () => clearTimeout(timer);
   }, []);
 
-  // The sun starts once the overlay is what's on screen, so the handoff
-  // happens on the still frame. It stops when the overlay unmounts.
+  // Reduce Motion can resolve after the handoff: put the sun back home. The
+  // loop stops when the overlay unmounts.
   useEffect(() => {
-    if (!showing || reduceMotion) return;
-    sun.value = withRepeat(withTiming(1, { duration: SUN_LOOP_MS, easing: REasing.linear }), -1, false);
-    return () => cancelAnimation(sun);
-  }, [showing, reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!reduceMotion) return;
+    cancelAnimation(sun);
+    sun.value = 0;
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => cancelAnimation(sun), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The emblem's size, for turning icon units into points on the UI thread.
   const emblemSize = Math.max(W / SPEC.canvas.w, H / SPEC.canvas.h) * SPEC.emblem.size;
   const sunStyle = useAnimatedStyle(() => {
-    const a = sunAngle(sun.value);
+    const a = sunAngle(sunPhase(sun.value));
     const k = emblemSize / 100;
     return {
       transform: [
@@ -307,14 +330,14 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
   // The glow keeps its size; only its brightness follows the sun's height
   // (80% near the horizon to 100% high up), relative to home.
   const glowStyle = useAnimatedStyle(() => {
-    const a = sunAngle(sun.value);
+    const a = sunAngle(sunPhase(sun.value));
     const y = ARC_Y + ARC_R * Math.sin(a);
     return { opacity: Math.min(1, (0.8 + 0.2 * smooth(sunHeight(y))) / GLOW_HOME) };
   });
-  const lightLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 0) }));
-  const shadeLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 1) }));
-  const shadeRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 2) }));
-  const glowRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sun.value, 3) }));
+  const lightLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 0) }));
+  const shadeLStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 1) }));
+  const shadeRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 2) }));
+  const glowRStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity(sunPhase(sun.value), 3) }));
 
   // Status lines wait, and never start once the exit has begun.
   useEffect(() => {
@@ -343,7 +366,7 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
       Animated.timing(emblemOpacity, { toValue: 0, duration: 600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       Animated.sequence([
         Animated.delay(90),
-        Animated.timing(holeRadius, { toValue: 1, duration: 510, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+        Animated.timing(hole, { toValue: 1, duration: 510, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       ]),
     ]).start(finish);
   }, [visible, showing, reduceMotion]);
@@ -363,6 +386,10 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     Math.hypot(holeX, holeY), Math.hypot(W - holeX, holeY),
     Math.hypot(holeX, H - holeY), Math.hypot(W - holeX, H - holeY),
   ) + 2;
+  // The ring's outer edge reaches past the farthest corner; its hole starts at
+  // 1/RING_SCALE of that and scales out past it.
+  const ringR = holeMax;
+  const ringHole = holeMax / RING_SCALE;
   const clipInset = emblem * (0.5 - CLIP_R);
   // Explicit sizes: a bundled image otherwise keeps its own pixel size, which
   // would win over absoluteFill.
@@ -377,20 +404,27 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
       <MaskedView
         style={StyleSheet.absoluteFill}
         maskElement={
-          <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
-            <Defs>
-              <Mask id="splashReveal" maskUnits="userSpaceOnUse">
-                <Rect x={0} y={0} width={W} height={H} fill="#fff" />
-                <AnimatedCircle
-                  cx={holeX}
-                  cy={holeY}
-                  r={holeRadius.interpolate({ inputRange: [0, 1], outputRange: [0, holeMax] })}
-                  fill="#000"
-                />
-              </Mask>
-            </Defs>
-            <Rect x={0} y={0} width={W} height={H} fill="#fff" mask="url(#splashReveal)" />
-          </Svg>
+          <View collapsable={false} style={StyleSheet.absoluteFill}>
+            {/* Covers the ring's starting hole until the exit begins. */}
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.maskFill,
+                { opacity: hole.interpolate({ inputRange: [0, 0.001], outputRange: [1, 0], extrapolate: 'clamp' }) },
+              ]}
+            />
+            {/* Uniform border + overflow hidden is drawn by Core Animation, not
+                as a bitmap, so it stays sharp and cheap at any scale. */}
+            <Animated.View
+              style={{
+                position: 'absolute',
+                left: holeX - ringR, top: holeY - ringR, width: ringR * 2, height: ringR * 2,
+                borderRadius: ringR, borderWidth: ringR - ringHole, borderColor: '#000',
+                overflow: 'hidden',
+                transform: [{ scale: hole.interpolate({ inputRange: [0, 1], outputRange: [1, RING_SCALE] }) }],
+              }}
+            />
+          </View>
         }
       >
         <Image
@@ -476,6 +510,9 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  maskFill: {
+    backgroundColor: '#000',
+  },
   status: {
     position: 'absolute',
     left: 0,
