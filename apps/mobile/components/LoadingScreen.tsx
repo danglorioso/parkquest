@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
 import Reanimated, {
-  cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
+  cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import * as SplashScreen from 'expo-splash-screen';
@@ -169,9 +169,10 @@ const SUN_LOOP_MS = 3200;
 const T_HOLD = 300 / SUN_LOOP_MS;
 const T_SET = 1300 / SUN_LOOP_MS;
 const T_GONE = 1700 / SUN_LOOP_MS;
-// The sun starts at the handoff, partway into its hold, so it rises as soon as
+// The sun starts at the handoff, partway into its hold, so it sets as soon as
 // the native launch screen has faded rather than a whole hold later. `sun`
-// runs 0→1 each loop and the styles read it shifted by this much.
+// runs once from 0 to 1 - SUN_START (back home) and the styles read it shifted
+// by this much.
 const SUN_START = Math.max(0, T_HOLD - LAUNCH_FADE_MS / SUN_LOOP_MS);
 const sunPhase = (v: number) => {
   'worklet';
@@ -290,8 +291,11 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     // The sun starts here, on the UI thread, instead of after a JS timer and a
     // re-render: JS is busiest right now, which delayed it. Its first moments
     // are still, so the native launch screen fades over a still frame.
+    // It goes round once and rests at home (Dan, Dec 22): repeating meant a
+    // launch past ~3s showed it rise, stop at home, then set again just as the
+    // app opened. Slower launches still have the status lines.
     if (ready && !reduceMotionRef.current) {
-      sun.value = withRepeat(withTiming(1, { duration: SUN_LOOP_MS, easing: REasing.linear }), -1, false);
+      sun.value = withTiming(1 - SUN_START, { duration: (1 - SUN_START) * SUN_LOOP_MS, easing: REasing.linear });
     }
     SplashScreen.hideAsync()
       .catch(() => {})
@@ -306,8 +310,7 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
     return () => clearTimeout(timer);
   }, []);
 
-  // Reduce Motion can resolve after the handoff: put the sun back home. The
-  // loop stops when the overlay unmounts.
+  // Reduce Motion can resolve after the handoff: put the sun back home.
   useEffect(() => {
     if (!reduceMotion) return;
     cancelAnimation(sun);
