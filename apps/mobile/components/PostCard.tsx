@@ -367,14 +367,7 @@ export function ReportSheet({
 
 // ── PhotoCarousel ─────────────────────────────────────────────────────────────
 
-const SCREEN_W = Dimensions.get('window').width;
 const SCREEN_H = Dimensions.get('window').height;
-// Fallback only, used for the first frame before onLayout reports the real
-// width — the actual paging math below always uses the measured width, since
-// this card-minus-margins guess drifts from the true value (border width,
-// different padding in different screens the carousel is embedded in) just
-// enough to leave a sliver of the next/prev photo visible after a swipe.
-const CARD_W_FALLBACK = SCREEN_W - 32;
 
 const CAROUSEL_CHROME_FADE_DELAY = 1200;
 
@@ -386,7 +379,12 @@ function PhotoCarousel({ photos, parkCode, route }: {
   const [activeIdx, setActiveIdx] = useState(0);
   // Measured from the carousel's own layout rather than assumed from screen
   // width — square, so this doubles as both the paging width and photo height.
-  const [boxW, setBoxW] = useState(CARD_W_FALLBACK);
+  // The box is square from its first frame (aspectRatio below), and the slides
+  // wait for this: a guessed first width (the screen minus 32) was wider than
+  // the card's inset, so every photo post drew too tall and then shrank as it
+  // loaded (Dan, Dec 22), and on iPad's two columns by nearly half.
+  const [boxW, setBoxW] = useState<number | null>(null);
+  const w = boxW ?? 0;
   // Disables the pager mid-pinch so a two-finger zoom can't also drag the
   // carousel to the next photo underneath it.
   const [zooming, setZooming] = useState(false);
@@ -416,12 +414,16 @@ function PhotoCarousel({ photos, parkCode, route }: {
 
   const goTo = (k: number) => {
     const next = Math.max(0, Math.min(n - 1, k));
-    scrollRef.current?.scrollTo({ x: next * boxW, animated: true });
+    scrollRef.current?.scrollTo({ x: next * w, animated: true });
     setActiveIdx(next);
   };
 
   return (
-    <View onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
+    <View
+      style={{ aspectRatio: 1, backgroundColor: fallbackColor }}
+      onLayout={e => setBoxW(e.nativeEvent.layout.width)}
+    >
+      {boxW != null && (<>
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -431,20 +433,20 @@ function PhotoCarousel({ photos, parkCode, route }: {
         onScrollBeginDrag={showChromeBriefly}
         onScroll={e => {
           const x = e.nativeEvent.contentOffset.x;
-          const next = Math.max(0, Math.min(n - 1, Math.round(x / boxW)));
+          const next = Math.max(0, Math.min(n - 1, Math.round(x / w)));
           setActiveIdx(prev => (prev === next ? prev : next));
         }}
         scrollEventThrottle={16}
         onMomentumScrollEnd={e => {
           const x = e.nativeEvent.contentOffset.x;
-          setActiveIdx(Math.round(x / boxW));
+          setActiveIdx(Math.round(x / w));
         }}
       >
         {photos.map((src, k) => (
           <PinchZoomPhoto
             key={k}
             uri={src || null}
-            size={boxW}
+            size={w}
             fallbackColor={fallbackColor}
             onPress={() => openImageLightbox({
               images: photos.filter(Boolean).map(url => ({ url })),
@@ -452,13 +454,13 @@ function PhotoCarousel({ photos, parkCode, route }: {
               loop: false,
               onClose: finalIndex => {
                 setActiveIdx(finalIndex);
-                scrollRef.current?.scrollTo({ x: finalIndex * boxW, animated: false });
+                scrollRef.current?.scrollTo({ x: finalIndex * w, animated: false });
               },
             })}
             onZoomChange={setZooming}
           />
         ))}
-        {route && <View style={{ width: boxW, height: boxW }}>{route(boxW)}</View>}
+        {route && <View style={{ width: w, height: w }}>{route(w)}</View>}
       </ScrollView>
 
       {/* Counter badge — fades after a few seconds of inactivity */}
@@ -514,7 +516,7 @@ function PhotoCarousel({ photos, parkCode, route }: {
           ))}
         </View>
       )}
-
+      </>)}
     </View>
   );
 }
