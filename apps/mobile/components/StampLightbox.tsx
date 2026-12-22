@@ -172,9 +172,9 @@ export function StampLightbox({
 
   useEffect(() => {
     if (reduce === null || !stampReady) return;
-    // Opening one you don't have shakes it once, after the card has slid
-    // in (Dan, Dec 18). Tapping it shakes it again.
-    const nudge = unearned ? setTimeout(shakeStamp, 350) : undefined;
+    // Opening one you don't have shakes it once, as the card settles (Dan,
+    // Dec 18; a bit sooner, Dec 22). Tapping it shakes it again.
+    const nudge = unearned ? setTimeout(shakeStamp, 200) : undefined;
     if (reduce) {
       press.setValue(1);
       return () => clearTimeout(nudge);
