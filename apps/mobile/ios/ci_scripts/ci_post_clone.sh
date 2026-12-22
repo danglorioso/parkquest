@@ -67,6 +67,27 @@ case "$EXPO_PUBLIC_SENTRY_DSN" in
     ;;
 esac
 
+# The debug-symbol and source-map uploads run with SENTRY_ALLOW_FAILURE, so a
+# bad setting only shows up as "organization not found" deep in the archive
+# log, and the build log never shows env values. Print what the build sees,
+# never the token itself: an organization token's middle part is a base64
+# JSON payload naming its organization, so print that name.
+SENTRY_TOKEN_KIND=missing
+case "${SENTRY_AUTH_TOKEN:-}" in
+  "") ;;
+  sntrys_*)
+    SENTRY_TOKEN_PAYLOAD=$(printf '%s' "$SENTRY_AUTH_TOKEN" | cut -d_ -f2)
+    while [ $(( ${#SENTRY_TOKEN_PAYLOAD} % 4 )) -ne 0 ]; do SENTRY_TOKEN_PAYLOAD="$SENTRY_TOKEN_PAYLOAD="; done
+    SENTRY_TOKEN_ORG=$(printf '%s' "$SENTRY_TOKEN_PAYLOAD" | base64 -D 2>/dev/null | sed -n 's/.*"org": *"\([^"]*\)".*/\1/p')
+    SENTRY_TOKEN_KIND="organization token for '${SENTRY_TOKEN_ORG:-unreadable}'"
+    unset SENTRY_TOKEN_PAYLOAD SENTRY_TOKEN_ORG
+    ;;
+  sntryu_*) SENTRY_TOKEN_KIND="personal token" ;;
+  *) SENTRY_TOKEN_KIND="older-style token" ;;
+esac
+echo "==> Sentry uploads: SENTRY_ORG='${SENTRY_ORG:-}' SENTRY_PROJECT='${SENTRY_PROJECT:-}' token: $SENTRY_TOKEN_KIND"
+unset SENTRY_TOKEN_KIND
+
 # Builds use the production API. The v2.1 redesign's TestFlight workflow sets
 # EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
 # branch may use it, so the variable can't end up in another workflow's builds.
