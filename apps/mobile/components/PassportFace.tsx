@@ -76,7 +76,10 @@ const AVATAR = 60;
 const SHARE = 34;
 const TICKS = 64;
 // Stat columns, as in the design (National Parks needs room for "/64").
-const STAT_FLEX = [1.25, 1, 0.7];
+// Your own passport adds Friends as a fourth (Dan, Dec 23).
+const STAT_FLEX_3 = [1.25, 1, 0.7];
+const STAT_FLEX_4 = [1.25, 0.95, 0.75, 0.75];
+const statFlex = (count: number) => (count >= 4 ? STAT_FLEX_4 : STAT_FLEX_3);
 const STAT_GAP = 6;
 
 // The share button's top, just under the band and its rule (Dan, Dec 23:
@@ -104,12 +107,14 @@ export interface PassportStatsRect {
   height: number;
 }
 
-/** Per-stat hit boxes (in stats order) inside the stats row's rect. */
-export function passportStatHitRects(rect: PassportStatsRect) {
-  const units = STAT_FLEX.reduce((a, b) => a + b, 0);
-  const free = rect.width - STAT_GAP * (STAT_FLEX.length - 1);
+/** Per-stat hit boxes (in stats order) inside the stats row's rect, for a
+    face showing `count` stats. */
+export function passportStatHitRects(rect: PassportStatsRect, count = 3) {
+  const flex = statFlex(count);
+  const units = flex.reduce((a, b) => a + b, 0);
+  const free = rect.width - STAT_GAP * (flex.length - 1);
   let left = rect.x;
-  return STAT_FLEX.map((f) => {
+  return flex.map((f) => {
     const width = (free * f) / units;
     const box = { left, top: rect.y, width, height: rect.height };
     left += width + STAT_GAP;
@@ -138,7 +143,7 @@ export interface PassportFaceProps {
   username: string | null;
   /** The band's line, e.g. "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ …". */
   microprint: string;
-  /** Exactly 3: National Parks, Park Areas, Badges. */
+  /** National Parks, Park Areas, Badges, and on your own passport Friends. */
   stats: PassportFaceStat[];
   /** National parks stamped, out of 64 ticks. */
   ticksFilled: number;
@@ -479,9 +484,20 @@ export function PassportFace({
           onLayout={onStatsLayout || onPartsLayout ? reportAll : undefined}
         >
           {stats.map((s, i) => {
+            const flex = statFlex(stats.length)[i];
             const body = (
               <>
-                <Text ref={r => { labelRefs.current[i] = r; }} style={st.statLabel} numberOfLines={1}>{s.label}</Text>
+                {/* Four stats: a little smaller and less tracked so National
+                    Parks fits, and shrinks a touch more on narrow phones. */}
+                <Text
+                  ref={r => { labelRefs.current[i] = r; }}
+                  style={[st.statLabel, stats.length >= 4 && st.statLabel4]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={stats.length >= 4}
+                  minimumFontScale={0.85}
+                >
+                  {s.label}
+                </Text>
                 <View ref={r => { valueRefs.current[i] = r; }} collapsable={false} style={st.statValueRow}>
                   <FoilText style={st.statValue}>{s.value}</FoilText>
                   {s.of ? (
@@ -494,11 +510,11 @@ export function PassportFace({
               </>
             );
             return s.onPress ? (
-              <TouchableOpacity key={s.label} style={[st.stat, { flex: STAT_FLEX[i] }]} onPress={s.onPress} activeOpacity={0.6}>
+              <TouchableOpacity key={s.label} style={[st.stat, { flex }]} onPress={s.onPress} activeOpacity={0.6}>
                 {body}
               </TouchableOpacity>
             ) : (
-              <View key={s.label} style={[st.stat, { flex: STAT_FLEX[i] }]}>{body}</View>
+              <View key={s.label} style={[st.stat, { flex }]}>{body}</View>
             );
           })}
         </View>
@@ -554,6 +570,7 @@ const st = StyleSheet.create({
   stats: { flexDirection: 'row', gap: STAT_GAP },
   stat: { gap: 2 },
   statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
+  statLabel4: { fontSize: 9, letterSpacing: 1 },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statValue: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6, color: '#000' },
   // "/64": smaller and muted, with the same thin gap on both sides of the slash.

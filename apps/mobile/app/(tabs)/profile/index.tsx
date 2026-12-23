@@ -141,7 +141,7 @@ function PassportSkeleton({ width, onLayout }: { width: number; onLayout: (h: nu
           </View>
         </View>
         <View style={styles.skelStatsRow}>
-          {[1.25, 1, 0.7].map((flex, i) => (
+          {[1.25, 0.95, 0.75, 0.75].map((flex, i) => (
             <View key={i} style={{ flex }}>
               <Bar w={50} h={9} />
               <Bar w={34} h={24} mt={4} />
@@ -848,7 +848,7 @@ export default function ProfileScreen() {
               of the hole target above, so they win the touch. Stats with no
               link of their own get no target: the tap falls through to the
               hole and opens the passport, same as tapping anywhere else. */}
-          {statsRect && passportStatHitRects(statsRect).map((r, i) => {
+          {statsRect && passportStatHitRects(statsRect, 4).map((r, i) => {
             const href = PASSPORT_STAT_LINKS[i];
             if (!href) return null;
             return (

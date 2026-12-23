@@ -183,6 +183,7 @@ export function PassportOpenStats({
     label0: refFor('label0'), value0: refFor('value0'),
     label1: refFor('label1'), value1: refFor('value1'),
     label2: refFor('label2'), value2: refFor('value2'),
+    label3: refFor('label3'), value3: refFor('value3'),
     ticks: refFor('ticks'), mrz: refFor('mrz'),
   }), [refFor]);
   const [open, setOpen] = useState<Record<string, Rect>>({});
@@ -245,12 +246,12 @@ export function PassportOpenStats({
         </View>
 
         <View style={[st.row, st.rowMid]} pointerEvents="box-none">
-          {[1, 2].map(i => stats[i] ? (
+          {[1, 2, 3].map(i => stats[i] ? (
             <Tap key={stats[i].label} onPress={stats[i].onPress} style={st.cell}>
-              <Mover progress={progress} from={label(i)} to={open[`label${i}`]} nodeRef={i === 1 ? refs.label1 : refs.label2}>
+              <Mover progress={progress} from={label(i)} to={open[`label${i}`]} nodeRef={[refs.label1, refs.label1, refs.label2, refs.label3][i]}>
                 <Text style={[st.label, st.labelMid]} numberOfLines={1}>{stats[i].label}</Text>
               </Mover>
-              <Mover progress={progress} from={value(i)} to={open[`value${i}`]} nodeRef={i === 1 ? refs.value1 : refs.value2}>
+              <Mover progress={progress} from={value(i)} to={open[`value${i}`]} nodeRef={[refs.value1, refs.value1, refs.value2, refs.value3][i]}>
                 <View style={st.valueRow}>
                   <FoilText style={st.valueMid}>{stats[i].value}</FoilText>
                 </View>
@@ -259,11 +260,12 @@ export function PassportOpenStats({
           ) : null)}
         </View>
 
-        {/* Days in parks takes the left half, Visits and States share the
-            right, so the columns line up with the row above. */}
+        {/* The columns line up with the row above: with Friends there it
+            has three, and so does this one (Days in parks, Visits, States);
+            without it, Days takes the left half and the others share the right. */}
         <Arrive progress={progress} style={[st.row, st.rowSmall]}>
           {small.map((f, i) => (
-            <Tap key={f.label} onPress={f.onPress} style={i === 0 ? st.cell : st.quarter}>
+            <Tap key={f.label} onPress={f.onPress} style={i === 0 || stats.length >= 4 ? st.cell : st.quarter}>
               <Text style={[st.label, st.labelSmall]} numberOfLines={1}>{f.label}</Text>
               <View style={st.valueRow}>
                 <FoilText style={st.valueSmall}>{f.value}</FoilText>

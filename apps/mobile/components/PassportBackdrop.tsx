@@ -219,7 +219,7 @@ export interface PassportBackdropProps {
     targets land on the same places. */
 // The card's three stats, in order: National Parks, Park Areas, Badges.
 export const PASSPORT_STAT_LINKS: readonly (string | null)[] = [
-  '/profile/journal', '/profile/journal', '/profile/badges',
+  '/profile/journal', '/profile/journal', '/profile/badges', '/profile/friends',
 ];
 
 /** The compact bar's own stat row — independent from PassportFace's grid,
@@ -238,7 +238,7 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
     { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: parksLoaded ? String(stats.parksTotal || 64) : undefined, href: PASSPORT_STAT_LINKS[0] },
     { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
-    { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
+    { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: PASSPORT_STAT_LINKS[3] },
   ];
   return (
     <View style={st.compactStatsRow}>
@@ -509,6 +509,9 @@ export function PassportBackdrop({
     { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || 64) },
     { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–' },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–' },
+    // Friends on the face too, so your friends list is a tap from the top
+    // of the You page (Dan, Dec 23).
+    { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–' },
   ].map((item, i) => {
     const href = PASSPORT_STAT_LINKS[i];
     return href ? { ...item, onPress: () => go(href) } : item;
