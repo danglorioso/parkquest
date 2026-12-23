@@ -1,11 +1,12 @@
 import type { DatePrecision } from '@parkquest/types';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { GlassButton } from '@/components/GlassButton';
-import { VisitDetails, type VisitStatsInput } from '@/components/VisitStats';
+import { VisitChips, VisitStatsStrip, hasVisitChips, type VisitStatsInput } from '@/components/VisitStats';
+import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { dayCount, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
@@ -78,14 +79,21 @@ export interface JournalEntry {
 // ── Skeleton card ─────────────────────────────────────────────────────────────
 
 export function JournalSkeletonCard() {
+  // Same shape as the post-style list card: header lines, picture, strip.
+  const bar = (h: number, w: `${number}%`) => (
+    <View style={{ height: h, width: w, backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
+  );
   return (
-    <View style={[styles.card, { overflow: 'hidden' }]}>
-      <View style={{ width: 128, backgroundColor: C.surfaceAlt }} />
-      <View style={{ flex: 1, padding: 12, gap: 8 }}>
-        <View style={{ height: 9, width: '50%', backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
-        <View style={{ height: 14, width: '80%', backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
-        <View style={{ height: 11, width: '60%', backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
-        <View style={{ height: 11, width: '40%', backgroundColor: C.surfaceAlt, borderRadius: 4 }} />
+    <View style={styles.postCard}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, gap: 8 }}>
+        {bar(16, '55%')}
+        {bar(11, '40%')}
+      </View>
+      <View style={[styles.postPhoto, { backgroundColor: C.surfaceAlt }]} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 16 }}>
+        {bar(14, '20%')}
+        {bar(14, '20%')}
+        {bar(14, '20%')}
       </View>
     </View>
   );
@@ -112,89 +120,65 @@ function Stars({ value, size = 11 }: { value: number; size?: number }) {
 export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
 }) {
-  const T = useColors();
-  // No user photo? Fall back to the park's own stock image rather than a
-  // flat color block — still gives the card something to show.
-  const cover  = entry.cover_photo ?? entry.photos?.[0] ?? npsImage(entry.park_image_url) ?? null;
-  const days   = dayCount(entry.visited_date, entry.end_date);
+  // The v2.1 redesign's journal entry (Dan, Dec 23): laid out like your own
+  // post (PostCard), with the park's stamp watermark, the park and dates as
+  // the header, the picture, the stats strip, and the chips, but none of a
+  // post's likes, comments, or sharing. The whole card opens the entry.
+  const isDark = useColorScheme() === 'dark';
+  const photos = entry.photos ?? [];
+  const cover = entry.cover_photo ?? photos[0] ?? npsImage(entry.park_image_url) ?? null;
+  const ownPhoto = !!(entry.cover_photo ?? photos[0]);
+  const days = dayCount(entry.visited_date, entry.end_date);
   const visKey = (entry.visibility ?? 'private').toLowerCase();
-  const visColor = visKey === 'public' ? C.visited : visKey === 'friends' ? T.primary : C.inkMute;
-  const visIcon  = visKey === 'public'
-    ? 'globe-outline' : visKey === 'friends'
-    ? 'people-outline' : 'lock-closed-outline';
-  // One plain sentence of context (weather/activities/who was there) — not
-  // a stat strip, just enough to jog the memory of what the trip was like.
-  const visitStats: VisitStatsInput = {
+  const visIcon = visKey === 'public' ? 'globe-outline' : visKey === 'friends' ? 'people-outline' : 'lock-closed-outline';
+  const visLabel = visKey === 'public' ? 'Public' : visKey === 'friends' ? 'Friends' : 'Only you';
+  const when = entry.visited_date ? fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision) : null;
+  // The date is in the header, so the strip carries how it went.
+  const strip: VisitStatsInput = {
+    visit_rating: entry.rating,
+    visit_crowd: entry.crowd,
+    visit_difficulty: entry.difficulty,
+  };
+  const chips: VisitStatsInput = {
     visit_weather: entry.weather_conditions,
     visit_activities: entry.activities,
     visit_companion_count: entry.companions?.length ?? null,
     visit_would_return: entry.would_return,
   };
+  const hasStrip = !!(entry.rating || entry.crowd || entry.difficulty);
+  const hasChips = hasVisitChips(chips);
+  const story = entry.notes?.trim() || entry.highlight?.trim() || null;
 
   return (
-    <View>
-      <TouchableOpacity onPress={onPress} style={styles.card} activeOpacity={0.78}>
-        {/* Thumbnail — wide enough that the photo actually reads at a glance */}
-        <View style={[styles.thumb, { backgroundColor: parkColor(entry.park_code) }]}>
-          {cover && (
-            <Image
-              source={{ uri: cover }}
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
-          )}
-          {(entry.photos?.length ?? 0) > 1 && (
-            <View style={styles.photoCountBadge}>
-              <Ionicons name="images-outline" size={9} color={C.onPrimary} />
-              <Text style={{ color: C.onPrimary, fontSize: 13, fontWeight: '600' }}>{entry.photos!.length}</Text>
-            </View>
-          )}
-        </View>
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.postCard}>
+      {/* The park's stamp, big and faint in the top-right corner, as on posts. */}
+      <View style={[styles.watermark, { opacity: isDark ? 0.18 : 0.12 }]} pointerEvents="none">
+        <ParkStamp
+          parkCode={entry.park_code}
+          name={entry.park_name ?? ''}
+          states={entry.states ?? ''}
+          colorIdx={stampSeed(entry.park_code)}
+          size={160}
+          rotated={false}
+          inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
+          idSuffix={`-jwm-${entry.id}`}
+        />
+      </View>
 
-        {/* Content — matches web's padding: 12px 14px 12px 13px */}
-        <View style={styles.cardContent}>
-          {/* Park name kicker — full name, not truncated, since it's the
-              one thing this card exists to tell you. Plain text with no pin:
-              a tap here opens the entry like the rest of the card (Dan, Dec
-              23: as a park link it took most of the card's tap area). */}
-          <Text style={[styles.parkKicker, { color: T.primary, paddingRight: 26 }]}>
-            {(entry.park_name ?? entry.park_code).toUpperCase()}
-          </Text>
-
-          {/* Title — the date row below already covers the date, so skip
-              this line entirely rather than falling back to it and
-              printing the same date twice */}
-          {entry.title ? (
-            <Text style={styles.entryTitle} numberOfLines={1}>{entry.title}</Text>
-          ) : null}
-
-          {/* Date range + duration badge */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.entryDate}>{fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision)}</Text>
-            {days > 1 && (
-              <View style={styles.daysBadge}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: T.accent }}>{days}D</Text>
-              </View>
-            )}
+      {/* Where and when, with the menu at the row's end. */}
+      <View style={styles.postHeader}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.postPark} numberOfLines={2}>{entry.park_name ?? entry.park_code.toUpperCase()}</Text>
+          <View style={styles.postMetaRow}>
+            <Text style={styles.postMeta} numberOfLines={1}>
+              {when ?? 'No date'}
+              {days > 1 ? ` · ${days} days` : ''}
+              {' ·'}
+            </Text>
+            <Ionicons name={visIcon as any} size={11} color={C.inkMute} style={{ opacity: 0.75 }} />
+            <Text style={styles.postMeta}>{visLabel}</Text>
           </View>
-
-          {/* Stars + visibility — icon only, no label */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-            {entry.rating ? <Stars value={entry.rating} size={11} /> : <View />}
-            <Ionicons name={visIcon as any} size={13} color={visColor} />
-          </View>
-
-          {/* Weather / activities / who was there — one line, memory-jogging
-              context without turning this into a stat strip */}
-          <VisitDetails visit={visitStats} numberOfLines={2} />
         </View>
-      </TouchableOpacity>
-
-      {/* Per-entry quick actions — native menu, matches PostCard's post-level
-          "..." — top-right of the card itself (over the plain content
-          surface), not floating over the thumbnail image. */}
-      <View style={styles.entryMenuWrap}>
         <MenuView
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === 'edit') onEdit();
@@ -205,12 +189,42 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <GlassButton style={styles.entryMenuBtn} hitSlop={8} radius={12} fallbackColor={colorStr(C.surface)}>
-            <Ionicons name="ellipsis-horizontal" size={13} color={C.inkMute} />
-          </GlassButton>
+          <TouchableOpacity hitSlop={8} style={styles.postMenuBtn} accessibilityLabel="Entry options">
+            <Ionicons name="ellipsis-horizontal" size={18} color={C.inkSoft} />
+          </TouchableOpacity>
         </MenuView>
       </View>
-    </View>
+
+      {entry.title || story ? (
+        <View style={styles.postStory}>
+          {entry.title ? <Text style={styles.postTitle} numberOfLines={2}>{entry.title}</Text> : null}
+          {story ? <Text style={styles.postNotes} numberOfLines={3}>{story}</Text> : null}
+        </View>
+      ) : null}
+
+      {/* Your photo, or a shorter banner of the park's own picture for a
+          trip without one (the same 180pt as a post's park banner). */}
+      <View style={[styles.postPhoto, !ownPhoto && styles.postPhotoPark, { backgroundColor: parkColor(entry.park_code) }]}>
+        {cover ? (
+          <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+        ) : null}
+        {photos.length > 1 ? (
+          <View style={styles.photoCountBadge}>
+            <Ionicons name="images-outline" size={11} color={C.onPrimary} />
+            <Text style={{ color: C.onPrimary, fontSize: 12.5, fontWeight: '600' }}>{photos.length}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {hasStrip ? <View style={styles.postStrip}><VisitStatsStrip visit={strip} /></View> : null}
+      {hasStrip && hasChips ? <View style={styles.postDivider} /> : null}
+      {hasChips ? (
+        <View style={[styles.postChips, !hasStrip && { paddingTop: 14 }]}>
+          <VisitChips visit={chips} inset={16} />
+        </View>
+      ) : null}
+      {!hasStrip && !hasChips ? <View style={{ height: 16 }} /> : null}
+    </TouchableOpacity>
   );
 }
 
@@ -295,6 +309,25 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  // The list card, laid out like a post (PostCard's card, header and strip).
+  postCard: {
+    backgroundColor: C.surface, borderRadius: 22,
+    borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
+  },
+  watermark: { position: 'absolute', top: -30, right: -36, transform: [{ rotate: '-14deg' }] },
+  postHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12 },
+  postPark: { fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, lineHeight: 22 },
+  postMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  postMeta: { fontSize: 13, lineHeight: 17, color: C.inkMute, flexShrink: 1 },
+  postMenuBtn: { width: 30, height: 30, marginTop: -4, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
+  postStory: { paddingHorizontal: 16, paddingBottom: 12, gap: 4 },
+  postTitle: { fontSize: 15, fontWeight: '700', color: C.ink, lineHeight: 20 },
+  postNotes: { fontSize: 14.5, color: C.inkSoft, lineHeight: 21 },
+  postPhoto: { marginHorizontal: 16, borderRadius: 16, overflow: 'hidden', aspectRatio: 4 / 3 },
+  postPhotoPark: { aspectRatio: undefined, height: 180 },
+  postStrip: { paddingHorizontal: 16, paddingVertical: 14 },
+  postDivider: { height: 0.5, marginHorizontal: 16, backgroundColor: C.hairlineSoft },
+  postChips: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
 
   // Card — matches web's EntryCard layout exactly
   card: {

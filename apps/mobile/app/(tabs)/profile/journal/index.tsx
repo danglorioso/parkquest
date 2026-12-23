@@ -236,7 +236,7 @@ export default function JournalScreen() {
               />
             </View>
           ) : (
-            <View style={{ paddingHorizontal: 16, marginBottom: 10 }}>
+            <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
               <JournalEntryCard
                 entry={item}
                 onPress={() => router.push(`/profile/journal/${item.id}` as never)}

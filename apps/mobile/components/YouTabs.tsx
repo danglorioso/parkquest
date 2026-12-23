@@ -217,7 +217,7 @@ export function YouTabs({
               action={{ label: 'Log a visit', onPress: () => router.push('/(modals)/log-visit' as never) }}
             />
           ) : (
-            <View style={{ gap: 10 }}>
+            <View style={{ gap: 16 }}>
               {entries.slice(0, JOURNAL_PREVIEW).map(e => (
                 <JournalEntryCard
                   key={e.id}
