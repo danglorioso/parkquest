@@ -576,12 +576,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   peopleText: { fontSize: 13, fontWeight: '700', color: C.ink },
-  // Same as the bell's unread badge.
+  // Same as the bell's unread badge (no ring; see NotificationCenter).
   peopleBadge: {
     position: 'absolute', top: -4, right: -4,
     minWidth: 18, height: 18, borderRadius: 9,
     backgroundColor: '#DC2626',
-    borderWidth: 1.5, borderColor: C.bg,
     alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 4,
   },

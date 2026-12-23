@@ -797,11 +797,14 @@ export function NotificationsSheet() {
 }
 
 const makeStyles = (T: Colors) => StyleSheet.create({
+  // A plain red dot, like iOS's own badges. No ring: iOS draws the fill
+  // under a rounded border right to the edge, so a sliver of red showed
+  // outside the page-colored ring and read as a second dot or a shadow
+  // (Dan, Dec 23); the ring didn't match the glass behind the bell either.
   badge: {
     position: 'absolute', top: 0, right: 0,
     minWidth: 18, height: 18, borderRadius: 9,
     backgroundColor: '#DC2626',
-    borderWidth: 1.5, borderColor: C.bg,
     alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 4,
   },
