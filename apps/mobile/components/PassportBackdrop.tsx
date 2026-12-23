@@ -123,6 +123,8 @@ const CARD_GAP_BELOW = 20;
 // reads as something to pull up. (When the cover's own content is taller,
 // the sheet simply follows it.)
 const SHEET_R = 28;
+// The stitches' height above the sheet's top edge, on the green.
+const STITCH_GAP = 12;
 const SHEET_PEEK = 96;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
@@ -719,6 +721,17 @@ export function PassportBackdrop({
           />
 
           <View style={{ height: CARD_GAP_BELOW }} />
+          {/* The binding's stitches, along the bottom of the green just above
+              the sheet (Dan, Dec 23: on the sheet itself they cut its rounded
+              top off like a separate cap). winW, not 100%: an absolute
+              child's percentage resolves against a padded width. */}
+          <Svg pointerEvents="none" width={winW} height={2} style={[st.stitches, { bottom: SHEET_R + STITCH_GAP }]}>
+            <Line
+              x1="0" y1="1" x2={winW} y2="1"
+              stroke="rgba(232,226,204,0.3)"
+              strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
+            />
+          </Svg>
         </View>
 
         <View
@@ -746,15 +759,6 @@ export function PassportBackdrop({
             colors={isDark ? ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'] : ['rgba(40,30,10,0.13)', 'rgba(40,30,10,0)']}
             style={st.fold}
           />
-          {/* winW, not 100%: an absolute child's percentage resolves against
-              the sheet's padded width, so the row stopped short of the right. */}
-          <Svg pointerEvents="none" width={winW} height={2} style={st.stitches}>
-            <Line
-              x1="0" y1="1" x2={winW} y2="1"
-              stroke={isDark ? 'rgba(232,220,192,0.24)' : 'rgba(58,46,28,0.28)'}
-              strokeWidth={1.2} strokeDasharray="6 5" strokeLinecap="round"
-            />
-          </Svg>
           {/* A chevron down, not a sheet's grabber pill (Dan, Dec 19): it
               says there's more below. Tapping it brings the stats up. */}
           <TouchableOpacity
@@ -886,11 +890,11 @@ const st = StyleSheet.create({
     overflow: 'hidden', backgroundColor: C.bg,
     borderTopLeftRadius: SHEET_R, borderTopRightRadius: SHEET_R, borderCurve: 'continuous',
   },
-  // The glyph sits above the stitches at 22.
-  chevronHit: { position: 'absolute', top: -1, left: 0, right: 0, alignItems: 'center' },
+  // Clear of the sheet's top edge (Dan, Dec 23: at -1 it crowded it).
+  chevronHit: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' },
   fold: { position: 'absolute', top: 0, left: 0, right: 0, height: 22 },
-  // Under the chevron.
-  stitches: { position: 'absolute', top: 22, left: 0 },
+  // On the green, just above the sheet (bottom set inline).
+  stitches: { position: 'absolute', left: 0 },
   pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 38, paddingBottom: 12 },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 46, paddingBottom: 12 },
 });
