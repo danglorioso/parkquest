@@ -261,7 +261,7 @@ export default function LandingScreen() {
   return (
     <View style={styles.screen}>
       <Hero />
-      <View style={[styles.column, { paddingBottom: insets.bottom + 14 }]}>
+      <View style={styles.column}>
         {lastAccount ? (
           <>
             <Text style={styles.title}>Welcome back</Text>
@@ -286,28 +286,37 @@ export default function LandingScreen() {
             <TouchableOpacity onPress={handleNotYou} style={styles.textBtn} activeOpacity={0.6}>
               <Text style={[styles.textBtnLabel, { color: T.primary }]}>Use another account</Text>
             </TouchableOpacity>
-            <TermsLine />
           </>
         ) : (
           <>
-            <View style={{ marginBottom: 2 }}>
-              <Text style={styles.title}>Start your quest.</Text>
-              <Text style={styles.sub}>Free, no ads, and your data stays yours.</Text>
-            </View>
+            <Text style={[styles.title, { marginBottom: 2 }]}>Start your quest.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}
             <OrDivider />
             <AuthButton label="Sign in with email" onPress={() => router.push('/(auth)/login' as never)} />
-            <Text style={styles.createLine}>
-              New to ParkQuest?{' '}
-              <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => router.push('/(auth)/sign-up' as never)}>
-                Create an account
+            {/* The whole row is the target, not just the bold words (Dan,
+                Dec 22). "Create an account", not "Sign up with email": that
+                screen offers Apple and Google too. */}
+            <TouchableOpacity
+              onPress={() => router.push('/(auth)/sign-up' as never)}
+              style={styles.createRow}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel="Create an account"
+            >
+              <Text style={styles.createLine}>
+                New to ParkQuest?{' '}
+                <Text style={{ color: T.primary, fontWeight: '700' }}>Create an account</Text>
               </Text>
-            </Text>
-            <TermsLine />
+            </TouchableOpacity>
           </>
         )}
+      </View>
+      {/* Well clear of the buttons, so a tap meant for the row above can't
+          open the Terms (Dan, Dec 22); low, just over the home indicator. */}
+      <View style={[styles.termsFoot, { paddingBottom: Math.max(insets.bottom - 6, 12) }]}>
+        <TermsLine />
       </View>
     </View>
   );
@@ -322,7 +331,6 @@ const styles = StyleSheet.create({
   heroSub: { fontSize: 16, lineHeight: 22, color: '#FFFBF1', opacity: 0.88, marginTop: 8 },
   column: { paddingTop: 10, paddingHorizontal: 20, gap: 11, width: '100%', maxWidth: 440, alignSelf: 'center' },
   title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7, color: C.ink },
-  sub: { fontSize: 15, color: C.inkSoft, marginTop: 2 },
   accountCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     padding: 12, borderRadius: 18,
@@ -332,6 +340,8 @@ const styles = StyleSheet.create({
   accountSub: { fontSize: 13, color: C.inkMute, marginTop: 1 },
   textBtn: { alignItems: 'center', paddingVertical: 6 },
   textBtnLabel: { fontSize: 15, fontWeight: '700' },
-  createLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft, marginTop: 2 },
+  createRow: { alignItems: 'center', paddingVertical: 8 },
+  createLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft },
+  termsFoot: { marginTop: 40, paddingHorizontal: 20, width: '100%', maxWidth: 440, alignSelf: 'center' },
   terms: { textAlign: 'center', fontSize: 12.5, lineHeight: 18, color: C.inkMute },
 });
