@@ -113,7 +113,6 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
 }) {
   const T = useColors();
-  const router = useRouter();
   // No user photo? Fall back to the park's own stock image rather than a
   // flat color block — still gives the card something to show.
   const cover  = entry.cover_photo ?? entry.photos?.[0] ?? npsImage(entry.park_image_url) ?? null;
@@ -156,18 +155,12 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
         {/* Content — matches web's padding: 12px 14px 12px 13px */}
         <View style={styles.cardContent}>
           {/* Park name kicker — full name, not truncated, since it's the
-              one thing this card exists to tell you. Its own tap target,
-              nested inside the card's, links to the park's profile page. */}
-          <TouchableOpacity
-            onPress={() => router.push(`/park/${entry.park_code}` as never)}
-            activeOpacity={0.6}
-            style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 5, paddingRight: 26 }}
-          >
-            <Ionicons name="location" size={10} color={T.primary} style={{ marginTop: 2 }} />
-            <Text style={[styles.parkKicker, { color: T.primary }]}>
-              {(entry.park_name ?? entry.park_code).toUpperCase()}
-            </Text>
-          </TouchableOpacity>
+              one thing this card exists to tell you. Plain text with no pin:
+              a tap here opens the entry like the rest of the card (Dan, Dec
+              23: as a park link it took most of the card's tap area). */}
+          <Text style={[styles.parkKicker, { color: T.primary, paddingRight: 26 }]}>
+            {(entry.park_name ?? entry.park_code).toUpperCase()}
+          </Text>
 
           {/* Title — the date row below already covers the date, so skip
               this line entirely rather than falling back to it and
