@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
+import { LinearGradient as GradientView } from 'expo-linear-gradient';
 import Svg, {
   Circle, Defs, G, Line, LinearGradient, Path,
   RadialGradient, Rect, Stop, Text as SvgText, TSpan,
@@ -79,6 +80,32 @@ const MOVING_INTENSITY = 0.7;
 // update (UPDATE_MS): 0.95 lingers about 2s, so the colors stay up while you
 // look at them.
 const ENERGY_DECAY = 0.95;
+
+// The passport's colors follow the phone's angle, as real foil does, rather
+// than cycling with every movement (Dan, Dec 23): hold still and the color
+// holds, tilt back and the same color returns. The angle is measured from a
+// resting angle that slowly follows how you hold the phone (BASE_DRIFT per
+// update, about 7s to settle), so a new grip comes back to the resting look.
+// ANGLE_GAIN is hue steps per radian; four steps are the whole rainbow, so
+// it goes round once in about 25 degrees.
+const ANGLE_GAIN = 9;
+const BASE_DRIFT = 0.006;
+// Tilted this far (radians, about 20 degrees) the colors are as bright as
+// ANGLE_LIFT of the way to MOVING_INTENSITY, even holding still.
+const ANGLE_FULL = 0.35;
+const ANGLE_LIFT = 0.6;
+
+// The passport's light band: a soft cream band across the foil that slides
+// as you tilt, like light catching a laminated page. Positions are fractions
+// of the width: where it rests, and how far a radian of tilt moves it.
+const BAND_REST = -0.3;
+const BAND_TRAVEL = 2.4;
+const BAND_W = 0.7;
+const BAND_COLORS = [
+  'rgba(255,248,230,0)', 'rgba(255,248,230,0.07)', 'rgba(255,250,240,0.14)',
+  'rgba(255,248,230,0.07)', 'rgba(255,248,230,0)',
+] as const;
+const BAND_STOPS = [0, 0.3, 0.5, 0.7, 1] as const;
 const hueStops = (offsetDeg: number, vivid = false) =>
   [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
@@ -508,6 +535,10 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   // How lively the passport's shimmer is: raised by tilting, decays when still.
   const energyRef = useRef(0);
   const prevRotRef = useRef<{ beta: number; gamma: number } | null>(null);
+  // The passport's resting angle (see ANGLE_GAIN).
+  const baseRotRef = useRef<{ beta: number; gamma: number } | null>(null);
+  // The light band's offset from center, in px (see BAND_REST).
+  const bandX = useRef(new Animated.Value(0)).current;
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     // Quantized to 16px steps — containers whose height settles a few px
@@ -539,15 +570,35 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         // saturating after one sweep of an absolute range.
         const prev = prevRotRef.current;
         prevRotRef.current = { beta, gamma };
-        if (!prev) return;
+        if (!prev) { baseRotRef.current = { beta, gamma }; return; }
         const db = beta - prev.beta;
         const dg = gamma - prev.gamma;
         // Orientation flips (gamma's sign jump past vertical) read as huge
         // deltas — skip them so the colors don't leap a cycle in one frame.
-        if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) return;
-        // The passport (waveInk) cycles hues three times as fast (Dan, Dec 5
-        // and Dec 23: make it obvious that tilting does something).
-        phaseRef.current += (db + dg) * PHASE_GAIN * (waveInk ? 3 : 1);
+        // The passport's resting angle jumps with them, so its angle doesn't.
+        if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) {
+          if (baseRotRef.current) { baseRotRef.current.beta += db; baseRotRef.current.gamma += dg; }
+          return;
+        }
+        // The passport (waveInk): color from the angle (see ANGLE_GAIN).
+        // Elsewhere the hues cycle with movement, as before.
+        let angleMag = 0;
+        if (waveInk) {
+          const base = baseRotRef.current ?? { beta, gamma };
+          base.beta += (beta - base.beta) * BASE_DRIFT;
+          base.gamma += (gamma - base.gamma) * BASE_DRIFT;
+          baseRotRef.current = base;
+          const ab = beta - base.beta;
+          const ag = gamma - base.gamma;
+          phaseRef.current = REST_PHASE + (ab + ag) * ANGLE_GAIN;
+          angleMag = clamp((Math.abs(ab) + Math.abs(ag)) / ANGLE_FULL, 0, 1);
+          Animated.timing(bandX, {
+            toValue: clamp((ag + ab * 0.6) * BAND_TRAVEL, -1.4, 1.4) * w,
+            duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          }).start();
+        } else {
+          phaseRef.current += (db + dg) * PHASE_GAIN;
+        }
 
         // Shimmer brightness tracks how fast you're tilting right now. On
         // the passport it's far more sensitive, and it lingers: it jumps up
@@ -563,9 +614,10 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         }).start();
 
         // Over the passport's solid gold line work (waveInk), the rainbow
-        // sits faint at rest and brightens strongly while you tilt.
-        // Without waveInk, constant as before.
-        const level = waveInk ? intensity + energy * (MOVING_INTENSITY - intensity) : intensity;
+        // sits faint at rest and brightens strongly while you tilt, or while
+        // you hold it tilted. Without waveInk, constant as before.
+        const lift = Math.max(energy, angleMag * ANGLE_LIFT);
+        const level = waveInk ? intensity + lift * (MOVING_INTENSITY - intensity) : intensity;
         crossfadeWeights(phaseRef.current, N_HUES).forEach((wt, i) => {
           Animated.timing(hueGlows[i], {
             // Twice the update interval on the passport, not three times:
@@ -574,10 +626,10 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           }).start();
         });
       });
-      return () => { sub.remove(); prevRotRef.current = null; };
+      return () => { sub.remove(); prevRotRef.current = null; baseRotRef.current = null; };
     // intensity is a per-mount prop, not reactive state — omitted from deps deliberately
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [size, glow, hueGlows])
+    }, [size, glow, hueGlows, bandX])
   );
 
   const sealCx = seal?.cx, sealCy = seal?.cy, sealR = seal?.r;
@@ -685,7 +737,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   );
 
   return (
-    <View style={StyleSheet.absoluteFillObject} onLayout={staticSize ? undefined : onLayout} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFillObject, waveInk ? { overflow: 'hidden' } : null]} onLayout={staticSize ? undefined : onLayout} pointerEvents="none">
       {size && layers && (
         <>
           {wavesAboveSeal ? staticSvg : waveLines}
@@ -786,6 +838,33 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
               })()}
             </Svg>
           </Animated.View>
+
+          {/* The passport's light band (see BAND_REST): laid out at its
+              resting place, moved only by translateX on the native driver.
+              Still under the passport's text, which comes after this whole
+              component. Not on captured images (staticShimmer). */}
+          {waveInk && !staticShimmer ? (() => {
+            const bandW = w * BAND_W;
+            const bandH = Math.hypot(w, h) * 1.3;
+            return (
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute', width: bandW, height: bandH,
+                  left: w / 2 - bandW / 2 + BAND_REST * w, top: h / 2 - bandH / 2,
+                  transform: [{ translateX: bandX }, { rotate: '-24deg' }],
+                }}
+              >
+                <GradientView
+                  colors={BAND_COLORS}
+                  locations={BAND_STOPS}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            );
+          })() : null}
         </>
       )}
     </View>
