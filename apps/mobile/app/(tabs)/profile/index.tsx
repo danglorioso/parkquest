@@ -525,7 +525,8 @@ export default function ProfileScreen() {
   const mrzLine1 = (() => {
     const parts = mrzNameParts(displayName);
     const surname = (parts[0] ?? 'UNKNOWN').slice(0, 12);
-    const given = (parts.slice(1).join('<') || 'EXPLORER').slice(0, 10);
+    // One-word names leave the given-name field as filler (see lib/passport.ts).
+    const given = parts.slice(1).join('<').slice(0, 10);
     const raw = `P<USA<<${surname}<<${given}`;
     return raw.padEnd(44, '<').slice(0, 44);
   })();

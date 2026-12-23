@@ -70,7 +70,9 @@ export function passportMrz({ name, userId, joinedAt, username, stamped }: {
 }): [string, string] {
   const parts = mrzNameParts(name ?? "Explorer");
   const surname = (parts[0] ?? "UNKNOWN").slice(0, 12);
-  const given = (parts.slice(1).join("<") || "EXPLORER").slice(0, 10);
+  // One-word names leave the given-name field as filler, as a real passport
+  // does (it used to say EXPLORER, which read as placeholder text).
+  const given = parts.slice(1).join("<").slice(0, 10);
   const line1 = `P<USA<<${surname}<<${given}`.padEnd(44, "<").slice(0, 44);
   const uid = userId?.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(-7).padStart(7, "0") ?? "0000000";
   const joined = joinedAt ? new Date(joinedAt).toISOString().slice(2, 10).replace(/-/g, "") : "000000";
