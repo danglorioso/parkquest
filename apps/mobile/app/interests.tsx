@@ -71,10 +71,9 @@ export default function InterestsSheet() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.kicker}>Settings</Text>
-          <Text style={styles.title}>Interests</Text>
-        </View>
+        {/* No "Settings" kicker: the sheet opens from Explore's Edit as
+            well as Settings, so it stands on its own (Dan, Dec 23). */}
+        <Text style={styles.title}>Interests</Text>
         {/* A ✓, not a ✕ (Dan, Dec 5): closing saves, and this way there's
             no scrolling past every interest to the Done button. */}
         <GlassButton
@@ -105,13 +104,12 @@ export default function InterestsSheet() {
 const styles = StyleSheet.create({
   screen: { backgroundColor: C.bg },
   content: { paddingBottom: 34 },
-  // 30, not Settings' 22: two lines of title sit higher in the row than one
-  // does, so 22 crowded the kicker under the grabber (Dan, Dec 11).
+  // Settings' 22 now that the title is one line (it was 30 while a kicker
+  // sat above it, which crowded the grabber at 22).
   header: {
-    paddingTop: 30, paddingHorizontal: 18,
+    paddingTop: 22, paddingHorizontal: 18,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
-  kicker: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5, color: C.ink },
   close: {
     width: 38, height: 38, borderRadius: 19, overflow: 'hidden',
