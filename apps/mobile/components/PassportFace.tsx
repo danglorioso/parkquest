@@ -11,7 +11,8 @@ import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
 
 // The passport card's face (v2.1 redesign): a static microprint band, the
-// holder row (foil-ringed avatar, the passport label, name, @handle, share),
+// share button in the corner under it, the holder row (foil-ringed avatar,
+// the passport label, name, @handle),
 // three foil stats, a 64-tick progress bar and the MRZ lines.
 //
 // Drawn once, inside the passport cover in components/PassportBackdrop.tsx.
@@ -77,9 +78,13 @@ const TICKS = 64;
 const STAT_FLEX = [1.25, 1, 0.7];
 const STAT_GAP = 6;
 
+// The share button's top, just under the band and its rule (Dan, Dec 23:
+// in its own corner, not on the name's line, so long names get the width).
+const SHARE_TOP = BAND_H + 1 + 6;
+
 /** Where the share button sits on the face, so the profile page can float a
     tap target over it while the passport is closed. */
-export const PASSPORT_SHARE_TARGET = { top: BAND_H + PAD_TOP, right: PAD_H, size: SHARE };
+export const PASSPORT_SHARE_TARGET = { top: SHARE_TOP, right: PAD_H, size: SHARE };
 
 export interface PassportFaceStat {
   label: string;
@@ -397,6 +402,20 @@ export function PassportFace({
     >
       {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
 
+      {/* Top-right corner, just under the band, clear of the name's line
+          (PASSPORT_SHARE_TARGET). Hidden, not moved, on the open passport. */}
+      {onShare && !shareHidden ? (
+        <GlassButton standard={false}
+          style={st.share}
+          onPress={onShare}
+          accessibilityLabel="Share passport"
+          tintColor={SHARE_TINT}
+          fallbackColor={SHARE_TINT}
+          hitSlop={8} onMedia>
+          <Ionicons name="share-outline" size={16} color={CREAM} />
+        </GlassButton>
+      ) : null}
+
       <View style={st.body}>
         <View ref={holderRef} collapsable={false} style={st.holder}>
           <TouchableOpacity
@@ -443,22 +462,6 @@ export function PassportFace({
                 {name ?? 'Explorer'}
               </Text>
               <TeamStar username={username} size={20} bg={CREAM} fg={PASSPORT_COVER} />
-              {/* On the name's own line, at the right edge, so it centers on
-                  the name (Dan, Dec 18: pinned to the top of this column it
-                  sat level with the small label, in line with nothing). */}
-              {onShare && shareHidden ? (
-                <View style={st.share} />
-              ) : onShare ? (
-                <GlassButton standard={false}
-                  style={st.share}
-                  onPress={onShare}
-                  accessibilityLabel="Share passport"
-                  tintColor={SHARE_TINT}
-                  fallbackColor={SHARE_TINT}
-                  hitSlop={8} onMedia>
-                  <Ionicons name="share-outline" size={16} color={CREAM} />
-                </GlassButton>
-              ) : null}
             </View>
             {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
@@ -541,8 +544,9 @@ const st = StyleSheet.create({
   },
   handle: { fontSize: 14, color: CREAM_SOFT },
   share: {
+    position: 'absolute', top: SHARE_TOP, right: PAD_H, zIndex: 1,
     width: SHARE, height: SHARE, borderRadius: SHARE / 2, overflow: 'hidden',
-    marginLeft: 'auto', alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
   stat: { gap: 2 },
