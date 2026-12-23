@@ -12,6 +12,7 @@ import { fullStampUri, ParkStamp, stampAngle, stampColor, stampSeed } from '@/co
 import { useStampInks } from '@/lib/stampVersions';
 import { GlassButton } from '@/components/GlassButton';
 import type { JournalEntry } from '@/components/JournalEntryCard';
+import { prefetchToDisk } from '@/lib/imagePrefetch';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { fmtRange } from '@/lib/dates';
 import { statesLabel } from '@/lib/stateNames';
@@ -55,7 +56,8 @@ export function prefetchLightboxStamps(
       size: STAMP, dark, inkColor: earned ? undefined : unearnedInk(dark), blur: !earned,
     })];
   });
-  if (uris.length) Image.prefetch(uris, 'disk').catch(() => {});
+  // Not Image.prefetch itself: it downloads again every time (lib/imagePrefetch).
+  if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
 const GOLD_STARS = '#D4A93F';
 

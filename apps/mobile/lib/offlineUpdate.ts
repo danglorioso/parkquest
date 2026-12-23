@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { Image as ExpoImage } from 'expo-image';
+import { prefetchToDisk } from './imagePrefetch';
 import { getParks, getParksNpsAll, type ParkDetail } from './api';
 import { loadOfflineParksNps, saveOfflineParks, saveOfflineParksNps } from './offlineParks';
 import { npsImage } from './npsImage';
@@ -23,7 +23,9 @@ export async function saveParkPhotos(parks: ParkDetail[], onProgress?: (p: Offli
   // The same resized URL every screen asks for, or the cache misses.
   const urls = [...new Set(parks.map(p => p.image_url).filter((u): u is string => !!u).map(u => npsImage(u)))];
   for (let i = 0; i < urls.length; i += PHOTO_BATCH) {
-    try { await ExpoImage.prefetch(urls.slice(i, i + PHOTO_BATCH), 'disk'); } catch { /* a few missing photos are fine */ }
+    // Only the photos not saved yet: Image.prefetch itself downloads every one
+    // again each week (lib/imagePrefetch). A few missing photos are fine.
+    await prefetchToDisk(urls.slice(i, i + PHOTO_BATCH)).catch(() => {});
     onProgress?.({ done: Math.min(i + PHOTO_BATCH, urls.length), total: urls.length });
   }
 }
