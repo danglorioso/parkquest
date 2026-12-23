@@ -281,7 +281,8 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
         {method === "email"
           ? <button type="button" onClick={() => go("email")} style={primaryBtn}>Continue</button>
           : <ProviderButton provider={method} busy={busy === method} onClick={() => oauth(method, "signin")} label={`Continue with ${method === "apple" ? "Apple" : "Google"}`} />}
-        <button type="button" onClick={() => go("welcome")} style={{ ...ghostBtn, marginTop: 10 }}>Use another account</button>
+        {/* Not "Use another account": one account each (Dan, Dec 23). */}
+        <button type="button" onClick={() => go("welcome")} style={{ ...ghostBtn, marginTop: 10 }}>Not you? Sign in</button>
         {errorLine}
         {terms}
       </div>

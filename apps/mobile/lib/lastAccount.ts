@@ -18,7 +18,7 @@ export interface LastAccount {
 
 const KEY = 'pq_last_account';
 // Set once any account has signed in on this phone. In the Keychain like
-// KEY, so it outlives a reinstall; "Use another account" clears KEY but not
+// KEY, so it outlives a reinstall; "Not you? Sign in" clears KEY but not
 // this. A phone with neither is a first install: the sign-in screen opens on
 // Create your account (Dan, Dec 22).
 const SIGNED_IN_HERE_KEY = 'pq_signed_in_here';

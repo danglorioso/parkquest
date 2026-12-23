@@ -29,7 +29,8 @@ const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 // - Welcome: "Back on the trail.", Continue with Apple (white) or Google, or
 //   Sign in with email, and Create an account.
 // - Returning (an account was used on this phone before): "Welcome back", the
-//   last account with one-tap Continue, and Use another account.
+//   last account with one-tap Continue, and Not you? Sign in. Never "Use
+//   another account": one account each (Dan, Dec 23).
 // - A new Apple or Google account still needs a username: "One last thing."
 //   So does a sign-up left there earlier (Apple, Google or a verified email):
 //   it comes back to the step here at the next sign-in.
@@ -113,7 +114,7 @@ export default function LandingScreen() {
     setWelcome(to);
   };
 
-  // "Use another account": back to the Welcome step.
+  // "Not you? Sign in": the sign-in side of the Welcome step.
   const handleNotYou = () => {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
     setLastAccount(null);
@@ -299,8 +300,17 @@ export default function LandingScreen() {
               />
             )}
             {error ? <ErrorBox msg={error} /> : null}
-            <TouchableOpacity onPress={handleNotYou} style={styles.textBtn} activeOpacity={0.6}>
-              <Text style={[styles.textBtnLabel, { color: T.primary }]}>Use another account</Text>
+            <TouchableOpacity
+              onPress={handleNotYou}
+              style={styles.createRow}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel="Not you? Sign in"
+            >
+              <Text style={styles.createLine}>
+                Not you?{' '}
+                <Text style={{ color: T.primary, fontWeight: '700' }}>Sign in</Text>
+              </Text>
             </TouchableOpacity>
           </>
         ) : welcome === 'create' ? (
@@ -375,8 +385,6 @@ const styles = StyleSheet.create({
   },
   accountName: { fontSize: 16, fontWeight: '700', color: C.ink },
   accountSub: { fontSize: 13, color: C.inkMute, marginTop: 1 },
-  textBtn: { alignItems: 'center', paddingVertical: 6 },
-  textBtnLabel: { fontSize: 15, fontWeight: '700' },
   createRow: { alignItems: 'center', paddingVertical: 8 },
   createLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft },
   termsFoot: { marginTop: 40, paddingHorizontal: 20, width: '100%', maxWidth: 440, alignSelf: 'center' },
