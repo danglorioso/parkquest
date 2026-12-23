@@ -15,8 +15,9 @@ import * as Haptics from 'expo-haptics';
 import * as Sentry from '@sentry/react-native';
 import type { ExportStamp, PassportExportData } from '@/components/PassportExportCard';
 import {
-  PassportShareCanvas, SHARE_BG_COLORS, SHARE_SIZES, type ShareBackground, type ShareSize,
+  PassportShareCanvas, SHARE_BG_COLORS, shareSize, type ShareBackground, type ShareCard, type ShareSize,
 } from '@/components/PassportShareCanvas';
+import type { ParkDot } from '@/components/SixtyFourExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
 import { PASSPORT_INK } from '@/components/PassportFace';
@@ -53,7 +54,16 @@ interface Visit {
   visited_date: string | null;
 }
 
-const FILENAME = 'parkquest-passport.png';
+const FILENAMES: Record<ShareCard, string> = {
+  passport: 'parkquest-passport.png',
+  sixtyFour: 'parkquest-sixty-four.png',
+};
+
+// What to share: the passport, or Explore's Sixty-Four (Dan, Dec 23).
+const CARDS: { key: ShareCard; label: string }[] = [
+  { key: 'passport', label: 'Passport' },
+  { key: 'sixtyFour', label: 'Sixty-Four' },
+];
 // Meta's public identifier for ParkQuest. Instagram names the app on the
 // story with it; it isn't a secret (the App Secret never goes in the app).
 const META_APP_ID = '1885234859327047';
@@ -97,6 +107,8 @@ function PassportShareInner() {
   const insets = useSafeAreaInsets();
 
   const [data, setData] = useState<PassportExportData | null>(null);
+  const [dots, setDots] = useState<ParkDot[]>([]);
+  const [card, setCard] = useState<ShareCard>('passport');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState<ShareSize>('story');
@@ -140,6 +152,14 @@ function PassportShareInner() {
       // AREAS tile, sourced from parkScopes.all there).
       const areasVisited = (parks ?? []).filter(p => visitedMap.has(p.park_code)).length;
       const areasTotal = (parks ?? []).length;
+
+      // The Sixty-Four's dots, in Explore's order (by name).
+      const bucketSet = new Set((visits ?? []).filter(v => v.is_bucket_list).map(v => v.park_code));
+      setDots(
+        [...nationalParks]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(p => (visitedMap.has(p.park_code) ? 'visited' : bucketSet.has(p.park_code) ? 'bucket' : 'none')),
+      );
 
       const visitedStamps: ExportStamp[] = [];
       nationalParks.forEach((p, idx) => {
@@ -191,18 +211,19 @@ function PassportShareInner() {
 
   // Fit the fixed-size canvas into the preview's box: scaled on screen,
   // captured at full design size.
-  const { w: canvasW, h: canvasH } = SHARE_SIZES[size];
+  const { w: canvasW, h: canvasH } = shareSize(size, card);
+  const fileName = FILENAMES[card];
   const scale = zone ? Math.min((zone.w - 40) / canvasW, (zone.h - 24) / canvasH, 1) : 0;
 
   const capture = useCallback(async (): Promise<string | null> => {
     try {
-      return await captureRef(canvasRef, { format: 'png', quality: 1, fileName: FILENAME });
+      return await captureRef(canvasRef, { format: 'png', quality: 1, fileName });
     } catch (e) {
       console.error('Passport capture:', e);
       Alert.alert('Export failed', 'Could not render the passport image. Please try again.');
       return null;
     }
-  }, []);
+  }, [fileName]);
 
   const withBusy = useCallback(async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -238,7 +259,7 @@ function PassportShareInner() {
     const uri = await capture();
     if (!uri) return;
     try {
-      await SMS.sendSMSAsync([], '', { attachments: { uri, mimeType: 'image/png', filename: FILENAME } });
+      await SMS.sendSMSAsync([], '', { attachments: { uri, mimeType: 'image/png', filename: fileName } });
     } catch (e) {
       Sentry.captureException(e);
     }
@@ -315,7 +336,21 @@ function PassportShareInner() {
           <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close">
             <Ionicons name="close" size={22} color={INK} />
           </GlassButton>
-          <Text style={st.title}>Share passport</Text>
+          {/* What to share: a two-way switch in place of the title. */}
+          <View style={st.cardSwitch} accessibilityRole="tablist">
+            {CARDS.map(o => (
+              <TouchableOpacity
+                key={o.key}
+                onPress={() => pick(setCard, o.key)}
+                activeOpacity={0.7}
+                style={[st.cardOption, card === o.key && st.cardOptionOn]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: card === o.key }}
+              >
+                <Text style={[st.cardOptionText, card === o.key && { color: INK }]}>{o.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
           {/* Balances the X so the title stays centered */}
           <View style={{ width: 44 }} />
         </View>
@@ -336,7 +371,7 @@ function PassportShareInner() {
                 collapsable={false}
                 style={{ position: 'absolute', top: 0, left: 0, transform: [{ scale }], transformOrigin: 'top left' }}
               >
-                <PassportShareCanvas data={data} size={size} background={background} />
+                <PassportShareCanvas data={data} dots={dots} card={card} size={size} background={background} />
               </View>
             </View>
           ) : failed ? (
@@ -489,7 +524,13 @@ const st = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center',
   },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: INK, letterSpacing: -0.2 },
+  cardSwitch: {
+    flexDirection: 'row', padding: 3, borderRadius: 20,
+    backgroundColor: 'rgba(255,252,242,0.08)',
+  },
+  cardOption: { paddingHorizontal: 14, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  cardOptionOn: { backgroundColor: 'rgba(255,252,242,0.16)' },
+  cardOptionText: { fontSize: 14.5, fontWeight: '700', color: INK_SOFT, letterSpacing: -0.1 },
   previewZone: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   retryBtn: {
     paddingHorizontal: 18, paddingVertical: 8, borderRadius: 10,
