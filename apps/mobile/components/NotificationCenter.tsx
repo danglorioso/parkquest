@@ -528,6 +528,35 @@ export function useUnreadFriendRequestCount(): number {
 
 // The bell (v2.1 redesign): opens the Notifications sheet (app/notifications.tsx).
 // Not on iPad, where the sidebar has the bell (components/PadSidebar.tsx).
+/**
+ * The red count dot on the bell and the Friends button, with a page-colored
+ * ring around it. The ring is its own circle behind the dot, not a border:
+ * iOS paints a view's fill out under its rounded border to the very edge,
+ * so a bordered dot left a sliver of red outside the ring that read as a
+ * second dot or a shadow (Dan, Dec 23). `style` places it; the ring adds
+ * 1.5pt on every side of the 18pt dot.
+ */
+export function CountBadge({ count, style }: { count: number; style?: ViewStyle }) {
+  return (
+    <View style={[countBadgeStyles.ring, style]} pointerEvents="none">
+      <View style={countBadgeStyles.dot}>
+        <Text style={countBadgeStyles.text}>{count > 99 ? '99+' : count}</Text>
+      </View>
+    </View>
+  );
+}
+
+const countBadgeStyles = StyleSheet.create({
+  ring: { position: 'absolute', padding: 1.5, borderRadius: 10.5, backgroundColor: C.bg },
+  dot: {
+    minWidth: 18, height: 18, borderRadius: 9,
+    backgroundColor: '#DC2626',
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  text: { fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15 },
+});
+
 export function NotificationBell({ style }: { style?: ViewStyle }) {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
@@ -543,11 +572,7 @@ export function NotificationBell({ style }: { style?: ViewStyle }) {
         accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
         <Ionicons name="notifications-outline" size={22} color={C.inkSoft} />
       </GlassButton>
-      {unreadCount > 0 && (
-        <View style={styles.badge} pointerEvents="none">
-          <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
-        </View>
-      )}
+      {unreadCount > 0 && <CountBadge count={unreadCount} style={{ top: -1.5, right: -1.5 }} />}
     </View>
   );
 }
@@ -797,21 +822,6 @@ export function NotificationsSheet() {
 }
 
 const makeStyles = (T: Colors) => StyleSheet.create({
-  // A plain red dot, like iOS's own badges. No ring: iOS draws the fill
-  // under a rounded border right to the edge, so a sliver of red showed
-  // outside the page-colored ring and read as a second dot or a shadow
-  // (Dan, Dec 23); the ring didn't match the glass behind the bell either.
-  badge: {
-    position: 'absolute', top: 0, right: 0,
-    minWidth: 18, height: 18, borderRadius: 9,
-    backgroundColor: '#DC2626',
-    alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  badgeText: {
-    fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15,
-  },
-
   // Rows are inset, rounded cards on the glass, as in the design.
   swipeWrap: { overflow: 'hidden', marginHorizontal: 12, marginBottom: 4, borderRadius: 18 },
   swipePanel: { position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' },

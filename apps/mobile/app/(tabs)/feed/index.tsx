@@ -14,7 +14,7 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
-import { NotificationBell } from '@/components/NotificationCenter';
+import { CountBadge, NotificationBell } from '@/components/NotificationCenter';
 import { usePendingRequestCount } from '@/lib/friendRequests';
 import { markFeedSeen } from '@/lib/feedSeen';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -371,9 +371,7 @@ export default function FeedScreen() {
             <Text style={styles.peopleText}>People</Text>
           </GlassButton>
           {pendingRequests > 0 && (
-            <View style={styles.peopleBadge} pointerEvents="none">
-              <Text style={styles.peopleBadgeText}>{pendingRequests > 99 ? '99+' : pendingRequests}</Text>
-            </View>
+            <CountBadge count={pendingRequests} style={{ top: -5.5, right: -5.5 }} />
           )}
         </View>
         <NotificationBell style={styles.iconBtn} />
@@ -576,15 +574,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   peopleText: { fontSize: 13, fontWeight: '700', color: C.ink },
-  // Same as the bell's unread badge (no ring; see NotificationCenter).
-  peopleBadge: {
-    position: 'absolute', top: -4, right: -4,
-    minWidth: 18, height: 18, borderRadius: 9,
-    backgroundColor: '#DC2626',
-    alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  peopleBadgeText: { fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15 },
   filters: {
     gap: 10,
     marginTop: 14,
