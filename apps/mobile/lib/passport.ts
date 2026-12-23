@@ -41,3 +41,30 @@ export function buildMrzLines({ name, username, userId, createdAt, visitedCount 
 
   return [line1, line2];
 }
+
+export interface PassportParkCounts {
+  parksVisited: number;   // the curated National Parks
+  parksTotal: number;
+  areasVisited: number;   // every park area, any designation
+}
+
+// The cover's park numbers, counted on the phone from the visits and the
+// parks list it already has, so the card doesn't wait for /api/badges (Dan,
+// Dec 22). Same rules as the server's computeStats parkScopes
+// (apps/web/src/lib/badges.ts): distinct parks with a dated, non-bucket-list
+// visit, National Parks by is_national_park. The server's own numbers take
+// over once /api/badges returns.
+export function countPassportParks(
+  visits: Array<{ park_code: string; is_bucket_list?: boolean | null; visited_date?: string | null }>,
+  parks: Array<{ park_code: string; is_national_park?: boolean }>,
+): PassportParkCounts {
+  const visited = new Set(visits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code));
+  const all = new Set(parks.map(p => p.park_code));
+  const np = new Set(parks.filter(p => p.is_national_park).map(p => p.park_code));
+  let parksVisited = 0, areasVisited = 0;
+  visited.forEach(code => {
+    if (np.has(code)) parksVisited++;
+    if (all.has(code)) areasVisited++;
+  });
+  return { parksVisited, parksTotal: np.size, areasVisited };
+}

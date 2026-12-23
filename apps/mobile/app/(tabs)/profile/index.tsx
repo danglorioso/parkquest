@@ -31,6 +31,9 @@ import Svg, { Path } from 'react-native-svg';
 import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 import { CLIENT_HEADERS } from '@/lib/clientPlatform';
 import { loadPassportCache, savePassportCache, type PassportCache, type PassportParkScopes } from '@/lib/passportCache';
+import { countPassportParks, type PassportParkCounts } from '@/lib/passport';
+import { getParks, type ParkDetail } from '@/lib/api';
+import { loadOfflineParks } from '@/lib/offlineParks';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -215,14 +218,16 @@ export default function ProfileScreen() {
   const HEADER_TOP = topInset + 13;
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
-  // National Parks only (the curated 64), deduped by park_code — sourced
-  // from /api/badges' stats.parkScopes.national_park, not computed from raw
-  // visits here, so this can't drift from the passport screen's own count.
-  const [parksVisited, setParksVisited] = useState(0);
-  const [parksTotal,   setParksTotal]   = useState(0);
-  // Every park area regardless of designation — mirrors the passport
-  // screen's own AREAS stat (stats.parkScopes.all), not just the curated 64.
-  const [areasVisited, setAreasVisited] = useState(0);
+  // The cover's park numbers (National Parks of the curated 64, and every
+  // park area): /api/badges' own stats.parkScopes once that request has
+  // returned this session; until then counted on the phone from the visits
+  // and the parks list (countPassportParks, same rules), so the card doesn't
+  // wait on badge checks; the saved copy's numbers as a last resort.
+  const [serverScopes, setServerScopes] = useState<{ scopes: PassportParkScopes; live: boolean } | null>(null);
+  // Every park, for those counts and the open passport's "Your stats": the
+  // copy the Parks and Explore tabs saved on the phone, then a fresh one.
+  const [allParks, setAllParks] = useState<ParkDetail[]>([]);
+  const [parksListLoaded, setParksListLoaded] = useState(false);
   const [badgesEarned, setBadgesEarned] = useState(0);
   const [totalBadges,  setTotalBadges]  = useState(0);
   const [friendCount,  setFriendCount]  = useState(0);
@@ -249,6 +254,20 @@ export default function ProfileScreen() {
   const [visitsLoaded,  setVisitsLoaded]  = useState(false);
   const [badgesLoaded,  setBadgesLoaded]  = useState(false);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
+
+  const parkCounts = useMemo<PassportParkCounts | null>(() => {
+    const fromServer = (sc: PassportParkScopes): PassportParkCounts => ({
+      parksVisited: sc.national_park?.visited ?? 0,
+      parksTotal: sc.national_park?.total ?? 0,
+      areasVisited: sc.all?.visited ?? 0,
+    });
+    if (serverScopes?.live) return fromServer(serverScopes.scopes);
+    if (visitsLoaded && allParks.length) return countPassportParks(rawVisits, allParks);
+    return serverScopes ? fromServer(serverScopes.scopes) : null;
+  }, [serverScopes, visitsLoaded, rawVisits, allParks]);
+  const parksVisited = parkCounts?.parksVisited ?? 0;
+  const parksTotal   = parkCounts?.parksTotal ?? 0;
+  const areasVisited = parkCounts?.areasVisited ?? 0;
 
   // getToken from @clerk/clerk-expo is a new function every render — keeping it
   // in dep arrays re-triggers effects on each render and loops fetches forever.
@@ -354,19 +373,40 @@ export default function ProfileScreen() {
     setVisitsLoaded(true);
     setSidebarCounts({ journal: journalCount(vs) });
   }, []);
-  const applyBadges = useCallback((all: (BadgeSummary & BadgeCellData)[], scopes: PassportParkScopes | undefined) => {
+  const applyBadges = useCallback((all: (BadgeSummary & BadgeCellData)[], scopes: PassportParkScopes | undefined, live: boolean) => {
     const earned = all.filter(b => b.earned).length;
     setBadgesEarned(earned);
     setTotalBadges(all.length);
     setSidebarCounts({ badgesEarned: earned, badgesTotal: all.length });
-    if (scopes?.national_park) { setParksVisited(scopes.national_park.visited); setParksTotal(scopes.national_park.total); }
-    if (scopes?.all) setAreasVisited(scopes.all.visited);
+    if (scopes) setServerScopes({ scopes, live });
     setAllBadges(all);
     setBadgesLoaded(true);
   }, []);
   const applyFriendCount = useCallback((n: number) => {
     setFriendCount(n);
     setFriendsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    let fresh = false;
+    loadOfflineParks().then(cache => {
+      if (fresh || !cache?.parks?.length) return;
+      setAllParks(cache.parks);
+      setParksListLoaded(true);
+    });
+    (async () => {
+      const tok = await getTokenRef.current();
+      if (!tok) { setParksListLoaded(true); return; }
+      try {
+        const parks = await getParks(tok);
+        fresh = true;
+        setAllParks(parks);
+      } catch (e) {
+        console.error('Passport parks load:', e);
+      } finally {
+        setParksListLoaded(true);
+      }
+    })();
   }, []);
 
   // Which parts the network has already filled in this session, so a slow
@@ -381,7 +421,7 @@ export default function ProfileScreen() {
       const live = liveRef.current;
       if (c.profile && !live.profile) applyProfile(c.profile);
       if (Array.isArray(c.visits) && !live.visits) applyVisits(c.visits);
-      if (Array.isArray(c.badges) && !live.badges) applyBadges(c.badges, c.parkScopes);
+      if (Array.isArray(c.badges) && !live.badges) applyBadges(c.badges, c.parkScopes, false);
       if (typeof c.friendCount === 'number' && !live.friends) applyFriendCount(c.friendCount);
     });
     return () => { cancelled = true; };
@@ -409,7 +449,7 @@ export default function ProfileScreen() {
         apiFetch<{ badges: (BadgeSummary & BadgeCellData)[]; stats?: { parkScopes?: PassportParkScopes } }>('/api/badges', tok).then(r => {
           const all = r.badges ?? [];
           const scopes = r.stats?.parkScopes;
-          live.badges = true; applyBadges(all, scopes);
+          live.badges = true; applyBadges(all, scopes, true);
           fresh.badges = all;
           if (scopes) fresh.parkScopes = scopes;
         }),
@@ -693,6 +733,9 @@ export default function ProfileScreen() {
         rawVisits={rawVisits}
         profile={{ avatarUrl, name: realName, username, joinDate, bio: profile?.bio ?? null }}
         stats={{ parksVisited, parksTotal, areasVisited, badgesEarned, friendCount }}
+        parksLoaded={parkCounts != null}
+        allParks={allParks}
+        parksListLoaded={parksListLoaded}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
         visitsLoaded={visitsLoaded}

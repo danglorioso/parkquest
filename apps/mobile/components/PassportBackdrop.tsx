@@ -22,8 +22,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { YourStats, shortPark } from '@/components/YourStats';
 import { dayCount, fmtDate } from '@/lib/dates';
 import { PassportWatermark } from '@/components/PassportWatermark';
-import { getParks, getStatsRanks, type ParkDetail } from '@/lib/api';
-import { loadOfflineParks } from '@/lib/offlineParks';
+import { getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
 import type { StatsRanks } from '@parkquest/types';
 
@@ -194,6 +193,13 @@ export interface PassportBackdropProps {
   };
   /** Per-fetch flags from the profile screen — stats show "–" (not 0)
       until their own data has actually arrived. */
+  // The park numbers in stats are known (the screen counts them from the
+  // visits and parks list, or has /api/badges' own); the badge count is
+  // badgesLoaded.
+  parksLoaded: boolean;
+  // Every park, loaded by the screen (saved copy first, then fresh).
+  allParks: ParkDetail[];
+  parksListLoaded: boolean;
   badgesLoaded: boolean;
   friendsLoaded: boolean;
   visitsLoaded: boolean;
@@ -219,15 +225,16 @@ export const PASSPORT_STAT_LINKS: readonly (string | null)[] = [
     animates except the bar's own opacity (handled by its parent). Plain
     words over gold numbers, with hairlines between, like Your stats' strip
     (Dan, Dec 11), in place of tracked caps under the numbers. */
-function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
+function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress }: {
   stats: PassportBackdropProps['stats'];
+  parksLoaded: boolean;
   badgesLoaded: boolean;
   friendsLoaded: boolean;
   onPress: (href: string) => void;
 }) {
   const items: { label: string; value: string; of?: string; href: string | null }[] = [
-    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: badgesLoaded ? String(stats.parksTotal || 64) : undefined, href: PASSPORT_STAT_LINKS[0] },
-    { label: 'Park Areas', value: badgesLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
+    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: parksLoaded ? String(stats.parksTotal || 64) : undefined, href: PASSPORT_STAT_LINKS[0] },
+    { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
     { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: '/profile/friends' },
   ];
@@ -257,7 +264,7 @@ function CompactStats({ stats, badgesLoaded, friendsLoaded, onPress }: {
 
 export function PassportBackdrop({
   active, onRequestClose, holeTop, shiftY, onCardHeight, openProgress, onStatsLayout, onAvatarLayout,
-  getToken, rawVisits, profile, stats, badgesLoaded, friendsLoaded, visitsLoaded, mrzLine1, mrzLine2,
+  getToken, rawVisits, profile, stats, parksLoaded, allParks, parksListLoaded, badgesLoaded, friendsLoaded, visitsLoaded, mrzLine1, mrzLine2,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
@@ -268,8 +275,7 @@ export function PassportBackdrop({
   const isDark = useColorScheme() === 'dark';
   const winH = useWindowDimensions().height;
 
-  const [allParks, setAllParks] = useState<ParkDetail[]>([]);
-  const [parksLoading, setParksLoading] = useState(true);
+  const parksLoading = !parksListLoaded;
   const [ranks, setRanks] = useState<StatsRanks | null>(null);
   const [cardH, setCardH] = useState(0);
   // The open page (PassportOpenStats): where the card's parts are, how tall
@@ -289,29 +295,6 @@ export function PassportBackdrop({
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  useEffect(() => {
-    // The parks list the Parks and Explore tabs last saved on the phone, so
-    // "Your stats" draws without waiting; the fresh list replaces it.
-    let fresh = false;
-    loadOfflineParks().then(cache => {
-      if (fresh || !cache?.parks?.length) return;
-      setAllParks(cache.parks);
-      setParksLoading(false);
-    });
-    (async () => {
-      const tok = await getTokenRef.current();
-      if (!tok) { setParksLoading(false); return; }
-      try {
-        const parks = await getParks(tok);
-        fresh = true;
-        setAllParks(parks);
-      } catch (e) {
-        console.error('Passport backdrop parks load:', e);
-      } finally {
-        setParksLoading(false);
-      }
-    })();
-  }, []);
   // Ranks on every open, so they're current; the stats don't wait for them.
   useEffect(() => {
     if (!active) return;
@@ -521,8 +504,8 @@ export function PassportBackdrop({
   const go = useCallback((path: string) => { requestClose(); router.push(path as never); }, [requestClose, router]);
 
   const faceStats: PassportFaceStat[] = [
-    { label: 'National Parks', value: badgesLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || 64) },
-    { label: 'Park Areas', value: badgesLoaded ? String(stats.areasVisited) : '–' },
+    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || 64) },
+    { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–' },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–' },
   ].map((item, i) => {
     const href = PASSPORT_STAT_LINKS[i];
@@ -697,7 +680,7 @@ export function PassportBackdrop({
               username={profile.username || null}
               microprint={microprint}
               stats={faceStats}
-              ticksFilled={badgesLoaded ? stats.parksVisited : 0}
+              ticksFilled={parksLoaded ? stats.parksVisited : 0}
               mrzLine1={mrzLine1}
               mrzLine2={mrzLine2}
               onShare={() => go('/passport-share')}
@@ -727,7 +710,7 @@ export function PassportBackdrop({
             width={card.w}
             minHeight={Math.max(0, winH - tabBarSpace - SHEET_PEEK - CARD_GAP_BELOW - holeTop)}
             stats={faceStats}
-            ticksFilled={badgesLoaded ? stats.parksVisited : 0}
+            ticksFilled={parksLoaded ? stats.parksVisited : 0}
             small={opened.small}
             stamps={opened.stamps}
             mrzLine1={mrzLine1}
@@ -819,7 +802,7 @@ export function PassportBackdrop({
             <Text style={st.compactHandle} numberOfLines={1}>@{profile.username}</Text>
           ) : null}
         </View>
-        <CompactStats stats={stats} badgesLoaded={badgesLoaded} friendsLoaded={friendsLoaded} onPress={go} />
+        <CompactStats stats={stats} parksLoaded={parksLoaded} badgesLoaded={badgesLoaded} friendsLoaded={friendsLoaded} onPress={go} />
       </Animated.View>
 
       <View style={[st.topBar, { top: insets.top + 4 }]} pointerEvents="box-none">
