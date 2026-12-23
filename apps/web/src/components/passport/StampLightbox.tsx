@@ -200,7 +200,8 @@ function TappableStamp({ stamp, earned }: { stamp: LightboxStamp; earned: boolea
   return (
     <button type="button" onClick={poke} className="pq-stamp-tap" aria-label={`${stamp.name} stamp`}
       style={{ position: "relative", display: "block", width: STAMP, height: STAMP, margin: "0 auto", padding: 0, border: 0, background: "none", cursor: "pointer" }}>
-      <div ref={box} style={{ opacity: earned ? 1 : 0.7 }}>
+      {/* Positioned above the specks, so the ink spatters out from under it. */}
+      <div ref={box} style={{ position: "relative", zIndex: 1, opacity: earned ? 1 : 0.7 }}>
         <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={STAMP} idSuffix="-lightbox"
           {...(!earned && { blur: true, inkColor: "var(--ink-mute)" })} />
       </div>

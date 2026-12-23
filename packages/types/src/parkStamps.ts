@@ -170,9 +170,12 @@ export function stampSvgInk(svg: string): string | null {
 /**
  * Ink specks that fly off a stamp when you tap it in the stamp pop-up (v2.1
  * redesign). Positions are shares of the stamp's size, measured from its
- * center: each speck starts near the stamp's edge (x, y) and travels by
- * (dx, dy). `seed` picks the pattern, so web and the app match, and a new
- * seed per tap gives a new splash.
+ * center: each speck starts at the stamp's rim (x, y) and travels by
+ * (dx, dy). They're drawn behind the stamp (Dan, Dec 23), like ink
+ * spattering out from under it, so they start at the rim rather than inside
+ * the art, and travel far enough to clear the corners of a square stamp.
+ * `seed` picks the pattern, so web and the app match, and a new seed per tap
+ * gives a new splash.
  */
 export function stampSpecks(seed: string, count = 12): { x: number; y: number; dx: number; dy: number; size: number; delay: number }[] {
   let h = 2166136261;
@@ -185,12 +188,12 @@ export function stampSpecks(seed: string, count = 12): { x: number; y: number; d
   };
   return Array.from({ length: count }, (_, i) => {
     const angle = ((i + rand() * 0.7) / count) * Math.PI * 2;
-    const r0 = 0.3 + rand() * 0.08;
-    const travel = 0.1 + rand() * 0.12;
+    const r0 = 0.44 + rand() * 0.06;
+    const travel = 0.2 + rand() * 0.14;
     return {
       x: Math.cos(angle) * r0, y: Math.sin(angle) * r0,
       dx: Math.cos(angle) * travel, dy: Math.sin(angle) * travel,
-      size: 0.018 + rand() * 0.026,
+      size: 0.02 + rand() * 0.028,
       delay: Math.round(rand() * 70),
     };
   });

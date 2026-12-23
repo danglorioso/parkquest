@@ -288,26 +288,10 @@ export function StampLightbox({
               contentContainerStyle={styles.content}
             >
               <Pressable onPress={onStampPress} accessibilityRole="button" accessibilityLabel={`${stamp.name} stamp`}>
-              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
-                <Animated.View style={[{ flex: 1 }, pokeStyle]}>
-                <ParkStamp
-                  parkCode={stamp.park_code}
-                  name={stamp.name}
-                  states={stamp.states}
-                  colorIdx={stampSeed(stamp.park_code)}
-                  size={STAMP}
-                  rotated={false}
-                  idSuffix="-lightbox"
-                  dark={isDark}
-                  inkColor={unearned ? unearnedInk(isDark) : undefined}
-                  // The art stays a blur until your first visit (Dan, Dec 17).
-                  blur={!!unearned}
-                  onReady={onStampReady}
-                />
-                </Animated.View>
-              </Animated.View>
-              {/* Always mounted and see-through at rest: a native-driver
-                  animation doesn't attach to views mounted mid-flight. */}
+              {/* Behind the stamp (first child), so the ink spatters out from
+                  under it. Always mounted and see-through at rest: a
+                  native-driver animation doesn't attach to views mounted
+                  mid-flight. */}
               <View pointerEvents="none" style={{ position: 'absolute', left: STAMP / 2, top: STAMP / 2 }}>
                 {specks.map((p, i) => {
                   const d = p.size * STAMP;
@@ -329,6 +313,24 @@ export function StampLightbox({
                   );
                 })}
               </View>
+              <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
+                <Animated.View style={[{ flex: 1 }, pokeStyle]}>
+                <ParkStamp
+                  parkCode={stamp.park_code}
+                  name={stamp.name}
+                  states={stamp.states}
+                  colorIdx={stampSeed(stamp.park_code)}
+                  size={STAMP}
+                  rotated={false}
+                  idSuffix="-lightbox"
+                  dark={isDark}
+                  inkColor={unearned ? unearnedInk(isDark) : undefined}
+                  // The art stays a blur until your first visit (Dan, Dec 17).
+                  blur={!!unearned}
+                  onReady={onStampReady}
+                />
+                </Animated.View>
+              </Animated.View>
               </Pressable>
               <Text style={styles.name} onPress={() => leave(onViewPark)} suppressHighlighting accessibilityRole="link" accessibilityHint="Opens the park's page">
                 {stamp.name}
