@@ -250,7 +250,11 @@ export type BadgeConditionType =
   | 'visits_to_single_park'  // most trips logged to any one park >= count
   | 'parks_in_year'          // unique parks visited in one calendar year >= count
   | 'visits_in_year'         // visit logs in one calendar year >= count
-  | 'specific_parks';        // visited a specific collection of parks
+  | 'specific_parks'         // visited a specific collection of parks
+  | 'completed_collection'   // visited every park in one Explore collection (collectionSlug)
+  | 'parks_in_one_day'       // most different parks visited on any one day >= count
+  | 'seasons_visited'        // seasons with a trip >= count (samePark: all at one park)
+  | 'visit_on_date';         // a trip in `month` (on `day`, if set), in >= count different years
 
 /**
  * Which slice of `parks` a `parks_visited`/`all_parks_visited` condition
@@ -272,6 +276,17 @@ export interface BadgeCondition {
   parkCodes?: string[];
   /** specific_parks only: visit 'all' listed parks, or 'any' `count` of them. Defaults to 'all'. */
   mode?: 'all' | 'any';
+  /** completed_collection only: the collection's slug. */
+  collectionSlug?: string;
+  /** parks_in_year only: count the parks of a single state, so the year's
+      parks have to share one. */
+  sameState?: boolean;
+  /** seasons_visited only: the seasons have to be at one park. */
+  samePark?: boolean;
+  /** visit_on_date only: the month, 1 to 12. */
+  month?: number;
+  /** visit_on_date only: the day of the month, 1 to 31. Leave it out for any day in the month. */
+  day?: number;
 }
 
 export interface CustomBadge extends BadgeDesign {
@@ -284,6 +299,8 @@ export interface CustomBadge extends BadgeDesign {
   colors?: BadgeColors | null;
   conditions: BadgeCondition[];
   enabled: boolean;
+  /** When the badge goes live. Until then nobody sees it or earns it; null = live now. */
+  release_at: Date | null;
   created_at: Date | null;
   updated_at: Date | null;
 }

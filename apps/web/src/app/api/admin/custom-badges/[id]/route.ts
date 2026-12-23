@@ -37,6 +37,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       colors: parsed.colors,
       conditions: parsed.conditions,
       enabled: parsed.enabled,
+      ...(parsed.release_at !== undefined ? { release_at: parsed.release_at } : {}),
       updated_at: new Date(),
     })
     .where(eq(customBadges.id, badge.id))

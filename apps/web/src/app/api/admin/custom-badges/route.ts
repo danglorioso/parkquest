@@ -55,6 +55,7 @@ export async function POST(request: Request) {
       colors: parsed.colors,
       conditions: parsed.conditions,
       enabled: parsed.enabled,
+      ...(parsed.release_at !== undefined ? { release_at: parsed.release_at } : {}),
     })
     .returning();
 

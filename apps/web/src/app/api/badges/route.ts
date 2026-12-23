@@ -2,10 +2,11 @@ import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { count, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { visits, parks, userBadges, userProfiles, notifications } from '@/lib/db/schema';
+import { userBadges, userProfiles, notifications } from '@/lib/db/schema';
 import { computeStats, conditionsMet, conditionsProgress, whatCounts } from '@/lib/badges';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
 import { getEnabledBadges } from '@/lib/badgeDefs';
+import { loadBadgeParks, loadBadgeVisits, loadCollectionParks } from '@/lib/badgeInputs';
 import { sendPushToUser } from '@/lib/push';
 import { roundBadgePct } from '@parkquest/types';
 
@@ -14,15 +15,10 @@ export async function GET() {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const [userVisits, allParks, earnedBadges, badgeDefs, earnedCounts, [members]] = await Promise.all([
-      db
-        .select({ park_code: visits.park_code, is_bucket_list: visits.is_bucket_list, visited_date: visits.visited_date })
-        .from(visits)
-        .where(eq(visits.clerk_user_id, userId)),
-      db.select({
-        park_code: parks.park_code, name: parks.name, states: parks.states,
-        is_national_park: parks.is_national_park, designation: parks.designation,
-      }).from(parks),
+    const [userVisits, allParks, cols, earnedBadges, badgeDefs, earnedCounts, [members]] = await Promise.all([
+      loadBadgeVisits(userId),
+      loadBadgeParks(),
+      loadCollectionParks(),
       db
         .select({ badge_id: userBadges.badge_id, earned_at: userBadges.earned_at })
         .from(userBadges)
@@ -35,7 +31,7 @@ export async function GET() {
     const holders = new Map(earnedCounts.map((r) => [r.badge_id, r.n]));
     const parkNames = new Map(allParks.map((p) => [p.park_code, p.name]));
 
-    const stats = computeStats(userVisits, allParks);
+    const stats = computeStats(userVisits, allParks, cols);
     const earnedIds = new Set(earnedBadges.map((b) => b.badge_id));
     const earnedMap = new Map(earnedBadges.map((b) => [b.badge_id, b.earned_at]));
 
@@ -107,9 +103,11 @@ export async function GET() {
 
     // v2.1 redesign: the badges this request just awarded, so the app can show
     // the Badge earned moment right after logging a visit.
+    // The day lists only feed the date rules; the app doesn't need them.
+    const { tripDays: _days, tripMonths: _months, ...shownStats } = stats;
     return NextResponse.json({
       badges: badgesWithStatus,
-      stats,
+      stats: shownStats,
       newly_earned: newBadges.filter((b) => earnedIds.has(b.badge_id)).map((b) => b.badge_id),
     });
   } catch (error) {

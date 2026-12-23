@@ -20,6 +20,8 @@ export interface AdminBadge {
   color_family: BadgeColorFamily | null;
   icon: string | null;
   enabled: boolean;
+  /** ISO time it goes live, or null if it's live (see custom_badges.release_at). */
+  release_at: string | null;
   earned: number;
   earned_in_range: number;
 }
@@ -31,6 +33,8 @@ export interface AdminBadges {
   membersWithBadge: number;
   earned: { cur: number; prev: number | null };
   parks: { park_code: string; name: string }[];
+  /** Every collection, for the Complete a collection rule. */
+  collections: { slug: string; name: string }[];
 }
 
 export async function getAdminBadges(range: AdminRange): Promise<AdminBadges> {
@@ -38,10 +42,11 @@ export async function getAdminBadges(range: AdminRange): Promise<AdminBadges> {
   const { start, end, prevStart, prevEnd } = bounds;
   const inCur = sql`${etDay('earned_at')} BETWEEN ${start}::date AND ${end}::date`;
   const inPrev = prevStart ? sql`${etDay('earned_at')} BETWEEN ${prevStart}::date AND ${prevEnd}::date` : sql`false`;
-  const [rowsRes, totalsRes, parksRes] = await Promise.all([
+  const [rowsRes, totalsRes, parksRes, collectionsRes] = await Promise.all([
     db.execute(sql`
       SELECT cb.id, cb.badge_id, cb.name, cb.description, cb.emoji, cb.tier, cb.colors, cb.conditions,
              cb.level, cb.color_family, cb.icon, cb.enabled,
+             to_char(cb.release_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS release_at,
              COUNT(ub.id)::int AS earned,
              COUNT(ub.id) FILTER (WHERE ${inCur})::int AS earned_in_range
       FROM custom_badges cb LEFT JOIN user_badges ub ON ub.badge_id = cb.badge_id
@@ -55,6 +60,7 @@ export async function getAdminBadges(range: AdminRange): Promise<AdminBadges> {
              (SELECT COUNT(*)::int FROM user_badges WHERE ${inPrev}) AS prev
     `),
     db.execute(sql`SELECT park_code, name FROM parks ORDER BY name`),
+    db.execute(sql`SELECT slug, name FROM collections ORDER BY sort_order, name`),
   ]);
   const t = totalsRes.rows[0] as Record<string, number>;
   return {
@@ -67,5 +73,6 @@ export async function getAdminBadges(range: AdminRange): Promise<AdminBadges> {
     membersWithBadge: Number(t.with_badge),
     earned: { cur: Number(t.cur), prev: prevStart ? Number(t.prev) : null },
     parks: parksRes.rows as { park_code: string; name: string }[],
+    collections: collectionsRes.rows as { slug: string; name: string }[],
   };
 }

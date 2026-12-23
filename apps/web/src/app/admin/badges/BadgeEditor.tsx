@@ -9,7 +9,7 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { AdminBadge } from "@/lib/adminBadges";
-import { ConditionEditor, fieldClass, type ParkOption } from "./editorShared";
+import { ConditionEditor, fieldClass, type CollectionOption, type ParkOption } from "./editorShared";
 
 // The v2.1 redesign's badge editor (session 43): the patch's line icon from
 // the badge icon set in place of the emoji, its level (how detailed the
@@ -49,7 +49,15 @@ const btn = (primary = false): React.CSSProperties => ({
   border: primary ? "none" : "0.5px solid var(--hairline)", background: primary ? "var(--primary)" : "var(--surface)", color: primary ? "#fff" : "var(--ink-soft)",
 });
 
-export function BadgeEditor({ badge, parks, closeHref }: { badge: AdminBadge | null; parks: ParkOption[]; closeHref: string }) {
+/** An ISO time as a datetime-local value, in this browser's time zone. */
+function toLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: AdminBadge | null; parks: ParkOption[]; collections: CollectionOption[]; closeHref: string }) {
   const router = useRouter();
   const isNew = !badge;
   const [name, setName] = useState(badge?.name ?? "");
@@ -59,6 +67,8 @@ export function BadgeEditor({ badge, parks, closeHref }: { badge: AdminBadge | n
   const [family, setFamily] = useState<BadgeColorFamily>(badge?.color_family ?? "forest");
   const [conditions, setConditions] = useState<BadgeCondition[]>(badge?.conditions ?? [{ type: "parks_visited", count: 1 }]);
   const [enabled, setEnabled] = useState(badge?.enabled ?? true);
+  // Empty = live as soon as it's saved and on.
+  const [releaseAt, setReleaseAt] = useState(toLocalInput(badge?.release_at ?? null));
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +80,7 @@ export function BadgeEditor({ badge, parks, closeHref }: { badge: AdminBadge | n
     setError(null);
     const body = {
       name, description, icon, level, color_family: family, conditions, enabled,
+      release_at: releaseAt ? new Date(releaseAt).toISOString() : null,
       tier: tierFor(level, badge?.tier ?? "bronze"),
       colors: badge?.colors ?? null,
       ...(badge ? { emoji: badge.emoji } : {}),
@@ -188,7 +199,7 @@ export function BadgeEditor({ badge, parks, closeHref }: { badge: AdminBadge | n
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {conditions.map((c, i) => (
-                  <ConditionEditor key={i} condition={c} parks={parks}
+                  <ConditionEditor key={i} condition={c} parks={parks} collections={collections}
                     onChange={next => setConditions(cs => cs.map((old, j) => (j === i ? next : old)))}
                     onRemove={() => setConditions(cs => cs.filter((_, j) => j !== i))}
                     removable={conditions.length > 1} />
@@ -200,6 +211,27 @@ export function BadgeEditor({ badge, parks, closeHref }: { badge: AdminBadge | n
               <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
               On (people can earn it and see it)
             </label>
+
+            {/* Scheduled release: hidden and not earned until then, so a
+                few new badges can come out together. */}
+            <div>
+              <label style={label} htmlFor="badge-release">Release</label>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <input id="badge-release" type="datetime-local" className={`${fieldClass} w-auto`} value={releaseAt} onChange={e => setReleaseAt(e.target.value)} />
+                {releaseAt ? (
+                  <button type="button" onClick={() => setReleaseAt("")} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, fontWeight: 650, color: "var(--primary)" }}>
+                    Release now instead
+                  </button>
+                ) : (
+                  <span style={{ fontSize: 13, color: "var(--ink-mute)" }}>Empty: out as soon as it&apos;s saved. Pick a time to schedule it.</span>
+                )}
+              </div>
+              {releaseAt && (
+                <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-mute)" }}>
+                  Hidden until then. When it comes out, everyone who already qualifies gets it the next time they open the app.
+                </p>
+              )}
+            </div>
 
             {error && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--destructive)" }}>{error}</p>}
 

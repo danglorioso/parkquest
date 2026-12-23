@@ -48,6 +48,7 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
     return `?${p}`;
   };
   const parkNames = new Map(d.parks.map(p => [p.park_code, p.name]));
+  const collectionNames = new Map(d.collections.map(c => [c.slug, c.name]));
   const pct = (n: number) => (d.members ? (n / d.members) * 100 : 0);
   const top = d.badges[0];
   const list = d.badges.filter(MATCH[filter]);
@@ -95,12 +96,17 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                     <span style={{ fontSize: 15, fontWeight: 750, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.name}</span>
                     {!x.enabled && <StatusPill tone="plain">Off</StatusPill>}
+                    {x.enabled && x.release_at && new Date(x.release_at) > new Date() && (
+                      <StatusPill tone="plain">
+                        Out {new Date(x.release_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}
+                      </StatusPill>
+                    )}
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 1 }}>
                     Level {level} · {FAMILY_LABEL[badgeFamily(x)]}{!x.icon && ' · no icon yet'}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--ink-soft)', marginTop: 6, lineHeight: 1.4 }}>
-                    {x.conditions.map((c, i) => { const t = describeCondition(c, parkNames); return i ? t.charAt(0).toLowerCase() + t.slice(1) : t; }).join(' and ')}
+                    {x.conditions.map((c, i) => { const t = describeCondition(c, parkNames, collectionNames); return i ? t.charAt(0).toLowerCase() + t.slice(1) : t; }).join(' and ')}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 9 }}>
                     <Meter value={share} max={100} />
@@ -124,6 +130,7 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
           key={editing === 'new' ? 'new' : editing.id}
           badge={editing === 'new' ? null : editing}
           parks={d.parks}
+          collections={d.collections}
           closeHref={`/admin/badges${q({})}`}
         />
       )}

@@ -33,7 +33,24 @@ export interface UserStats {
   maxVisitsToOnePark: number;      // most trips logged to any single park
   maxVisitsInAYear: number;        // most visit logs in one calendar year
   maxUniqueParksInAYear: number;   // most distinct parks visited in one calendar year
+  maxUniqueParksInAYearInOneState: number; // the same, counting one state's parks
   visitedParkCodes: string[];      // distinct parks visited
+  maxParksInOneDay: number;        // most distinct parks on one day (days of a trip count)
+  seasonsVisited: number;          // seasons (0-4) with a trip of known month
+  maxSeasonsAtOnePark: number;     // most seasons at any single park
+  // Calendar days ('YYYY-MM-DD') and months ('YYYY-MM') with a trip, for
+  // visit_on_date. Days only from trips with a known day; months from trips
+  // with at least a known month.
+  tripDays: string[];
+  tripMonths: string[];
+  // visited/total for each Explore collection, by slug (completed_collection).
+  collections: Record<string, ParkScopeStats>;
+}
+
+/** A collection's parks, for completed_collection. */
+export interface CollectionParks {
+  slug: string;
+  parkCodes: string[];
 }
 
 // ─── Tier visual config ────────────────────────────────────────────────────────
@@ -107,7 +124,8 @@ export function conditionProgress(c: BadgeCondition, stats: UserStats): { curren
     case 'bucket_list_count':     return { current: stats.bucketListCount,       target: c.count ?? 1 };
     case 'total_visits':          return { current: stats.totalVisits,           target: c.count ?? 1 };
     case 'visits_to_single_park': return { current: stats.maxVisitsToOnePark,    target: c.count ?? 1 };
-    case 'parks_in_year':         return { current: stats.maxUniqueParksInAYear, target: c.count ?? 1 };
+    case 'parks_in_year':
+      return { current: c.sameState ? stats.maxUniqueParksInAYearInOneState : stats.maxUniqueParksInAYear, target: c.count ?? 1 };
     case 'visits_in_year':        return { current: stats.maxVisitsInAYear,      target: c.count ?? 1 };
     case 'specific_parks': {
       const wanted = c.parkCodes ?? [];
@@ -115,6 +133,25 @@ export function conditionProgress(c: BadgeCondition, stats: UserStats): { curren
       const matched = wanted.filter(code => visited.has(code)).length;
       const target = c.mode === 'any' ? Math.min(c.count ?? wanted.length, wanted.length) : wanted.length;
       return { current: Math.min(matched, target), target };
+    }
+    case 'completed_collection': {
+      // A collection that's gone (or has no parks) can't be earned: target 0.
+      const s = stats.collections[c.collectionSlug ?? ''];
+      return s ? { current: s.visited, target: s.total } : { current: 0, target: 0 };
+    }
+    case 'parks_in_one_day':      return { current: stats.maxParksInOneDay, target: c.count ?? 2 };
+    case 'seasons_visited':
+      return { current: c.samePark ? stats.maxSeasonsAtOnePark : stats.seasonsVisited, target: Math.min(c.count ?? 4, 4) };
+    case 'visit_on_date': {
+      if (!c.month) return { current: 0, target: 0 };
+      const mm = String(c.month).padStart(2, '0');
+      // Different years with a trip on the date (or in the month).
+      const years = new Set(
+        c.day
+          ? stats.tripDays.filter(d => d.slice(5) === `${mm}-${String(c.day).padStart(2, '0')}`).map(d => d.slice(0, 4))
+          : stats.tripMonths.filter(m => m.slice(5) === mm).map(m => m.slice(0, 4)),
+      );
+      return { current: years.size, target: c.count ?? 1 };
     }
   }
 }
@@ -157,7 +194,7 @@ function scopeNoun(scope: BadgeParkScope | undefined, plural: boolean): string {
 }
 
 /** Human-readable summary of one condition (admin UI + badge descriptions). */
-export function describeCondition(c: BadgeCondition, parkNames?: Map<string, string>): string {
+export function describeCondition(c: BadgeCondition, parkNames?: Map<string, string>, collectionNames?: Map<string, string>): string {
   const n = c.count ?? 1;
   switch (c.type) {
     case 'parks_visited':         return `Visit ${n} ${scopeNoun(c.scope, n !== 1)}`;
@@ -166,7 +203,10 @@ export function describeCondition(c: BadgeCondition, parkNames?: Map<string, str
     case 'bucket_list_count':     return `Add ${n} park${n === 1 ? '' : 's'} to your bucket list`;
     case 'total_visits':          return `Log ${n} total trip${n === 1 ? '' : 's'}`;
     case 'visits_to_single_park': return `Log ${n} trip${n === 1 ? '' : 's'} to the same park`;
-    case 'parks_in_year':         return `Visit ${n} different park${n === 1 ? '' : 's'} in one calendar year`;
+    case 'parks_in_year':
+      return c.sameState
+        ? `Visit ${n} different park${n === 1 ? '' : 's'} in one state in one calendar year`
+        : `Visit ${n} different park${n === 1 ? '' : 's'} in one calendar year`;
     case 'visits_in_year':        return `Log ${n} trip${n === 1 ? '' : 's'} in one calendar year`;
     case 'specific_parks': {
       const codes = c.parkCodes ?? [];
@@ -176,7 +216,33 @@ export function describeCondition(c: BadgeCondition, parkNames?: Map<string, str
         ? `Visit any ${Math.min(c.count ?? codes.length, codes.length)} of: ${list}`
         : `Visit all of: ${list}`;
     }
+    case 'completed_collection': {
+      const name = collectionNames?.get(c.collectionSlug ?? '') ?? c.collectionSlug ?? 'a collection';
+      return `Visit every park in ${name}`;
+    }
+    case 'parks_in_one_day': {
+      const k = c.count ?? 2;
+      return `Visit ${k} different park${k === 1 ? '' : 's'} in one day`;
+    }
+    case 'seasons_visited': {
+      const k = Math.min(c.count ?? 4, 4);
+      const what = k === 4 ? 'all four seasons' : `${k} different season${k === 1 ? '' : 's'}`;
+      return c.samePark ? `Visit one park in ${what}` : `Take a trip in ${what}`;
+    }
+    case 'visit_on_date': {
+      const when = describeDate(c);
+      const k = c.count ?? 1;
+      return k > 1 ? `Visit a park ${when} in ${k} different years` : `Visit a park ${when}`;
+    }
   }
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "on August 25" or "in January". */
+function describeDate(c: BadgeCondition): string {
+  const month = MONTH_NAMES[(c.month ?? 1) - 1] ?? 'January';
+  return c.day ? `on ${month} ${c.day}` : `in ${month}`;
 }
 
 /**
@@ -203,7 +269,10 @@ export function whatCounts(
     case 'bucket_list_count':     return 'Parks you save to your bucket list.';
     case 'total_visits':          return 'Every trip you log counts, including return trips to the same park.';
     case 'visits_to_single_park': return 'Trips you log to one park. Each trip counts separately.';
-    case 'parks_in_year':         return 'Different parks whose trip dates fall in the same calendar year.';
+    case 'parks_in_year':
+      return c.sameState
+        ? 'Different parks in one state whose trip dates fall in the same calendar year. A park in two states counts for both.'
+        : 'Different parks whose trip dates fall in the same calendar year.';
     case 'visits_in_year':        return 'Trips whose dates fall in the same calendar year. Return trips count too.';
     case 'specific_parks': {
       const names = (c.parkCodes ?? []).map(code => {
@@ -221,6 +290,16 @@ export function whatCounts(
       }
       return `Only these parks count: ${list}.`;
     }
+    case 'completed_collection': return 'Every park in the collection counts once, whenever you visited it.';
+    case 'parks_in_one_day':     return 'Different parks with a trip on the same day. Every day of a longer trip counts. Trips need their exact day.';
+    case 'seasons_visited':
+      return c.samePark
+        ? 'Trips to one park in winter (Dec–Feb), spring (Mar–May), summer (Jun–Aug), and fall (Sep–Nov). Trips need at least their month.'
+        : 'Trips in winter (Dec–Feb), spring (Mar–May), summer (Jun–Aug), and fall (Sep–Nov), at any parks. Trips need at least their month.';
+    case 'visit_on_date':
+      return c.day
+        ? `Any trip that includes ${describeDate(c).slice(3)}, at any park. Trips need their exact day.`
+        : `Any trip ${describeDate(c)}, at any park. Trips need at least their month.`;
   }
 }
 
@@ -250,9 +329,38 @@ export function parkInScope(scope: BadgeParkScope, p: { is_national_park: boolea
   return p.designation === SCOPE_DESIGNATIONS[scope];
 }
 
+// Visit dates are stored as the person's local midnight, as UTC (04:00 to
+// 10:00 UTC across US time zones). Twelve hours later is the same calendar
+// day in UTC for any time zone from UTC-11 to UTC+12, so that's how a
+// stored date is turned back into the day the person picked.
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+function calendarDay(d: Date): string {
+  return new Date(d.getTime() + HALF_DAY_MS).toISOString().slice(0, 10);
+}
+/** Meteorological seasons: 0 winter (Dec-Feb), 1 spring, 2 summer, 3 fall. */
+function seasonOf(month: number): number {
+  return Math.floor((month % 12) / 3);
+}
+// The longest trip whose days are each counted (parks_in_one_day,
+// visit_on_date), so a mistyped end date can't make a year of days.
+const MAX_TRIP_DAYS = 31;
+
+/** A visit as the badge engine reads it. The date fields after visited_date
+    are optional: without them every date counts as an exact single day. */
+export interface BadgeVisit {
+  park_code: string;
+  is_bucket_list: boolean | null;
+  visited_date: Date | null;
+  end_date?: Date | null;
+  visited_date_exact?: boolean | null;
+  visited_date_precision?: string | null;
+  end_date_exact?: boolean | null;
+}
+
 export function computeStats(
-  userVisits: Array<{ park_code: string; is_bucket_list: boolean | null; visited_date: Date | null }>,
-  allParks: Array<{ park_code: string; states: string; is_national_park: boolean; designation: string | null }>
+  userVisits: BadgeVisit[],
+  allParks: Array<{ park_code: string; states: string; is_national_park: boolean; designation: string | null }>,
+  collections: CollectionParks[] = [],
 ): UserStats {
   const parksMap = new Map(allParks.map(p => [p.park_code, p.states]));
 
@@ -296,6 +404,63 @@ export function computeStats(
   actualVisits.forEach(v => { byPark[v.park_code] = (byPark[v.park_code] ?? 0) + 1; });
   const maxVisitsToOnePark = Object.values(byPark).reduce((m, n) => Math.max(m, n), 0);
 
+  // Parks in one year within one state: a park in two states counts for both.
+  const parksByYearState = new Map<string, Set<string>>();
+  actualVisits.forEach(v => {
+    const y = new Date(v.visited_date!).getFullYear();
+    (parksMap.get(v.park_code) ?? '').split(',').map(t => t.trim()).filter(Boolean).forEach(st => {
+      const key = `${y}:${st}`;
+      if (!parksByYearState.has(key)) parksByYearState.set(key, new Set());
+      parksByYearState.get(key)!.add(v.park_code);
+    });
+  });
+  const maxUniqueParksInAYearInOneState = [...parksByYearState.values()].reduce((m, set) => Math.max(m, set.size), 0);
+
+  // Days, months and seasons. A trip's precision decides what it can count
+  // for: 'year' trips none of these, 'month' trips months and seasons, 'day'
+  // trips everything, with each day of the trip when the end date is exact too.
+  const parksByDay = new Map<string, Set<string>>();
+  const months = new Set<string>();
+  const seasons = new Set<number>();
+  const seasonsByPark = new Map<string, Set<number>>();
+  actualVisits.forEach(v => {
+    const precision = v.visited_date_precision === 'year' ? 'year' : v.visited_date_exact === false ? 'month' : 'day';
+    if (precision === 'year') return;
+    const start = calendarDay(new Date(v.visited_date!));
+    const days = [start];
+    if (precision === 'day' && v.end_date && v.end_date_exact !== false) {
+      const end = calendarDay(new Date(v.end_date));
+      const cursor = new Date(`${start}T12:00:00Z`);
+      for (let i = 1; i < MAX_TRIP_DAYS; i++) {
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+        const day = cursor.toISOString().slice(0, 10);
+        if (day > end) break;
+        days.push(day);
+      }
+    }
+    days.forEach(day => {
+      const month = Number(day.slice(5, 7));
+      months.add(day.slice(0, 7));
+      const season = seasonOf(month);
+      seasons.add(season);
+      if (!seasonsByPark.has(v.park_code)) seasonsByPark.set(v.park_code, new Set());
+      seasonsByPark.get(v.park_code)!.add(season);
+      if (precision === 'day') {
+        if (!parksByDay.has(day)) parksByDay.set(day, new Set());
+        parksByDay.get(day)!.add(v.park_code);
+      }
+    });
+  });
+  const maxParksInOneDay = [...parksByDay.values()].reduce((m, set) => Math.max(m, set.size), 0);
+  const maxSeasonsAtOnePark = [...seasonsByPark.values()].reduce((m, set) => Math.max(m, set.size), 0);
+
+  // Collections: parks that aren't parks anymore don't count toward the total.
+  const knownParks = new Set(allParks.map(p => p.park_code));
+  const collectionStats = Object.fromEntries(collections.map(col => {
+    const codes = [...new Set(col.parkCodes)].filter(c => knownParks.has(c));
+    return [col.slug, { total: codes.length, visited: codes.filter(c => visitedCodes.has(c)).length }];
+  })) as Record<string, ParkScopeStats>;
+
   return {
     parkScopes,
     statesVisited: statesSet.size,
@@ -306,6 +471,13 @@ export function computeStats(
     maxVisitsToOnePark,
     maxVisitsInAYear: maxParksInAYear, // byYear counts visit logs per year
     maxUniqueParksInAYear,
+    maxUniqueParksInAYearInOneState,
     visitedParkCodes: Array.from(visitedCodes),
+    maxParksInOneDay,
+    seasonsVisited: seasons.size,
+    maxSeasonsAtOnePark,
+    tripDays: [...parksByDay.keys()],
+    tripMonths: [...months],
+    collections: collectionStats,
   };
 }

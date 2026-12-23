@@ -206,6 +206,9 @@ export const customBadges = pgTable('custom_badges', {
   color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
   icon: varchar('icon', { length: 40 }),
   enabled: boolean('enabled').default(true).notNull(),
+  // When the badge goes live, for releasing a few at a time. Until then
+  // nobody sees it or earns it. Null = live as soon as it's enabled.
+  release_at: timestamp('release_at'),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
