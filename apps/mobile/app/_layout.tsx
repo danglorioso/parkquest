@@ -272,8 +272,10 @@ function RootStack() {
           half sheet over the full Settings sheet would look cut off. */}
       <Stack.Screen
         name="interests"
+        // Full height on iPad: there a half-height sheet is a small card in
+        // the middle of the screen that cuts the tiles off (Dan, Dec 23).
         options={({ route }) =>
-          (route.params as { from?: string } | undefined)?.from === 'settings' ? SHEET.large : SHEET.mediumLarge}
+          (Platform.OS === 'ios' && Platform.isPad) || (route.params as { from?: string } | undefined)?.from === 'settings' ? SHEET.large : SHEET.mediumLarge}
       />
       <Stack.Screen name="feedback" options={SHEET.large} />
       <Stack.Screen name="location" options={SHEET.fit} />
