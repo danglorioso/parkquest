@@ -459,11 +459,13 @@ export function PassportFace({
             {/* The team's star (Dan, Dec 11), cream on the green cover. */}
             <View style={st.nameRow}>
               <Text style={[st.name, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                {name ?? 'Explorer'}
+                {name || username || ''}
               </Text>
               <TeamStar username={username} size={20} bg={CREAM} fg={PASSPORT_COVER} />
             </View>
-            {username ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
+            {/* No display name: the username is the title above, so the
+                handle line would only repeat it. */}
+            {username && name ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
           </View>
 
         </View>

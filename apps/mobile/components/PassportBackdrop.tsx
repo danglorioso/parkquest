@@ -795,10 +795,10 @@ export function PassportBackdrop({
         onLayout={e => setCompactH(e.nativeEvent.layout.height)}
       >
         <View style={st.compactIdRow}>
-          <Avatar url={profile.avatarUrl} name={profile.name ?? 'Explorer'} size={30} />
-          <Text style={st.compactName} numberOfLines={1}>{profile.name ?? 'Explorer'}</Text>
+          <Avatar url={profile.avatarUrl} name={profile.name || profile.username || ''} size={30} />
+          <Text style={st.compactName} numberOfLines={1}>{profile.name || profile.username}</Text>
           <TeamStar username={profile.username} size={16} bg={CREAM} fg={PASSPORT_COVER} />
-          {profile.username ? (
+          {profile.username && profile.name ? (
             <Text style={st.compactHandle} numberOfLines={1}>@{profile.username}</Text>
           ) : null}
         </View>
