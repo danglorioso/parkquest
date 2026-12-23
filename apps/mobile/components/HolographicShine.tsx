@@ -71,9 +71,14 @@ const N_HUES = 4;
 // background texture, not a solid rainbow drawn over the readable text.
 const LINE_INTENSITY = 0.45;
 // How bright the passport's rainbow gets while the phone is tilting (see
-// waveInk below). 0.3, down from 0.5, so the type keeps its contrast while
-// the phone moves (Dan, Dec 23).
-const MOVING_INTENSITY = 0.3;
+// waveInk below). The rainbow sits faint at rest so the type keeps its
+// contrast, then comes up strongly while you tilt: Dan, Dec 23, wanted it as
+// obvious as 2.0.5's, whose rainbow stayed at 0.45 all the time.
+const MOVING_INTENSITY = 0.7;
+// How quickly the passport's tilt brightness fades once you stop, per motion
+// update (UPDATE_MS): 0.95 lingers about 2s, so the colors stay up while you
+// look at them.
+const ENERGY_DECAY = 0.95;
 const hueStops = (offsetDeg: number, vivid = false) =>
   [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
@@ -540,17 +545,17 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         // Orientation flips (gamma's sign jump past vertical) read as huge
         // deltas — skip them so the colors don't leap a cycle in one frame.
         if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) return;
-        // The passport (waveInk) cycles hues twice as fast (Dan, Dec 5: make
-        // it obvious that tilting does something).
-        phaseRef.current += (db + dg) * PHASE_GAIN * (waveInk ? 2 : 1);
+        // The passport (waveInk) cycles hues three times as fast (Dan, Dec 5
+        // and Dec 23: make it obvious that tilting does something).
+        phaseRef.current += (db + dg) * PHASE_GAIN * (waveInk ? 3 : 1);
 
         // Shimmer brightness tracks how fast you're tilting right now. On
         // the passport it's far more sensitive, and it lingers: it jumps up
-        // with movement and fades out over about a second.
+        // with movement and fades out over about two seconds.
         const rateMag = clamp((Math.abs(db) + Math.abs(dg)) / 0.02, 0, 1);
         if (waveInk) {
           const sensitive = clamp((Math.abs(db) + Math.abs(dg)) / 0.006, 0, 1);
-          energyRef.current = Math.max(sensitive, energyRef.current * 0.9);
+          energyRef.current = Math.max(sensitive, energyRef.current * ENERGY_DECAY);
         }
         const energy = waveInk ? energyRef.current : rateMag;
         Animated.timing(glow, {
@@ -563,7 +568,9 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         const level = waveInk ? intensity + energy * (MOVING_INTENSITY - intensity) : intensity;
         crossfadeWeights(phaseRef.current, N_HUES).forEach((wt, i) => {
           Animated.timing(hueGlows[i], {
-            toValue: wt * level, duration: waveInk ? UPDATE_MS * 3 : UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
+            // Twice the update interval on the passport, not three times:
+            // the colors follow the tilt more closely.
+            toValue: wt * level, duration: waveInk ? UPDATE_MS * 2 : UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
           }).start();
         });
       });
