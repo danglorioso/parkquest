@@ -26,7 +26,8 @@ const BAND_FOIL = "linear-gradient(90deg, #E2B29C, #E3AC6C, #E9C389, #E2B29C, #E
 const RING = "linear-gradient(90deg, #EDB8A0, #E4AC70, #F4DDA7)";
 const TICK_ON = "#EAB9B3";
 const TICK_OFF = "rgba(255,251,241,0.13)";
-const WAVE_INK = "rgba(222,190,128,0.26)";
+// Quieter for contrast behind the name and numbers, as on the app (Dan, Dec 23).
+const WAVE_INK = "rgba(222,190,128,0.17)";
 const SEAL_INK = "rgba(190,214,170,0.2)";
 const TICKS = 64;
 const STAT_FLEX = [1.25, 1, 0.7];

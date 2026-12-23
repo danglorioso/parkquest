@@ -71,8 +71,9 @@ const N_HUES = 4;
 // background texture, not a solid rainbow drawn over the readable text.
 const LINE_INTENSITY = 0.45;
 // How bright the passport's rainbow gets while the phone is tilting (see
-// waveInk below).
-const MOVING_INTENSITY = 0.5;
+// waveInk below). 0.3, down from 0.5, so the type keeps its contrast while
+// the phone moves (Dan, Dec 23).
+const MOVING_INTENSITY = 0.3;
 const hueStops = (offsetDeg: number, vivid = false) =>
   [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
