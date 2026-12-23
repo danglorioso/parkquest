@@ -42,6 +42,7 @@ import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { usePastTrips, type PastDate } from '@/components/PastTrips';
 import { badgeOutcome, showMoment } from '@/lib/moments';
+import { failedForNoSignal } from '@/lib/network';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -674,6 +675,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
 // vertical room a single scrolling strip left empty — thumb size is computed per
 // device width in PhotoStrip so `cols` fixed columns always fill the row exactly.
 const PHOTO_GRID_COLS = 3;
+const NO_SIGNAL_PHOTOS = "No signal, so your photos weren't added. Try again with service.";
 const PHOTO_GAP = 10;
 const CROP_MAX_ZOOM = 4;
 // Long-edge cap applied at crop time — the happy medium between a crisp full-screen
@@ -1023,14 +1025,20 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
   const uploadAll = async (items: { uri: string; mimeType?: string; fileName?: string }[]) => {
     setUploadProgress({ done: 0, total: items.length });
     // Fetch a fresh token right before uploading — this can happen many minutes into
-    // the modal session, well past a Clerk session token's short lifetime.
-    const tok = await getToken();
+    // the modal session, well past a Clerk session token's short lifetime. With no
+    // signal the refresh itself can throw, so it counts as a failed upload too.
+    let tok: string | null = null;
+    let tokenError: unknown = null;
+    try { tok = await getToken(); } catch (e) { tokenError = e; }
     if (!tok) {
-      showToast("Couldn't upload photos — please try again", 'error');
+      showToast(await failedForNoSignal(tokenError)
+        ? NO_SIGNAL_PHOTOS
+        : "Couldn't add your photos. Try again.", 'error');
       setUploadProgress({ done: 0, total: 0 });
       return;
     }
     const urls: string[] = [];
+    let noSignal = false;
     for (const item of items) {
       try {
         // Crop step already sized this down to CROP_TARGET_MAX_DIMENSION; this is
@@ -1045,12 +1053,23 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
         urls.push(publicUrl);
       } catch (e) {
         console.warn('Photo upload failed:', e);
+        // The rest would fail the same way, so stop rather than wait on each.
+        if (await failedForNoSignal(e)) { noSignal = true; break; }
       } finally {
         setUploadProgress(p => ({ done: p.done + 1, total: p.total }));
       }
     }
     if (urls.length) onAdd(urls);
     setUploadProgress({ done: 0, total: 0 });
+    // Failed photos used to vanish without a word, which read as a broken
+    // picker. Say what happened, and say "No signal" when that's why.
+    const missed = items.length - urls.length;
+    if (noSignal) showToast(NO_SIGNAL_PHOTOS, 'error');
+    else if (missed > 0) {
+      showToast(missed === items.length
+        ? "Couldn't add your photos. Try again."
+        : `Couldn't add ${missed} of ${items.length} photos. Try again.`, 'error');
+    }
   };
 
   const advanceCrop = (finalUri: string, mimeType?: string) => {
@@ -2516,7 +2535,16 @@ export default function LogVisitModal() {
         const parkName = parks.find(p => p.park_code === draft.parkCode)?.name;
         upsertDraft(draft, parkName, draftId.current, activeEditVisitId ?? undefined, activeEditPostId);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        showToast("Couldn't post — saved as a draft", 'error');
+        // Many parks have little or no service. Nothing retries on its own
+        // yet (an outbox is planned for 2.1.1), so tell them where the draft is.
+        if (await failedForNoSignal(e)) {
+          Alert.alert(
+            'No signal',
+            'Your visit is saved as a draft. Once you have service, open Log a visit and post it from Saved drafts.',
+          );
+        } else {
+          showToast("Couldn't post — saved as a draft", 'error');
+        }
       }
     } finally {
       setSubmitting(false);

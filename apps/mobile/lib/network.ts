@@ -42,3 +42,16 @@ export function useAuthBootstrapReady(isLoaded: boolean): boolean {
 
   return isLoaded || timedOut;
 }
+
+/** True when a failed request looks like the phone had no signal rather than
+ * a server error. fetch rejects with a TypeError ("Network request failed" or
+ * "...timed out") when it never reaches the server; an `HTTP 4xx/5xx` error
+ * means it did. Anything else (a Clerk token refresh that couldn't connect,
+ * say) falls back to asking NetInfo. Many parks have little or no service, so
+ * callers use this to say "No signal" instead of a generic failure. */
+export async function failedForNoSignal(e: unknown): Promise<boolean> {
+  if (e instanceof TypeError && /network request (failed|timed out)/i.test(e.message)) return true;
+  if (e instanceof Error && /^HTTP \d/.test(e.message)) return false;
+  const state = await NetInfo.fetch().catch(() => null);
+  return !!state && (state.isConnected === false || state.isInternetReachable === false);
+}
