@@ -16,14 +16,17 @@ import {
 import { Avatar } from '@/components/Avatar';
 import { DuskScene } from '@/components/DuskScene';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { clearLastAccount, getLastAccount, markLastAuthStrategy, type LastAccount } from '@/lib/lastAccount';
+import { clearLastAccount, getLastAccount, hasSignedInHere, markLastAuthStrategy, type LastAccount } from '@/lib/lastAccount';
 import { isOnboardingPending, markOnboardingPending } from '@/lib/onboarding';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
 // Sign-in (v2.1 redesign; modeled on the web sign-in): the dusk scene with the
 // logo and "Every park. One journal.", fading into the sign-in column.
-// - Welcome: "Start your quest.", Continue with Apple (white) or Google, or
+// - First install (no account has signed in on this phone): "Start your
+//   quest.", Continue with Apple (white) or Google, or Sign up with email,
+//   and Already have an account? Sign in, which switches to Welcome below.
+// - Welcome: "Back on the trail.", Continue with Apple (white) or Google, or
 //   Sign in with email, and Create an account.
 // - Returning (an account was used on this phone before): "Welcome back", the
 //   last account with one-tap Continue, and Use another account.
@@ -87,6 +90,9 @@ export default function LandingScreen() {
   const [error,     setError]     = useState('');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [lastAccount, setLastAccount] = useState<LastAccount | null>(null);
+  // Which welcome to show, once the Keychain has been read: 'create' on a
+  // first install, 'signIn' once any account has signed in on this phone.
+  const [welcome, setWelcome] = useState<'create' | 'signIn' | null>(null);
   // Stores the OAuth sign-up object that needs a username to complete.
   const pendingOAuthSignUpRef = useRef<any>(null);
   const pendingSetActiveRef   = useRef<((params: any) => Promise<void>) | null>(null);
@@ -95,13 +101,23 @@ export default function LandingScreen() {
   const pendingEmailRef = useRef<string | null>(null);
 
   useEffect(() => {
-    getLastAccount().then(setLastAccount);
+    Promise.all([getLastAccount(), hasSignedInHere()]).then(([last, before]) => {
+      setLastAccount(last);
+      setWelcome(before ? 'signIn' : 'create');
+    });
   }, []);
+
+  const switchWelcome = (to: 'create' | 'signIn') => {
+    LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
+    setError('');
+    setWelcome(to);
+  };
 
   // "Use another account": back to the Welcome step.
   const handleNotYou = () => {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
     setLastAccount(null);
+    setWelcome('signIn');
     clearLastAccount();
   };
 
@@ -262,7 +278,7 @@ export default function LandingScreen() {
     <View style={styles.screen}>
       <Hero />
       <View style={styles.column}>
-        {lastAccount ? (
+        {welcome === null ? null : lastAccount ? (
           <>
             <Text style={styles.title}>Welcome back</Text>
             <View style={styles.accountCard}>
@@ -287,9 +303,30 @@ export default function LandingScreen() {
               <Text style={[styles.textBtnLabel, { color: T.primary }]}>Use another account</Text>
             </TouchableOpacity>
           </>
-        ) : (
+        ) : welcome === 'create' ? (
           <>
             <Text style={[styles.title, { marginBottom: 2 }]}>Start your quest.</Text>
+            <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
+            <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
+            {error ? <ErrorBox msg={error} /> : null}
+            <OrDivider />
+            <AuthButton label="Sign up with email" onPress={() => router.push('/(auth)/sign-up' as never)} />
+            <TouchableOpacity
+              onPress={() => switchWelcome('signIn')}
+              style={styles.createRow}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+              accessibilityLabel="Already have an account? Sign in"
+            >
+              <Text style={styles.createLine}>
+                Already have an account?{' '}
+                <Text style={{ color: T.primary, fontWeight: '700' }}>Sign in</Text>
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <Text style={[styles.title, { marginBottom: 2 }]}>Back on the trail.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}
