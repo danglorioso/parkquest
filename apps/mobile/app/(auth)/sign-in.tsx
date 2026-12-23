@@ -315,7 +315,7 @@ export default function LandingScreen() {
           </>
         ) : welcome === 'create' ? (
           <>
-            <Text style={[styles.title, { marginBottom: 2 }]}>Start your quest.</Text>
+            <Text style={styles.title}>Start your quest.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}
@@ -336,7 +336,7 @@ export default function LandingScreen() {
           </>
         ) : (
           <>
-            <Text style={[styles.title, { marginBottom: 2 }]}>Back on the trail.</Text>
+            <Text style={styles.title}>Back on the trail.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}
@@ -377,7 +377,9 @@ const styles = StyleSheet.create({
   heroHeadline: { fontSize: 40, fontWeight: '800', letterSpacing: -1.4, lineHeight: 42, color: '#FFFBF1' },
   heroSub: { fontSize: 16, lineHeight: 22, color: '#FFFBF1', opacity: 0.88, marginTop: 8 },
   column: { paddingTop: 10, paddingHorizontal: 20, gap: 11, width: '100%', maxWidth: 440, alignSelf: 'center' },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7, color: C.ink },
+  // A little room under the title before the buttons (Dan, Dec 23), on
+  // top of the column's own 11pt gap.
+  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7, color: C.ink, marginBottom: 7 },
   accountCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     padding: 12, borderRadius: 18,
