@@ -11,7 +11,9 @@ import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 // accordion of chips. Show (status, with counts), Park types, Regions,
 // Activities and Topics. The long lists show a handful plus what you've
 // picked, with "Show all" for the rest. Every change applies at once; the
-// check closes it.
+// check closes it. The You page's journal uses it too, with Park types, Year
+// and Regions only (Dan, Dec 24): every entry is a visit, so Show would say
+// nothing, and activities and topics describe parks, not visits.
 
 const PREVIEW = 6;
 
@@ -19,9 +21,14 @@ export interface StatusChoice { key: string; label: string; count: number }
 
 interface Props {
   onClose: () => void;
-  statuses: StatusChoice[];
-  status: string;
-  onStatus: (key: string) => void;
+  /** Show (status). Left out, the group is hidden. */
+  statuses?: StatusChoice[];
+  status?: string;
+  onStatus?: (key: string) => void;
+  /** Year, newest first; the first choice is "Any year". Left out, hidden. */
+  years?: StatusChoice[];
+  year?: string;
+  onYear?: (key: string) => void;
   /** Hidden on a single-designation page, which has its type locked. */
   showParkTypes: boolean;
   enabledParkTypes: Set<string>;
@@ -29,16 +36,19 @@ interface Props {
   onToggleParkType: (key: string) => void;
   onToggleAllParkTypes: () => void;
   regions: string[];
+  /** Each region's count, shown beside it. */
+  regionCounts?: Record<string, number>;
   pickedRegions: string[];
   onToggleRegion: (r: string) => void;
   onClearRegions: () => void;
-  activities: string[];
-  pickedActivities: string[];
-  onToggleActivity: (a: string) => void;
-  topics: string[];
-  pickedTopics: string[];
-  onToggleTopic: (t: string) => void;
-  listsLoading: boolean;
+  /** Activities and Topics. Left out, both are hidden. */
+  activities?: string[];
+  pickedActivities?: string[];
+  onToggleActivity?: (a: string) => void;
+  topics?: string[];
+  pickedTopics?: string[];
+  onToggleTopic?: (t: string) => void;
+  listsLoading?: boolean;
   hasFilter: boolean;
   onReset: () => void;
 }
@@ -104,6 +114,7 @@ export function ParkFiltersSheet(p: Props) {
           </View>
         </View>
 
+        {p.statuses && (
         <View style={o.group}>
           <Text style={o.groupLabel}>Show</Text>
           <View style={o.card}>
@@ -117,7 +128,7 @@ export function ParkFiltersSheet(p: Props) {
                   label={s.label}
                   count={s.count}
                   checked={s.key === p.status}
-                  onPress={() => p.onStatus(s.key)}
+                  onPress={() => p.onStatus?.(s.key)}
                   first={i === 0}
                   role="radio"
                 />
@@ -125,6 +136,7 @@ export function ParkFiltersSheet(p: Props) {
             })}
           </View>
         </View>
+        )}
 
         {p.showParkTypes && (
           <View style={o.group}>
@@ -148,6 +160,22 @@ export function ParkFiltersSheet(p: Props) {
           </View>
         )}
 
+        {p.years && (
+          <View style={o.group}>
+            <Text style={o.groupLabel}>Year</Text>
+            <View style={o.card}>
+              {p.years.map((y, i) => (
+                <OptionRow
+                  key={y.key}
+                  label={y.label} count={y.count}
+                  checked={y.key === p.year} onPress={() => p.onYear?.(y.key)}
+                  first={i === 0} role="radio"
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
         <View style={o.group}>
           <Text style={o.groupLabel}>Regions</Text>
           <View style={o.card}>
@@ -158,15 +186,19 @@ export function ParkFiltersSheet(p: Props) {
             {p.regions.map(r => (
               <OptionRow
                 key={r}
-                label={r} checked={p.pickedRegions.includes(r)}
+                label={r} count={p.regionCounts?.[r]} checked={p.pickedRegions.includes(r)}
                 onPress={() => p.onToggleRegion(r)} first={false} role="checkbox"
               />
             ))}
           </View>
         </View>
 
-        <LongList title="Activities" all={p.activities} picked={p.pickedActivities} onToggle={p.onToggleActivity} loading={p.listsLoading} />
-        <LongList title="Topics" all={p.topics} picked={p.pickedTopics} onToggle={p.onToggleTopic} loading={p.listsLoading} />
+        {p.activities && p.onToggleActivity && (
+          <LongList title="Activities" all={p.activities} picked={p.pickedActivities ?? []} onToggle={p.onToggleActivity} loading={!!p.listsLoading} />
+        )}
+        {p.topics && p.onToggleTopic && (
+          <LongList title="Topics" all={p.topics} picked={p.pickedTopics ?? []} onToggle={p.onToggleTopic} loading={!!p.listsLoading} />
+        )}
       </ScrollView>
     </Modal>
   );

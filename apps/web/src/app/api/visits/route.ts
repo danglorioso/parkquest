@@ -53,6 +53,8 @@ export async function GET() {
         stamp_glyph: parks.stamp_glyph,
         // The v2.1 redesign's Stamps tab shows National Parks only.
         is_national_park: parks.is_national_park,
+        // The You page's journal filters by park type (v2.1 redesign).
+        designation: parks.designation,
         visited_date: visits.visited_date,
         end_date: visits.end_date,
         visited_date_exact: visits.visited_date_exact,

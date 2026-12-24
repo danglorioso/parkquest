@@ -19,6 +19,7 @@ import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
+import { REGIONS } from '@/lib/regions';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
 import { ColumnWidthContext, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
@@ -67,19 +68,6 @@ type StatusFilter = 'all' | 'visited' | 'bucketList' | 'notVisited';
 type SortBy = 'closest' | 'az' | 'za';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-
-const REGIONS = [
-  { label: 'Northeast',     states: ['CT','ME','MA','NH','NJ','NY','PA','RI','VT'] },
-  { label: 'Mid-Atlantic',  states: ['DC','DE','MD','NC','VA','WV'] },
-  { label: 'Southeast',     states: ['AL','AR','FL','GA','KY','LA','MS','SC','TN'] },
-  { label: 'Midwest',       states: ['IL','IN','IA','KS','MI','MN','MO','NE','ND','OH','SD','WI'] },
-  { label: 'Southwest',     states: ['AZ','NM','OK','TX'] },
-  { label: 'Mountain West', states: ['CO','ID','MT','NV','UT','WY'] },
-  { label: 'Pacific Coast', states: ['CA','OR','WA'] },
-  { label: 'Alaska',        states: ['AK'] },
-  { label: 'Hawaii',        states: ['HI'] },
-  { label: 'Territories',   states: ['AS','GU','MP','PR','VI'] },
-];
 
 const STATUS_FILTERS: Array<{ key: StatusFilter; label: string; color: ColorValue }> = [
   { key: 'all',        label: 'All',         color: C.ink },
