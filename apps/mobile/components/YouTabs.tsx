@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { useContentWidth } from '@/lib/tabBar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -91,12 +91,15 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
   );
 }
 
-function JournalFilterBar({ entries, filters, onChange }: {
+function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
   entries: Visit[];
   filters: JournalFilterState;
   onChange: (f: JournalFilterState) => void;
+  /** The search box got focus; its top on screen, so the page can scroll it up. */
+  onSearchFocus?: (windowY: number) => void;
 }) {
   const { primary, accent } = useColors();
+  const rowRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const { types, years, regions } = filters;
   const set = (patch: Partial<JournalFilterState>) => onChange({ ...filters, ...patch });
@@ -138,7 +141,7 @@ function JournalFilterBar({ entries, filters, onChange }: {
 
   return (
     <View style={styles.journalBar}>
-      <View style={styles.journalBarRow}>
+      <View style={styles.journalBarRow} ref={rowRef} collapsable={false}>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={16} color={C.inkMute} />
           <TextInput
@@ -150,6 +153,7 @@ function JournalFilterBar({ entries, filters, onChange }: {
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            onFocus={() => rowRef.current?.measureInWindow((_x, y) => onSearchFocus?.(y))}
             clearButtonMode="while-editing"
             accessibilityLabel="Search your visits"
           />
@@ -328,7 +332,7 @@ function StampsSkeleton() {
 }
 
 export function YouTabs({
-  visits, visitsLoaded, badges, badgesLoaded, getToken, onChanged, onOpenStamp, onOpenBadge, wide = false,
+  visits, visitsLoaded, badges, badgesLoaded, getToken, onChanged, onOpenStamp, onOpenBadge, onSearchFocus, wide = false,
 }: {
   visits: Visit[];
   visitsLoaded: boolean;
@@ -339,6 +343,8 @@ export function YouTabs({
   onChanged: () => void;
   onOpenStamp: (stamp: YouStamp) => void;
   onOpenBadge: (badge: BadgeCellData) => void;
+  /** The journal's search box got focus, at this top on screen. */
+  onSearchFocus?: (windowY: number) => void;
   /** iPad's two-column You: the right column's whole width (from useContentWidth), not the centered You column. */
   wide?: boolean;
 }) {
@@ -414,7 +420,12 @@ export function YouTabs({
             />
           ) : (
             <View style={{ gap: 16 }}>
-              <JournalFilterBar entries={entries} filters={journalFilters} onChange={setJournalFilters} />
+              <JournalFilterBar
+                entries={entries}
+                filters={journalFilters}
+                onChange={setJournalFilters}
+                onSearchFocus={onSearchFocus}
+              />
               {shownEntries.length === 0 && (
                 <EmptyState
                   icon="search-outline"
