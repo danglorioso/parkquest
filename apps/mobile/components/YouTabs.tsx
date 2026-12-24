@@ -44,7 +44,6 @@ const JOURNAL_PREVIEW = 20;
 // region. Every entry is a visit, so there's no Show (status), and activities
 // and topics describe parks, not visits.
 
-const ANY_YEAR = 'any';
 const allTypeKeys = () => new Set(PARK_TYPES.map(t => t.key));
 // The year as written, not through Date, which can turn Jan 1 into Dec 31.
 const yearOf = (v: Visit) => (v.visited_date ?? '').slice(0, 4);
@@ -61,18 +60,20 @@ function matchesQuery(v: Visit, q: string) {
 interface JournalFilterState {
   query: string;
   types: Set<string>;
-  year: string;
+  /** First and last year, both included; null is every year. */
+  years: [number, number] | null;
   regions: string[];
 }
 
-const NO_FILTERS = (): JournalFilterState => ({ query: '', types: allTypeKeys(), year: ANY_YEAR, regions: [] });
+const NO_FILTERS = (): JournalFilterState => ({ query: '', types: allTypeKeys(), years: null, regions: [] });
+const yearsLabel = ([a, b]: [number, number]) => (a === b ? `${a}` : `${a}–${b}`);
 
 function filterJournal(entries: Visit[], f: JournalFilterState): Visit[] {
   const q = f.query.trim().toLowerCase();
   const allTypes = f.types.size === PARK_TYPES.length;
   return entries.filter(v => {
     if (!allTypes) { const k = typeOf(v); if (!k || !f.types.has(k)) return false; }
-    if (f.year !== ANY_YEAR && yearOf(v) !== f.year) return false;
+    if (f.years) { const y = Number(yearOf(v)); if (!(y >= f.years[0] && y <= f.years[1])) return false; }
     if (f.regions.length && !regionsOf(v.states).some(r => f.regions.includes(r))) return false;
     return !q || matchesQuery(v, q);
   });
@@ -97,7 +98,7 @@ function JournalFilterBar({ entries, filters, onChange }: {
 }) {
   const { primary, accent } = useColors();
   const [open, setOpen] = useState(false);
-  const { types, year, regions } = filters;
+  const { types, years, regions } = filters;
   const set = (patch: Partial<JournalFilterState>) => onChange({ ...filters, ...patch });
 
   const typeCounts = useMemo(() => {
@@ -105,13 +106,17 @@ function JournalFilterBar({ entries, filters, onChange }: {
     for (const e of entries) { const k = typeOf(e); if (k) c[k] = (c[k] ?? 0) + 1; }
     return c;
   }, [entries]);
-  const years = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const e of entries) { const y = yearOf(e); if (y) c.set(y, (c.get(y) ?? 0) + 1); }
-    return [
-      { key: ANY_YEAR, label: 'Any year', count: entries.length },
-      ...[...c.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([y, n]) => ({ key: y, label: y, count: n })),
-    ];
+  // The year line runs from the first visit's year to the last's.
+  const yearSpan = useMemo(() => {
+    const counts: Record<number, number> = {};
+    let min = Infinity, max = -Infinity;
+    for (const e of entries) {
+      const y = Number(yearOf(e));
+      if (!y) continue;
+      counts[y] = (counts[y] ?? 0) + 1;
+      min = Math.min(min, y); max = Math.max(max, y);
+    }
+    return Number.isFinite(min) ? { min, max, counts } : undefined;
   }, [entries]);
   const regionCounts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -127,7 +132,7 @@ function JournalFilterBar({ entries, filters, onChange }: {
     : types.size === 1
       ? (PARK_TYPES.find(t => types.has(t.key))?.label ?? '1 park type')
       : `${types.size} park types`;
-  const activeCount = (allTypes ? 0 : 1) + (year !== ANY_YEAR ? 1 : 0) + regions.length;
+  const activeCount = (allTypes ? 0 : 1) + (years ? 1 : 0) + regions.length;
   const hasFilter = activeCount > 0;
   const reset = () => onChange({ ...NO_FILTERS(), query: filters.query });
 
@@ -179,7 +184,7 @@ function JournalFilterBar({ entries, filters, onChange }: {
           contentContainerStyle={{ gap: 6, paddingHorizontal: 2, alignItems: 'center' }}
         >
           {!allTypes && <ActiveChip label={typeLabel} onRemove={() => set({ types: allTypeKeys() })} />}
-          {year !== ANY_YEAR && <ActiveChip label={year} onRemove={() => set({ year: ANY_YEAR })} />}
+          {years && <ActiveChip label={yearsLabel(years)} onRemove={() => set({ years: null })} />}
           {regions.map(r => (
             <ActiveChip key={r} label={r} onRemove={() => set({ regions: regions.filter(x => x !== r) })} />
           ))}
@@ -201,9 +206,9 @@ function JournalFilterBar({ entries, filters, onChange }: {
             set({ types: next });
           }}
           onToggleAllParkTypes={() => set({ types: allTypes ? new Set() : allTypeKeys() })}
-          years={years}
-          year={year}
-          onYear={y => set({ year: y })}
+          yearSpan={yearSpan}
+          yearRange={years}
+          onYearRange={r => set({ years: r })}
           regions={regionList}
           regionCounts={regionCounts}
           pickedRegions={regions}
@@ -360,7 +365,7 @@ export function YouTabs({
   const [journalFilters, setJournalFilters] = useState<JournalFilterState>(NO_FILTERS);
   const shownEntries = useMemo(() => filterJournal(entries, journalFilters), [entries, journalFilters]);
   const journalFiltered = journalFilters.query.trim() !== '' || journalFilters.types.size !== PARK_TYPES.length
-    || journalFilters.year !== ANY_YEAR || journalFilters.regions.length > 0;
+    || journalFilters.years !== null || journalFilters.regions.length > 0;
   // A search or filter can match more than the preview: show them 20 at a time.
   const [journalMax, setJournalMax] = useState(JOURNAL_PREVIEW);
   useEffect(() => { setJournalMax(JOURNAL_PREVIEW); }, [journalFilters]);

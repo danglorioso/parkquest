@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Text, TouchableOpacity, View } from 'react-native';
+import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassButton } from '@/components/GlassButton';
+import { YearRangeSlider } from '@/components/YearRangeSlider';
 import { OptionRow, STATUS_ICONS, optionSheetStyles as o } from '@/components/MapDetailsSheet';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
@@ -25,10 +27,12 @@ interface Props {
   statuses?: StatusChoice[];
   status?: string;
   onStatus?: (key: string) => void;
-  /** Year, newest first; the first choice is "Any year". Left out, hidden. */
-  years?: StatusChoice[];
-  year?: string;
-  onYear?: (key: string) => void;
+  /** Years: a line from the first to the last, with a handle at each end.
+      Left out, or all in one year, hidden. */
+  yearSpan?: { min: number; max: number; counts: Record<number, number> };
+  /** The picked years, both included; null is every year. */
+  yearRange?: [number, number] | null;
+  onYearRange?: (range: [number, number] | null) => void;
   /** Hidden on a single-designation page, which has its type locked. */
   showParkTypes: boolean;
   enabledParkTypes: Set<string>;
@@ -94,9 +98,17 @@ export function ParkFiltersSheet(p: Props) {
   const T = useColors();
   const allOn = p.enabledParkTypes.size === PARK_TYPES.length;
   const typeTotal = Object.values(p.parkTypeCounts).reduce((a, b) => a + b, 0);
+  const span = p.yearSpan && p.yearSpan.max > p.yearSpan.min ? p.yearSpan : null;
+  const range: [number, number] | null = span ? (p.yearRange ?? [span.min, span.max]) : null;
+  let rangeCount = 0;
+  if (span && range) for (let y = range[0]; y <= range[1]; y++) rangeCount += span.counts[y] ?? 0;
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={p.onClose}>
+      {/* A modal is its own native root, so the year line's drag needs its
+          own gesture root; the gesture handler's ScrollView lets the drag
+          win over scrolling. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
       <ScrollView style={o.screen} contentContainerStyle={o.content} showsVerticalScrollIndicator={false}>
         <View style={o.header}>
           <View style={[o.headerSide, { alignItems: 'flex-start' }]}>
@@ -160,18 +172,22 @@ export function ParkFiltersSheet(p: Props) {
           </View>
         )}
 
-        {p.years && (
+        {span && range && (
           <View style={o.group}>
-            <Text style={o.groupLabel}>Year</Text>
-            <View style={o.card}>
-              {p.years.map((y, i) => (
-                <OptionRow
-                  key={y.key}
-                  label={y.label} count={y.count}
-                  checked={y.key === p.year} onPress={() => p.onYear?.(y.key)}
-                  first={i === 0} role="radio"
-                />
-              ))}
+            <Text style={o.groupLabel}>Years</Text>
+            <View style={[o.card, { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: 6 }}>
+                <Text style={[o.rowLabel, { fontWeight: '600' }]}>
+                  {!p.yearRange ? 'Any year' : range[0] === range[1] ? `${range[0]}` : `${range[0]}–${range[1]}`}
+                </Text>
+                <Text style={o.count}>{rangeCount === 1 ? '1 visit' : `${rangeCount} visits`}</Text>
+              </View>
+              <YearRangeSlider
+                min={span.min}
+                max={span.max}
+                value={range}
+                onChange={(a, b) => p.onYearRange?.(a === span.min && b === span.max ? null : [a, b])}
+              />
             </View>
           </View>
         )}
@@ -200,6 +216,7 @@ export function ParkFiltersSheet(p: Props) {
           <LongList title="Topics" all={p.topics} picked={p.pickedTopics ?? []} onToggle={p.onToggleTopic} loading={!!p.listsLoading} />
         )}
       </ScrollView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
