@@ -16,9 +16,9 @@ import { openLogVisit } from "@/lib/logVisit.client";
 // greeting that changes with context, season and time of day (the app's
 // rules; web lines and the first name allowed), then the Sixty-Four card:
 // the number on the left, the 16×4 dots on the right (design doc, Web →
-// Explore). Stamped parks come first, solid green in the order you stamped
-// them, then bucket-list parks as gold rings, then the rest as outlines, so
-// the dots fill up from the top left (Dan, Dec 11). Each dot opens that
+// Explore). The dots are the parks A to Z, as in the app (Dan, Dec 24):
+// stamped parks solid green, bucket-list parks gold rings, the rest
+// outlines. Each dot opens that
 // park's stamp lightbox, earned or not, as in the app (Dan, Dec 5 and 12).
 // Until your parks and visits load, the greeting, the count, "to go" and the
 // dots are a pulsing skeleton, so the card never says 0 first.
@@ -75,23 +75,12 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
     [visits],
   );
   const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
-  // Each park's first stamp, for the order the green dots fill in.
-  const firstStamp = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const v of visits) {
-      if (v.is_bucket_list || !v.visited_date) continue;
-      const cur = m.get(v.park_code);
-      if (!cur || v.visited_date < cur) m.set(v.park_code, v.visited_date);
-    }
-    return m;
-  }, [visits]);
-  const nps = useMemo(() => {
-    const rank = (code: string) => (firstStamp.has(code) ? 0 : bucket.has(code) ? 1 : 2);
-    return parks.filter(p => p.is_national_park).sort((a, b) =>
-      rank(a.park_code) - rank(b.park_code)
-      || (firstStamp.get(a.park_code) ?? "").localeCompare(firstStamp.get(b.park_code) ?? "")
-      || a.name.localeCompare(b.name));
-  }, [parks, firstStamp, bucket]);
+  // One dot per park in A to Z order, as in the app, so each park keeps its
+  // spot and the dots read as a map of all 64.
+  const nps = useMemo(
+    () => parks.filter(p => p.is_national_park).sort((a, b) => a.name.localeCompare(b.name)),
+    [parks],
+  );
   // The stamp's color follows the park's place among the National Parks in
   // /api/parks order, as on the Passport page, so a stamp looks the same in both.
   const colorIdx = useMemo(
