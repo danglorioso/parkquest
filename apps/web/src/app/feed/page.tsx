@@ -2,7 +2,7 @@
 
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { DesktopButton } from "@/components/desktop/DesktopButton";
@@ -10,6 +10,7 @@ import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { PostCard, Avatar, type FeedPost } from "@/components/PostCard";
 import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
 import { TeamStar } from "@/components/AdminStar";
+import { QuestRing, nationalParkProgress } from "@/components/QuestRing";
 
 // ── Types for right rail ──────────────────────────────────────────────────────
 
@@ -28,56 +29,6 @@ interface TrendingPark {
   park_name: string | null;
   post_count: number;
   period: 'week' | 'all_time' | 'popular';
-}
-
-// ── QuestRing ─────────────────────────────────────────────────────────────────
-
-function QuestRing({ visited, total }: { visited: number; total: number }) {
-  const id = useId().replace(/:/g, "");
-  const pct = total > 0 ? visited / total : 0;
-  const circ = 2 * Math.PI * 34;
-
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-      <div style={{ position: "relative", width: 80, height: 80, flexShrink: 0 }}>
-        <svg width="80" height="80" viewBox="0 0 80 80">
-          <defs>
-            <linearGradient id={`qr${id}`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" />
-              <stop offset="100%" stopColor="var(--accent)" />
-            </linearGradient>
-          </defs>
-          <circle cx="40" cy="40" r="34" stroke="var(--hairline)" strokeWidth="5" fill="none" />
-          <circle
-            cx="40" cy="40" r="34"
-            stroke={`url(#qr${id})`} strokeWidth="5" fill="none"
-            strokeLinecap="round"
-            strokeDasharray={`${pct * circ} ${circ}`}
-            transform="rotate(-90 40 40)"
-          />
-        </svg>
-        <div style={{
-          position: "absolute", inset: 0,
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        }}>
-          <div style={{ fontWeight: 900, fontSize: 22, color: "var(--ink)", letterSpacing: -0.6, lineHeight: 1 }}>
-            {visited}
-          </div>
-          <div style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-mute)", marginTop: 2 }}>
-            of {total}
-          </div>
-        </div>
-      </div>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>
-          {Math.round(pct * 100)}% complete
-        </div>
-        <div style={{ fontSize: 12, color: "var(--ink-mute)", marginTop: 3 }}>
-          {total - visited} {total - visited === 1 ? "park" : "parks"} remaining
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // ── RailPanel ─────────────────────────────────────────────────────────────────
@@ -100,9 +51,9 @@ function RailPanel({ title, action, children }: {
 // ── Right rail ────────────────────────────────────────────────────────────────
 
 function FeedRightRail({
-  visited, total, suggestions, suggestionsLoading, onAddFriend, trending, trendingLoading,
+  visited, total, progressLoading, suggestions, suggestionsLoading, onAddFriend, trending, trendingLoading,
 }: {
-  visited: number; total: number;
+  visited: number; total: number; progressLoading: boolean;
   suggestions: SuggestedUser[]; suggestionsLoading: boolean;
   onAddFriend: (userId: string) => Promise<void>;
   trending: TrendingPark[]; trendingLoading: boolean;
@@ -129,7 +80,7 @@ function FeedRightRail({
           <DesktopButton ghost size="sm">Map</DesktopButton>
         </Link>
       }>
-        <QuestRing visited={visited} total={total} />
+        <QuestRing visited={visited} total={total} loading={progressLoading} />
       </RailPanel>
 
       {/* People you may know */}
@@ -298,12 +249,9 @@ export default function FeedPage() {
       .then(([feedPosts, visits, parks]) => {
         setPosts(feedPosts);
         // National Parks stamped, of the 64 (not every park area, not every trip).
-        const nps = new Set((parks as Array<{ park_code: string; is_national_park?: boolean }>)
-          .filter(p => p.is_national_park).map(p => p.park_code));
-        const v = new Set((visits as Array<{ park_code: string; is_bucket_list: boolean; visited_date: string | null }>)
-          .filter(v => !v.is_bucket_list && v.visited_date && nps.has(v.park_code)).map(v => v.park_code)).size;
-        setVisited(v);
-        if (nps.size) setTotal(nps.size);
+        const progress = nationalParkProgress(parks, visits, NATIONAL_PARK_COUNT_FALLBACK);
+        setVisited(progress.visited);
+        setTotal(progress.total);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -382,7 +330,7 @@ export default function FeedPage() {
         onLogVisit={() => setShowCreate(true)}
         rightRail={
           <FeedRightRail
-            visited={visited} total={total}
+            visited={visited} total={total} progressLoading={loading}
             suggestions={suggestions} suggestionsLoading={suggestionsLoading}
             onAddFriend={handleAddFriend}
             trending={trending} trendingLoading={trendingLoading}
