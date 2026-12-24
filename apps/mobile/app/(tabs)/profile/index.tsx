@@ -342,10 +342,13 @@ export default function ProfileScreen() {
   // card's avatar row are known), and hides again when it comes back.
   const [compactShown, setCompactShown] = useState(false);
   const compactAtRef = useRef(Number.MAX_VALUE);
+  // The page's scroll offset, for scrolling the journal's search bar up.
+  const scrollAtRef = useRef(0);
   const onProfileScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
       useNativeDriver: true,
       listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+        scrollAtRef.current = e.nativeEvent.contentOffset.y;
         const show = e.nativeEvent.contentOffset.y > compactAtRef.current;
         setCompactShown(prev => (prev === show ? prev : show));
       },
@@ -612,6 +615,13 @@ export default function ProfileScreen() {
   const nameBottom = avatarRect ? avatarRect.y + avatarRect.height : 120;
   compactAtRef.current = HOLE_TOP + nameBottom - topInset - 7;
   const COMPACT_H = topInset + 56;
+  // Tapping the journal's search box scrolls it up to just under the compact
+  // header (which shows by then), so the keyboard doesn't cover the box and
+  // its results (Dan, Dec 24). windowY is the box's top on screen.
+  const revealSearch = (windowY: number) => {
+    const by = windowY - (COMPACT_H + 10);
+    if (Math.abs(by) > 4) scrollRef.current?.scrollTo({ y: Math.max(0, scrollAtRef.current + by), animated: true });
+  };
   const compactHeader = (
     <Animated.View
       pointerEvents={compactShown && !passportOpen ? 'auto' : 'none'}
@@ -764,6 +774,10 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onProfileScroll}
         scrollEventThrottle={16}
+        // Room to scroll above the keyboard, and a tap on a visit while it's
+        // up opens the visit instead of only closing the keyboard.
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         // Grows to the screen's height so a short page (common on iPad) is
         // cream to the bottom rather than showing the passport backdrop.
         contentContainerStyle={{ flexGrow: 1 }}
@@ -992,6 +1006,7 @@ export default function ProfileScreen() {
                 onChanged={() => loadData(true)}
                 onOpenStamp={setLightboxStamp}
                 onOpenBadge={setSelectedBadge}
+                onSearchFocus={revealSearch}
                 wide
               />
 
@@ -1022,6 +1037,7 @@ export default function ProfileScreen() {
           onChanged={() => loadData(true)}
           onOpenStamp={setLightboxStamp}
           onOpenBadge={setSelectedBadge}
+          onSearchFocus={revealSearch}
         />
 
         {/* ── Support ───────────────────────────────────────────────────────── */}

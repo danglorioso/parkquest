@@ -3183,10 +3183,12 @@ const styles = StyleSheet.create({
   },
   // 34 tall (the cue's size) with the dashes centered, pulled up 3 and
   // back 15, so the dashes sit 12 under the name and 22 over the bottom,
-  // as they did alone.
+  // as they did alone. That leaves the cue 7 over the photo's bottom edge;
+  // it reaches 13 past the padding so it's 7 from the right edge too
+  // (Dan, Dec 24).
   heroFoot: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    height: 34, marginTop: -3, marginBottom: -15,
+    height: 34, marginTop: -3, marginBottom: -15, marginRight: -13,
   },
   heroExpand: {
     width: 34, height: 34, borderRadius: 17,

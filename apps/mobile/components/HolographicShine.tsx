@@ -101,6 +101,12 @@ const ANGLE_LIFT = 0.6;
 const BAND_REST = -0.3;
 const BAND_TRAVEL = 2.4;
 const BAND_W = 0.7;
+// The band also turns when you twist the phone in its own plane, the way a
+// reflection stays put in the room while the page turns under it. The gyro's
+// screen-axis rate is added up into a twist (degrees) that eases back to rest
+// like the tilt does (BASE_DRIFT) and stops at BAND_TWIST_MAX either way.
+const BAND_ANGLE = -24;
+const BAND_TWIST_MAX = 70;
 const BAND_COLORS = [
   'rgba(255,248,230,0)', 'rgba(255,248,230,0.07)', 'rgba(255,250,240,0.14)',
   'rgba(255,248,230,0.07)', 'rgba(255,248,230,0)',
@@ -539,6 +545,14 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   const baseRotRef = useRef<{ beta: number; gamma: number } | null>(null);
   // The light band's offset from center, in px (see BAND_REST).
   const bandX = useRef(new Animated.Value(0)).current;
+  // The band's twist from BAND_ANGLE, in degrees (see BAND_TWIST_MAX).
+  const twistRef = useRef(0);
+  const prevTimeRef = useRef<number | null>(null);
+  const bandTurn = useRef(new Animated.Value(0)).current;
+  const bandRotate = useMemo(() => bandTurn.interpolate({
+    inputRange: [-BAND_TWIST_MAX, BAND_TWIST_MAX],
+    outputRange: [`${BAND_ANGLE - BAND_TWIST_MAX}deg`, `${BAND_ANGLE + BAND_TWIST_MAX}deg`],
+  }), [bandTurn]);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     // Quantized to 16px steps — containers whose height settles a few px
@@ -559,9 +573,13 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
     useCallback(() => {
       if (!size || staticShimmer) return; // wait for a measured layout before we have a px range to map into
       DeviceMotion.setUpdateInterval(UPDATE_MS);
-      const sub = DeviceMotion.addListener(({ rotation }) => {
+      const sub = DeviceMotion.addListener(({ rotation, rotationRate }) => {
         if (!rotation) return;
         const { beta, gamma } = rotation;
+        // Seconds since the last update, for adding up the twist rate.
+        const prevTime = prevTimeRef.current;
+        prevTimeRef.current = rotation.timestamp;
+        const dt = prevTime == null ? 0 : clamp(rotation.timestamp - prevTime, 0, 0.2);
 
         // Phase accumulates CHANGE in tilt, both axes summed — not absolute
         // orientation. That makes it orientation-agnostic (works identically
@@ -596,6 +614,18 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
             toValue: clamp((ag + ab * 0.6) * BAND_TRAVEL, -1.4, 1.4) * w,
             duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
           }).start();
+          // Twisting the phone counterclockwise (a positive rate around the
+          // screen's axis) turns the band clockwise on the card by as much,
+          // so it holds its angle in the room.
+          const twistRate = rotationRate?.alpha ?? 0; // degrees per second
+          twistRef.current = clamp(
+            (twistRef.current + twistRate * dt) * (1 - BASE_DRIFT),
+            -BAND_TWIST_MAX, BAND_TWIST_MAX,
+          );
+          Animated.timing(bandTurn, {
+            toValue: twistRef.current,
+            duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          }).start();
         } else {
           phaseRef.current += (db + dg) * PHASE_GAIN;
         }
@@ -626,10 +656,12 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           }).start();
         });
       });
-      return () => { sub.remove(); prevRotRef.current = null; baseRotRef.current = null; };
+      return () => {
+        sub.remove(); prevRotRef.current = null; baseRotRef.current = null; prevTimeRef.current = null;
+      };
     // intensity is a per-mount prop, not reactive state — omitted from deps deliberately
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [size, glow, hueGlows, bandX])
+    }, [size, glow, hueGlows, bandX, bandTurn])
   );
 
   const sealCx = seal?.cx, sealCy = seal?.cy, sealR = seal?.r;
@@ -840,19 +872,20 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           </Animated.View>
 
           {/* The passport's light band (see BAND_REST): laid out at its
-              resting place, moved only by translateX on the native driver.
+              resting place, turned and then moved across itself on the
+              native driver. Long enough to cross the card at any turn.
               Still under the passport's text, which comes after this whole
               component. Not on captured images (staticShimmer). */}
           {waveInk && !staticShimmer ? (() => {
             const bandW = w * BAND_W;
-            const bandH = Math.hypot(w, h) * 1.3;
+            const bandH = Math.hypot(w, h) * 2.2;
             return (
               <Animated.View
                 pointerEvents="none"
                 style={{
                   position: 'absolute', width: bandW, height: bandH,
                   left: w / 2 - bandW / 2 + BAND_REST * w, top: h / 2 - bandH / 2,
-                  transform: [{ translateX: bandX }, { rotate: '-24deg' }],
+                  transform: [{ rotate: bandRotate }, { translateX: bandX }],
                 }}
               >
                 <GradientView
