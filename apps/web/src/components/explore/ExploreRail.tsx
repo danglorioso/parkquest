@@ -13,12 +13,16 @@ import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 import { TeamStar } from "@/components/AdminStar";
 import { Bone } from "@/components/explore/Bone";
+import { QuestRing, nationalParkProgress } from "@/components/QuestRing";
+import { NATIONAL_PARK_COUNT_FALLBACK } from "@/lib/useNationalParkCount";
 
 // The web Explore's right rail (v2.1 redesign, session 33; design doc: "the
 // right rail keeps seasonal picks, recent trips and friends' plans"; trips
 // with dates don't exist yet, so friends' plans wait): Great in {month}
 // (ranked like the app, rankGreatNow), Your recent trips, and Trending in the
-// community, the app's three Explore sections laid out as a column.
+// community, the app's three Explore sections laid out as a column. Your
+// National Parks tops it, as on Feed (Dan, Dec 24: with no trips logged the
+// rail was nearly empty).
 
 let greatCache: GreatNow | null = null;
 
@@ -48,9 +52,15 @@ const rowStyle = (i: number): React.CSSProperties => ({
 
 export function ExploreRail({ parks, visits, loaded = true }: { parks: ExplorePark[]; visits: ExploreVisit[]; loaded?: boolean }) {
   const byCode = useMemo(() => new Map(parks.map(p => [p.park_code, p])), [parks]);
+  const progress = useMemo(() => nationalParkProgress(parks, visits, NATIONAL_PARK_COUNT_FALLBACK), [parks, visits]);
   return (
     <div style={{ padding: "28px 20px 28px 0", display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{`.pq-rail-row { transition: background 120ms } .pq-rail-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
+      <RailCard title="Your National Parks" right={<Link href="/map" style={railLink}>Map →</Link>}>
+        <div style={{ padding: "8px 16px 16px" }}>
+          <QuestRing visited={progress.visited} total={progress.total} loading={!loaded} />
+        </div>
+      </RailCard>
       {loaded ? (
         <>
           <GreatNowRail byCode={byCode} />
