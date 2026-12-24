@@ -31,9 +31,16 @@ export const CONDITION_LABELS: Record<BadgeConditionType, string> = {
   parks_in_year:         'Parks in one year',
   visits_in_year:        'Trips in one year',
   specific_parks:        'Specific parks',
+  completed_collection:  'Complete a collection',
+  parks_in_one_day:      'Parks in one day',
+  seasons_visited:       'Seasons',
+  visit_on_date:         'Trip on a date',
 };
 
 export interface ParkOption { park_code: string; name: string }
+export interface CollectionOption { slug: string; name: string }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // 'national_park' is the curated 64 — NOT "any area the NPS operates".
 // That's what 'all' is for, named that way specifically so it can't be
@@ -129,10 +136,11 @@ function ScopeSelect({ condition, onChange }: { condition: BadgeCondition; onCha
 }
 
 export function ConditionEditor({
-  condition, parks, onChange, onRemove, removable,
+  condition, parks, collections, onChange, onRemove, removable,
 }: {
   condition: BadgeCondition;
   parks: ParkOption[];
+  collections: CollectionOption[];
   onChange: (c: BadgeCondition) => void;
   onRemove: () => void;
   removable: boolean;
@@ -153,8 +161,30 @@ export function ConditionEditor({
   const setType = (type: BadgeConditionType) => {
     if (type === 'specific_parks') onChange({ type, parkCodes: [], mode: 'all' });
     else if (type === 'all_parks_visited') onChange({ type });
+    else if (type === 'completed_collection') onChange({ type, collectionSlug: collections[0]?.slug });
+    else if (type === 'parks_in_one_day') onChange({ type, count: 2 });
+    else if (type === 'seasons_visited') onChange({ type, count: 4 });
+    else if (type === 'visit_on_date') onChange({ type, month: 8, day: 25, count: 1 });
     else onChange({ type, count: condition.count && condition.count > 0 ? condition.count : 1 });
   };
+  const countInput = (min: number, max?: number) => (
+    <input
+      type="number" min={min} max={max}
+      className={`${fieldClass} w-20`}
+      value={condition.count ?? min}
+      onChange={e => onChange({ ...condition, count: Number(e.target.value) })}
+    />
+  );
+  const checkbox = (key: 'sameState' | 'samePark', text: string) => (
+    <label className="flex items-center gap-1.5 text-sm text-ink-soft">
+      <input
+        type="checkbox"
+        checked={condition[key] === true}
+        onChange={e => onChange({ ...condition, [key]: e.target.checked || undefined })}
+      />
+      {text}
+    </label>
+  );
 
   return (
     <div className="rounded-lg border border-hairline bg-surface-alt/50 p-3">
@@ -193,6 +223,55 @@ export function ConditionEditor({
           </>
         ) : isAllParks ? (
           <ScopeSelect condition={condition} onChange={onChange} />
+        ) : condition.type === 'completed_collection' ? (
+          <select
+            className={`${fieldClass} w-auto`}
+            value={condition.collectionSlug ?? ''}
+            onChange={e => onChange({ ...condition, collectionSlug: e.target.value })}
+          >
+            {!condition.collectionSlug && <option value="">Pick a collection</option>}
+            {collections.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+          </select>
+        ) : condition.type === 'parks_in_one_day' ? (
+          <>
+            <span className="text-sm text-ink-mute">at least</span>
+            {countInput(2)}
+            <span className="text-sm text-ink-mute">parks on one day</span>
+          </>
+        ) : condition.type === 'seasons_visited' ? (
+          <>
+            <span className="text-sm text-ink-mute">at least</span>
+            {countInput(1, 4)}
+            <span className="text-sm text-ink-mute">of 4 seasons</span>
+            {checkbox('samePark', 'at one park')}
+          </>
+        ) : condition.type === 'visit_on_date' ? (
+          <>
+            <select
+              className={`${fieldClass} w-auto`}
+              value={condition.month ?? 1}
+              onChange={e => onChange({ ...condition, month: Number(e.target.value) })}
+            >
+              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+            <select
+              className={`${fieldClass} w-auto`}
+              value={condition.day ?? ''}
+              onChange={e => onChange({ ...condition, day: e.target.value ? Number(e.target.value) : undefined })}
+            >
+              <option value="">any day</option>
+              {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+            <span className="text-sm text-ink-mute">in at least</span>
+            {countInput(1)}
+            <span className="text-sm text-ink-mute">{(condition.count ?? 1) === 1 ? 'year' : 'different years'}</span>
+          </>
+        ) : condition.type === 'parks_in_year' ? (
+          <>
+            <span className="text-sm text-ink-mute">at least</span>
+            {countInput(1)}
+            {checkbox('sameState', 'in one state')}
+          </>
         ) : condition.type === 'parks_visited' ? (
           <>
             <span className="text-sm text-ink-mute">at least</span>

@@ -101,7 +101,7 @@ export default function About() {
                   </p>
 
                   <p className="text-base sm:text-lg leading-relaxed text-gray-700">
-                    That&apos;s why I created this app to keep track of where you&apos;ve been and to help other adventurers who, like me, enjoy experiencing new regions of the country. Whether you&apos;re planning an upcoming park visit or working toward checking all {parkCount} national parks off your list, I&apos;ve designed this app to help you document your journeys and share your experiences with others.
+                    That&apos;s why I created this app to keep track of where you&apos;ve been and to help other adventurers who, like me, enjoy experiencing new regions of the country. Whether you&apos;re planning an upcoming park visit or working toward checking all {parkCount} National Parks off your list, I&apos;ve designed this app to help you document your journeys and share your experiences with others.
                   </p>
 
                   <p className="text-base sm:text-lg leading-relaxed text-gray-700">

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, desc, and, or, inArray, notInArray, sql } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { posts, friendships, parks, userProfiles, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
@@ -73,6 +74,7 @@ export async function GET(request: Request) {
         liked_by_me: sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${userId})`,
         visibility: sql<string>`COALESCE(${visits.visibility}, ${posts.visibility}, 'public')`,
         visit_date:             visits.visited_date,
+        visit_date_precision:   visitDatePrecision,
         visit_rating:           visits.rating,
         visit_activities:       visits.activities,
         visit_weather:          visits.weather_conditions,

@@ -31,7 +31,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "Explore",
     links: [
       { label: "All parks", href: "/parks" },
-      { label: "Park map", href: "/map", gated: true },
+      { label: "Park map", href: "/map" },
       { label: "Passport", href: "/passport", gated: true },
       { label: "Badges", href: "/badges", gated: true },
       { label: "Friends feed", href: "/feed", gated: true },
@@ -53,7 +53,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Home", href: "/" },
       { label: "Get the iPhone app", href: APP_STORE_URL, external: true },
-      { label: "Support", href: "/support" },
+      { label: "Contact", href: "/support" },
     ],
   },
   {
@@ -72,8 +72,11 @@ export function PublicFooter({ bottomClearance = 0 }: {
   const { isSignedIn } = useUser();
 
   return (
-    <footer className="pq-footer" style={{ containerType: "inline-size", background: "#FAF3E0", borderTop: "0.5px solid var(--hairline)" }}>
+    <footer className="pq-footer" style={{ containerType: "inline-size", borderTop: "0.5px solid var(--hairline)" }}>
       <style>{`
+        /* Cream paper in light mode; the text is theme ink, so dark mode needs a dark surface under it. */
+        .pq-footer { background: #FAF3E0; }
+        .dark .pq-footer { background: var(--surface-alt); }
         .pq-footer-grid { display: grid; grid-template-columns: minmax(220px, 1.5fr) repeat(4, auto); gap: 40px 44px; }
         .pq-footer-link { color: var(--ink-soft); text-decoration: none; font-size: 13.5px; }
         .pq-footer-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -115,8 +118,8 @@ export function PublicFooter({ bottomClearance = 0 }: {
           {COLUMNS.map((col) => (
             <nav key={col.title} aria-label={col.title}>
               <div style={{
-                fontFamily: "var(--font-mono)", fontSize: 10, letterSpacing: "1.4px", fontWeight: 600,
-                color: "var(--ink-mute)", textTransform: "uppercase", marginBottom: 14,
+                fontSize: 13.5, fontWeight: 700,
+                color: "var(--ink-mute)", marginBottom: 12,
               }}>
                 {col.title}
               </div>

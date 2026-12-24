@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
+import { LinearGradient as GradientView } from 'expo-linear-gradient';
 import Svg, {
   Circle, Defs, G, Line, LinearGradient, Path,
   RadialGradient, Rect, Stop, Text as SvgText, TSpan,
@@ -70,8 +71,43 @@ const N_HUES = 4;
 // rgba. Scale everything down against this so the lines stay as faint
 // background texture, not a solid rainbow drawn over the readable text.
 const LINE_INTENSITY = 0.45;
-const hueStops = (offsetDeg: number) =>
-  [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, 0.85, 0.62));
+// How bright the passport's rainbow gets while the phone is tilting (see
+// waveInk below). The rainbow sits faint at rest so the type keeps its
+// contrast, then comes up strongly while you tilt: Dan, Dec 23, wanted it as
+// obvious as 2.0.5's, whose rainbow stayed at 0.45 all the time.
+const MOVING_INTENSITY = 0.7;
+// How quickly the passport's tilt brightness fades once you stop, per motion
+// update (UPDATE_MS): 0.95 lingers about 2s, so the colors stay up while you
+// look at them.
+const ENERGY_DECAY = 0.95;
+
+// The passport's colors follow the phone's angle, as real foil does, rather
+// than cycling with every movement (Dan, Dec 23): hold still and the color
+// holds, tilt back and the same color returns. The angle is measured from a
+// resting angle that slowly follows how you hold the phone (BASE_DRIFT per
+// update, about 7s to settle), so a new grip comes back to the resting look.
+// ANGLE_GAIN is hue steps per radian; four steps are the whole rainbow, so
+// it goes round once in about 25 degrees.
+const ANGLE_GAIN = 9;
+const BASE_DRIFT = 0.006;
+// Tilted this far (radians, about 20 degrees) the colors are as bright as
+// ANGLE_LIFT of the way to MOVING_INTENSITY, even holding still.
+const ANGLE_FULL = 0.35;
+const ANGLE_LIFT = 0.6;
+
+// The passport's light band: a soft cream band across the foil that slides
+// as you tilt, like light catching a laminated page. Positions are fractions
+// of the width: where it rests, and how far a radian of tilt moves it.
+const BAND_REST = -0.3;
+const BAND_TRAVEL = 2.4;
+const BAND_W = 0.7;
+const BAND_COLORS = [
+  'rgba(255,248,230,0)', 'rgba(255,248,230,0.07)', 'rgba(255,250,240,0.14)',
+  'rgba(255,248,230,0.07)', 'rgba(255,248,230,0)',
+] as const;
+const BAND_STOPS = [0, 0.3, 0.5, 0.7, 1] as const;
+const hueStops = (offsetDeg: number, vivid = false) =>
+  [0, 1, 2, 3, 4].map(i => hslToHex(offsetDeg + i * 72, vivid ? 1 : 0.85, vivid ? 0.66 : 0.62));
 
 // One proven wave-hump shape, 400 units wide — tiled horizontally across
 // whatever span is needed, so density scales with the card's real measured
@@ -96,6 +132,27 @@ function waveRows(w: number, h: number, yStart: number, rowGap: number, amp: num
   const xEnd   = 1.6 * w;
   const rows: string[] = [];
   for (let y = yStart; y < 1.6 * h; y += rowGap) rows.push(tiledWaveD(y, xStart, xEnd, amp));
+  return rows;
+}
+
+// The passport's fine guilloche (v2.1 redesign): dense, nearly level wave
+// lines, each a little out of phase with the next so neighbors drift
+// together and apart like engraved banknote line work.
+export type FineWaves = { gap: number; amp: number; wavelength: number };
+
+function fineWaveRows(w: number, h: number, { gap, amp, wavelength }: FineWaves): string[] {
+  const rows: string[] = [];
+  const step = wavelength / 10;
+  for (let i = 0, y = -gap; y < h + gap; i++, y += gap) {
+    const phase = i * 0.8 + Math.sin(i * 0.23) * 1.2;
+    const a = amp * (0.65 + 0.35 * Math.sin(i * 0.37));
+    let d = '';
+    for (let x = -step; x <= w + step; x += step) {
+      const yy = y + a * Math.sin((x / wavelength) * Math.PI * 2 + phase);
+      d += `${d ? ' L' : 'M'}${x.toFixed(1)} ${yy.toFixed(1)}`;
+    }
+    rows.push(d);
+  }
   return rows;
 }
 
@@ -172,6 +229,148 @@ function webBand(cx: number, cy: number, rIn: number, rOut: number, count: numbe
   });
 }
 
+// ── Seal center ── engraved line art of the app icon, in units of the seal
+// radius with y pointing down: a woven band of six phase-shifted sine rings
+// (in place of clock ticks), the mountain outline with fine wavy hatching and
+// snowcap contour lines under the peaks, a spirograph (hypotrochoid) sun with
+// fine rings spreading from it across the sky, and wavy water lines below.
+const MTN: [number, number][] = [[-0.63, 0.47], [-0.21, -0.26], [0, 0.05], [0.24, -0.42], [0.63, 0.47]];
+const MTN_BASE = 0.47;
+// Each peak's snow line: no hatching above it, contour lines just below it.
+const PEAKS = [{ x: -0.21, snow: -0.17 }, { x: 0.24, snow: -0.31 }];
+const SUN = { x: 0.47, y: -0.5, r: 0.15 };
+const SKY_R = 0.95; // rings and water stop just inside the seal's inner circle
+
+function insideMountain(x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = MTN.length - 1; i < MTN.length; j = i++) {
+    const [xi, yi] = MTN[i], [xj, yj] = MTN[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Where the mountain outline crosses height y, left to right; consecutive
+// pairs are the spans inside the mountain.
+function mountainCrossings(y: number): number[] {
+  const xs: number[] = [];
+  for (let i = 0, j = MTN.length - 1; i < MTN.length; j = i++) {
+    const [xi, yi] = MTN[i], [xj, yj] = MTN[j];
+    if ((yi > y) !== (yj > y)) xs.push(xi + ((y - yi) * (xj - xi)) / (yj - yi));
+  }
+  return xs.sort((a, b) => a - b);
+}
+
+const nearestPeak = (x: number) =>
+  PEAKS.reduce((best, pk) => (Math.abs(pk.x - x) < Math.abs(best.x - x) ? pk : best));
+
+// The span at height y that belongs to the given peak.
+function peakSpan(y: number, peakX: number): [number, number] | null {
+  const xs = mountainCrossings(y);
+  let best: [number, number] | null = null;
+  for (let k = 0; k + 1 < xs.length; k += 2) {
+    if (!best || Math.abs((xs[k] + xs[k + 1]) / 2 - peakX) < Math.abs((best[0] + best[1]) / 2 - peakX)) {
+      best = [xs[k], xs[k + 1]];
+    }
+  }
+  return best;
+}
+
+function sealGeometry(cx: number, cy: number, r: number) {
+  const pt = (x: number, y: number) => `${(cx + x * r).toFixed(1)} ${(cy + y * r).toFixed(1)}`;
+
+  // Six closed rings around the band, each a sine wave in radius with the
+  // same frequency and a sixth of a turn of phase apart, so they braid.
+  let weave = '';
+  for (let i = 0; i < 6; i++) {
+    const phase = (i * 2 * Math.PI) / 6;
+    for (let s = 0; s <= 480; s++) {
+      const t = (s / 480) * 2 * Math.PI;
+      const rho = 1.08 + 0.06 * Math.sin(16 * t + phase);
+      weave += `${s === 0 ? 'M' : 'L'}${pt(Math.cos(t) * rho, Math.sin(t) * rho)}`;
+    }
+    weave += 'Z';
+  }
+
+  const mountain = `M${MTN.map(([x, y]) => pt(x, y)).join('L')}Z`;
+
+  // Wavy hatching inside the mountain, kept off the outline and out of the
+  // snowcaps.
+  let hatch = '';
+  let row = 0;
+  for (let y = -0.4; y < MTN_BASE - 0.02; y += 0.045, row++) {
+    const xs = mountainCrossings(y);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const x0 = xs[k] + 0.03, x1 = xs[k + 1] - 0.03;
+      if (x1 - x0 < 0.04) continue;
+      if (y < nearestPeak((x0 + x1) / 2).snow + 0.08) continue;
+      for (let x = x0, first = true; ; x += 0.025, first = false) {
+        const xx = Math.min(x, x1);
+        hatch += `${first ? 'M' : 'L'}${pt(xx, y + 0.012 * Math.sin(xx * 38 + row * 1.3))}`;
+        if (xx >= x1) break;
+      }
+    }
+  }
+
+  // Two jagged contour lines under each peak, where the snow ends.
+  let snow = '';
+  for (const pk of PEAKS) {
+    [0, 0.045].forEach((depth, li) => {
+      const y = pk.snow + depth;
+      const span = peakSpan(y, pk.x);
+      if (!span) return;
+      const [xl, xr] = span;
+      const d = xr - xl;
+      const dips = li === 0 ? [0, 0.05, 0.005, 0.045, 0] : [0, 0.035, 0.01, 0.03, 0];
+      snow += dips.map((dy, i) => `${i === 0 ? 'M' : 'L'}${pt(xl + (d * i) / 4, y + dy)}`).join('');
+    });
+  }
+
+  // Hypotrochoid rosette: a 7-unit circle rolling inside a 12-unit one,
+  // traced from 6 units off its center, gives 12 looped petals.
+  let sun = '';
+  {
+    const R = 12, rr = 7, dd = 6;
+    const k = SUN.r / (R - rr + dd);
+    const end = 2 * Math.PI * rr;
+    for (let t = 0, first = true; t <= end + 1e-6; t += 0.04, first = false) {
+      const x = (R - rr) * Math.cos(t) + dd * Math.cos(((R - rr) / rr) * t);
+      const y = (R - rr) * Math.sin(t) - dd * Math.sin(((R - rr) / rr) * t);
+      sun += `${first ? 'M' : 'L'}${pt(SUN.x + x * k, SUN.y + y * k)}`;
+    }
+  }
+
+  // Fine rings around the sun, drawn only in open sky: inside the seal,
+  // above the water, and a little clear of the mountain.
+  let sky = '';
+  for (let rho = SUN.r + 0.06; rho < 1.9; rho += 0.06) {
+    const step = 0.025 / rho;
+    let drawing = false;
+    for (let a = 0; a <= 2 * Math.PI + step / 2; a += step) {
+      const x = SUN.x + Math.cos(a) * rho, y = SUN.y + Math.sin(a) * rho;
+      const ok = x * x + y * y < SKY_R * SKY_R && y < MTN_BASE - 0.02 && !insideMountain(x, y + 0.035);
+      if (ok) sky += `${drawing ? 'L' : 'M'}${pt(x, y)}`;
+      drawing = ok;
+    }
+  }
+
+  // Wavy water lines below the mountain, out to the seal's edge.
+  let water = '';
+  row = 0;
+  for (let y = 0.54; y < 0.92; y += 0.07, row++) {
+    const half = Math.sqrt(SKY_R * SKY_R - y * y) - 0.02;
+    for (let x = -half, first = true; ; x += 0.025, first = false) {
+      const xx = Math.min(x, half);
+      water += `${first ? 'M' : 'L'}${pt(xx, y + 0.018 * Math.sin(xx * 42 + row * 0.9))}`;
+      if (xx >= half) break;
+    }
+  }
+
+  return { weave, mountain, hatch, snow, sun, sky, water };
+}
+
+export type SealPlacement = { cx: number; cy: number; r: number };
+
 // Pure geometry build for a given (w,h) — wave rows, seal/rosette/web
 // mandala, ribbon mesh. Cached below by exact (w,h) since it's the same
 // handful of trig-heavy loops every time a caller asks for that size again
@@ -181,14 +380,21 @@ function webBand(cx: number, cy: number, rIn: number, rOut: number, count: numbe
 // few frames of the overlay's own entrance animation, so it either had to
 // delay mounting this (leaving the cover a flash of plain green with no
 // pattern before popping in) or visibly stutter the animation's start.
-function buildLayers(w: number, h: number) {
-  const rowsA = waveRows(w, h, -0.6 * h,           h / 9,   h * 0.11); // primary — shimmers
+function buildLayers(w: number, h: number, placement?: SealPlacement, fine?: FineWaves) {
+  const rowsA = fine
+    ? fineWaveRows(w, h, fine)
+    : waveRows(w, h, -0.6 * h,           h / 9,   h * 0.11); // primary — shimmers
   const rowsB = waveRows(w, h, -0.6 * h + h / 17,   h / 7.6, h * 0.08); // secondary — static crosshatch
-  // Kept deliberately small — the seal + mandala is background texture on
-  // a card full of real text; at h*0.42 with three bands it dominated.
-  // Shrunk further (0.21 → 0.13) so the bottom-left ribbon sweep has the
-  // whole lower-left quadrant to itself without tangling with the rings.
-  const sealCx = w * 0.82, sealCy = h * 0.5, sealR = h * 0.13;
+  // Default: kept deliberately small — the seal + mandala is background
+  // texture on a card full of real text; at h*0.42 with three bands it
+  // dominated. Shrunk further (0.21 → 0.13) so the bottom-left ribbon sweep
+  // has the whole lower-left quadrant to itself without tangling with the
+  // rings. The seal is drawn upright now (the mountain shouldn't lean), so
+  // the default center is where the old TILT_A turn used to put it.
+  const tilt = (TILT_A * Math.PI) / 180;
+  const sealCx = placement?.cx ?? w / 2 + w * 0.32 * Math.cos(tilt);
+  const sealCy = placement?.cy ?? h / 2 + w * 0.32 * Math.sin(tilt);
+  const sealR = placement?.r ?? h * 0.13;
   // Two interleaved rosette rings — different radius, size, and a
   // half-step phase shift, so the circles weave through each other into a
   // moiré lattice instead of one string of evenly-spaced rings. circR is
@@ -209,46 +415,40 @@ function buildLayers(w: number, h: number) {
   ];
   const frameRings = [1.42, 1.76].map(k => sealR * k);
   const ribbon = ribbonPaths(w, h);
-  return { rowsA, rowsB, sealCx, sealCy, sealR, rosetteCircles, webLines, frameRings, ribbon };
+  const seal = sealGeometry(sealCx, sealCy, sealR);
+  return { rowsA, rowsB, sealCx, sealCy, sealR, seal, rosetteCircles, webLines, frameRings, ribbon };
 }
 
 const layersCache = new Map<string, ReturnType<typeof buildLayers>>();
 
-function getCachedLayers(w: number, h: number) {
-  const key = `${w}x${h}`;
+function getCachedLayers(w: number, h: number, placement?: SealPlacement, fine?: FineWaves) {
+  const key = (placement ? `${w}x${h}@${placement.cx},${placement.cy},${placement.r}` : `${w}x${h}`)
+    + (fine ? `~${fine.gap},${fine.amp},${fine.wavelength}` : '');
   let cached = layersCache.get(key);
   if (!cached) {
-    cached = buildLayers(w, h);
+    cached = buildLayers(w, h, placement, fine);
     layersCache.set(key, cached);
   }
   return cached;
 }
 
-// Compass-ring + mountain + sun — a simplified line-art take on the app
-// icon, used as an engraved "official seal" watermark. Proportioned off
-// its own radius so it scales cleanly with the measured card size.
-function SealMark({ cx, cy, r, stroke, strokeWidth = 1 }: {
-  cx: number; cy: number; r: number; stroke: string; strokeWidth?: number;
+// The seal: inner and outer rings with the woven band between them, and the
+// engraved scene inside (see sealGeometry). Hatching and sky rings are finer
+// than the outlines, like an engraving.
+function SealMark({ cx, cy, r, seal, stroke, strokeWidth = 1 }: {
+  cx: number; cy: number; r: number; seal: ReturnType<typeof sealGeometry>; stroke: string; strokeWidth?: number;
 }) {
-  const ticks = Array.from({ length: 8 }, (_, i) => {
-    const a = (i * Math.PI) / 4;
-    return {
-      x1: cx + Math.cos(a) * (r - r * 0.18), y1: cy + Math.sin(a) * (r - r * 0.18),
-      x2: cx + Math.cos(a) * (r + r * 0.06), y2: cy + Math.sin(a) * (r + r * 0.06),
-    };
-  });
-  const mtn =
-    `M${cx - r * 0.63} ${cy + r * 0.47} L${cx - r * 0.21} ${cy - r * 0.26} L${cx} ${cy + r * 0.05} ` +
-    `L${cx + r * 0.24} ${cy - r * 0.42} L${cx + r * 0.63} ${cy + r * 0.47} Z`;
   return (
     <G>
       <Circle cx={cx} cy={cy} r={r} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
       <Circle cx={cx} cy={cy} r={r * 1.16} stroke={stroke} strokeWidth={strokeWidth * 0.6} fill="none" opacity={0.6} />
-      {ticks.map((t, i) => (
-        <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={stroke} strokeWidth={strokeWidth} />
-      ))}
-      <Path d={mtn} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
-      <Circle cx={cx + r * 0.34} cy={cy - r * 0.34} r={r * 0.145} stroke={stroke} strokeWidth={strokeWidth} fill="none" />
+      <Path d={seal.weave} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.sky} stroke={stroke} strokeWidth={strokeWidth * 0.35} fill="none" />
+      <Path d={seal.sun} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.water} stroke={stroke} strokeWidth={strokeWidth * 0.5} fill="none" />
+      <Path d={seal.hatch} stroke={stroke} strokeWidth={strokeWidth * 0.4} fill="none" />
+      <Path d={seal.snow} stroke={stroke} strokeWidth={strokeWidth * 0.6} fill="none" />
+      <Path d={seal.mountain} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" fill="none" />
     </G>
   );
 }
@@ -273,7 +473,7 @@ function SealMark({ cx, cy, r, stroke, strokeWidth = 1 }: {
 // Fabric prop-commit path on this RN/reanimated/svg version combo). Plain
 // RN Animated on a normal View only ever touches opacity, which is the
 // standard, safe path.
-export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer }: {
+export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineIntensity, wavesAboveSeal, staticShimmer, seal, edgeLockup = true, fineWaves, waveInk, sealInk }: {
   /** Fixed px text size for the ParkQuest logo+wordmark lockup on the right
       edge. Defaults to scaling with container height — right for
       card-sized containers, oversized on the passport page's
@@ -305,6 +505,22 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
       would make the captured frame depend on whatever tilt the phone
       happened to be at when the user tapped "share." */
   staticShimmer?: boolean;
+  /** Where the seal sits and how big, in px of this component's own size.
+      Defaults to a small seal right of center. Pass a constant object (or
+      a memoized one): the geometry is cached by it. */
+  seal?: SealPlacement;
+  /** The ParkQuest logo lockup up the right edge. The You page's passport
+      card turns it off, since its seal sits on that edge. */
+  edgeLockup?: boolean;
+  /** The passport's dense, level guilloche in place of the wide tilted
+      sweeps (v2.1 redesign). The tilt shimmer runs on these lines the same way.
+      Pass a constant object: the geometry is cached by it. */
+  fineWaves?: FineWaves;
+  /** A solid color for the wave lines under the shimmer, so they read at
+      rest (the design's gold line work). Default: shimmer only. */
+  waveInk?: string;
+  /** The seal's resting color. Default: almost invisible until tilted. */
+  sealInk?: string;
 } = {}) {
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null);
   const size = staticSize ?? measured;
@@ -316,7 +532,13 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   ).current;
   // Unbounded hue phase, advanced by tilt deltas — see the listener below.
   const phaseRef = useRef(REST_PHASE);
+  // How lively the passport's shimmer is: raised by tilting, decays when still.
+  const energyRef = useRef(0);
   const prevRotRef = useRef<{ beta: number; gamma: number } | null>(null);
+  // The passport's resting angle (see ANGLE_GAIN).
+  const baseRotRef = useRef<{ beta: number; gamma: number } | null>(null);
+  // The light band's offset from center, in px (see BAND_REST).
+  const bandX = useRef(new Animated.Value(0)).current;
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     // Quantized to 16px steps — containers whose height settles a few px
@@ -348,33 +570,75 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         // saturating after one sweep of an absolute range.
         const prev = prevRotRef.current;
         prevRotRef.current = { beta, gamma };
-        if (!prev) return;
+        if (!prev) { baseRotRef.current = { beta, gamma }; return; }
         const db = beta - prev.beta;
         const dg = gamma - prev.gamma;
         // Orientation flips (gamma's sign jump past vertical) read as huge
         // deltas — skip them so the colors don't leap a cycle in one frame.
-        if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) return;
-        phaseRef.current += (db + dg) * PHASE_GAIN;
+        // The passport's resting angle jumps with them, so its angle doesn't.
+        if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) {
+          if (baseRotRef.current) { baseRotRef.current.beta += db; baseRotRef.current.gamma += dg; }
+          return;
+        }
+        // The passport (waveInk): color from the angle (see ANGLE_GAIN).
+        // Elsewhere the hues cycle with movement, as before.
+        let angleMag = 0;
+        if (waveInk) {
+          const base = baseRotRef.current ?? { beta, gamma };
+          base.beta += (beta - base.beta) * BASE_DRIFT;
+          base.gamma += (gamma - base.gamma) * BASE_DRIFT;
+          baseRotRef.current = base;
+          const ab = beta - base.beta;
+          const ag = gamma - base.gamma;
+          phaseRef.current = REST_PHASE + (ab + ag) * ANGLE_GAIN;
+          angleMag = clamp((Math.abs(ab) + Math.abs(ag)) / ANGLE_FULL, 0, 1);
+          Animated.timing(bandX, {
+            toValue: clamp((ag + ab * 0.6) * BAND_TRAVEL, -1.4, 1.4) * w,
+            duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          }).start();
+        } else {
+          phaseRef.current += (db + dg) * PHASE_GAIN;
+        }
 
-        // Shimmer brightness tracks how fast you're tilting right now.
+        // Shimmer brightness tracks how fast you're tilting right now. On
+        // the passport it's far more sensitive, and it lingers: it jumps up
+        // with movement and fades out over about two seconds.
         const rateMag = clamp((Math.abs(db) + Math.abs(dg)) / 0.02, 0, 1);
+        if (waveInk) {
+          const sensitive = clamp((Math.abs(db) + Math.abs(dg)) / 0.006, 0, 1);
+          energyRef.current = Math.max(sensitive, energyRef.current * ENERGY_DECAY);
+        }
+        const energy = waveInk ? energyRef.current : rateMag;
         Animated.timing(glow, {
-          toValue: 0.10 + rateMag * 0.34, duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
+          toValue: 0.10 + energy * (waveInk ? 0.4 : 0.34), duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
         }).start();
 
+        // Over the passport's solid gold line work (waveInk), the rainbow
+        // sits faint at rest and brightens strongly while you tilt, or while
+        // you hold it tilted. Without waveInk, constant as before.
+        const lift = Math.max(energy, angleMag * ANGLE_LIFT);
+        const level = waveInk ? intensity + lift * (MOVING_INTENSITY - intensity) : intensity;
         crossfadeWeights(phaseRef.current, N_HUES).forEach((wt, i) => {
           Animated.timing(hueGlows[i], {
-            toValue: wt * intensity, duration: UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
+            // Twice the update interval on the passport, not three times:
+            // the colors follow the tilt more closely.
+            toValue: wt * level, duration: waveInk ? UPDATE_MS * 2 : UPDATE_MS, easing: Easing.linear, useNativeDriver: true,
           }).start();
         });
       });
-      return () => { sub.remove(); prevRotRef.current = null; };
+      return () => { sub.remove(); prevRotRef.current = null; baseRotRef.current = null; };
     // intensity is a per-mount prop, not reactive state — omitted from deps deliberately
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [size, glow, hueGlows])
+    }, [size, glow, hueGlows, bandX])
   );
 
-  const layers = useMemo(() => (size ? getCachedLayers(w, h) : null), [size, w, h]);
+  const sealCx = seal?.cx, sealCy = seal?.cy, sealR = seal?.r;
+  const layers = useMemo(
+    () => (size ? getCachedLayers(w, h, sealCx != null && sealCy != null && sealR != null ? { cx: sealCx, cy: sealCy, r: sealR } : undefined, fineWaves) : null),
+    [size, w, h, sealCx, sealCy, sealR, fineWaves],
+  );
+  // Fine waves run level; the original sweeps keep their turn.
+  const waveTurn = fineWaves ? 0 : TILT_A;
 
   // Wave lines — always fully colorful (not faint-gold-then-shimmer like the
   // rest of the pattern). Four copies of the identical static geometry, each
@@ -385,7 +649,15 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   // behind every real text sibling outside this component either way, since
   // that's plain document order one level up (this whole component renders
   // as the cover's first child).
-  const waveLines = size && layers && Array.from({ length: N_HUES }).map((_, vi) => (
+  const waveLines = size && layers && [
+    waveInk ? (
+      <Svg key="ink" width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {layers.rowsA.map((d, i) => (
+          <Path key={i} d={d} stroke={waveInk} strokeWidth={0.7} fill="none" />
+        ))}
+      </Svg>
+    ) : null,
+    ...Array.from({ length: N_HUES }).map((_, vi) => (
     <Animated.View
       key={vi}
       pointerEvents="none"
@@ -394,19 +666,20 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none">
         <Defs>
           <LinearGradient id={`hue${vi}`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={w} y2={0}>
-            {hueStops(vi * (360 / N_HUES)).map((color, si) => (
+            {hueStops(vi * (360 / N_HUES), !!waveInk).map((color, si) => (
               <Stop key={si} offset={si / 4} stopColor={color} />
             ))}
           </LinearGradient>
         </Defs>
-        <G rotation={TILT_A} origin={[w / 2, h / 2]}>
+        <G rotation={waveTurn} origin={[w / 2, h / 2]}>
           {layers.rowsA.map((d, i) => (
-            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={1} fill="none" />
+            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.8 : 1} fill="none" />
           ))}
         </G>
       </Svg>
     </Animated.View>
-  ));
+    )),
+  ];
 
   const staticSvg = size && layers && (
           <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none">
@@ -440,16 +713,16 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                 stays gold (it's the official mark); the surrounding bands go
                 muted sage/teal like the engraved-certificate reference, which
                 sits naturally against the dark green cover next to the gold. */}
-            <G rotation={TILT_A} origin={[w / 2, h / 2]}>
-              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} stroke="rgba(201,169,74,0.007)" />
+            <G>
+              <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke={sealInk ?? 'rgba(201,169,74,0.007)'} />
               {layers.rosetteCircles.map((c, i) => (
-                <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="rgba(142,196,166,0.009)" strokeWidth={0.5} fill="none" />
+                <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke={sealInk ?? 'rgba(142,196,166,0.009)'} strokeWidth={0.5} fill="none" />
               ))}
               {layers.webLines.map((l, i) => (
-                <Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="rgba(120,182,170,0.007)" strokeWidth={0.4} />
+                <Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={sealInk ?? 'rgba(120,182,170,0.007)'} strokeWidth={0.4} />
               ))}
               {layers.frameRings.map((r, i) => (
-                <Circle key={i} cx={layers.sealCx} cy={layers.sealCy} r={r} stroke="rgba(120,182,170,0.01)" strokeWidth={i === 0 ? 0.8 : 0.5} fill="none" />
+                <Circle key={i} cx={layers.sealCx} cy={layers.sealCy} r={r} stroke={sealInk ?? 'rgba(120,182,170,0.01)'} strokeWidth={i === 0 ? 0.8 : 0.5} fill="none" />
               ))}
             </G>
 
@@ -464,7 +737,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   );
 
   return (
-    <View style={StyleSheet.absoluteFillObject} onLayout={staticSize ? undefined : onLayout} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFillObject, waveInk ? { overflow: 'hidden' } : null]} onLayout={staticSize ? undefined : onLayout} pointerEvents="none">
       {size && layers && (
         <>
           {wavesAboveSeal ? staticSvg : waveLines}
@@ -490,8 +763,8 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
 
               {/* opacity on the group halves the mandala's share of the tilt
                   shimmer without dimming the ParkQuest logo lockup below it */}
-              <G rotation={TILT_A} origin={[w / 2, h / 2]} opacity={0.45}>
-                <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} stroke="url(#holo)" />
+              <G opacity={0.45}>
+                <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke="url(#holo)" />
                 {layers.rosetteCircles.map((c, i) => (
                   <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
                 ))}
@@ -520,7 +793,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                   a foil stamp. textLength + lengthAdjust="spacing" pins the
                   text run to a fixed width so the icon's position can be
                   computed exactly. */}
-              {(() => {
+              {edgeLockup && (() => {
                 const [startFrac, endFrac] = edgeTextSpan ?? [0.02, 0.98];
                 const cy = ((startFrac + endFrac) / 2) * h;
                 const fontSize = edgeTextSize ?? Math.max(8, h * 0.08);
@@ -565,6 +838,33 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
               })()}
             </Svg>
           </Animated.View>
+
+          {/* The passport's light band (see BAND_REST): laid out at its
+              resting place, moved only by translateX on the native driver.
+              Still under the passport's text, which comes after this whole
+              component. Not on captured images (staticShimmer). */}
+          {waveInk && !staticShimmer ? (() => {
+            const bandW = w * BAND_W;
+            const bandH = Math.hypot(w, h) * 1.3;
+            return (
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute', width: bandW, height: bandH,
+                  left: w / 2 - bandW / 2 + BAND_REST * w, top: h / 2 - bandH / 2,
+                  transform: [{ translateX: bandX }, { rotate: '-24deg' }],
+                }}
+              >
+                <GradientView
+                  colors={BAND_COLORS}
+                  locations={BAND_STOPS}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            );
+          })() : null}
         </>
       )}
     </View>

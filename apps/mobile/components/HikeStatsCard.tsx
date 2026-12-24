@@ -2,7 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useColors } from '@/lib/palette';
-import { decodePolyline, fmtDuration, fmtElevationFt, fmtMiles, fmtPace } from '@/lib/hikeStats';
+import { decodePolyline, fmtDuration } from '@/lib/hikeStats';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtDistance, fmtElevation, fmtPace } from '@parkquest/types';
 
 interface Props {
   distanceMeters: number | null;
@@ -17,6 +19,7 @@ interface Props {
 // where this data gets attached.
 export function HikeStatsCard({ distanceMeters, durationSeconds, elevationGainMeters, routePolyline }: Props) {
   const C = useColors();
+  const unit = useDistanceUnit();
   const coords = routePolyline ? decodePolyline(routePolyline) : [];
 
   const lats = coords.map(c => c.latitude);
@@ -53,7 +56,7 @@ export function HikeStatsCard({ distanceMeters, durationSeconds, elevationGainMe
       <View style={styles.statsRow}>
         {distanceMeters != null && (
           <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: C.ink }]}>{fmtMiles(distanceMeters)}</Text>
+            <Text style={[styles.statValue, { color: C.ink }]}>{fmtDistance(distanceMeters, unit)}</Text>
             <Text style={[styles.statLabel, { color: C.inkMute }]}>Distance</Text>
           </View>
         )}
@@ -65,13 +68,13 @@ export function HikeStatsCard({ distanceMeters, durationSeconds, elevationGainMe
         )}
         {distanceMeters != null && durationSeconds != null && (
           <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: C.ink }]}>{fmtPace(distanceMeters, durationSeconds)}</Text>
+            <Text style={[styles.statValue, { color: C.ink }]}>{fmtPace(distanceMeters, durationSeconds, unit)}</Text>
             <Text style={[styles.statLabel, { color: C.inkMute }]}>Pace</Text>
           </View>
         )}
         {elevationGainMeters != null && (
           <View style={styles.stat}>
-            <Text style={[styles.statValue, { color: C.ink }]}>{fmtElevationFt(elevationGainMeters)}</Text>
+            <Text style={[styles.statValue, { color: C.ink }]}>{fmtElevation(elevationGainMeters, unit)}</Text>
             <Text style={[styles.statLabel, { color: C.inkMute }]}>Elevation</Text>
           </View>
         )}

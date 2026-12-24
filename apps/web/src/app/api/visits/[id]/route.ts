@@ -1,8 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
+import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks } from '@/lib/db/schema';
+import { notifyTaggedCompanions } from '@/lib/visitTags';
 
 export async function GET(
   _req: Request,
@@ -25,6 +27,7 @@ export async function GET(
         end_date: visits.end_date,
         visited_date_exact: visits.visited_date_exact,
         end_date_exact: visits.end_date_exact,
+        visited_date_precision: visitDatePrecision,
         rating: visits.rating,
         crowd: visits.crowd,
         difficulty: visits.difficulty,
@@ -44,6 +47,13 @@ export async function GET(
         route_polyline: visits.route_polyline,
         external_source: visits.external_source,
         external_activity_id: visits.external_activity_id,
+        // The visit's own post, if it has one. A stamp from onboarding or Add
+        // past trips has none until it's shared as a post (v2.1 redesign).
+        post_id: sql<number | null>`(
+          SELECT p.id FROM posts p
+          WHERE p.visit_id = ${visits.id} AND p.clerk_user_id = ${userId}
+          ORDER BY p.created_at DESC LIMIT 1
+        )`,
       })
       .from(visits)
       .leftJoin(parks, eq(visits.park_code, parks.park_code))
@@ -90,6 +100,11 @@ export async function PATCH(
     if (body.visited_date !== undefined) set.visited_date = body.visited_date ? new Date(body.visited_date) : null;
     if (body.end_date !== undefined) set.end_date = body.end_date ? new Date(body.end_date) : null;
     if (body.visited_date_exact !== undefined) set.visited_date_exact = body.visited_date_exact;
+    // A new date drops a year-only precision unless it's sent again.
+    if (body.visited_date !== undefined || body.visited_date_precision !== undefined) {
+      set.visited_date_precision = parseDatePrecision(body.visited_date_precision);
+      if (set.visited_date_precision) set.visited_date_exact = false;
+    }
     if (body.end_date_exact !== undefined) set.end_date_exact = body.end_date_exact;
     if (body.rating !== undefined) set.rating = body.rating;
     if (body.crowd !== undefined) set.crowd = body.crowd;
@@ -111,6 +126,14 @@ export async function PATCH(
     if (body.external_source !== undefined) set.external_source = body.external_source;
     if (body.external_activity_id !== undefined) set.external_activity_id = body.external_activity_id;
 
+    // Who was tagged, and who could see it, before this edit: people newly
+    // tagged on a visit others can see hear about it (lib/visitTags.ts).
+    const touchesTags = body.companions !== undefined || body.visibility !== undefined;
+    const [before] = touchesTags
+      ? await db.select({ companions: visits.companions, visibility: visits.visibility }).from(visits)
+          .where(and(eq(visits.id, visitId), eq(visits.clerk_user_id, userId))).limit(1)
+      : [];
+
     const updated = await db
       .update(visits)
       .set(set as Partial<typeof visits.$inferInsert>)
@@ -118,6 +141,9 @@ export async function PATCH(
       .returning();
 
     if (updated.length === 0) return NextResponse.json({ error: 'Visit not found' }, { status: 404 });
+    if (touchesTags) {
+      after(() => notifyTaggedCompanions(updated[0], before ?? null).catch(err => console.error('[visit tags]', err)));
+    }
     return NextResponse.json({ message: 'Visit updated', visit: updated[0] });
   } catch (error) {
     console.error('Error updating visit:', error);

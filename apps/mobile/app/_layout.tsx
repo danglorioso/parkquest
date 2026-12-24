@@ -19,14 +19,28 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import * as Sentry from '@sentry/react-native';
-import LoadingScreen from '../components/LoadingScreen';
+import * as SplashScreen from 'expo-splash-screen';
+import LoadingScreen, { LAUNCH_FADE_MS } from '../components/LoadingScreen';
 import { ToastHost } from '../lib/toast';
+import { MomentsHost } from '../components/MomentsHost';
 import { PinchZoomHost } from '../lib/pinchZoom';
 import { ImageLightboxHost } from '../lib/imageLightbox';
 import { AvatarViewerHost } from '../lib/avatarViewer';
 import { useAuthBootstrapReady } from '../lib/network';
-import { useFeedBootstrapReady } from '../lib/feedReady';
-import { syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+import { useLandingReady } from '../lib/landingReady';
+import { getLastAccount, syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
+import { endDraftsSession, startDraftsSession } from '../lib/drafts';
+import { clearPassportCaches } from '../lib/passportCache';
+import { SHEET } from '../lib/sheets';
+import { isOnboardingPending } from '../lib/onboarding';
+import { whatsNewToShow } from '../lib/whatsNew';
+import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
+
+// The native launch screen stays up until LoadingScreen has drawn the same
+// frame underneath it, then fades out quickly. Called here, at module scope,
+// so it runs before the launch screen could auto-hide.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: LAUNCH_FADE_MS });
 
 // enableNative captures native crashes (e.g. uncaught worklet exceptions —
 // the SIGABRT class of crash that shows up with zero JS context in Apple's
@@ -72,12 +86,25 @@ function AuthSync() {
   const router = useRouter();
   const wasSignedIn = useRef(false);
   const pushRequested = useRef(false);
+  // Settings › Offline data › Update automatically: weekly, on Wi-Fi.
+  useOfflineAutoUpdate(!!isSignedIn, getToken);
+  // Never in a dependency array (see CLAUDE.md).
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  // Log drafts and the You tab's saved passport are the signed-in account's
+  // own (lib/drafts.ts, lib/passportCache.ts). Signing out forgets them on
+  // this device.
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) { endDraftsSession(); clearPassportCaches(); }
+  }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
     if (!isLoaded || (segments as string[]).length === 0) return;
     if (isSignedIn) wasSignedIn.current = true;
     const inAuth = segments[0] === '(auth)';
-    if (isSignedIn && inAuth) router.replace('/(tabs)/feed');
+    // A new account goes to onboarding first (lib/onboarding.ts).
+    if (isSignedIn && inAuth) router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
     if (!isSignedIn && !inAuth && !wasSignedIn.current) router.replace('/(auth)/sign-in');
   }, [isLoaded, isSignedIn, segments]);
 
@@ -93,14 +120,21 @@ function AuthSync() {
       : user.verifiedExternalAccounts?.some(a => a.provider === 'google')
       ? 'google'
       : 'password';
-    syncLastAccountProfile({
-      userId: user.id,
-      name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || null,
-      username: user.username ?? null,
-      email: user.primaryEmailAddress?.emailAddress ?? null,
-      avatarUrl: user.imageUrl ?? null,
-      fallbackStrategy,
-    });
+    // Drafts first: they need the account this device remembered before this
+    // sign-in, to decide who gets drafts saved before the v2.1 redesign.
+    const userId = user.id;
+    (async () => {
+      const last = await getLastAccount();
+      await startDraftsSession(userId, () => getTokenRef.current(), last?.userId ?? null);
+      syncLastAccountProfile({
+        userId: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || null,
+        username: user.username ?? null,
+        email: user.primaryEmailAddress?.emailAddress ?? null,
+        avatarUrl: user.imageUrl ?? null,
+        fallbackStrategy,
+      });
+    })();
   }, [isSignedIn, user?.id]);
 
   useEffect(() => {
@@ -114,8 +148,10 @@ function AuthSync() {
         : status;
       if (finalStatus !== 'granted') return;
 
-      // Expo push tokens only work on physical devices
-      if (Platform.OS === 'ios' && !Platform.isPad) {
+      // iPhone and iPad. (iPads used to be skipped here, after already being
+      // asked for permission, so they never got pushes.) Simulators have no
+      // APNs token and fail in the catch below.
+      if (Platform.OS === 'ios') {
         try {
           const projectId = process.env.EXPO_PUBLIC_PROJECT_ID;
           const tokenData = await Notifications.getExpoPushTokenAsync(
@@ -144,6 +180,28 @@ function AuthSync() {
   return null;
 }
 
+// What's new (lib/whatsNew.ts): once the splash is gone and a signed-in
+// person is on the tabs, the first launch after an update shows that
+// version's sheet. At most once a launch.
+function WhatsNewGate({ appReady }: { appReady: boolean }) {
+  const { isSignedIn } = useAuth();
+  const { user } = useUser();
+  const segments = useSegments();
+  const router = useRouter();
+  const onTabs = segments[0] === '(tabs)';
+  useEffect(() => {
+    if (!appReady || !isSignedIn || !user || !onTabs) return;
+    let cancelled = false;
+    // A beat after the splash fades, so the sheet doesn't land on it.
+    const t = setTimeout(async () => {
+      const version = await whatsNewToShow({ accountCreatedAt: user.createdAt, onboarding: isOnboardingPending() });
+      if (version && !cancelled) router.push({ pathname: '/whats-new', params: { version } } as never);
+    }, 1200);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [appReady, isSignedIn, user?.id, onTabs]);
+  return null;
+}
+
 function SplashController({ onReady }: { onReady: () => void }) {
   const { isLoaded: clerkLoaded, isSignedIn } = useAuth();
   const [fontsLoaded] = useFonts({
@@ -157,21 +215,19 @@ function SplashController({ onReady }: { onReady: () => void }) {
   // (online-aware) timeout elapses; the app falls back to cached offline
   // data and AuthSync re-evaluates once/if Clerk does finish loading.
   const authReady = useAuthBootstrapReady(clerkLoaded);
-  // Feed screen mounts immediately behind the splash and starts fetching its
-  // first page right away — this just makes the splash wait for that page
-  // (or its own bootstrap timeout) instead of handing off into an empty
-  // skeleton the instant fonts/auth resolve, which is usually sooner. Skip
-  // the wait entirely once we know for sure the user is signed out (or
-  // Clerk never resolved) — that lands on sign-in, not the feed, and the
-  // feed's fetch never fires to satisfy it.
-  const landsOnFeed = !clerkLoaded || isSignedIn;
-  const feedReady = useFeedBootstrapReady();
+  // Explore mounts immediately behind the splash and starts loading right
+  // away; the splash waits for that (or its own bootstrap timeout) instead of
+  // handing off into an empty skeleton the instant fonts/auth resolve. Skip
+  // the wait once we know the user is signed out (or Clerk never resolved):
+  // that lands on sign-in, and Explore's load never fires to satisfy it.
+  const landsInApp = !clerkLoaded || isSignedIn;
+  const landingReady = useLandingReady();
 
   useEffect(() => {
-    if (authReady && fontsLoaded && (feedReady || !landsOnFeed)) {
+    if (authReady && fontsLoaded && (landingReady || !landsInApp)) {
       onReady();
     }
-  }, [authReady, fontsLoaded, feedReady, landsOnFeed]);
+  }, [authReady, fontsLoaded, landingReady, landsInApp]);
 
   return null;
 }
@@ -189,12 +245,10 @@ function RootStack() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: STATIC.bg } }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false, headerBackTitle: '' }} />
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen
         name="(modals)/log-visit"
-        options={{
-          presentation: 'modal',
-          headerShown: false,
-        }}
+        options={{ ...SHEET.large, headerShown: false }}
       />
       {/* No park-sheet/[id] route — the map-dot park sheet is rendered
           inline inside (tabs)/map.tsx (see ParkProfileScreen there) rather
@@ -213,26 +267,26 @@ function RootStack() {
           at all: it's PassportBackdrop, mounted permanently behind the
           profile tab's own screen (app/(tabs)/profile/index.tsx), not a
           navigable destination. */}
+      {/* From Explore, Interests opens at half height and drags up to full,
+          like Notifications (Dan, Dec 11). From Settings it stays full: a
+          half sheet over the full Settings sheet would look cut off. */}
+      <Stack.Screen
+        name="interests"
+        // Full height on iPad: there a half-height sheet is a small card in
+        // the middle of the screen that cuts the tiles off (Dan, Dec 23).
+        options={({ route }) =>
+          (Platform.OS === 'ios' && Platform.isPad) || (route.params as { from?: string } | undefined)?.from === 'settings' ? SHEET.large : SHEET.mediumLarge}
+      />
+      <Stack.Screen name="feedback" options={SHEET.large} />
+      <Stack.Screen name="location" options={SHEET.fit} />
+      <Stack.Screen name="whats-new" options={SHEET.fit} />
+      <Stack.Screen name="notifications" options={SHEET.mediumLargeGlass} />
       <Stack.Screen
         name="passport-share"
         options={{ presentation: 'modal', headerShown: false }}
       />
-      <Stack.Screen
-        name="profile/edit"
-        // Native back item with the label hidden ('minimal') — suppresses the
-        // ugly "(tabs)" fallback label without a custom headerLeft. A custom
-        // view here fought iOS 26's automatic bar-button capsule (oval shape,
-        // off-center chevron); the system item renders it correctly.
-        options={{ ...HEADER, title: 'Settings', headerBackButtonDisplayMode: 'minimal' }}
-      />
-      <Stack.Screen
-        name="profile/security"
-        options={{ ...HEADER, title: 'Sign-in & Security', headerBackTitle: 'Settings' }}
-      />
-      <Stack.Screen
-        name="profile/moderation"
-        options={{ ...HEADER, title: 'Privacy & Moderation', headerBackTitle: 'Settings' }}
-      />
+      {/* Settings (v2.1 redesign): one sheet with its own stack (app/settings). */}
+      <Stack.Screen name="settings" options={SHEET.large} />
       <Stack.Screen
         name="user/[id]"
         options={{ ...HEADER, headerBackTitle: 'Back' }}
@@ -240,30 +294,6 @@ function RootStack() {
       <Stack.Screen
         name="admin/index"
         options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Profile' }}
-      />
-      <Stack.Screen
-        name="admin/reports"
-        options={{ ...HEADER, title: 'Reports', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/users"
-        options={{ ...HEADER, title: 'Users', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/posts"
-        options={{ ...HEADER, title: 'Posts', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/visits"
-        options={{ ...HEADER, title: 'Visits', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/badges"
-        options={{ ...HEADER, title: 'Badges', headerBackTitle: 'Admin' }}
-      />
-      <Stack.Screen
-        name="admin/parks"
-        options={{ ...HEADER, title: 'Parks', headerBackTitle: 'Admin' }}
       />
     </Stack>
   );
@@ -293,7 +323,9 @@ function RootLayout() {
                 isLoaded/getToken, so rendering before Clerk resolves is safe. */}
             <AuthSync />
             <RootStack />
+            <WhatsNewGate appReady={appReady} />
             <LoadingScreen visible={!appReady} />
+            <MomentsHost />
             <ToastHost />
             <PinchZoomHost />
             <ImageLightboxHost />

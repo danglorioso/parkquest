@@ -22,12 +22,18 @@ const withClerk = clerkMiddleware(async (auth, req) => {
     return NextResponse.next();
   }
 
+  // Collection pages: the app's share button sends /collections/{slug}
+  // links, so they open signed out too.
+  if (req.nextUrl.pathname.startsWith('/collections/')) {
+    return NextResponse.next();
+  }
+
   // Public map — signed-out visitors get a read-only view (see app/map)
   if (req.nextUrl.pathname === '/map') {
     return NextResponse.next();
   }
 
-  // Allow public profile pages (logged-out visitors see a sign-up nudge)
+  // Old public profile links, which redirect to /u/<username>
   if (req.nextUrl.pathname.startsWith('/profile/')) {
     return NextResponse.next();
   }
@@ -84,9 +90,14 @@ const withClerk = clerkMiddleware(async (auth, req) => {
   }
   
   // For ALL other routes, require auth
+  // Signed out: the landing page signs you in, then sends you back to the
+  // page you asked for (AuthHeroLayout reads ?redirect=, query included).
   if (!userId) {
     const url = req.nextUrl.clone();
+    const wanted = req.nextUrl.pathname + req.nextUrl.search;
     url.pathname = '/';
+    url.search = '';
+    url.searchParams.set('redirect', wanted);
     return NextResponse.redirect(url);
   }
   

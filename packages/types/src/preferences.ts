@@ -41,10 +41,21 @@ export interface PrivacyPreferences {
    * public posts. Everyone else only sees your passport card.
    */
   private_profile: boolean;
+  /** Shows up in other people's People you may know. */
+  suggest_me: boolean;
+  /**
+   * Friends see your latest visit on their friends list ("In Zion now",
+   * "Logged Olympic · 2d").
+   */
+  show_activity: boolean;
 }
 
 /** Used for any switch the person hasn't changed. */
-export const DEFAULT_PRIVACY_PREFERENCES: PrivacyPreferences = { private_profile: false };
+export const DEFAULT_PRIVACY_PREFERENCES: PrivacyPreferences = {
+  private_profile: false,
+  suggest_me: true,
+  show_activity: true,
+};
 
 export type MapShow = 'all' | 'visited' | 'bucket_list' | 'to_go';
 

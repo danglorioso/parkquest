@@ -1,10 +1,11 @@
 import {
-  ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
+  AccessibilityInfo, ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
   PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
-  useColorScheme,
+  useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
@@ -22,10 +23,10 @@ import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { GrowTouchable } from '@/components/GrowTouchable';
+import { GlassButton } from '@/components/GlassButton';
 import { liquidGlassAvailable } from '@/lib/glass';
-import { useFeedColumns } from '@/lib/responsive';
-import { fullStateName } from '@/lib/stateNames';
+import { MAP_PANEL_W, useFeedColumns } from '@/lib/responsive';
+import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { parkColor, parkGradient } from '@/lib/parkColors';
@@ -34,14 +35,20 @@ import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { VisitPickerSheet } from '@/components/VisitPickerSheet';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Avatar } from '@/components/Avatar';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useContentWidth, useMapSidePanel, useTabBarSpace } from '@/lib/tabBar';
 import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
+import { ParkGuideCard } from '@/components/ParkGuideCard';
+import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtMilesAway } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SW = Dimensions.get('window').width;
+// The body column's widest (iPad).
+const READING_W = 760;
 const SH = Dimensions.get('window').height;
 // The sheet's resting "peek" position — its top edge sits halfway down the
 // screen. Full is 0 (true top); dismissed is SH (fully below the screen).
@@ -55,6 +62,9 @@ const SHEET_PEEK = SH * 0.5;
 // a plain View using the same padding, which is what caused a small pop
 // even once the skeleton's padding/item-height matched the real strip's.
 const PHOTO_STRIP_HEIGHT = 96;
+// Photo strip boxes, and the most photos it lists.
+const STRIP_ITEM_W = 110;
+const STRIP_MAX = 12;
 
 // Local luminance of an image at a normalized (x, y) point, decoded from a
 // spatial blurhash by evaluating the full DCT — no pixel access and no new
@@ -72,6 +82,23 @@ function linearToSrgb(v: number): number {
   const c = Math.max(0, Math.min(1, v));
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
+// Hero photo url → a detailed blurhash of a tiny copy, for the session (see
+// headerLight).
+const heroHashCache = new Map<string, string>();
+// Each park's "who's visited", from this session (see visitors).
+const visitorsCache = new Map<string, ParkVisitorsSummary>();
+// The tiny copy of a hero photo the header reads its brightness from:
+// nps.gov resizes on request, so this is a few KB and quick to encode.
+// Any other host uses the photo itself.
+const inkSampleUrl = (url: string) =>
+  /[?&]width=\d+/.test(url) ? url.replace(/([?&]width=)\d+/, '$1200') : url;
+// The hero's height before the status bar: 320 on phones and in the map's
+// sheet. On wide screens (iPad) 30% of the window's height, 260 to 380: a
+// full-width photo that tall showed little of itself and pushed the page
+// below the fold (Dan, Dec 11), so the strip, the stats and Info show at once.
+const heroBaseFor = (inSheet: boolean, winW: number, winH: number) =>
+  inSheet || winW < 600 ? HERO_MAX : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
+
 function blurhashLumaAt(hash: string, x: number, y: number): number {
   const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
   const sizeFlag = B83.indexOf(hash[0]);
@@ -191,40 +218,113 @@ function logVisitParams(park: { park_code: string; name: string; states: string;
   return { parkCode: park.park_code, parkName: park.name, parkStates: park.states, parkImageUrl: park.image_url ?? '' };
 }
 
+const WEATHER_CARD_W = 104;
+const WEATHER_GAP = 9;
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// Each state's time zone, close enough for "open now" (a few states span two
+// zones; this picks the one their national parks are in).
+const STATE_TZ: Record<string, string> = {
+  AK: 'America/Anchorage', AZ: 'America/Phoenix', HI: 'Pacific/Honolulu',
+  CA: 'America/Los_Angeles', NV: 'America/Los_Angeles', OR: 'America/Los_Angeles', WA: 'America/Los_Angeles',
+  CO: 'America/Denver', ID: 'America/Denver', MT: 'America/Denver', NM: 'America/Denver', UT: 'America/Denver',
+  WY: 'America/Denver', SD: 'America/Denver', ND: 'America/Denver',
+  AL: 'America/Chicago', AR: 'America/Chicago', IA: 'America/Chicago', IL: 'America/Chicago', KS: 'America/Chicago',
+  KY: 'America/Chicago', LA: 'America/Chicago', MN: 'America/Chicago', MO: 'America/Chicago', MS: 'America/Chicago',
+  NE: 'America/Chicago', OK: 'America/Chicago', TX: 'America/Chicago', WI: 'America/Chicago',
+  MI: 'America/Detroit', IN: 'America/Indiana/Indianapolis',
+  VI: 'America/St_Thomas', PR: 'America/Puerto_Rico', AS: 'Pacific/Pago_Pago', GU: 'Pacific/Guam', MP: 'Pacific/Guam',
+};
+
+/**
+ * Whether a park is open right now, from today's NPS standard hours in the
+ * park's time zone: "All Day", "Closed" or "9:00AM - 5:00PM". Null for any
+ * other wording (no guess).
+ */
+function openNow(hours: { standardHours?: Record<string, string> } | undefined, states: string): 'open' | 'closed' | null {
+  const std = hours?.standardHours;
+  if (!std) return null;
+  const tz = STATE_TZ[states.split(',')[0]?.trim() ?? ''] ?? 'America/New_York';
+  let day = '', mins = 0;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+      .formatToParts(new Date());
+    day = parts.find(p => p.type === 'weekday')?.value.toLowerCase() ?? '';
+    mins = Number(parts.find(p => p.type === 'hour')?.value ?? 0) * 60 + Number(parts.find(p => p.type === 'minute')?.value ?? 0);
+  } catch { return null; }
+  const today = (std[day] ?? '').trim();
+  if (!today) return null;
+  if (/all day|24 hours/i.test(today)) return 'open';
+  if (/^closed/i.test(today)) return 'closed';
+  const m = today.match(/(\d{1,2})(?::(\d{2}))?\s*([AP]M)\s*[-–]\s*(\d{1,2})(?::(\d{2}))?\s*([AP]M)/i);
+  if (!m) return null;
+  const toMins = (h: string, mm: string | undefined, ap: string) =>
+    ((Number(h) % 12) + (/p/i.test(ap) ? 12 : 0)) * 60 + Number(mm ?? 0);
+  const start = toMins(m[1], m[2], m[3]);
+  const end = toMins(m[4], m[5], m[6]);
+  const inside = end > start ? mins >= start && mins < end : mins >= start || mins < end;
+  return inside ? 'open' : 'closed';
+}
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+// The gap between a section's header and its content, which opens and closes
+// with it.
+const SECTION_GAP = 12;
+const SECTION_EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
+
+// The hero photo strip's glides (RN Animated takes a plain function).
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// How long the strip takes to finish a let-go swipe: an ease-out starts at
+// three times its average speed, so this starts it at the finger's speed.
+function flingMs(from: number, to: number, speed: number) {
+  return Math.round(Math.min(420, Math.max(200, (3 * Math.abs(to - from)) / Math.max(speed, 0.5))));
+}
+
+function Section({ title, children, defaultOpen = true, collapsedTag }: {
+  title: string; children: React.ReactNode;
+  /** Less-used sections start collapsed (Dan, Dec 5). */
+  defaultOpen?: boolean;
+  /** A small tag beside the arrow while collapsed, e.g. Open / Closed. */
+  collapsedTag?: { label: string; color: string; bg: string } | null;
+}) {
   const C = useColors();
-  const [open, setOpen] = useState(true);
-  // LayoutAnimation.configureNext (tried first) only reliably animates the
-  // chevron's own transform update — under the New Architecture / Fabric,
-  // it's a well-known gap that LayoutAnimation doesn't animate layout shifts
-  // caused by a child actually mounting/unmounting, which is exactly what
-  // `{open && children}` was doing. So: children stay permanently mounted
-  // (never conditionally removed) inside a clipped Animated.View whose
-  // height is driven by hand instead, between 0 and the content's own
-  // measured height — that's a real Animated.timing on an actual layout
-  // property, which always animates regardless of architecture.
-  const [contentHeight, setContentHeight] = useState(0);
-  const anim = useRef(new Animated.Value(1)).current;
-  const animating = useRef(false);
-  // Mirrors animating.current into real state — needed because the clip
-  // container's height style (below) has to CHOOSE, per render, between
-  // the measured/interpolated height (only while actively transitioning)
-  // and no clip at all (settled open — see that style's own comment for
-  // why); a ref alone can't drive that choice since changing it doesn't
-  // trigger a re-render.
-  const [transitioning, setTransitioning] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  // Clips only while moving or closed: settled open, the forecast strip runs
+  // past the section's padding to the screen edge (its -16 margins).
+  const [clip, setClip] = useState(!defaultOpen);
+  const progress = useSharedValue(defaultOpen ? 1 : 0);
+  // The content's own height, measured live. The content is absolutely
+  // positioned inside the clip, so the clip's height never squeezes it and
+  // every reading is its natural size, including later growth (a PostCard's
+  // comment preview landing, a chip grid's Show more). That's what keeps the
+  // ends of the animation from jumping: the old JS-driven version had to
+  // snapshot a height when it started and swap to natural sizing when it
+  // finished, and the two rarely matched; it also re-laid out the whole park
+  // page on the JS thread every frame. This one runs on the UI thread.
+  const contentH = useSharedValue(0);
+
   const toggle = () => {
     const next = !open;
-    animating.current = true;
-    setTransitioning(true);
-    Animated.timing(anim, { toValue: next ? 1 : 0, duration: 300, useNativeDriver: false })
-      .start(() => { animating.current = false; setTransitioning(false); });
     setOpen(next);
+    setClip(true);
+    progress.value = withTiming(next ? 1 : 0, { duration: 300, easing: SECTION_EASE }, finished => {
+      if (finished && next) runOnJS(setClip)(false);
+    });
   };
+
+  const bodyStyle = useAnimatedStyle(() => ({
+    height: progress.value * (contentH.value + SECTION_GAP),
+    opacity: progress.value,
+  }));
+  // Up while open, down while closed, as designed.
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${progress.value * 180}deg` }],
+  }));
+  const tagStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+
   return (
     <View style={styles.section}>
       <TouchableOpacity
@@ -232,91 +332,32 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         activeOpacity={0.6}
         style={styles.sectionHeader}
       >
-        <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>{title}</Text>
-        <Animated.View
-          style={{
-            transform: [{
-              rotate: anim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }),
-            }],
-          }}
-        >
-          <Ionicons name="chevron-down" size={16} color={C.inkMute} />
-        </Animated.View>
+        <Text style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
+        {collapsedTag && (
+          // The tag's colors sit on a plain View: dynamic colors crash
+          // inside a Reanimated view's style.
+          <Reanimated.View style={tagStyle} pointerEvents="none">
+            <View style={[styles.sectionTag, { backgroundColor: collapsedTag.bg }]}>
+              <Text style={[styles.sectionTagText, { color: collapsedTag.color }]}>{collapsedTag.label}</Text>
+            </View>
+          </Reanimated.View>
+        )}
+        <Reanimated.View style={chevronStyle}>
+          <Ionicons name="chevron-down" size={18} color={C.inkMute} />
+        </Reanimated.View>
       </TouchableOpacity>
 
-      {/* Was a conditional marginBottom on the header, toggled instantly by
-          `open` while the content below was still 300ms into shrinking —
-          the gap vanished immediately but the (still tall) content didn't,
-          so it visibly crowded/overlapped the header for the rest of the
-          animation. An animated spacer in step with `anim` closes in time
-          with the content instead of snapping ahead of it. */}
-      <Animated.View style={{ height: anim.interpolate({ inputRange: [0, 1], outputRange: [0, 12] }) }} />
-
-      {/* Invisible, always-natural-size probe — measures content height
-          without ever being inside the animated/clipped container below.
-          That matters: this container's own height is mid-animation-driven,
-          and letting the *visible* copy's onLayout report back during its
-          own collapse was capturing transient near-zero readings (Fabric
-          propagates the shrinking ancestor's constraint down), corrupting
-          contentHeight into a sliver — which is why a closed section could
-          come back near-empty on reopen. Unmounts after the first
-          measurement; only content whose shape changes while genuinely
-          open (a chip grid's "show more") needs the gated re-measure below. */}
-      {contentHeight === 0 && (
-        <View
-          style={{ position: 'absolute', opacity: 0, left: 0, right: 0, zIndex: -1 }}
-          pointerEvents="none"
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            if (h > 0) setContentHeight(h);
-          }}
-        >
-          {children}
-        </View>
-      )}
-
-      <Animated.View
+      <Reanimated.View
         pointerEvents={open ? 'auto' : 'none'}
-        style={{
-          overflow: 'hidden',
-          opacity: anim,
-          // Measured/interpolated height ONLY while actively transitioning
-          // (the open/close animation itself needs a concrete number to
-          // interpolate between 0 and) — settled open, no clip at all
-          // (undefined = natural sizing), settled closed, a flat 0. This
-          // is the real fix for content that resizes itself well after
-          // Section's own contentHeight was captured, for reasons that
-          // have nothing to do with Section or any prop it's given —
-          // e.g. PostCard's own comment-preview fetch resolving ~1s after
-          // mount and growing the card taller. No remeasureKey, no probe
-          // reset, no forced re-render can pre-empt an arbitrary FUTURE
-          // resize from a grandchild's own async state; not clipping at
-          // all while settled open sidesteps needing to. Only the brief
-          // collapse/expand transition genuinely needs a precise height,
-          // and contentHeight only needs to be roughly right at the
-          // MOMENT a transition starts, not for the section's entire
-          // open lifetime.
-          height: transitioning
-            ? (contentHeight ? anim.interpolate({ inputRange: [0, 1], outputRange: [0, contentHeight] }) : undefined)
-            : (open ? undefined : 0),
-        }}
+        style={[{ overflow: clip ? 'hidden' : 'visible' }, bodyStyle]}
       >
         <View
-          // Only trusted while `open` is settled true AND no animation is
-          // running. `!open` alone covered the close animation, but during
-          // the *re-open* animation `open` is already true from frame one —
-          // the growing container's constraint propagates down (Fabric), so
-          // this was capturing a transient near-zero height, corrupting
-          // contentHeight and making a reopened section come back empty.
-          onLayout={(e) => {
-            if (!open || animating.current) return;
-            const h = e.nativeEvent.layout.height;
-            if (h > 0 && h !== contentHeight) setContentHeight(h);
-          }}
+          style={{ position: 'absolute', top: SECTION_GAP, left: 0, right: 0 }}
+          onLayout={e => { contentH.value = e.nativeEvent.layout.height; }}
         >
           {children}
         </View>
-      </Animated.View>
+      </Reanimated.View>
     </View>
   );
 }
@@ -405,6 +446,11 @@ type ParkProfileScreenProps = {
   // The route wrapper below supplies router.back(); map.tsx supplies
   // whatever clears its `selectedPark` state.
   onDismiss?: () => void;
+  // The sheet's position (its top edge, 0 = full, screen height = gone),
+  // owned by map.tsx so its controls can ride the sheet's top edge live
+  // while it's dragged. Reset to off-screen on mount; left out, the sheet
+  // keeps its own.
+  sheetPosition?: Animated.Value;
 };
 
 // Route entry point for the plain pushed page (/park/[id], from the parks
@@ -449,9 +495,12 @@ export default function ParkDetailRoute() {
 export function ParkProfileScreen({
   id, seedName, seedStates, seedDescription,
   seedLatitude, seedLongitude, seedImageUrl, seedStatus,
-  inSheet, onDismiss,
+  inSheet, onDismiss, sheetPosition,
 }: ParkProfileScreenProps) {
   const router = useRouter();
+  const fmtTemp = useFormatTemp();
+  const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
   // The map already has every park loaded (it draws all the dots) — a dot
   // tap carries that data along as seed props (see parkSheetProps in
   // map.tsx) so this screen paints the hero instantly instead of opening on
@@ -462,6 +511,9 @@ export function ParkProfileScreen({
   const { getToken } = useAuth();
   const { user } = useUser();
   const insets = useSafeAreaInsets();
+  // For the hero's height on wide screens (see heroBase).
+  const winW = useContentWidth();
+  const winH = useWindowDimensions().height;
   // Only relevant inSheet: the pushed page is a root-stack screen the tab
   // navigator doesn't render chrome around at all, so FloatingTabBar
   // genuinely isn't there to clear (see the pinned action bar below).
@@ -499,7 +551,13 @@ export function ParkProfileScreen({
   const [sheetFull, setSheetFull] = useState(false);
   // 20, not the old 32 — moved closer to the grab pill (top:10, 5px tall)
   // to free up more of the hero image below the header row while peeked.
-  const headerTop = inSheet ? (sheetFull ? insets.top + 8 : 20) : insets.top + 8;
+  // iPad with room for it: the map's park sheet is the left column (v2.1 redesign).
+  const mapSidePanel = useMapSidePanel();
+  const sidePanel = inSheet && mapSidePanel;
+  // iPad's side panel is a card that starts below the status bar (map.tsx)
+  // with its pull pill always showing (Dan, Dec 5), so nothing in it makes
+  // room for the status bar.
+  const headerTop = sidePanel ? 22 : inSheet ? (sheetFull ? insets.top + 8 : 20) : insets.top + 8;
 
   const [park,         setPark]         = useState<Park | null>(() => hasSeed ? {
     park_code: id, name: seedName!, states: seedStates ?? '',
@@ -581,30 +639,24 @@ export function ParkProfileScreen({
   const [bucketBusy,   setBucketBusy]   = useState(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [heroIdx,      setHeroIdx]      = useState(0);
+  // Slides of the hero's photo strip; see heroX below.
+  const [heroV,        setHeroV]        = useState(0);
   const [heroLoaded,   setHeroLoaded]   = useState(false);
-  const [prevHeroImage, setPrevHeroImage] = useState<string | null>(null);
   const [actionBtnHeight, setActionBtnHeight] = useState<number | null>(null);
   const [bottomOverlayHeight, setBottomOverlayHeight] = useState(0);
-  // Measured width of the pinned action row (visited-park pair: "Log
-  // another visit" / "Edit last visit") — flex:1/flexBasis:0/minWidth:0 on
-  // both buttons is the textbook-correct way to force an even split
-  // regardless of content, and IS present below, but it wasn't producing
-  // one on device (real Liquid Glass fills on iOS 26 apparently have their
-  // own intrinsic-size opinion that fights Yoga's flex-basis distribution —
-  // see the "wide pill button" note on GlassIconBg for a related quirk with
-  // this exact button). Measuring the row and setting an explicit pixel
-  // width on each button sidesteps that entirely: whatever native sizing
-  // preference the glass view has, an explicit width wins outright.
-  const [actionRowWidth, setActionRowWidth] = useState<number | null>(null);
   const [showVisitPicker, setShowVisitPicker] = useState(false);
   // Flips true if the frozen title's one line can't fit the full park name —
   // it then re-renders with "National" abbreviated instead of an ellipsis.
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
-  const [visitors, setVisitors] = useState<ParkVisitorsSummary | null>(null);
+  // Seeded from this session's last look at the park, so reopening shows it
+  // straight away (Dan, Dec 5: it came in well after everything else).
+  const [visitors, setVisitors] = useState<ParkVisitorsSummary | null>(() => visitorsCache.get(id) ?? null);
+  // Whether the visitors fetch has settled once (either way), so the row's
+  // placeholder can't outlive a failed request.
+  const [visitorsSettled, setVisitorsSettled] = useState(() => visitorsCache.has(id));
   const [showFriendsSheet, setShowFriendsSheet] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const isOnline = useIsOnline();
-  const prevHeroRef = useRef<string | null>(null);
   const npsRef = useRef<NpsData | null>(null);
   npsRef.current = nps;
   const scrollRef = useRef<ScrollView>(null);
@@ -644,7 +696,7 @@ export function ParkProfileScreen({
     setPark(prev => { if (!prev) setLoading(true); return prev; });
 
     // Fully offline — skip the network entirely and read whatever the "download
-    // for offline" flow (profile/edit.tsx) has cached for this park, instead of
+    // for offline" flow (settings/offline.tsx) has cached for this park, instead of
     // leaving the screen on its "failed to load" state.
     if (!isOnline) {
       const [parksCache, npsCache] = await Promise.all([loadOfflineParks(), loadOfflineParksNps()]);
@@ -678,13 +730,16 @@ export function ParkProfileScreen({
       // best-effort path to the SAME setters, so firing both is harmless.
       parkPromise.then(setPark).catch(() => {}).finally(() => setParkLoaded(true));
       npsPromise.then(setNps).catch(() => {}).finally(() => setNpsLoaded(true));
+      // Who's visited shows as soon as it lands too, not after all five.
+      const visitorsPromise = apiFetch<ParkVisitorsSummary>(`/api/parks/${id}/visitors`, tok);
+      visitorsPromise.then(v => { visitorsCache.set(id, v); setVisitors(v); }).catch(() => {}).finally(() => setVisitorsSettled(true));
 
       const [parkData, npsData, visitsData, postsData, visitorsData] = await Promise.allSettled([
         parkPromise,
         npsPromise,
         apiFetch<Visit[]>('/api/visits', tok),
         apiFetch<FeedPost[]>(`/api/feed?park=${id}`, tok),
-        apiFetch<ParkVisitorsSummary>(`/api/parks/${id}/visitors`, tok),
+        visitorsPromise,
       ]);
 
       // Live fetch succeeded for both — clear any previous "showing offline data"
@@ -732,7 +787,7 @@ export function ParkProfileScreen({
 
       // No offline fallback here by design (see the !isOnline branch above) —
       // just hide the mutuals section if this particular call didn't land.
-      setVisitors(visitorsData.status === 'fulfilled' ? visitorsData.value : null);
+      setVisitors(visitorsData.status === 'fulfilled' ? visitorsData.value : (visitorsCache.get(id) ?? null));
     } catch (e) {
       console.error('Park detail load failed:', e);
     } finally {
@@ -824,11 +879,11 @@ export function ParkProfileScreen({
       const cachedNps = cache?.npsByCode[id];
       if (!cachedNps) return;
       const total = cachedNps.images.length;
-      // Mirrors stripCount's own formula exactly (see stripImages below) —
+      // Mirrors stripImages below (every photo, up to STRIP_MAX) —
       // a cache hit should produce the SAME count (and, via the shared
       // width formula, the same box widths) the real strip renders once
       // nps itself loads.
-      setCachedStripCount(total >= 2 ? Math.min(total - 1, 4) : 0);
+      setCachedStripCount(total >= 2 ? Math.min(total, STRIP_MAX) : 0);
     });
     return () => { cancelled = true; };
   }, [id]);
@@ -847,20 +902,21 @@ export function ParkProfileScreen({
   useEffect(() => {
     setHeroIdx(0);
     setHeroLoaded(false);
-    setPrevHeroImage(null);
-    prevHeroRef.current = null;
   }, [nps]);
 
   const totalImgs = nps?.images?.length ?? 0;
+  // The photos the lightbox opens: NPS's full set once it's in, the cover
+  // alone before that, so a tap on the photo works from the first frame.
+  const lightboxImages = totalImgs > 0
+    ? nps!.images
+    : park?.image_url ? [{ url: park.image_url, title: park.name }] : [];
   const heroImage = npsImage(totalImgs > 0 ? nps!.images[heroIdx]?.url : park?.image_url);
-
-  useEffect(() => {
-    if (!heroImage) return;
-    if (prevHeroRef.current !== heroImage) {
-      setPrevHeroImage(prevHeroRef.current);
-      prevHeroRef.current = heroImage;
-    }
-  }, [heroImage]);
+  // What the hero's photo strip holds: the photo shown and, once NPS's set
+  // is in, the ones before and after it (wrapping), so a swipe has
+  // something to bring in.
+  const heroSlots: { v: number; url: string }[] = totalImgs >= 2
+    ? [-1, 0, 1].map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
+    : heroImage ? [{ v: heroV, url: heroImage }] : [];
 
   // Header icons flip to dark ink over bright covers (sky-heavy photos) —
   // the glass itself is untouched. Each button samples the cover region
@@ -870,25 +926,56 @@ export function ParkProfileScreen({
   // three 44pt-plus-8-gap positions. Only meaningful where real Liquid
   // Glass renders; the fallback circle is a fixed dark fill, so light ink
   // stays correct there.
+  // Redone Dec 5 (Dan: often unreadable). It read a 4×3 blurhash of the full
+  // photo at a fixed 320pt height, ignoring the cover crop, so a bright sky
+  // corner blended with the rock beside it came out "dark". Now: a 7×5 hash
+  // of a tiny copy, each button's spot mapped through the real hero size and
+  // cover crop (from the photo's own size), averaged over the button's area,
+  // with a lower cutoff for dark ink.
   const [headerLight, setHeaderLight] = useState({ back: false, slot1: false, slot2: false, slot3: false });
+  // Each photo's real size, by URL: the strip loads the photos either side
+  // of the one shown too (see heroSlots).
+  const [heroSizes, setHeroSizes] = useState<Record<string, { w: number; h: number }>>({});
   useEffect(() => {
     let cancelled = false;
     if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
-    ExpoImage.generateBlurhashAsync(heroImage, [4, 3])
+    const sampleUrl = inkSampleUrl(heroImage);
+    // Kept per photo: the hero rotates every 5 seconds through the same few.
+    const cached = heroHashCache.get(sampleUrl);
+    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(sampleUrl, [7, 5]))
       .then(hash => {
-        if (cancelled || !hash) return;
-        const y = Math.min((headerTop + 22) / HERO_MAX, 1); // button centers
-        const lightAt = (px: number) => blurhashLumaAt(hash, px / SW, y) > 0.6;
+        if (!hash) return;
+        heroHashCache.set(sampleUrl, hash);
+        if (cancelled) return;
+        // The hero box, and where the photo sits in it (cover, top-aligned).
+        const boxW = sidePanel ? MAP_PANEL_W : winW;
+        const boxH = heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top);
+        const nat = heroSizes[heroImage] ?? { w: 3, h: 2 };
+        const scale = Math.max(boxW / nat.w, boxH / nat.h);
+        const dispW = nat.w * scale, dispH = nat.h * scale;
+        const offX = (dispW - boxW) / 2;
+        const cy = headerTop + 22; // button centers
+        // Average brightness over a button's area (44pt round).
+        const brightAt = (cx: number) => {
+          let sum = 0, n = 0;
+          for (const dx of [-14, 0, 14]) for (const dy of [-14, 0, 14]) {
+            const u = Math.min(Math.max((cx + dx + offX) / dispW, 0), 1);
+            const v = Math.min(Math.max((cy + dy) / dispH, 0), 1);
+            sum += blurhashLumaAt(hash, u, v); n++;
+          }
+          return sum / n > 0.52;
+        };
         setHeaderLight({
-          back:  lightAt(38),
-          slot1: lightAt(SW - 142),
-          slot2: lightAt(SW - 90),
-          slot3: lightAt(SW - 38),
+          back:  brightAt(38),
+          slot1: brightAt(boxW - 142),
+          slot2: brightAt(boxW - 90),
+          slot3: brightAt(boxW - 38),
         });
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [heroImage, insets.top]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroImage, heroSizes, insets.top, headerTop, winW, sidePanel]);
   const inkFor = (light: boolean) => light && liquidGlassAvailable ? '#26231C' : '#FFFBF1';
   const backInk = inkFor(headerLight.back);
   const slot1Ink = inkFor(headerLight.slot1);
@@ -901,22 +988,116 @@ export function ParkProfileScreen({
   // an auto-advance could land right after the user swiped.
   const [heroSwipeEpoch, setHeroSwipeEpoch] = useState(0);
 
+  // The photos sit side by side in a strip that slides (heroX), so a swipe
+  // moves them with the finger and the next one comes in from the side,
+  // instead of swapping once the swipe passed a threshold (testers, Dec 18).
+  // heroV counts slides and never wraps, so each photo box keeps its place
+  // in the strip while it's on screen; heroIdx is the photo shown and wraps
+  // both ways, so swiping back from the first photo shows the last.
+  const heroBoxW = sidePanel ? MAP_PANEL_W : winW;
+  const heroBoxWRef = useRef(heroBoxW);
+  heroBoxWRef.current = heroBoxW;
+  const heroVRef = useRef(0);
+  heroVRef.current = heroV;
+  const heroIdxRef = useRef(0);
+  heroIdxRef.current = heroIdx;
+  const heroX = useRef(new Animated.Value(0)).current;
+  // Where a drag left the strip, and how fast the finger was going (pt/ms)
+  // when a swipe changes photo, so the photo carries on at that speed.
+  // heroFlingRef is null for the timer and strip taps, which glide instead.
+  const heroDragPosRef = useRef(0);
+  const heroFlingRef = useRef<number | null>(null);
+  const reduceMotionRef = useRef(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(r => { reduceMotionRef.current = r; }).catch(() => {});
+  }, []);
+  useEffect(() => { heroX.setValue(-heroVRef.current * heroBoxW); }, [heroBoxW, heroX]);
+  useEffect(() => {
+    const to = -heroV * heroBoxWRef.current;
+    const fling = heroFlingRef.current;
+    heroFlingRef.current = null;
+    if (fling == null && reduceMotionRef.current) { heroX.setValue(to); return; }
+    Animated.timing(heroX, fling == null
+      ? { toValue: to, duration: 560, easing: easeInOutCubic, useNativeDriver: true }
+      : { toValue: to, duration: flingMs(heroDragPosRef.current, to, fling), easing: easeOutCubic, useNativeDriver: true },
+    ).start();
+  }, [heroV, heroX]);
+
+  const stepHero = useCallback((dir: 1 | -1) => {
+    const total = npsRef.current?.images.length ?? 0;
+    if (total < 2) return;
+    setHeroIdx(prev => (prev + dir + total) % total);
+    setHeroV(v => v + dir);
+  }, []);
+
+  // A finger on the photo holds the cycle (testers, Dec 18), and a photo
+  // stays at least 5 seconds after the finger lifts. Refs, not state: a
+  // re-render of this whole screen on every touch would land just as a
+  // swipe starts.
+  const heroHeldRef = useRef(false);
+  const heroTouchedAtRef = useRef(0);
+  const holdHero = useCallback((held: boolean) => {
+    heroHeldRef.current = held;
+    heroTouchedAtRef.current = Date.now();
+  }, []);
+
   useEffect(() => {
     // Paused while collapsed — the hero is just a thin strip behind the
     // frozen title there, so cycling covers is invisible churn.
     if (!heroLoaded || !nps || nps.images.length < 2 || titleCollapsed) return;
     const tid = setInterval(() => {
-      setHeroIdx(prev => (prev + 1) % npsRef.current!.images.length);
+      if (heroHeldRef.current || Date.now() - heroTouchedAtRef.current < 5000) return;
+      stepHero(1);
     }, 5000);
     return () => clearInterval(tid);
-  }, [heroLoaded, nps, heroSwipeEpoch, titleCollapsed]);
+  }, [heroLoaded, nps, heroSwipeEpoch, titleCollapsed, stepHero]);
 
   const goHero = useCallback((dir: 1 | -1) => {
-    const total = npsRef.current?.images.length ?? 0;
-    if (total < 2) return;
-    setHeroIdx(prev => (prev + dir + total) % total);
+    stepHero(dir);
+    setHeroSwipeEpoch(e => e + 1);
+  }, [stepHero]);
+
+  // Tapping a strip photo slides it into the hero (and restarts the timer).
+  const pickHero = useCallback((idx: number) => {
+    const cur = heroIdxRef.current;
+    if (idx === cur) return;
+    setHeroV(v => v + (idx > cur ? 1 : -1));
+    setHeroIdx(idx);
     setHeroSwipeEpoch(e => e + 1);
   }, []);
+
+  // A sideways drag let go: a quick flick or a drag past about a third of
+  // the photo moves on (the way it was going); otherwise it slides back.
+  const heroDragBaseRef = useRef(0);
+  const heroGrantDxRef = useRef(0);
+  const settleHeroDrag = useCallback((vx: number) => {
+    const w = heroBoxWRef.current;
+    const off = heroDragPosRef.current + heroVRef.current * w; // > 0: pulled right, the photo before coming in
+    const dir: 0 | 1 | -1 = Math.abs(vx) >= 0.3
+      ? (vx < 0 && off < 0 ? 1 : vx > 0 && off > 0 ? -1 : 0)
+      : (off <= -w * 0.35 ? 1 : off >= w * 0.35 ? -1 : 0);
+    if (dir !== 0 && (npsRef.current?.images.length ?? 0) >= 2) {
+      heroFlingRef.current = Math.abs(vx);
+      goHero(dir);
+      return;
+    }
+    const to = -heroVRef.current * w;
+    Animated.timing(heroX, {
+      toValue: to, duration: flingMs(heroDragPosRef.current, to, Math.abs(vx)), easing: easeOutCubic, useNativeDriver: true,
+    }).start();
+  }, [goHero, heroX]);
+
+  // Keep the hero's photo in view in the strip, centered where it can be.
+  const stripRef = useRef<ScrollView>(null);
+  const [stripW, setStripW] = useState(0);
+  useEffect(() => {
+    if (!stripW || totalImgs < 2) return;
+    const n = Math.min(totalImgs, STRIP_MAX);
+    const contentW = 16 * 2 + n * STRIP_ITEM_W + (n - 1) * 8;
+    const center = 16 + heroIdx * (STRIP_ITEM_W + 8) + STRIP_ITEM_W / 2;
+    const x = Math.max(0, Math.min(center - stripW / 2, contentW - stripW));
+    stripRef.current?.scrollTo({ x, animated: true });
+  }, [heroIdx, stripW, totalImgs]);
 
   // ── Custom sheet (inSheet only) ────────────────────────────────────────
   // Not a native formSheet, and not a separate presented screen at all —
@@ -930,7 +1111,15 @@ export function ParkProfileScreen({
   // dragging stays on the native-driver/UI thread (see the hero's own
   // "Geometry" comment below for why this file already avoids animating
   // layout for anything touch-driven).
-  const sheetY = useRef(new Animated.Value(inSheet ? SH : 0)).current;
+  const ownSheetY = useRef(new Animated.Value(inSheet ? SH : 0)).current;
+  const sheetY = sheetPosition ?? ownSheetY;
+  // A shared position still holds wherever the last park's sheet left it;
+  // start this one off-screen, before the entrance animation and first paint.
+  useLayoutEffect(() => {
+    if (sheetPosition) { sheetPosition.stopAnimation(); sheetPosition.setValue(inSheet ? SH : 0); }
+  // Mount only, like the entrance animation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // JS-driven mirror of sheetY, kept in sync via addListener. Needed
   // because sheetY's own snap/dismiss/entrance animations run
   // useNativeDriver: true (the sheet's primary translateY has to stay
@@ -1022,6 +1211,9 @@ export function ParkProfileScreen({
 
   useEffect(() => {
     if (!inSheet) return;
+    // iPad's side column opens full straight away (Dan, Dec 4); a drag down
+    // still goes to half, then away.
+    if (sidePanel) { snapSheetTo(0); return; }
     Animated.spring(sheetY, { toValue: SHEET_PEEK, useNativeDriver: true, bounciness: 4 }).start();
   // Entrance animation — mount only, deliberately not re-run on any dep change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1096,21 +1288,36 @@ export function ParkProfileScreen({
         }
         return false;
       },
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (_, { dx }) => {
         if (heroDragModeRef.current === 'vertical') {
           sheetY.stopAnimation(v => { sheetYBase.current = v; });
+        } else if (heroDragModeRef.current === 'horizontal') {
+          // Follows the finger from here, without first jumping the few
+          // points it took to tell this was a sideways drag. Picks up
+          // mid-glide if the timer had just moved the photos.
+          heroGrantDxRef.current = dx;
+          heroDragBaseRef.current = -heroVRef.current * heroBoxWRef.current;
+          heroDragPosRef.current = heroDragBaseRef.current;
+          heroX.stopAnimation(v => { heroDragBaseRef.current = v; heroDragPosRef.current = v; });
         }
       },
-      onPanResponderMove: (_, { dy }) => {
+      onPanResponderMove: (_, { dx, dy }) => {
         if (heroDragModeRef.current === 'vertical') onSheetDragMove(dy);
+        else if (heroDragModeRef.current === 'horizontal' && (npsRef.current?.images.length ?? 0) >= 2) {
+          heroDragPosRef.current = heroDragBaseRef.current + dx - heroGrantDxRef.current;
+          heroX.setValue(heroDragPosRef.current);
+        }
       },
-      onPanResponderRelease: (_, { dx, dy, vx, vy }) => {
+      onPanResponderRelease: (_, { dy, vx, vy }) => {
         if (heroDragModeRef.current === 'vertical') {
           onSheetDragRelease(dy, vy);
         } else if (heroDragModeRef.current === 'horizontal') {
-          if (dx <= -40 || vx <= -0.5) goHero(1);
-          else if (dx >= 40 || vx >= 0.5) goHero(-1);
+          settleHeroDrag(vx);
         }
+        heroDragModeRef.current = null;
+      },
+      onPanResponderTerminate: () => {
+        if (heroDragModeRef.current === 'horizontal') settleHeroDrag(0);
         heroDragModeRef.current = null;
       },
     })
@@ -1134,14 +1341,29 @@ export function ParkProfileScreen({
   // paging) still works everywhere else on the hero; this claims only
   // drags that start within the strip, which a deliberate edge-swipe does
   // and a swipe-to-change-photo essentially never does.
+  // In the map's sheet the swipe also pulls the sheet down with your finger
+  // (Dan, Dec 5: it just vanished on release), then slides it away from
+  // there, or springs it back if you didn't go far.
+  const edgeBase = useRef(0);
   const edgeSwipeBack = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, { dx, dy }) => dx > 10 && dx > Math.abs(dy) * 1.5,
+      onPanResponderGrant: () => {
+        if (inSheet) sheetY.stopAnimation(v => { edgeBase.current = v; });
+      },
+      onPanResponderMove: (_, { dx }) => {
+        if (inSheet) sheetY.setValue(Math.min(SH, edgeBase.current + Math.max(0, dx) * 1.1));
+      },
       onPanResponderRelease: (_, { dx, vx }) => {
-        if (dx > 60 || vx > 0.5) {
+        if (dx > 80 || vx > 0.5) {
           if (inSheet) dismissSheet(); else onDismiss?.();
+        } else if (inSheet) {
+          snapSheetTo(edgeBase.current < SHEET_PEEK / 2 ? 0 : SHEET_PEEK);
         }
+      },
+      onPanResponderTerminate: () => {
+        if (inSheet) snapSheetTo(edgeBase.current < SHEET_PEEK / 2 ? 0 : SHEET_PEEK);
       },
     })
   ).current;
@@ -1211,7 +1433,9 @@ export function ParkProfileScreen({
   // internal press-scale on the back button). transform has no such
   // conflict, so this reads straight off the native-driven sheetY — no
   // JS-mirrored value needed for this piece.
-  const headerBaseTop = insets.top + 8;
+  // In iPad's side column the full sheet's buttons sit below Apple's top tab
+  // bar (the share button ran into it).
+  const headerBaseTop = sidePanel ? 22 : insets.top + 8;
   // 20 here matches headerTop's own peek-state constant above — keep them
   // in lockstep, this is just the continuously-animated version of it.
   const headerExtraTranslateY = inSheet
@@ -1225,7 +1449,7 @@ export function ParkProfileScreen({
   // bigger than this fade's own [0,40] window, so the pill is already
   // invisible well before it would need repositioning to clear the notch.
   const grabPillOpacity = sheetY.interpolate({
-    inputRange: [0, 40], outputRange: [0, 1], extrapolate: 'clamp',
+    inputRange: [0, 40], outputRange: [sidePanel ? 1 : 0, 1], extrapolate: 'clamp',
   });
 
   // At the half peek, the hero (unchanged, full HERO_MAX height per an
@@ -1285,17 +1509,21 @@ export function ParkProfileScreen({
     if (sortedVisits[0]) pushFromSheet(`/(modals)/log-visit?visitId=${sortedVisits[0].id}` as never);
   };
 
-  // Daytime forecast periods only
-  const forecastDays = weather?.periods.filter(p => p.isDaytime).slice(0, 7) ?? [];
-  // Pair each daytime with the night low
-  const forecastNights = weather?.periods.filter(p => !p.isDaytime) ?? [];
+  // Up to 7 days, each with the low from the night right after it. Pairing
+  // by position instead (nth day with nth night) put tonight's low under
+  // tomorrow whenever the forecast starts at night.
+  const forecastDays = (weather?.periods ?? []).flatMap((p, i, all) => {
+    if (!p.isDaytime) return [];
+    const next = all[i + 1];
+    return [{ day: p, night: next && !next.isDaytime ? next : null }];
+  }).slice(0, 7);
 
+  // Every photo in order, the hero's one ringed and the rest dimmed (v2.1
+  // redesign; Dan, Dec 4). It used to list only the next four after the hero.
   const stripImages: Array<{ img: NpsImage; actualIdx: number }> = [];
   if (nps && totalImgs >= 2) {
-    const stripCount = Math.min(totalImgs - 1, 4);
-    for (let i = 0; i < stripCount; i++) {
-      const actualIdx = (heroIdx + 1 + i) % totalImgs;
-      stripImages.push({ img: nps.images[actualIdx], actualIdx });
+    for (let i = 0; i < Math.min(totalImgs, STRIP_MAX); i++) {
+      stripImages.push({ img: nps.images[i], actualIdx: i });
     }
   }
 
@@ -1306,17 +1534,15 @@ export function ParkProfileScreen({
   // outright. Previously neither state rendered any way to leave at all.
   const loadingBackBtn = (
     <View style={{ position: 'absolute', left: 16, top: insets.top + 8 }}>
-      <GrowTouchable
+      {/* Plain-surface glass (no onMedia/tint): this sits on C.bg, not a
+          hero photo. */}
+      <GlassButton
         style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
         onPress={() => inSheet ? dismissSheet() : onDismiss?.()}
         hitSlop={8}
       >
-        {/* Plain-surface glass (no onMedia/tint) — this sits directly on
-            C.bg, not a hero photo, so it needs the theme-aware default
-            fallback, not the hero header's cream-on-dark-overlay recipe. */}
-        <GlassIconBg />
         <Ionicons name="chevron-back" size={20} color={C.ink} />
-      </GrowTouchable>
+      </GlassButton>
     </View>
   );
 
@@ -1445,13 +1671,13 @@ export function ParkProfileScreen({
     </View>
   );
 
-  const stateName = fullStateName(park.states);
+  const stateName = statesLabel(park.states, 60);
 
   const distanceAway = (userLocation && park.latitude && park.longitude)
     ? distanceMiles(userLocation.lat, userLocation.lng, parseFloat(park.latitude), parseFloat(park.longitude))
     : null;
   const distanceLabel = distanceAway != null
-    ? (distanceAway < 10 ? `${distanceAway.toFixed(1)} mi` : `${Math.round(distanceAway)} mi`)
+    ? fmtMilesAway(distanceAway, distanceUnit)
     : null;
 
   // Pinned, locking hero: the cover photo is an absolute overlay (not a
@@ -1460,7 +1686,10 @@ export function ParkProfileScreen({
   // to sit behind the frozen title — instead of continuing to shrink or
   // scrolling away. The frozen title itself fades/slides in separately once
   // locked (see `barAnim` below), not tied 1:1 to the image's shrink.
-  const heroMax = HERO_MAX + insets.top;
+  // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
+  // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
+  const heroBase = heroBaseFor(inSheet, winW, winH);
+  const heroMax = heroBase + (sidePanel ? 0 : insets.top);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
   // from headerTop instead of that flat constant so the collapsed banner
@@ -1521,12 +1750,12 @@ export function ParkProfileScreen({
     outputRange: [0, shrinkDistance],
     extrapolate: 'clamp',
   });
-  // Rests slightly zoomed in (1.15) and zooms OUT toward 1 as you scroll
-  // down — the shrinking window reads as widening/fitting more width.
-  // Never dips below 1, or the image would narrow past the screen edges.
+  // Rests at the photo's own framing now (it rested zoomed in at 1.15; Dan,
+  // Dec 5: too cropped). Never below 1, or the image would narrow past the
+  // screen edges.
   const heroImageScale = scrollY.interpolate({
     inputRange: [0, shrinkDistance],
-    outputRange: [1.15, 1],
+    outputRange: [1, 1],
     extrapolate: 'clamp',
   });
   // The big title is bottom-anchored in the hero (heroContent's 22px bottom
@@ -1542,10 +1771,6 @@ export function ParkProfileScreen({
   // big one unmounts the instant the frozen one starts animating in, so
   // there is never a frame where both are visible at once.
 
-  // See actionRowWidth's own comment (near actionBtnHeight above) — explicit
-  // half-width override for the pinned bar's visited-park button pair.
-  // 10 must match styles.actionRow's own `gap`.
-  const halfActionBtnWidth = actionRowWidth != null ? (actionRowWidth - 10) / 2 : undefined;
 
   return (
     <View
@@ -1615,8 +1840,11 @@ export function ParkProfileScreen({
           // eligible, same reasoning as headerBaseTop/headerExtraTranslateY
           // above, which is also exactly why this lives on its own node
           // instead of alongside the translateY above.
-          borderTopLeftRadius: sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
-          borderTopRightRadius: sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          borderTopLeftRadius: sidePanel ? 20 : sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          borderTopRightRadius: sidePanel ? 20 : sheetYJS.interpolate({ inputRange: [0, 40], outputRange: [0, 20], extrapolate: 'clamp' }),
+          // The side panel is a floating card, rounded at the bottom too.
+          borderBottomLeftRadius: sidePanel ? 20 : 0,
+          borderBottomRightRadius: sidePanel ? 20 : 0,
           overflow: 'hidden',
         } : { flex: 1 }}
       >
@@ -1673,6 +1901,10 @@ export function ParkProfileScreen({
         bounces={!inSheet}
         overScrollMode={inSheet ? 'never' : 'auto'}
         showsVerticalScrollIndicator={false}
+        // On iPad the body is a centered 760pt reading column under the
+        // full-width hero (v2.1 redesign; readingColumn below). The scroll
+        // content itself stays full width, so the sides scroll too (Dan,
+        // Dec 5: they didn't when the content was the column).
         contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
         contentInsetAdjustmentBehavior="never"
         scrollEventThrottle={16}
@@ -1724,6 +1956,28 @@ export function ParkProfileScreen({
           }
         )}
       >
+        {!inSheet && (
+          // Over the hero, inside the scroll content: taps open the photo,
+          // sideways swipes change it (heroPan claims only those), and
+          // vertical drags fall through to the page's own scrolling.
+          <View
+            style={[styles.heroTouch, { height: heroMax }]}
+            {...heroPan.panHandlers}
+            onTouchStart={() => holdHero(true)}
+            onTouchEnd={() => holdHero(false)}
+            onTouchCancel={() => holdHero(false)}
+          >
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              disabled={!lightboxImages.length}
+              onPress={() => { lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} }); }}
+              accessibilityRole="imagebutton"
+              accessibilityLabel="Open photos"
+            />
+          </View>
+        )}
+        <View style={styles.readingColumn}>
         {/* First thing in the scrollable content, not after the photo strip —
             in the half-sheet peek, the strip alone could push it below the
             visible fold, reading as "the banner doesn't show" even though it
@@ -1740,7 +1994,7 @@ export function ParkProfileScreen({
             long/imageUrl/status are, see hasSeed above), so this shows for
             every park view, seeded or not — not just a cold, unseeded load.
             Box count is cachedStripCount when known (exact — see its own
-            comment above) or a fixed guess of 4 (the cap — see stripCount
+            comment above) or a fixed guess of 4 (it fills the width — see stripImages
             in stripImages below) otherwise; skipped
             entirely when the cache confirms 0 (this park has fewer than 2
             total images, so no strip will render once nps loads either).
@@ -1752,40 +2006,59 @@ export function ParkProfileScreen({
         {nps === null && cachedStripCount !== 0 && (
           <View style={[styles.photoStrip, { height: PHOTO_STRIP_HEIGHT }]}>
             {Array.from({ length: cachedStripCount ?? 4 }).map((_, i) => (
-              // Outer plain View (not the gradient itself) owns
-              // photoStripItem's borderRadius/overflow, same structure as
-              // the real strip's TouchableOpacity-wraps-absoluteFill-
-              // LinearGradient below — a LinearGradient clipping its OWN
-              // corners (radius applied directly to it, as this used to
-              // do) doesn't reliably self-round on device the way a plain
-              // View clipping a child does, which read as the corners
-              // changing shape while the skeleton was up.
-              <View key={i} style={styles.photoStripItem}>
-                <LinearGradient
-                  colors={parkGradient(park.park_code)}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
+              // The same ring-and-photo boxes as the real strip below, so
+              // nothing moves when it arrives. The first box is the cover,
+              // already in the hero: it gets the ink ring and the cover
+              // photo now (Dan, Dec 5: the ring used to appear only once
+              // every photo had loaded); the rest are dimmed placeholders.
+              <View key={i} style={[styles.stripRing, i === 0 && styles.stripRingOn]}>
+                <View style={[styles.stripPhoto, i > 0 && styles.stripPhotoOff]}>
+                  <LinearGradient
+                    colors={parkGradient(park.park_code)}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  {i === 0 && park.image_url ? (
+                    <ExpoImage
+                      source={{ uri: npsImage(park.image_url) }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : null}
+                </View>
               </View>
             ))}
           </View>
         )}
         {stripImages.length > 0 && (
           <ScrollView
+            ref={stripRef}
             horizontal showsHorizontalScrollIndicator={false}
             style={{ height: PHOTO_STRIP_HEIGHT }}
             contentContainerStyle={styles.photoStrip}
+            onLayout={e => setStripW(e.nativeEvent.layout.width)}
           >
-            {stripImages.map(({ img, actualIdx }, slotIdx) => {
+            {stripImages.map(({ img, actualIdx }) => {
               const gc = parkGradient(park.park_code);
+              const on = actualIdx === heroIdx;
+              // The hero's photo: ink ring (black in light mode, cream in
+              // dark), and a tap opens it full screen. Any other: dimmed,
+              // and a tap shows it in the hero.
               return (
                 <TouchableOpacity
-                  key={slotIdx}
-                  onPress={() => openImageLightbox({ images: nps!.images, initialIndex: actualIdx, onClose: () => {} })}
+                  key={actualIdx}
+                  onPress={() => on
+                    ? openImageLightbox({ images: nps!.images, initialIndex: actualIdx, onClose: () => {} })
+                    : pickHero(actualIdx)}
                   activeOpacity={0.85}
-                  style={styles.photoStripItem}
+                  style={[styles.stripRing, on && styles.stripRingOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Photo ${actualIdx + 1} of ${totalImgs}`}
                 >
+                  <View style={[styles.stripPhoto, !on && styles.stripPhotoOff]}>
                   <LinearGradient
                     colors={gc}
                     start={{ x: 0, y: 0 }}
@@ -1813,6 +2086,7 @@ export function ParkProfileScreen({
                     transition={200}
                     cachePolicy="memory-disk"
                   />
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -1839,20 +2113,30 @@ export function ParkProfileScreen({
             { marginTop: (nps === null || stripImages.length > 0) ? 0 : 12 },
           ]}
         >
+          {/* Two by two (Dan, Dec 11): four across squeezed a multi-state
+              park's states into a tall, narrow column. Half the width each,
+              the states fit on a line or two. */}
           <View style={styles.statsRow}>
-            {/* Multi-state parks stack one state per line so a long list
-                ("California, Nevada") doesn't squeeze the other cells. */}
-            <StatCell label="State" value={fullStateName(park.states).split(', ').join('\n')} />
+            <StatCell label={park.states.includes(',') ? 'States' : 'State'} value={statesLabel(park.states, 40)} />
             <View style={styles.statDivider} />
             <StatCell
               label="Status"
-              value={parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
+              // Only the map's seed knows the status before visits load. Explore,
+              // search and the rest pass a name but no status, so "Not yet"
+              // then would be a guess that flips (Dan, Dec 19).
+              value={!visitsLoaded && !seedStatus
+                ? (isOnline ? null : '—')
+                : parkStatus === 'visited' ? 'Visited' : onBucket ? 'Bucket list' : 'Not yet'}
               valueColor={parkStatus === 'visited' ? C.visited : onBucket ? C.bucket : C.inkMute}
             />
-            <View style={styles.statDivider} />
+          </View>
+          <View style={styles.statsRowDivider} />
+          <View style={styles.statsRow}>
             <StatCell
               label="Visits"
-              value={String(visits.length)}
+              // Not 0 while loading: that's a wrong number, then a jump (Dan,
+              // Dec 19). Offline, visits never load here, so a dash.
+              value={visitsLoaded ? String(visits.length) : isOnline ? null : '—'}
               onPress={() => { setPageTab('community'); setJournalTabOverride('you'); }}
             />
             {distanceLabel && (
@@ -1867,12 +2151,21 @@ export function ParkProfileScreen({
               needed — it's a nice-to-have, not core content) and while
               offline, since this depends on the current user's live friends
               list rather than anything cached for offline viewing. */}
+          {/* Holds the row's place while it loads, so the card doesn't grow
+              when it lands (Dan, Dec 19). Parks nobody else has visited
+              still lose the row once that's known. */}
+          {isOnline && !visitors && !visitorsSettled && (
+            <>
+              <View style={styles.statsCardDivider} />
+              <FriendsVisitedPlaceholder />
+            </>
+          )}
           {isOnline && visitors && (visitors.total > 0 || (visitors.others_total ?? 0) > 0) && (
             <>
               <View style={styles.statsCardDivider} />
               <FriendsVisitedRow
-                friends={visitors.friends} total={visitors.total}
-                others={visitors.others ?? []} othersTotal={visitors.others_total ?? 0}
+                friends={visitors.friends}
+                others={visitors.others ?? []}
                 onPress={() => setShowFriendsSheet(true)}
               />
             </>
@@ -1898,6 +2191,11 @@ export function ParkProfileScreen({
 
         {pageTab === 'info' && (
         <>
+        <ParkGuideCard
+          parkCode={id}
+          status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
+          tags={nps ? [...(nps.activities ?? []), ...(nps.topics ?? [])] : undefined}
+        />
         {/* ── About ─────────────────────────────────────────────────────────── */}
         {/* Shows the section (spinner inside) as soon as we know it's
             coming, i.e. before parkLoaded, rather than not existing at all
@@ -1923,14 +2221,23 @@ export function ParkProfileScreen({
 
         {/* ── Topics ───────────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.topics && nps.topics.length > 0 ? (
-          <Section title="Topics">
+          <Section title="Topics" defaultOpen={false}>
             <ChipGrid items={nps.topics} muted />
           </Section>
         ) : null}
 
         {/* ── Operating hours ───────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.operatingHours && nps.operatingHours.length > 0 ? (
-          <Section title="Operating Hours">
+          <Section
+            title="Operating hours"
+            defaultOpen={false}
+            collapsedTag={(() => {
+              const st = openNow(nps.operatingHours[0], park.states);
+              if (st === 'open') return { label: 'Open', color: C.visited as string, bg: 'rgba(63,125,88,0.14)' };
+              if (st === 'closed') return { label: 'Closed', color: '#C0453A', bg: 'rgba(192,69,58,0.12)' };
+              return null;
+            })()}
+          >
             {nps.operatingHours.map((h, hi) => (
               <View key={hi} style={[styles.hoursCard, hi < nps.operatingHours.length - 1 && { marginBottom: 10 }]}>
                 {nps.operatingHours.length > 1 && (
@@ -2029,7 +2336,7 @@ export function ParkProfileScreen({
 
         {/* ── Entrance fees ─────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.entranceFees && nps.entranceFees.length > 0 ? (
-          <Section title="Entrance Fees">
+          <Section title="Entrance fees" defaultOpen={false}>
             {nps.entranceFees.map((fee, fi) => (
               <View key={fi} style={[styles.feeRow, fi < nps.entranceFees.length - 1 && { marginBottom: 12 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>
@@ -2048,7 +2355,7 @@ export function ParkProfileScreen({
 
         {/* ── Directions ───────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.directionsInfo ? (
-          <Section title="Directions">
+          <Section title="Directions" defaultOpen={false}>
             <Text style={styles.bodyText}>{nps.directionsInfo}</Text>
             {nps.directionsUrl ? (
               <TouchableOpacity
@@ -2064,7 +2371,7 @@ export function ParkProfileScreen({
 
         {/* ── Contact ───────────────────────────────────────────────────────── */}
         {!npsLoaded ? null : (nps?.phone || nps?.email || nps?.url) ? (
-          <Section title="Contact">
+          <Section title="Contact" defaultOpen={false}>
             <View style={{ gap: 10 }}>
               {nps.phone ? (
                 <TouchableOpacity
@@ -2119,23 +2426,24 @@ export function ParkProfileScreen({
           <Section title="Weather">
             {!weatherLoaded && forecastDays.length === 0 && sectionSpinner}
             {forecastDays.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }}>
-                <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 4 }}>
-                  {forecastDays.map((p, i) => {
-                    const night = forecastNights[i];
-                    return (
-                      <View key={i} style={styles.weatherCard}>
-                        <Text style={styles.weatherDay}>{dayLabel(p)}</Text>
-                        <Text style={styles.weatherEmoji}>{weatherEmoji(p.shortForecast)}</Text>
-                        <Text style={styles.weatherTemp}>{p.temperature}°{p.temperatureUnit}</Text>
-                        {night && (
-                          <Text style={styles.weatherLow}>{night.temperature}° low</Text>
-                        )}
-                        <Text style={styles.weatherDesc}>{p.shortForecast}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
+              // A 7-day strip that snaps card by card (v2.1 redesign).
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -16 }}
+                contentContainerStyle={{ gap: WEATHER_GAP, paddingHorizontal: 16, paddingBottom: 4 }}
+                snapToInterval={WEATHER_CARD_W + WEATHER_GAP}
+                decelerationRate="fast"
+              >
+                {forecastDays.map(({ day, night }) => (
+                  <View key={day.startTime} style={styles.weatherCard}>
+                    <Text style={styles.weatherDay} numberOfLines={1}>{dayLabel(day)}</Text>
+                    <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
+                    <Text style={styles.weatherTemp}>{fmtTemp(day.temperature, day.temperatureUnit)}{tempUnit}</Text>
+                    {night && <Text style={styles.weatherLow}>{fmtTemp(night.temperature, night.temperatureUnit)} low</Text>}
+                    <Text style={styles.weatherDesc} numberOfLines={2}>{day.shortForecast}</Text>
+                  </View>
+                ))}
               </ScrollView>
             )}
             {nps?.weatherInfo && (
@@ -2180,26 +2488,21 @@ export function ParkProfileScreen({
                 (journalTab already defaults to 'community' in that case —
                 see journalTab above). */}
             {hasCommunityPosts && visits.length > 0 && (
+              // The design's compact switch, the same control as Info /
+              // Community above (Dan, Dec 4: this one didn't match).
               <View style={styles.journalTabRow}>
-                <TouchableOpacity
-                  style={[styles.journalTabBtn, journalTab === 'you' && styles.journalTabBtnActive]}
-                  onPress={() => setJournalTabOverride('you')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.journalTabText, journalTab === 'you' && styles.journalTabTextActive]}>You</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.journalTabBtn, journalTab === 'community' && styles.journalTabBtnActive]}
-                  onPress={() => setJournalTabOverride('community')}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.journalTabText, journalTab === 'community' && styles.journalTabTextActive]}>Everyone</Text>
-                </TouchableOpacity>
+                <GlassScrubTabs
+                  size="small"
+                  segments={[{ key: 'you', label: 'You' }, { key: 'community', label: 'Everyone' }]}
+                  active={journalTab}
+                  onChange={k => setJournalTabOverride(k)}
+                />
               </View>
             )}
             {journalTab === 'you' ? renderJournalYou() : renderJournalCommunity()}
           </View>
         )}
+        </View>
       </Animated.ScrollView>
       </Animated.View>
 
@@ -2239,7 +2542,17 @@ export function ParkProfileScreen({
           // before the scale.
           transform: [{ translateY: heroTranslateY }, { translateY: heroParallaxY }, { scale: heroStretchScale }],
         }]}
-        {...heroPan.panHandlers}
+        // On the pushed page the hero takes no touches itself: a clear layer
+        // at the top of the scroll content (heroTouch) does, so a vertical
+        // drag over the photo scrolls the page (Dan, Dec 5). In the map's
+        // sheet a vertical drag here moves the sheet instead, as before.
+        pointerEvents={inSheet ? 'auto' : 'none'}
+        {...(inSheet ? {
+          ...heroPan.panHandlers,
+          onTouchStart: () => holdHero(true),
+          onTouchEnd: () => holdHero(false),
+          onTouchCancel: () => holdHero(false),
+        } : {})}
       >
         <Animated.View
           style={{
@@ -2247,35 +2560,14 @@ export function ParkProfileScreen({
             transform: [{ translateY: heroImageCounterY }, { scale: heroImageScale }],
           }}
         >
-          {/* Previous image stays visible as background during cross-dissolve */}
-          {prevHeroImage && (
-            <ExpoImage
-              source={{ uri: prevHeroImage }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              contentPosition="top"
-              cachePolicy="memory-disk"
-              allowDownscaling={false}
-            />
-          )}
-          {heroImage && (
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={0.95}
-              disabled={!nps?.images?.length}
-              onPress={() => {
-                // At half, a tap on the cover expands to full instead of
-                // opening the lightbox straight away — matches every other
-                // tap in the peeked area (see contentPan above); tap again
-                // once full to actually open it.
-                if (inSheet && !sheetFull) { snapSheetTo(0); return; }
-                nps?.images?.length && openImageLightbox({ images: nps.images, initialIndex: heroIdx, onClose: () => {} });
-              }}
-            >
+          {/* The photo strip: the photo shown and the one either side, each
+              box at its own place along the strip (heroV), slid by heroX. */}
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: heroX }] }]}>
+            {heroSlots.map(({ v, url }) => (
               <ExpoImage
-                key={heroImage}
-                source={{ uri: heroImage }}
-                style={StyleSheet.absoluteFill}
+                key={v}
+                source={{ uri: url }}
+                style={{ position: 'absolute', top: 0, bottom: 0, left: v * heroBoxW, width: heroBoxW }}
                 contentFit="cover"
                 contentPosition="top"
                 cachePolicy="memory-disk"
@@ -2284,9 +2576,29 @@ export function ParkProfileScreen({
                 // magnifies a screen-sized decode and reads as blur. Full-res
                 // decode keeps the overscroll zoom sharp.
                 allowDownscaling={false}
-                onLoad={() => { if (!heroLoaded) setHeroLoaded(true); }}
+                onLoad={e => {
+                  if (!heroLoaded) setHeroLoaded(true);
+                  // Its real size, for the header icons' colors (headerLight).
+                  const { width: w, height: h } = e.source;
+                  setHeroSizes(prev => prev[url]?.w === w && prev[url]?.h === h ? prev : { ...prev, [url]: { w, h } });
+                }}
               />
-            </TouchableOpacity>
+            ))}
+          </Animated.View>
+          {inSheet && heroImage && (
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              disabled={!nps?.images?.length}
+              onPress={() => {
+                // At half, a tap on the cover expands to full instead of
+                // opening the lightbox straight away — matches every other
+                // tap in the peeked area (see contentPan above); tap again
+                // once full to actually open it.
+                if (inSheet && !sheetFull) { snapSheetTo(0); return; }
+                lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} });
+              }}
+            />
           )}
           <LinearGradient
             colors={['rgba(0,0,0,0.78)', 'rgba(0,0,0,0.42)', 'transparent']}
@@ -2343,8 +2655,45 @@ export function ParkProfileScreen({
             opacity: barAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
           }]}
         >
-          <Text style={styles.heroDesignation}>{stateName.toUpperCase()}</Text>
+          <Text style={styles.heroDesignation}>{stateName}</Text>
           <Text style={styles.heroName}>{park.name}</Text>
+          {/* Which photo is showing (v2.1 redesign): a short dash each, the
+              current one long and white. Nine at most; past that the row
+              slides with the current photo. */}
+          {/* Drawn from the first frame (Dan, Dec 5: the row arriving with
+              the photos pushed the title up a beat after the page opened).
+              Until NPS's photos are in, the cover's dash shows alone (or the
+              offline cache's count); the rest join it in the same row. */}
+          {/* The dashes and the full-screen cue share one row under the
+              name, so a long name never runs under the cue (Dan, Dec 11:
+              Shenandoah National Park did). The row's negative margins keep
+              the name where the dashes alone put it. */}
+          {((nps === null ? cachedStripCount !== 0 : totalImgs > 1) || lightboxImages.length > 0) && (
+            <View style={styles.heroFoot}>
+              {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) ? (() => {
+                const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
+                const idx = nps === null ? 0 : heroIdx;
+                const shown = Math.min(count, 9);
+                const start = Math.min(Math.max(idx - 4, 0), count - shown);
+                return (
+                  <View style={styles.heroDashes}>
+                    {Array.from({ length: shown }, (_, i) => (
+                      <View key={start + i} style={[styles.heroDash, start + i === idx && styles.heroDashOn]} />
+                    ))}
+                  </View>
+                );
+              })() : <View />}
+              {/* A cue that the photo opens full screen (Dan, Dec 5); the
+                  whole photo is the tap target. A plain dark circle, not
+                  glass: this layer fades as the title collapses, and glass
+                  under a fade renders no material. */}
+              {lightboxImages.length > 0 && (
+                <View style={styles.heroExpand} pointerEvents="none">
+                  <Ionicons name="expand" size={16} color="#FFFBF1" />
+                </View>
+              )}
+            </View>
+          )}
         </Animated.View>
       </Animated.View>
 
@@ -2414,17 +2763,16 @@ export function ParkProfileScreen({
       <Animated.View
         style={{
           position: 'absolute', left: 16, top: headerBaseTop, zIndex: 10,
+          flexDirection: 'row', gap: 8,
           transform: [{ translateY: headerExtraTranslateY }],
         }}
       >
-        <GrowTouchable
+        <GlassButton
           style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
           onPress={() => inSheet
             ? (sheetFull ? dismissSheet() : snapSheetTo(0))
             : onDismiss?.()}
-          hitSlop={8}
-        >
-          <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+          hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
           {/* chevron-back (rotated up) for pushed-page-back and half-expand;
               a genuinely different glyph (close/X) once full — a rotated
               chevron reads as "collapse," not "dismiss," and full has no
@@ -2442,7 +2790,21 @@ export function ParkProfileScreen({
               style={!inSheet ? undefined : { transform: [{ rotate: '90deg' }] }}
             />
           )}
-        </GrowTouchable>
+        </GlassButton>
+        {/* iPad's side panel: open the park's full page (Dan, Dec 5: there
+            was no clear way to it from the panel). */}
+        {sidePanel && (
+          <GlassButton
+            style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
+            onPress={() => router.push({
+              pathname: '/park/[id]',
+              params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
+            } as never)}
+            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)"
+            accessibilityLabel="Open full page">
+            <Ionicons name="expand" size={19} color={backInk} />
+          </GlassButton>
+        )}
       </Animated.View>
 
       {/* Expanded actions — full-size buttons shown over the cover photo.
@@ -2471,53 +2833,51 @@ export function ParkProfileScreen({
           // logVisitBtn lands in slot1 when visited, slot2 otherwise, so it
           // takes its slot's ink as a param.
           const logVisitBtn = (ink: string) => (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-              <Ionicons name="checkmark-outline" size={25} color={ink} />
-            </GrowTouchable>
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
+              {/* Green once you've logged a visit here: dark green over a light
+                  photo, mint over a dark one. */}
+              <Ionicons
+                name="checkmark-outline"
+                size={25}
+                color={parkStatus === 'visited' ? (ink === '#FFFBF1' ? '#7CD99B' : '#2F7A4A') : ink}
+              />
+            </GlassButton>
           );
           const secondBtn = parkStatus === 'visited' ? (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={handleEditVisitPress}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               <Ionicons name="pencil-outline" size={19} color={slot2Ink} />
-            </GrowTouchable>
+            </GlassButton>
           ) : logVisitBtn(slot2Ink);
           const firstBtn = parkStatus === 'visited' ? logVisitBtn(slot1Ink) : (
-            <GrowTouchable
+            <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={toggleBucketList}
               disabled={bucketBusy}
-              hitSlop={8}
-            >
-              <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+              hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot1Ink} />
               ) : (
                 <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? C.bucket : slot1Ink} />
               )}
-            </GrowTouchable>
+            </GlassButton>
           );
           return (
             <>
               <Animated.View style={travel(104)}>{firstBtn}</Animated.View>
               <Animated.View style={travel(52)}>{secondBtn}</Animated.View>
               <Animated.View style={{ opacity: actionsAnim.interpolate({ inputRange: [0.55, 0.9], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-                <GrowTouchable
+                <GlassButton
                   style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
                   onPress={handleShare}
-                  hitSlop={8}
-                >
-                  <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+                  hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
                   <Ionicons name="share-outline" size={22} color={slot3Ink} />
-                </GrowTouchable>
+                </GlassButton>
               </Animated.View>
             </>
           );
@@ -2604,8 +2964,14 @@ export function ParkProfileScreen({
           (this renders inline inside the map tab, not on a separate
           screen) — tabBarSpace clears it instead of just the safe-area
           inset, or these buttons would sit low enough to fight it. */}
+      {/* v2.1 redesign: on the pushed page the bar sits 34pt above the bottom
+          edge (20pt on iPhones without a home indicator), with 20pt side
+          margins. Apple's tab bar can't be hidden in the map's sheet, so
+          there it still clears it. */}
       <View
-        style={[styles.actionOverlay, { paddingBottom: inSheet ? tabBarSpace : insets.bottom + 8 }]}
+        // iPad's side column has no tab bar below it, so the bar sits at the
+        // bottom as on the pushed page.
+        style={[styles.actionOverlay, { paddingBottom: sidePanel ? 20 : inSheet ? tabBarSpace : (insets.bottom > 0 ? 34 : 20) }]}
         onLayout={(e) => setBottomOverlayHeight(e.nativeEvent.layout.height)}
       >
         {/* Readability fade behind the glass pills — bg-toned alpha ramp
@@ -2616,57 +2982,51 @@ export function ParkProfileScreen({
             of only opaque in the safe-area strip below it. */}
         <LinearGradient
           colors={isDark
-            ? ['rgba(23,21,17,0)', 'rgba(23,21,17,0.85)', 'rgba(23,21,17,0.97)']
-            : ['rgba(242,235,219,0)', 'rgba(242,235,219,0.85)', 'rgba(242,235,219,0.97)']}
-          locations={[0, 0.6, 1]}
-          style={[StyleSheet.absoluteFill, { top: -70 }]}
+            ? ['rgba(23,21,17,0)', 'rgba(23,21,17,0.97)']
+            : ['rgba(242,235,219,0)', 'rgba(242,235,219,0.97)']}
+          locations={[0, 0.62]}
+          style={styles.actionFade}
           pointerEvents="none"
         />
-        <View style={styles.actionRow} onLayout={(e) => setActionRowWidth(e.nativeEvent.layout.width)}>
+        {/* v2.1 redesign: one pill and one 52pt circle, like the design.
+            Visited parks get Edit last visit in the circle instead of the
+            bookmark (a visited park can't go on the bucket list). This also
+            retires the two half-width pills, which Liquid Glass on iOS 26
+            wouldn't split evenly. */}
+        <View style={styles.actionRow}>
           {parkStatus === 'visited' ? (
             <>
-              <TouchableOpacity
-                style={[styles.actionBtn, halfActionBtnWidth != null && { width: halfActionBtnWidth }]}
+              <GlassButton
+                style={styles.actionBtn}
                 onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)}
-                activeOpacity={0.8}
-              >
-                <GlassIconBg borderRadius={999} tintColor={C.primary} fallbackColor={C.primary} />
+                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)} radius={999} tintColor={C.primary} fallbackColor={C.primary}>
                 <Ionicons name="checkmark" size={21} color="#FFFBF1" />
                 <Text style={styles.actionBtnText}>Log another visit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtnSecondary, halfActionBtnWidth != null && { width: halfActionBtnWidth }]}
+              </GlassButton>
+              <GlassButton
+                style={styles.bucketCircle}
                 onPress={() => { if (lastVisit) pushFromSheet(`/profile/journal/${lastVisit.id}` as never); }}
-                activeOpacity={0.8}
-              >
-                <GlassIconBg borderRadius={999} />
-                <Ionicons name="pencil-outline" size={18} color={C.primary} />
-                <Text style={[styles.actionBtnOutlineText, { color: C.primary }]}>Edit last visit</Text>
-              </TouchableOpacity>
+                hitSlop={4}
+                accessibilityLabel="Edit last visit" radius={999}>
+                <Ionicons name="pencil" size={20} color={C.primary} />
+              </GlassButton>
             </>
           ) : (
             <>
-              <TouchableOpacity
+              <GlassButton
                 style={styles.actionBtn}
                 onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
-                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)}
-                activeOpacity={0.8}
-              >
-                <GlassIconBg borderRadius={999} tintColor={C.primary} fallbackColor={C.primary} />
+                onLayout={(e) => setActionBtnHeight(e.nativeEvent.layout.height)} radius={999} tintColor={C.primary} fallbackColor={C.primary}>
                 <Ionicons name="checkmark" size={21} color="#FFFBF1" />
                 <Text style={styles.actionBtnText}>Log a visit</Text>
-              </TouchableOpacity>
+              </GlassButton>
               {/* Bucket toggle — icon-only glass circle, the AllTrails
                   "heart" slot. */}
-              <TouchableOpacity
+              <GlassButton
                 style={styles.bucketCircle}
                 onPress={toggleBucketList}
-                activeOpacity={0.8}
                 disabled={bucketBusy}
-                hitSlop={4}
-              >
-                <GlassIconBg borderRadius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined} />
+                hitSlop={4} radius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined}>
                 {bucketBusy ? (
                   <ActivityIndicator size="small" color={onBucket ? C.onPrimary : C.bucket} />
                 ) : (
@@ -2676,7 +3036,7 @@ export function ParkProfileScreen({
                     color={onBucket ? C.onPrimary : C.bucket}
                   />
                 )}
-              </TouchableOpacity>
+              </GlassButton>
             </>
           )}
         </View>
@@ -2689,16 +3049,23 @@ export function ParkProfileScreen({
 
 // ── Stat cell ─────────────────────────────────────────────────────────────────
 
-// Cells size to their own text (flexBasis auto) and split only the leftover
-// space equally (flexGrow) — no fixed fourths, so "Hawaii" and "2333 mi"
-// each get what they actually need.
+// Two to a row, each half the width.
+/** value null: still loading, a short bar where the value goes. */
 function StatCell({ label, value, valueColor, onPress }: {
-  label: string; value: string; valueColor?: ColorValue; onPress?: () => void;
+  label: string; value: string | null; valueColor?: ColorValue; onPress?: () => void;
 }) {
   const body = (
     <>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>
+      {value === null ? (
+        // An invisible line of value text holds the exact height the value
+        // will take, at any text size, so the card doesn't resize when it
+        // arrives (Dan, Dec 19). The bar sits centered over it.
+        <View style={styles.statValueLoadingWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.statValue, { opacity: 0 }]}>0</Text>
+          <View style={styles.statValueLoading} />
+        </View>
+      ) : <Text style={[styles.statValue, valueColor ? { color: valueColor } : null]}>{value}</Text>}
     </>
   );
   if (onPress) {
@@ -2713,38 +3080,71 @@ function StatCell({ label, value, valueColor, onPress }: {
 
 // ── Friends who've visited (mutuals) ─────────────────────────────────────────
 
-function FriendsVisitedRow({ friends, total, others, othersTotal, onPress }: {
-  friends: ParkVisitorsSummary['friends']; total: number;
-  others: ParkVisitorsSummary['friends']; othersTotal: number;
+const firstName = (p: { display_name: string | null; username: string | null }) =>
+  (p.display_name ?? p.username ?? '').trim().split(/\s+/)[0];
+
+/**
+ * "Maya & Jon and 3 others have visited". Only friends are named; anyone
+ * else counts as one of the others. With no friends: "4 ParkQuest members
+ * have visited".
+ */
+function visitedLine(
+  friends: { display_name: string | null; username: string | null }[],
+  total: number,
+): string {
+  const named = friends.slice(0, 2).map(firstName).filter(Boolean);
+  if (!named.length) return `${total} ParkQuest ${total === 1 ? 'member has' : 'members have'} visited`;
+  const rest = total - named.length;
+  const names = named.join(' & ');
+  if (rest <= 0) return `${names} ${named.length === 1 ? 'has' : 'have'} visited`;
+  return `${names} and ${rest} ${rest === 1 ? 'other' : 'others'} have visited`;
+}
+
+// v2.1 redesign: up to 3 overlapping faces (friends first), then a "+N" circle
+// on top for everyone else. The server already leaves out private profiles,
+// visits the viewer can't see and blocked users, so +N never counts them.
+function FriendsVisitedRow({ friends, others, onPress }: {
+  friends: ParkVisitorsSummary['friends'];
+  others: ParkVisitorsSummary['friends'];
   onPress: () => void;
 }) {
-  // Friends always lead the avatar stack; community members fill leftover slots.
-  const shown = [...friends, ...others].slice(0, 3);
-  const label =
-    total > 0 && othersTotal > 0
-      ? `${total} ${total === 1 ? 'friend' : 'friends'} and ${othersTotal} ${othersTotal === 1 ? 'other user' : 'other users'} have visited`
-      : total > 0
-        ? `${total} ${total === 1 ? 'friend has' : 'friends have'} visited`
-        : `${othersTotal} ${othersTotal === 1 ? 'user has' : 'users have'} visited`;
+  const people = [...friends, ...others];
+  const faces = people.slice(0, 3);
+  const more = people.length - faces.length;
   return (
     <TouchableOpacity style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
       <View style={styles.mutualsAvatars}>
-        {shown.map((f, i) => (
+        {faces.map((f, i) => (
           <Avatar
             key={f.clerk_user_id}
             url={f.avatar_url}
             name={f.display_name ?? f.username}
-            size={28}
-            style={{
-              ...styles.mutualsAvatar,
-              marginLeft: i === 0 ? 0 : -10,
-              zIndex: shown.length - i,
-            }}
+            size={26}
+            style={{ ...styles.mutualsAvatar, marginLeft: i === 0 ? 0 : -7, zIndex: i + 1 }}
           />
         ))}
+        {more > 0 && (
+          <View style={[styles.mutualsAvatar, styles.mutualsMore, { marginLeft: faces.length ? -7 : 0, zIndex: faces.length + 1 }]}>
+            <Text style={styles.mutualsMoreText} numberOfLines={1} adjustsFontSizeToFit>+{more}</Text>
+          </View>
+        )}
       </View>
-      <Text style={styles.mutualsText}>{label}</Text>
+      <Text style={styles.mutualsText} numberOfLines={2}>{visitedLine(friends, people.length)}</Text>
     </TouchableOpacity>
+  );
+}
+
+// FriendsVisitedRow's shape while it loads: a face and a line, the same
+// height as the real row (the hidden line of text sizes it at any text size).
+function FriendsVisitedPlaceholder() {
+  return (
+    <View style={styles.mutualsRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.mutualsSkelFace} />
+      <View style={styles.mutualsSkelTextWrap}>
+        <Text style={[styles.mutualsText, { opacity: 0 }]} numberOfLines={1}>0</Text>
+        <View style={styles.mutualsSkelLine} />
+      </View>
+    </View>
   );
 }
 
@@ -2783,13 +3183,29 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 22,
   },
-  heroDesignation: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.65)',
-    letterSpacing: 1.4,
-    marginBottom: 4,
+  // 34 tall (the cue's size) with the dashes centered, pulled up 3 and
+  // back 15, so the dashes sit 12 under the name and 22 over the bottom,
+  // as they did alone.
+  heroFoot: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    height: 34, marginTop: -3, marginBottom: -15,
   },
+  heroExpand: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+    borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.35)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  // Sentence case, as designed ("Utah"), not tracked capitals.
+  heroDesignation: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: 'rgba(255,251,241,0.85)',
+    marginBottom: 2,
+  },
+  heroDashes: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  heroDash: { width: 8, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
+  heroDashOn: { width: 22, backgroundColor: '#FFFBF1' },
   heroName: {
     fontSize: 28,
     fontWeight: '900',
@@ -2817,8 +3233,27 @@ const styles = StyleSheet.create({
     gap: 8,
     flexDirection: 'row',
   },
+  // The live strip's box: the same outer size as photoStripItem (the
+  // skeleton), with room inside for the hero photo's ring.
+  stripRing: {
+    width: STRIP_ITEM_W,
+    height: 72,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    padding: 2,
+  },
+  stripRingOn: { borderColor: C.ink },
+  stripPhoto: {
+    flex: 1,
+    borderRadius: 9,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    overflow: 'hidden',
+  },
+  stripPhotoOff: { opacity: 0.5 },
   photoStripItem: {
-    width: 110,
+    width: STRIP_ITEM_W,
     height: 72,
     borderRadius: 10,
     borderWidth: 0.5,
@@ -2850,10 +3285,13 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: 'row',
   },
+  statsRowDivider: {
+    height: 0.5,
+    backgroundColor: C.hairline,
+    marginHorizontal: 14,
+  },
   statCell: {
-    // Content-based width: basis auto + grow shares only the leftover space.
-    flexGrow: 1,
-    flexShrink: 1,
+    flex: 1,
     alignItems: 'center',
     // statsRow doesn't set alignItems, so its default 'stretch' makes every
     // cell match the row's tallest — usually State, which wraps to 2-3
@@ -2862,7 +3300,7 @@ const styles = StyleSheet.create({
     // the middle of it, reading as misaligned.
     justifyContent: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
   },
   statLabel: {
     fontSize: 13,
@@ -2877,6 +3315,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: C.ink,
     textAlign: 'center',
+  },
+  // Sized by the hidden line of statValue text inside it (see StatCell).
+  statValueLoadingWrap: {
+    minWidth: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValueLoading: {
+    position: 'absolute',
+    width: 28,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: C.hairline,
   },
   statDivider: {
     width: 0.5,
@@ -2900,10 +3351,42 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: C.surface,
   },
-  mutualsText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+  mutualsMore: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.surfaceAlt,
+    paddingHorizontal: 2,
+  },
+  mutualsMoreText: {
+    fontSize: 10,
+    fontWeight: '700',
     color: C.inkSoft,
+  },
+  mutualsText: {
+    flex: 1,
+    fontSize: 13,
+    color: C.inkSoft,
+  },
+  mutualsSkelFace: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: C.hairline,
+  },
+  mutualsSkelTextWrap: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  mutualsSkelLine: {
+    position: 'absolute',
+    left: 0,
+    width: 170,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: C.hairline,
   },
 
   // Actions
@@ -2916,10 +3399,26 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingTop: 12,
   },
+  // The design's fade into the background: from 32pt above the bar to the
+  // bottom edge, 130pt in all on the pushed page (taller in the map's sheet,
+  // where the bar also clears the tab bar).
+  actionFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -32,
+    bottom: 0,
+  },
+  readingColumn: { width: '100%', maxWidth: READING_W, alignSelf: 'center' },
+  heroTouch: { position: 'absolute', top: 0, left: 0, right: 0 },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginHorizontal: 16,
+    // The reading column's width on iPad; the full width (less 20pt a side) on phones.
+    width: '100%',
+    maxWidth: READING_W,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
     // No bottom margin — the overlay's tabBarSpace padding already leaves
     // a 12pt gap above the floating pill; this was doubling it.
   },
@@ -2947,23 +3446,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   actionBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: C.onPrimary,
-  },
-  actionBtnSecondary: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 52,
-    borderRadius: 26,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
   },
   actionBtnOutlineText: {
     fontSize: 15,
@@ -3001,9 +3486,19 @@ const styles = StyleSheet.create({
   },
 
   // Section
+  // Each section is its own card (v2.1 redesign, Dan, Dec 4), collapsing in
+  // place. Clipped to its corners, so the weather strip ends at the card's
+  // edge.
   section: {
+    marginHorizontal: 16,
+    marginBottom: 12,
     paddingHorizontal: 16,
     paddingVertical: 16,
+    borderRadius: 18,
+    backgroundColor: C.surface,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    overflow: 'hidden',
   },
   // iPad 2-column posts grid — see renderJournalYou/renderJournalCommunity.
   postsGrid: {
@@ -3020,10 +3515,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '800',
     color: C.ink,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
     marginBottom: 12,
   },
   bodyText: {
@@ -3146,47 +3641,44 @@ const styles = StyleSheet.create({
   },
 
   // Weather
+  // v2.1 redesign forecast cards: day, emoji, the high in bold, the low, the
+  // condition. Fixed width so the strip can snap card by card; the longest
+  // day label ("Wednesday") still fits on one line.
   weatherCard: {
-    backgroundColor: C.surface,
-    borderRadius: 12,
+    width: WEATHER_CARD_W,
+    backgroundColor: C.surfaceAlt,
+    borderRadius: 16,
     borderWidth: 0.5,
     borderColor: C.hairline,
-    padding: 12,
-    // Fixed and generous enough for the longest day label ("Wednesday") on
-    // one line — the description text below wraps within this instead of
-    // ever being allowed to stretch the card wider.
-    width: 128,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    gap: 4,
   },
   weatherDay: {
     fontSize: 13,
     fontWeight: '700',
-    color: C.inkMute,
-    letterSpacing: 0.3,
-    marginBottom: 6,
+    color: C.inkSoft,
     textAlign: 'center',
   },
   weatherEmoji: {
-    fontSize: 26,
-    marginBottom: 4,
+    fontSize: 30,
+    lineHeight: 38,
   },
   weatherTemp: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '800',
     color: C.ink,
   },
   weatherLow: {
-    fontSize: 13,
+    fontSize: 12,
     color: C.inkMute,
-    marginTop: 1,
-    marginBottom: 6,
   },
   weatherDesc: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 15,
     color: C.inkMute,
     textAlign: 'center',
-    lineHeight: 13,
-    marginTop: 4,
   },
 
   // Journal
@@ -3211,41 +3703,23 @@ const styles = StyleSheet.create({
   },
   // Info / Community page switcher outer margin — the track/indicator
   // styling itself lives in the shared GlassScrubTabs component.
+  // The same gap below as above, between the divider and the switcher
+  // (Dan, Dec 5).
+  // Open / Closed beside a collapsed section's arrow: small and quiet.
+  sectionTag: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, marginRight: 10 },
+  sectionTagText: { fontSize: 12.5, fontWeight: '700' },
   pageTabWrap: {
     marginHorizontal: 16,
     marginTop: 14,
-    marginBottom: 4,
+    marginBottom: 14,
   },
   // You / Everyone segmented control, inside the Community page tab —
   // standard iOS look, light track + a bordered "surface" pill for
   // whichever side is active.
+  // Content width, like the design (not full width).
   journalTabRow: {
-    flexDirection: 'row',
-    backgroundColor: C.surfaceAlt,
-    borderRadius: 10,
-    padding: 3,
-    gap: 3,
+    width: 230,
     marginBottom: 14,
-  },
-  journalTabBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  journalTabBtnActive: {
-    backgroundColor: C.surface,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-  },
-  journalTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: C.inkMute,
-  },
-  journalTabTextActive: {
-    color: C.ink,
-    fontWeight: '700',
   },
   visitCard: {
     backgroundColor: C.surface,
@@ -3278,17 +3752,20 @@ const styles = StyleSheet.create({
   },
 
   // Attribution
+  // The NPS/NWS disclaimer: exact copy, set off by a divider above it.
   attribution: {
     marginHorizontal: 16,
-    paddingVertical: 20,
+    marginTop: 6,
+    paddingTop: 18,
+    paddingBottom: 20,
+    paddingHorizontal: 6,
     borderTopWidth: 0.5,
     borderTopColor: C.hairline,
-    marginTop: 8,
   },
   attributionText: {
     fontSize: 13,
     color: C.inkMute,
-    lineHeight: 16,
+    lineHeight: 18,
     textAlign: 'center',
   },
   attributionLink: {

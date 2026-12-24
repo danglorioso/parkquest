@@ -11,10 +11,10 @@ export const parks = pgTable('parks', {
   latitude: varchar('latitude', { length: 50 }),
   longitude: varchar('longitude', { length: 50 }),
   image_url: text('image_url'),
-  // Admin-uploaded override for the passport stamp's center icon (see
-  // /admin/parks). Null falls back to PARK_GLYPHS in @parkquest/types, then
-  // to the default mountain/trees scene — see ParkStamp.tsx in both clients.
-  stamp_glyph: jsonb('stamp_glyph').$type<import('@parkquest/types').CustomStampGlyph>(),
+  // Custom center icons from before full stamps (park_stamps). Only app 2.0.5
+  // and earlier draw them, from the API responses that still send this column;
+  // nothing writes it. Drop both once nobody is on those versions.
+  stamp_glyph: jsonb('stamp_glyph'),
   // Raw NPS `designation` string (e.g. "National Historical Park") — display/
   // filter use, not authoritative for badge scoping since NPS's own text is
   // inconsistent (46+ variant spellings across the full unit list).
@@ -28,6 +28,20 @@ export const parks = pgTable('parks', {
   // change what that badge means to someone mid-progress.
   is_national_park: boolean('is_national_park').notNull().default(false),
   created_at: timestamp('created_at').defaultNow(),
+});
+
+// Full park stamps (v2 stamp files, v2.1 redesign): the complete one-ink stamp
+// SVG for a park, uploaded at /admin/parks and served by
+// /api/parks/[code]/stamp. Kept out of `parks` so queries that read whole
+// park rows don't carry it, and so the live app never sees it. `svg` is the
+// server's sanitized copy (lib/stampSvg.ts), never the upload; `ink` is its
+// default color; `version` is a hash of svg, for cache-busting image URLs.
+export const parkStamps = pgTable('park_stamps', {
+  park_code: varchar('park_code', { length: 10 }).notNull().primaryKey().references(() => parks.park_code, { onDelete: 'cascade' }),
+  svg: text('svg').notNull(),
+  ink: varchar('ink', { length: 7 }).notNull(),
+  version: varchar('version', { length: 16 }).notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
 
 // Audit log for every admin-side parks write — Add park, Edit park, NPS sync
@@ -70,6 +84,10 @@ export const userProfiles = pgTable('user_profiles', {
   // once-per-week rename cooldown in /api/profile.
   username_changed_at: timestamp('username_changed_at'),
   display_name_changed_at: timestamp('display_name_changed_at'),
+  // Where the account was made: 'iphone' | 'ipad' | 'ios' | 'android' | 'web'
+  // (SignupPlatform in @parkquest/types). Set once by touchActivity() on a new
+  // account's first visit; null for members from before Dec 19, 2026.
+  signup_platform: varchar('signup_platform', { length: 16 }),
   created_at: timestamp('created_at').defaultNow(),
   updated_at: timestamp('updated_at').defaultNow(),
 });
@@ -93,6 +111,10 @@ export const visits = pgTable('visits', {
   // false = user only entered a month/year (day is a placeholder, always 1) —
   // display code should format these as "March 2026", not "March 1, 2026"
   visited_date_exact: boolean('visited_date_exact').notNull().default(true),
+  // 'year' = only the year is known (v2.1 redesign's Add past trips; the date is
+  // January 1 and visited_date_exact is false). Null = visited_date_exact
+  // decides. Read it through visitDatePrecision in lib/visitDates.ts.
+  visited_date_precision: varchar('visited_date_precision', { length: 5 }),
   end_date_exact: boolean('end_date_exact').notNull().default(true),
   rating: real('rating'),
   crowd: integer('crowd'),                 // 1-5 scale
@@ -179,11 +201,14 @@ export const customBadges = pgTable('custom_badges', {
   tier: varchar('tier', { length: 20 }).notNull().default('bronze'), // BadgeTier
   colors: jsonb('colors').$type<import('@parkquest/types').BadgeColors>(), // null = tier colors
   conditions: jsonb('conditions').$type<import('@parkquest/types').BadgeCondition[]>().notNull(),
-  // v3 redesign fields (see BadgeDesign). Null until a badge has been given a design.
+  // v2.1 redesign fields (see BadgeDesign). Null until a badge has been given a design.
   level: smallint('level').$type<import('@parkquest/types').BadgeLevel>(),
   color_family: varchar('color_family', { length: 20 }).$type<import('@parkquest/types').BadgeColorFamily>(),
   icon: varchar('icon', { length: 40 }),
   enabled: boolean('enabled').default(true).notNull(),
+  // When the badge goes live, for releasing a few at a time. Until then
+  // nobody sees it or earns it. Null = live as soon as it's enabled.
+  release_at: timestamp('release_at'),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -323,11 +348,11 @@ export const notifications = pgTable('notifications', {
   id: serial('id').primaryKey(),
   recipient_id: varchar('recipient_id', { length: 255 }).notNull(),
   actor_id: varchar('actor_id', { length: 255 }),
-  type: varchar('type', { length: 50 }).notNull(), // 'friend_request' | 'friend_accepted' | 'like' | 'comment' | 'post' | 'visit_logged' | 'badge_earned' | 'system' | 'recommendation'
+  type: varchar('type', { length: 50 }).notNull(), // 'friend_request' | 'friend_accepted' | 'like' | 'comment' | 'post' | 'visit_logged' | 'visit_tag' | 'badge_earned' | 'system' | 'recommendation'
   post_id: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
   visit_id: integer('visit_id').references(() => visits.id, { onDelete: 'cascade' }),
   park_code: varchar('park_code', { length: 10 }).references(() => parks.park_code),
-  metadata: jsonb('metadata').$type<{ message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; title?: string; audience_label?: string; resolved?: 'accepted' | 'declined' }>(),
+  metadata: jsonb('metadata').$type<{ message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; title?: string; audience_label?: string; resolved?: 'accepted' | 'declined'; trip?: { start: string | null; end: string | null; start_exact: boolean; end_exact: boolean; precision: string | null } }>(),
   read: boolean('read').default(false).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
 });
@@ -433,3 +458,15 @@ export const adminAlertSettings = pgTable('admin_alert_settings', {
   push_health: boolean('push_health').notNull().default(false),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Usernames an admin has set aside (admin › Usernames), on top of the
+// RESERVED_USERNAMES in @parkquest/types that are always reserved. Nobody new
+// can take one; whoever already has it keeps it. Lowercase, 3 to 20 characters.
+export const reservedUsernames = pgTable('reserved_usernames', {
+  username: varchar('username', { length: 20 }).notNull().primaryKey(),
+  note: text('note'),
+  reserved_by: varchar('reserved_by', { length: 255 }).notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+});
+
+export type ReservedUsernameRow = typeof reservedUsernames.$inferSelect;

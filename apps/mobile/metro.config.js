@@ -18,7 +18,9 @@ config.resolver.nodeModulesPaths = [
 // (Metro stops traversal at projectRoot when using a custom resolveRequest).
 const rootPkg = (name) => path.resolve(monorepoRoot, 'node_modules', name);
 config.resolver.extraNodeModules = {
+  'expo-application': rootPkg('expo-application'),
   'expo-blur': rootPkg('expo-blur'),
+  'expo-clipboard': rootPkg('expo-clipboard'),
   'expo-document-picker': rootPkg('expo-document-picker'),
   'expo-glass-effect': rootPkg('expo-glass-effect'),
   'expo-haptics': rootPkg('expo-haptics'),

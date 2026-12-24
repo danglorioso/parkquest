@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, DeviceEventEmitter, Dimensions, Keyboard, Linking, Platform,
+  Animated, DeviceEventEmitter, Dimensions, Keyboard, Platform,
   Pressable, StyleSheet,
-  Text, TextInput, TouchableOpacity, View, useColorScheme,
+  Text, TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import Svg, { Polygon } from 'react-native-svg';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,25 +14,44 @@ import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { fullStateName } from '@/lib/stateNames';
-import { STATIC as C, dyn } from '@/lib/palette';
+import { STATIC as C, dyn, useColors } from '@/lib/palette';
+import { LineIcon } from '@/components/LineIcon';
+import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, sidebarSpace, useContentWidth, useLogButtonBottom, useMapSidePanel, usePadSidebar, useTopInset } from '@/lib/tabBar';
+import { TabInsets } from '@/components/TabInsets';
+import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
 import { CompassSpinner } from '@/components/LoadingScreen';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
-import { getDefaultParkTypes } from '@/lib/settings';
+import { DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, syncDefaultMapView } from '@/lib/settings';
+import { shortParkName, type MapShow } from '@parkquest/types';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
-import { LocationPermissionModal } from '@/components/LocationPermissionModal';
-import { markLocationPromptSeen } from '@/lib/location';
+import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
+import { GlassView, liquidGlassAvailable } from '@/lib/glass';
+import { ensureLocationPermission } from '@/lib/locationPrimer';
 import { ParkProfileScreen } from '../park/[id]';
 
-// Not-yet-visited marker gray — map-only, not part of the shared palette
-const UNVISITED = '#A8A29A';
+// Not-yet-visited marker gray — map-only, not part of the shared palette.
+// Dark enough for the National Park dots' cream star to read on it.
+const UNVISITED = '#9A938A';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+// Height of the status pills and the "Showing" pill under the search bar.
+const PILL_H = 36;
 const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
+const CONTROL_INK = dyn('#4A4535', '#F0EAD9');
+const glassControls = liquidGlassAvailable && GlassView != null;
+// The map's search bar height.
+const SEARCH_H = 42;
+// Where the park's half sheet tops out (SHEET_PEEK in park/[id].tsx): the
+// controls lift to 12pt above it while a park is open.
+const HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
+const HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
 
 // ── Park label declutter ────────────────────────────────────────────────────────
 // Below LABEL_ZOOM_GATE, labels aren't gated by zoom at all — parks are unevenly
@@ -212,7 +232,7 @@ function ParkClusterMarker({
   const dark = useColorScheme() === 'dark' && Platform.OS === 'ios';
   const anyVisited = cluster.parks.some(p => p.status === 'visited');
   const anyBucket = cluster.parks.some(p => p.status === 'bucketList');
-  const color = anyVisited ? (dark ? '#4FA76C' : '#2F7A4A') : anyBucket ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
+  const color = anyVisited ? (dark ? '#5DB582' : '#2F7A4A') : anyBucket ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
   const border = dark ? '#201D17' : '#FFFBF1';
   const size = 30;
   return (
@@ -237,6 +257,9 @@ function ParkClusterMarker({
 
 type ParkStatus = 'visited' | 'bucketList' | 'notVisited';
 type FilterStatus = 'all' | 'visited' | 'bucketList' | 'notVisited';
+const SHOW_TO_FILTER: Record<MapShow, FilterStatus> = {
+  all: 'all', visited: 'visited', bucket_list: 'bucketList', to_go: 'notVisited',
+};
 
 interface VisitEntry {
   id: number;
@@ -295,17 +318,6 @@ function parkSheetProps(park: ParkForMap) {
   };
 }
 
-// Blends a hex color toward white — used to pastel-ify a national-park
-// dot's fill so the dark center star (see ParkMarker) has enough contrast
-// to read, without giving up the status hue entirely like a flat neutral
-// fill would.
-function lighten(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (channel: number) => Math.round(channel + (255 - channel) * amt);
-  const r = mix((n >> 16) & 255), g = mix((n >> 8) & 255), b = mix(n & 255);
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
-
 // Concrete hex strings only — markers render into static bitmaps
 // (tracksViewChanges={false}), and a DynamicColorIOS resolves at whatever
 // theme was active when each marker happened to be snapshotted, leaving a
@@ -316,9 +328,14 @@ function lighten(hex: string, amt: number): string {
 // the dot's corner (see ParkMarker) now, not size or color.
 function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNationalPark: boolean) {
   const color =
-    status === 'visited'    ? (dark ? '#4FA76C' : '#2F7A4A') :
+    status === 'visited'    ? (dark ? '#5DB582' : '#2F7A4A') :
     status === 'bucketList' ? (dark ? '#D9A63E' : '#C48A20') : UNVISITED;
-  const border = dark ? '#201D17' : '#FFFBF1';
+  // The ring says it too (Dan, Dec 5): a deeper shade of the status color
+  // for visited and bucket list; the usual page-colored ring for to go.
+  const border =
+    status === 'visited'    ? (dark ? '#2F7A4A' : '#1E5233') :
+    status === 'bucketList' ? (dark ? '#A9791F' : '#8F6212') :
+    (dark ? '#201D17' : '#FFFBF1');
   const dotR  = selected ? 11 : status === 'visited' ? 8 : 6.5;
   const haloR = selected ? 18 : status === 'visited' ? 14 : 11;
   const haloOpacity = selected ? 0.24 : 0.16;
@@ -327,20 +344,43 @@ function markerConfig(status: ParkStatus, selected: boolean, dark: boolean, isNa
   return { color, border, dotR, haloR, haloOpacity, dotOpacity, borderWidth };
 }
 
-// Strips the designation suffix for map labels, where space is tight —
-// "Grand Canyon National Park" → "Grand Canyon", "Coltsville National
-// Historical Park" → "Coltsville". Handles the "X National Park & Preserve" /
-// "National and State Parks" variants and the one park named "National Park
-// of American Samoa" (designation is a prefix, not a suffix).
-function shortParkName(name: string): string {
-  return name
-    .replace(/^National Park of /i, '')
-    .replace(/ National (?:Historical )?(?:and State )?Parks?(?: (?:&|and) Preserve)?$/i, '')
-    .replace(/ National Monument$/i, '')
-    .trim();
-}
+// Map labels drop the designation (shortParkName, shared with the web map).
 
 // ── ParkMarker ────────────────────────────────────────────────────────────────
+
+// A five-point star for the National Park dots, drawn at the dot's exact
+// center. The icon-font star it replaced sat off center (Dan, Dec 4: most
+// visible on iPad) because of the font's own metrics. Nudged down a little
+// so it looks centered: a star's top point reaches further than its feet.
+function DotStar({ dotR }: { dotR: number }) {
+  const size = dotR * 2;
+  const R = dotR * 0.56;
+  const r = R * 0.45;
+  const cx = dotR;
+  const cy = dotR + R * 0.06;
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const rad = (i % 2 ? r : R);
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    return `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
+  }).join(' ');
+  return (
+    <Svg width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      <Polygon points={points} fill="#FFFBF1" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+// The map compass's needle: red points north, the gray half south.
+function CompassNeedle({ heading }: { heading: number }) {
+  return (
+    <View style={{ transform: [{ rotate: `${-heading}deg` }] }}>
+      <Svg width={22} height={22} viewBox="0 0 22 22">
+        <Polygon points="11,2 15,11 7,11" fill="#E5484D" />
+        <Polygon points="11,20 15,11 7,11" fill="#8E8676" />
+      </Svg>
+    </View>
+  );
+}
 
 function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean }) {
   // Android is pinned to the light theme app-wide (see palette.tsx), so only
@@ -368,17 +408,16 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
       <View style={{ width: dotR * 2, height: dotR * 2, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{
           width: dotR * 2, height: dotR * 2, borderRadius: dotR,
-          backgroundColor: park.is_national_park ? lighten(color, 0.55) : color,
+          backgroundColor: color,
           opacity: dotOpacity,
           borderWidth,
           borderColor: border,
         }} />
         {park.is_national_park && (
           // Stamped in the center of the dot itself, not a corner badge.
-          // Fixed dark fill (not `border`, which flips to near-white in
-          // light mode) — reads more clearly against the status colors
-          // than white did, and stays constant across themes.
-          <Ionicons name="star" size={dotR * 1.15} color="#1B1A16" style={{ position: 'absolute' }} />
+          // The dot is the full status color (Dan, Dec 4: the pastel fill
+          // read as uncolored), so the star is cream on every theme.
+          <DotStar dotR={dotR} />
         )}
       </View>
     </View>
@@ -407,7 +446,13 @@ function ParkMapMarker({
   const scheme = useColorScheme();
   const snapshotKey = `${park.status}:${scheme}:${selected}`;
   const prevKey = useRef(snapshotKey);
-  const [justChanged, setJustChanged] = useState(false);
+  // Live for a moment after mounting too, so the first picture is taken
+  // after the dot has actually drawn.
+  const [justChanged, setJustChanged] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setJustChanged(false), 600);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (prevKey.current === snapshotKey) return;
@@ -417,12 +462,22 @@ function ParkMapMarker({
     return () => clearTimeout(t);
   }, [snapshotKey]);
 
+  // A new status or theme rebuilds the native marker outright (the key), so
+  // it gets a fresh picture. On a real iPhone the brief tracksViewChanges
+  // window alone didn't redraw it: dots first drawn from the cached park
+  // list, before your visits loaded, stayed "to go" gray (Dan, Dec 5).
+  const drawKey = `${park.status}:${scheme}`;
+
   return (
     <Marker
+      key={drawKey}
       coordinate={{ latitude: park.latitude, longitude: park.longitude }}
       onPress={e => { e.stopPropagation(); onSelect(park); }}
       tracksViewChanges={selected || justChanged}
       anchor={{ x: 0.5, y: 0.5 }}
+      // National Parks draw over every other designation and over clusters
+      // (3), the selected park over all dots; name labels (6) stay on top.
+      zIndex={selected ? 5 : park.is_national_park ? 4 : 1}
     >
       <ParkMarker park={park} selected={selected} />
     </Marker>
@@ -473,7 +528,7 @@ function ParkLabelMarker({
       anchor={{ x: 0, y: 0.5 }}
       centerOffset={{ x: totalW / 2, y: 0 }}
       tracksViewChanges={tracking}
-      zIndex={5}
+      zIndex={6}
     >
       <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]}>
         <View style={{ width: LABEL_GAP }} />
@@ -506,65 +561,91 @@ function ParkLabelMarker({
 }
 
 const FILTERS: Array<{ key: FilterStatus; dot: ColorValue; label: string }> = [
-  { key: 'all',        dot: C.ink,       label: 'ALL'    },
-  { key: 'visited',    dot: C.visited,   label: 'VISITED'},
-  { key: 'bucketList', dot: C.bucket,    label: 'BUCKET' },
-  { key: 'notVisited', dot: UNVISITED, label: 'TO GO'  },
+  { key: 'all',        dot: C.ink,       label: 'All'         },
+  { key: 'visited',    dot: C.visited,   label: 'Visited'     },
+  { key: 'bucketList', dot: C.bucket,    label: 'Bucket list' },
+  { key: 'notVisited', dot: UNVISITED,   label: 'To go'       },
 ];
+
+// ── Status pills ──────────────────────────────────────────────────────────────
+
+const PILL_LABELS: Record<FilterStatus, string> = {
+  all: 'All', visited: 'Visited', bucketList: 'Bucket', notVisited: 'To go',
+};
+
+// The design's row of status pills under the search bar (Dan, Dec 4: bring
+// them back): "● 52 All · ● 16 Visited · ● 1 Bucket · ● 36 To go", each dot
+// in its pin color, counted against the park types showing. The same choice
+// as Status in Map options. A plain row, not a ScrollView: iOS 26 shades a
+// scroll view's whole frame over the map. It shrink-wraps its pills so the
+// map beside them still pans, and tightens up on narrow phones to fit.
+function StatusPills({ options, active, dark, onSelect }: {
+  options: StatusOption[];
+  active: FilterStatus;
+  dark: boolean;
+  onSelect: (key: FilterStatus) => void;
+}) {
+  const onFill = dark ? '#F2EBDB' : '#1B1A16';
+  const onInk = dark ? '#1B1A16' : '#FFFBF1';
+  const narrow = useWindowDimensions().width < 390;
+  return (
+    <View style={[styles.statusPills, narrow && styles.statusPillsNarrow]}>
+      {options.map(o => {
+        const key = o.key as FilterStatus;
+        const on = key === active;
+        return (
+          <GlassButton
+            key={key}
+            style={[styles.statusPill, narrow && styles.statusPillNarrow]}
+            standard={false}
+            tintColor={on ? onFill : undefined}
+            fallbackColor={on ? onFill : undefined}
+            onPress={() => { if (!on) { Haptics.selectionAsync(); onSelect(key); } }}
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${PILL_LABELS[key]}, ${o.count}`}
+          >
+            <View style={[styles.statusDot, { backgroundColor: on && key === 'all' ? onInk : o.dot }]} />
+            <Text style={[styles.statusCount, on && { color: onInk }]}>{o.count}</Text>
+            <Text style={[styles.statusLabel, on && { color: onInk }]}>{PILL_LABELS[key]}</Text>
+          </GlassButton>
+        );
+      })}
+    </View>
+  );
+}
 
 // ── Search bar ────────────────────────────────────────────────────────────────
 
-interface UserSearchResult {
-  clerk_user_id: string;
-  username: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-}
-
+// Parks only (Dan, Dec 5): people are found from the Search tab.
 function MapSearchBar({
-  token, parks, closeSignal, onSelectPark, onSelectUser,
+  parks, closeSignal, onSelectPark,
 }: {
-  token: string | null;
   parks: ParkForMap[];
   closeSignal: number;
   onSelectPark: (p: ParkForMap) => void;
-  onSelectUser: (clerkUserId: string) => void;
 }) {
   const [query, setQuery]             = useState('');
-  const [userResults, setUserResults] = useState<UserSearchResult[]>([]);
   const [parkResults, setParkResults] = useState<ParkForMap[]>([]);
   const [open, setOpen]               = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seq = useRef(0);
 
   // Close dropdown when the map is tapped
   useEffect(() => {
     if (closeSignal > 0) { setOpen(false); Keyboard.dismiss(); }
   }, [closeSignal]);
 
-  const runSearch = useCallback(async (q: string) => {
+  const runSearch = useCallback((q: string) => {
     const trimmed = q.trim();
-    if (!trimmed) { setUserResults([]); setParkResults([]); setOpen(false); return; }
-    const mySeq = ++seq.current;
+    if (!trimmed) { setParkResults([]); setOpen(false); return; }
     const lower = trimmed.toLowerCase();
     const matchedParks = parks.filter(p =>
       p.name.toLowerCase().includes(lower) ||
       p.states.toLowerCase().includes(lower) ||
-      fullStateName(p.states.split(',')[0].trim()).toLowerCase().includes(lower)
+      fullStateName(p.states).toLowerCase().includes(lower)
     ).slice(0, 5);
-    let matchedUsers: UserSearchResult[] = [];
-    if (token) {
-      try {
-        matchedUsers = await apiFetch<UserSearchResult[]>(
-          `/api/users?q=${encodeURIComponent(trimmed)}&limit=5`, token
-        );
-      } catch { /* ignore */ }
-    }
-    if (mySeq !== seq.current) return;
     setParkResults(matchedParks);
-    setUserResults(matchedUsers.slice(0, 5));
-    setOpen(matchedParks.length > 0 || matchedUsers.length > 0);
-  }, [parks, token]);
+    setOpen(matchedParks.length > 0);
+  }, [parks]);
 
   const handleChange = (q: string) => {
     setQuery(q);
@@ -575,7 +656,6 @@ function MapSearchBar({
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     setQuery('');
-    setUserResults([]);
     setParkResults([]);
     setOpen(false);
     Keyboard.dismiss();
@@ -583,14 +663,17 @@ function MapSearchBar({
 
   return (
     <View>
-      <View style={styles.searchBar}>
+      {/* Liquid Glass like the map's other controls (Dan, Dec 4: the solid
+          bar was an eyesore over the map); a frosted fill without it. */}
+      <View style={[styles.searchBar, glassControls && styles.searchBarGlass]}>
+        {glassControls && <GlassIconBg borderRadius={SEARCH_H / 2} />}
         <Ionicons name="search" size={16} color={C.inkMute} />
         <TextInput
           style={styles.searchInput}
           value={query}
           onChangeText={handleChange}
-          onFocus={() => { if (userResults.length > 0 || parkResults.length > 0) setOpen(true); }}
-          placeholder="Parks, states, or users…"
+          onFocus={() => { if (parkResults.length > 0) setOpen(true); }}
+          placeholder="Parks or states…"
           placeholderTextColor={C.inkMute}
           autoCorrect={false}
           autoCapitalize="none"
@@ -626,35 +709,6 @@ function MapSearchBar({
               ))}
             </>
           )}
-          {userResults.length > 0 && (
-            <>
-              <Text style={styles.searchSectionTitle}>USERS</Text>
-              {userResults.map(u => (
-                <TouchableOpacity
-                  key={u.clerk_user_id}
-                  style={styles.searchRow}
-                  onPress={() => { clear(); onSelectUser(u.clerk_user_id); }}
-                  activeOpacity={0.7}
-                >
-                  {u.avatar_url ? (
-                    <Image source={{ uri: u.avatar_url }} style={styles.searchRowAvatar} />
-                  ) : (
-                    <View style={styles.searchRowIcon}>
-                      <Ionicons name="person" size={14} color={C.inkMute} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.searchRowTitle} numberOfLines={1}>
-                      {u.display_name ?? (u.username ? `@${u.username}` : 'User')}
-                    </Text>
-                    {u.display_name && u.username ? (
-                      <Text style={styles.searchRowSub} numberOfLines={1}>@{u.username}</Text>
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </>
-          )}
         </View>
       )}
     </View>
@@ -663,9 +717,35 @@ function MapSearchBar({
 
 // ── MapScreen ─────────────────────────────────────────────────────────────────
 
-export default function MapScreen() {
+// iPad (Dan, Dec 11): the map runs under the floating sidebar, as in the
+// design; the search bar, controls and park panel sit to the right of it.
+export default function MapTab() {
+  return (
+    <TabInsets fullBleed>
+      <MapScreen />
+    </TabInsets>
+  );
+}
+
+function MapScreen() {
   const { getToken } = useAuth();
+  const T = useColors();
   const insets = useSafeAreaInsets();
+  const topInset = useTopInset();
+  // iPad with room beside the sidebar: the park sheet is a column on the
+  // left (v2.1 redesign); narrower, it's the iPhone half sheet.
+  const sidePanel = useMapSidePanel();
+  // iPad: the map fills the screen under the sidebar, and its mapPadding
+  // tells MapKit to keep that strip clear: regions are set, reported and
+  // centered in the part to the sidebar's right, so `mapW` is that part's
+  // width and everything below measures from its left edge.
+  const side = sidebarSpace(usePadSidebar());
+  const mapW = useContentWidth() - side;
+  // Where a selected park should land across the screen: the middle of what
+  // the side panel leaves visible.
+  const panelRight = MAP_PANEL_INSET + MAP_PANEL_W;
+  const sideTargetX = (panelRight + (mapW - panelRight) / 2) / mapW;
+  const logButtonBottom = useLogButtonBottom();
   const router = useRouter();
   const { parkCode: focusParkCode, filter: focusFilter, zoomClose: focusZoomClose } = useLocalSearchParams<{ parkCode?: string; filter?: FilterStatus; zoomClose?: string }>();
 
@@ -673,6 +753,26 @@ export default function MapScreen() {
   const [parks, setParks]               = useState<ParkForMap[]>([]);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [selectedPark, setSelectedPark] = useState<ParkForMap | null>(null);
+  // A park's half sheet covers the map's lower half on iPhone (not iPad's side panel).
+  const sheetOverMap = !!selectedPark && !sidePanel;
+  // The park sheet's top edge (sheetPosition in park/[id].tsx: 0 = full,
+  // SCREEN_H = gone). The map controls ride 12pt above it while it's open
+  // and follow it live as it's dragged (Dan, Dec 17), up to the half
+  // sheet's height; above that the sheet slides over them.
+  const sheetPosition = useRef(new Animated.Value(SCREEN_H)).current;
+  // The floating + hides while a park sheet is open here on iPhone (the
+  // sheet's own Log a visit bar sits where it floats), and comes back when
+  // the sheet closes or another tab shows. iPad's side column doesn't overlap.
+  const sheetOver = !!selectedPark && !sidePanel;
+  useFocusEffect(useCallback(() => {
+    DeviceEventEmitter.emit(PARK_SHEET_EVENT, sheetOver);
+    return () => { DeviceEventEmitter.emit(PARK_SHEET_EVENT, false); };
+  }, [sheetOver]));
+  // A sheet closed without its own close animation (a filter change, say)
+  // still lets the controls back down.
+  useEffect(() => {
+    if (!selectedPark) Animated.timing(sheetPosition, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }).start();
+  }, [selectedPark, sheetPosition]);
   const [loading, setLoading]           = useState(true);
   // Kept mounted a beat past `loading` going false so the compass spinner can
   // fade out instead of popping off instantly.
@@ -683,6 +783,27 @@ export default function MapScreen() {
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
   const mapRef = useRef<MapView>(null);
+
+  // Compass (Dan, Dec 4): like Apple Maps, it shows once the map is rotated
+  // off north, turns with it, and a tap swings the map back to north.
+  // MapKit's own compass would sit under the search bar, and this version of
+  // react-native-maps can't move it.
+  const [heading, setHeading] = useState(0);
+  const headingBusy = useRef(false);
+  const readHeading = useCallback(() => {
+    if (headingBusy.current || !mapRef.current) return;
+    headingBusy.current = true;
+    mapRef.current.getCamera()
+      .then(c => setHeading(h => (Math.abs(h - c.heading) > 0.5 ? c.heading : h)))
+      .catch(() => {})
+      .finally(() => { headingBusy.current = false; });
+  }, []);
+  const offNorth = Math.min(((heading % 360) + 360) % 360, 360 - (((heading % 360) + 360) % 360)) > 1;
+  const faceNorth = useCallback(() => {
+    Haptics.selectionAsync();
+    mapRef.current?.animateCamera({ heading: 0 }, { duration: 350 });
+    setHeading(0);
+  }, []);
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   // Last ?parkCode= deep-link value already presented (see the effect below).
@@ -704,11 +825,35 @@ export default function MapScreen() {
   // instead of three separate floating pills — see MapDetailsSheet.
   const [mapDetailsOpen, setMapDetailsOpen] = useState(false);
   const isDarkScheme = useColorScheme() === 'dark';
-  // Starts as every type shown (matches the all-parks list's own default)
-  // then swaps to whatever the user's set in Profile → Appearance, once
-  // that async read resolves — see lib/settings' getDefaultParkTypes.
-  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(PARK_TYPES.map(t => t.key)));
+  // Starts as the default (National Parks), then swaps to whatever the user's
+  // set in Profile → Appearance, once that async read resolves — see
+  // lib/settings' getDefaultParkTypes.
+  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(DEFAULT_PARK_TYPES));
   useEffect(() => { getDefaultParkTypes().then(keys => setEnabledParkTypes(new Set(keys))); }, []);
+
+  // What the map opens on and goes back to (Settings › Default map view, v2.1
+  // redesign): the phone's copy first, then the account's, in case another
+  // phone saved a newer one. The account's only applies if nothing changed yet.
+  const defaultFilterRef = useRef<FilterStatus>('all');
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const local = SHOW_TO_FILTER[await getDefaultMapShow()];
+      if (cancelled) return;
+      defaultFilterRef.current = local;
+      if (!focusFilter) setFilterStatus(f => (f === 'all' ? local : f));
+      const tok = await getTokenRef.current().catch(() => null);
+      const view = tok ? await syncDefaultMapView(tok) : null;
+      if (cancelled || !view) return;
+      const remote = SHOW_TO_FILTER[view.show];
+      defaultFilterRef.current = remote;
+      if (!focusFilter) setFilterStatus(f => (f === local ? remote : f));
+      setEnabledParkTypes(prev => (prev.size === 1 && prev.has(DEFAULT_PARK_TYPES[0]) ? new Set(view.park_types) : prev));
+    })();
+    return () => { cancelled = true; };
+  // Once, when the map first opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Last declutter result — fed back in as the sticky set so still-fitting
   // labels survive font-size changes and region nudges.
   const prevVisibleLabelsRef = useRef<Set<string>>(new Set());
@@ -726,11 +871,12 @@ export default function MapScreen() {
   // always just flips that one, regardless of whether "All" happens to be
   // active — no special-cased narrowing, which was the same gesture doing
   // two different things depending on invisible prior state.
+  // At least one type always stays on: unticking the last one does nothing.
   const toggleParkType = useCallback((key: string) => {
     setEnabledParkTypes(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
+      return next.size ? next : prev;
     });
     setSelectedPark(null);
   }, []);
@@ -746,12 +892,12 @@ export default function MapScreen() {
     setSelectedPark(null);
   }, []);
 
-  // Tapping "All" while it's already active turns everything off, same as
-  // tapping an active individual chip removes just that one — "All" behaves
-  // like any other selectable option, not a one-way "reset" shortcut.
+  // "All Park Areas" turns every type on. Unticking it while everything's on
+  // goes back to the default (National Parks), since at least one type
+  // always stays on.
   const toggleAllParkTypes = useCallback(() => {
     setEnabledParkTypes(prev =>
-      prev.size === PARK_TYPES.length ? new Set() : new Set(PARK_TYPES.map(t => t.key))
+      prev.size === PARK_TYPES.length ? new Set(DEFAULT_PARK_TYPES) : new Set(PARK_TYPES.map(t => t.key))
     );
     setSelectedPark(null);
   }, []);
@@ -760,7 +906,8 @@ export default function MapScreen() {
     all:        visibleParks.length,
     visited:    visibleParks.filter(p => p.status === 'visited').length,
     bucketList: visibleParks.filter(p => p.status === 'bucketList').length,
-    notVisited: visibleParks.filter(p => p.status === 'notVisited').length,
+    // To go includes the bucket list, the same as its filter (below).
+    notVisited: visibleParks.filter(p => p.status !== 'visited').length,
   };
 
   // Plain hex strings, not STATIC/dyn() DynamicColorIOS objects — these dots
@@ -772,7 +919,7 @@ export default function MapScreen() {
     count: counts[f.key],
     dot:
       f.key === 'all'        ? (isDarkScheme ? '#F0EAD9' : '#1B1A16') :
-      f.key === 'visited'    ? (isDarkScheme ? '#4FA76C' : '#2F7A4A') :
+      f.key === 'visited'    ? (isDarkScheme ? '#5DB582' : '#2F7A4A') :
       f.key === 'bucketList' ? (isDarkScheme ? '#D9A63E' : '#C48A20') :
       UNVISITED,
   }));
@@ -819,13 +966,20 @@ export default function MapScreen() {
     const step = () => {
       let converged = false;
       setRenderedIndividualParks(prev => {
+        // Dots already showing take the latest park data (Dan, Dec 5): this
+        // kept the old objects, so a park whose status changed after it was
+        // first drawn (visits load after the cached park list) stayed "to
+        // go" gray forever.
+        const latest = new Map(individualParks.map(p => [p.park_code, p]));
+        const refreshed = prev.map(p => latest.get(p.park_code) ?? p);
+        const changed = refreshed.some((p, i) => p !== prev[i]);
         const prevCodes = new Set(prev.map(p => p.park_code));
         const toAdd = individualParks.filter(p => !prevCodes.has(p.park_code));
         const dropCodes = new Set(prev.filter(p => !targetCodes.has(p.park_code)).map(p => p.park_code));
-        if (toAdd.length === 0 && dropCodes.size === 0) { converged = true; return prev; }
+        if (toAdd.length === 0 && dropCodes.size === 0) { converged = true; return changed ? refreshed : prev; }
         const addNow = toAdd.slice(0, STAGE_CHUNK);
         const dropNow = new Set([...dropCodes].slice(0, STAGE_CHUNK));
-        return [...prev.filter(p => !dropNow.has(p.park_code)), ...addNow];
+        return [...refreshed.filter(p => !dropNow.has(p.park_code)), ...addNow];
       });
       rampRef.current = converged ? null : requestAnimationFrame(step);
     };
@@ -1028,7 +1182,7 @@ export default function MapScreen() {
   loadVisitsRef.current = loadVisits;
   // Refreshes parks/dot status on every focus-regain — which fires far more
   // often than just "switched tabs and back": pushing ANY screen on top of
-  // the tabs navigator (log-visit, a journal entry, profile/edit, ...) also
+  // the tabs navigator (log-visit, a journal entry, settings, ...) also
   // blurs then re-focuses this screen when it's dismissed, since the sheet
   // is inline here now rather than a screen of its own insulating it from
   // that. This used to also clear `selectedPark` on every focus-regain —
@@ -1050,13 +1204,23 @@ export default function MapScreen() {
   // general recenter-on-select.
   const revealAboveSheet = useCallback((park: ParkForMap) => {
     const r = currentRegionRef.current;
+    // iPad: the panel is on the left, so move a dot it would cover sideways.
+    if (sidePanel) {
+      const xFrac = 0.5 + (park.longitude - r.longitude) / r.longitudeDelta;
+      if (xFrac > panelRight / mapW + 0.04) return;
+      mapRef.current?.animateToRegion(
+        { ...r, longitude: park.longitude - (sideTargetX - 0.5) * r.longitudeDelta },
+        350
+      );
+      return;
+    }
     const yFracFromTop = 0.5 + (r.latitude - park.latitude) / r.latitudeDelta;
     if (yFracFromTop <= 0.5) return;
     mapRef.current?.animateToRegion(
       { ...r, latitude: park.latitude - 0.25 * r.latitudeDelta },
       350
     );
-  }, []);
+  }, [sidePanel, panelRight, mapW, sideTargetX]);
 
   // Marks the dot selected (bigger halo, visible beneath the sheet's half
   // detent) and presents the shared park profile page — ParkProfileScreen,
@@ -1073,6 +1237,20 @@ export default function MapScreen() {
     setSelectedPark(park);
     revealAboveSheet(park);
   }, [revealAboveSheet]);
+
+  // From the search bar the park can be anywhere, off screen included, so
+  // the map always moves to it (Dan, Dec 5): same zoom, the park a quarter
+  // of the way down, above the half sheet (iPad: right of the side panel).
+  const handleSearchPark = useCallback((park: ParkForMap) => {
+    setSelectedPark(park);
+    const r = currentRegionRef.current;
+    mapRef.current?.animateToRegion(
+      sidePanel
+        ? { ...r, latitude: park.latitude, longitude: park.longitude - (sideTargetX - 0.5) * r.longitudeDelta }
+        : { ...r, latitude: park.latitude - 0.25 * r.latitudeDelta, longitude: park.longitude },
+      400
+    );
+  }, [sidePanel, sideTargetX]);
 
   // "View on full map" (park profile's mini-map button) wants a close,
   // single-park view, not just whatever pan/zoom the map already happens
@@ -1095,8 +1273,6 @@ export default function MapScreen() {
   // often already comfortably visible and shouldn't be shifted for no
   // reason), this function is ONLY ever called right before the sheet
   // opens, so the shift is always warranted here.
-  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
-
   const zoomToCoords = useCallback((latitude: number, longitude: number) => {
     const delta = 0.08;
     mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: delta, longitudeDelta: delta }, 500);
@@ -1109,36 +1285,22 @@ export default function MapScreen() {
     } catch { /* location temporarily unavailable — no-op */ }
   }, [zoomToCoords]);
 
-  // Same pre-permission explainer + "seen" bookkeeping the parks tab uses
-  // (LocationPermissionModal, markLocationPromptSeen) — asked here only on
-  // an explicit tap of the locate button, not proactively on focus.
+  // The locate button asks only when tapped: the primer sheet first, or
+  // "Location is off" with Open Settings if it was turned off (v2.1 redesign).
   const handleLocatePress = useCallback(async () => {
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status === 'granted') { zoomToCurrentLocation(); return; }
-    if (status === 'undetermined') { setShowLocationPrompt(true); return; }
-    // Already asked once and denied/restricted — only the Settings app can change it now.
-    Linking.openSettings();
+    if (await ensureLocationPermission()) zoomToCurrentLocation();
   }, [zoomToCurrentLocation]);
-
-  const handleAllowLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === 'granted') zoomToCurrentLocation();
-  }, [zoomToCurrentLocation]);
-
-  const handleDismissLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-  }, []);
 
   const zoomToPark = useCallback((latitude: number, longitude: number) => {
     const delta = 0.08;
     mapRef.current?.animateToRegion(
-      { latitude: latitude - 0.25 * delta, longitude, latitudeDelta: delta, longitudeDelta: delta },
+      sidePanel
+        // iPad: right of the side panel.
+        ? { latitude, longitude: longitude - (sideTargetX - 0.5) * delta, latitudeDelta: delta, longitudeDelta: delta }
+        : { latitude: latitude - 0.25 * delta, longitude, latitudeDelta: delta, longitudeDelta: delta },
       500
     );
-  }, []);
+  }, [sidePanel, sideTargetX]);
 
   // Deep links (park profile's "View on full map", passport stats) land here
   // with ?parkCode=X. Present that park's sheet exactly once per arrival:
@@ -1191,7 +1353,7 @@ export default function MapScreen() {
     // status filter is part of "the default first view" too, not just
     // camera position. Doesn't touch enabledParkTypes/labels, same as
     // mapTabPress — those aren't part of "home", just the status filter.
-    setFilterStatus('all');
+    setFilterStatus(defaultFilterRef.current);
   }, []);
 
   useEffect(() => {
@@ -1206,7 +1368,7 @@ export default function MapScreen() {
       if (selectedPark != null) {
         DeviceEventEmitter.emit('dismissParkSheet');
       }
-      setFilterStatus('all');
+      setFilterStatus(defaultFilterRef.current);
       goHome();
     });
     return () => sub.remove();
@@ -1227,13 +1389,20 @@ export default function MapScreen() {
     return () => sub.remove();
   }, [zoomToPark]);
 
+  // The right stack sits above the floating Log a visit button; My location
+  // sits alone at the bottom-left.
+  const rightControlsBottom = logButtonBottom + LOG_BUTTON_SIZE + 12;
+  const leftControlsBottom = insets.bottom + 68;
+  const rightLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - rightControlsBottom);
+  const leftLift = Math.max(0, HALF_SHEET_TOP_FROM_BOTTOM + 12 - leftControlsBottom);
+  // 1:1 with the sheet's top edge between where it reaches the controls and
+  // the half sheet; iPad's side column doesn't cover them, so they stay put.
+  const rideSheet = (lift: number) => (sidePanel || lift <= 0 ? 0 : sheetPosition.interpolate({
+    inputRange: [HALF_SHEET_Y, HALF_SHEET_Y + lift], outputRange: [-lift, 0], extrapolate: 'clamp',
+  }));
+
   return (
     <View style={styles.screen}>
-      <LocationPermissionModal
-        visible={showLocationPrompt}
-        onAllow={handleAllowLocation}
-        onDismiss={handleDismissLocation}
-      />
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
@@ -1245,10 +1414,15 @@ export default function MapScreen() {
           latitudeDelta:  35,
           longitudeDelta: 55,
         }}
+        // iPad: MapKit keeps the sidebar's strip clear (centering, regions,
+        // Apple's logo and Legal link) while the map still draws under it.
+        mapPadding={side ? { top: 0, right: 0, bottom: 0, left: side } : undefined}
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
+        onRegionChange={readHeading}
         onRegionChangeComplete={region => {
+          readHeading();
           currentRegionRef.current = region;
           setLabelRegion(region);
         }}
@@ -1296,48 +1470,83 @@ export default function MapScreen() {
         </Animated.View>
       )}
 
+      {/* iPad: everything on the map sits to the right of the sidebar. */}
+      <View style={[StyleSheet.absoluteFill, { left: side }]} pointerEvents="box-none">
       {/* Map controls — Apple Maps' own grouping: independent buttons (Map
           Details, home) are circles, while the zoom pair share one rounded
           capsule split by a hairline divider — two separately-tappable
           halves, not two separate boxes. Single column, anchored by its
           bottom edge, so adding/removing buttons just grows it upward. */}
-      <View style={[styles.mapControls, { bottom: insets.bottom + 68 }]}>
-        <TouchableOpacity style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} activeOpacity={0.75}>
-          <Ionicons name="options-outline" size={20} color={dyn('#4A4535', '#F0EAD9')} />
-        </TouchableOpacity>
+      {/* Stacked above the tab bar's floating Log a visit button. */}
+      {/* Liquid Glass circles (v2.1 redesign); the zoom pair shares one capsule. */}
+      <Animated.View
+        style={[styles.mapControls, {
+          bottom: rightControlsBottom,
+          transform: [{ translateY: rideSheet(rightLift) }],
+        }]}
+      >
+        {/* While a park's half sheet is open on iPhone only Home stays: the
+            map above the sheet is small, and the rest crowded it (Dan, Dec 5). */}
+        {offNorth && !sheetOverMap && (
+          <GlassButton style={styles.mapControlCircle} onPress={faceNorth} accessibilityLabel="Point the map north">
+            <CompassNeedle heading={heading} />
+          </GlassButton>
+        )}
 
+        {!sheetOverMap && (
+          <GlassButton style={styles.mapControlCircle} onPress={() => setMapDetailsOpen(true)} accessibilityLabel="Map options">
+            <Ionicons name="options-outline" size={20} color={CONTROL_INK} />
+          </GlassButton>
+        )}
+
+        {!sheetOverMap && (
         <View style={styles.zoomGroup}>
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75}>
-            <Ionicons name="add" size={22} color={dyn('#4A4535', '#F0EAD9')} />
+          {glassControls && GlassView
+            ? <GlassView style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} glassEffectStyle="regular" />
+            : <View style={[StyleSheet.absoluteFill, styles.controlFallback]} />}
+          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
+            <Ionicons name="add" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
           <View style={styles.zoomDivider} />
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75}>
-            <Ionicons name="remove" size={22} color={dyn('#4A4535', '#F0EAD9')} />
+          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
+            <Ionicons name="remove" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
         </View>
+        )}
 
-        <TouchableOpacity style={styles.mapControlCircle} onPress={goHome} activeOpacity={0.75}>
-          <Ionicons name="home-outline" size={17} color={dyn('#4A4535', '#F0EAD9')} />
-        </TouchableOpacity>
-      </View>
+        <GlassButton style={styles.mapControlCircle} onPress={goHome} accessibilityLabel="Show the whole country">
+          <Ionicons name="home-outline" size={17} color={CONTROL_INK} />
+        </GlassButton>
+      </Animated.View>
 
-      {/* Mirrors mapControls' own circle on the opposite corner — a single
-          button, so no capsule/column grouping needed. */}
-      <View style={[styles.mapControlsLeft, { bottom: insets.bottom + 68 }]}>
-        <TouchableOpacity style={styles.mapControlCircle} onPress={handleLocatePress} activeOpacity={0.75}>
-          <Ionicons name="navigate-outline" size={19} color={dyn('#4A4535', '#F0EAD9')} />
-        </TouchableOpacity>
-      </View>
+      {/* My location, alone at the bottom-left. */}
+      <Animated.View
+        style={[styles.mapControlsLeft, {
+          bottom: leftControlsBottom,
+          transform: [{ translateY: rideSheet(leftLift) }],
+        }]}
+      >
+        <GlassButton style={styles.mapControlCircle} onPress={handleLocatePress} accessibilityLabel="My location">
+          <LineIcon name="locate" size={19} strokeWidth={1.9} color={T.primary} />
+        </GlassButton>
+      </Animated.View>
 
       {/* Search — rendered before the sheet so results overlay the map
           chrome but not the other way around. */}
-      <View style={[styles.searchBarWrap, { top: insets.top + 12 }]}>
+      <View style={[styles.searchBarWrap, { top: topInset + 12 }]}>
         <MapSearchBar
-          token={token}
           parks={parks}
           closeSignal={mapPressKey}
-          onSelectPark={handleSelectPark}
-          onSelectUser={id => router.push(`/user/${id}` as never)}
+          onSelectPark={handleSearchPark}
+        />
+      </View>
+
+      <View style={[styles.statusPillsWrap, { top: topInset + 62 }]} pointerEvents="box-none">
+        <StatusPills
+          options={statusOptions}
+          active={filterStatus}
+          dark={isDarkScheme}
+          onSelect={key => { setFilterStatus(key); setSelectedPark(null); }}
         />
       </View>
 
@@ -1345,7 +1554,7 @@ export default function MapScreen() {
           of buried in the Map Details sheet, whose checklist (any combination,
           via toggleParkType) it shares enabledParkTypes with. Was a scrolling
           chip row — see ParkTypeMenu for why it isn't any more. */}
-      <View style={[styles.parkTypeMenuWrap, { top: insets.top + 62 }]}>
+      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 + PILL_H + 8 }]}>
         <ParkTypeMenu
           floating
           enabled={enabledParkTypes}
@@ -1359,8 +1568,8 @@ export default function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: insets.top + 62 + 32 + 8, left: 0, right: 0, zIndex: 38 }}>
-          <OfflineBanner fetchedAt={offlineFetchedAt} solid />
+        <View style={{ position: 'absolute', top: topInset + 62 + (PILL_H + 8) * 2, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+          <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}
 
@@ -1382,15 +1591,19 @@ export default function MapScreen() {
           to a different park while one's open remounts fresh (see
           handleSelectPark) rather than reusing stale internal state. */}
       {selectedPark && (
-        <View style={styles.sheetWrap} pointerEvents="box-none">
+        // iPad: a floating card inset at the top and bottom, so its pull
+        // pill stays visible (Dan, Dec 5).
+        <View style={[styles.sheetWrap, sidePanel && styles.sheetWrapSide, sidePanel && { top: topInset + 10, bottom: MAP_PANEL_INSET }]} pointerEvents="box-none">
           <ParkProfileScreen
             key={selectedPark.park_code}
             {...parkSheetProps(selectedPark)}
             inSheet
+            sheetPosition={sheetPosition}
             onDismiss={() => setSelectedPark(null)}
           />
         </View>
       )}
+      </View>
 
       {mapDetailsOpen && (
         <MapDetailsSheet
@@ -1429,6 +1642,12 @@ const styles = StyleSheet.create({
     top: 0, left: 0, right: 0, bottom: 0,
     zIndex: 50,
   },
+  // iPad: a column on the left instead of the full width.
+  sheetWrapSide: {
+    right: undefined,
+    left: MAP_PANEL_INSET,
+    width: MAP_PANEL_W,
+  },
 
   // Search bar
   searchBarWrap: {
@@ -1438,6 +1657,28 @@ const styles = StyleSheet.create({
     zIndex: 40,
     elevation: 10,
   },
+  statusPillsWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 39,
+    elevation: 9,
+  },
+  // Sized to its pills (not the full width).
+  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', marginHorizontal: 14, gap: 5 },
+  statusPillsNarrow: { marginHorizontal: 12, gap: 4 },
+  statusPill: {
+    height: PILL_H,
+    borderRadius: PILL_H / 2,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  statusPillNarrow: { paddingHorizontal: 8, gap: 4 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusCount: { fontSize: 13, fontWeight: '800', color: C.ink, fontVariant: ['tabular-nums'] },
+  statusLabel: { fontSize: 13, fontWeight: '600', color: C.inkSoft, marginLeft: -1 },
   // No `right` — shrink-wraps the pill, so the rest of that strip of map
   // stays pannable.
   parkTypeMenuWrap: {
@@ -1457,17 +1698,22 @@ const styles = StyleSheet.create({
     backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
     borderWidth: 0.5,
     borderColor: C.hairline,
-    // Overshoots on purpose — a value past half the bar's own height just
-    // clamps to a full pill (iOS 26's rounded search bar look) regardless
-    // of how tall paddingVertical ends up making it.
-    borderRadius: 999,
+    // A full pill (iOS 26's rounded search bar). A fixed height so the glass
+    // can be given the same radius (it ignores its parent's clipping).
+    height: SEARCH_H,
+    borderRadius: SEARCH_H / 2,
     paddingHorizontal: 14,
-    paddingVertical: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 4,
+  },
+  searchBarGlass: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    overflow: 'hidden',
+    shadowOpacity: 0,
   },
   searchInput: {
     flex: 1,
@@ -1513,11 +1759,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchRowAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-  },
   searchRowTitle: {
     fontSize: 13.5,
     fontWeight: '600',
@@ -1552,7 +1793,7 @@ const styles = StyleSheet.create({
     right: 14,
     zIndex: 31,
     flexDirection: 'column',
-    gap: 4,
+    gap: 8,
   },
   mapControlsLeft: {
     position: 'absolute',
@@ -1563,19 +1804,19 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
-    borderWidth: 0.5,
-    borderColor: C.hairline,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   zoomGroup: {
     width: 44,
     borderRadius: 22,
-    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
-    borderWidth: 0.5,
-    borderColor: C.hairline,
     overflow: 'hidden',
+  },
+  // Without Liquid Glass (older iOS, Expo Go): the old translucent fill.
+  controlFallback: {
+    borderRadius: 22,
+    backgroundColor: dyn('rgba(255,251,241,0.93)', 'rgba(32,29,23,0.93)'),
   },
   zoomBtn: {
     width: 44,

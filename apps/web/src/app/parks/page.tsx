@@ -3,12 +3,17 @@
 import { useEffect, useState, useMemo, Suspense } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import Image from "next/image";
-import { Search, X, Check, Bookmark, Plus, ChevronDown } from "lucide-react";
+import { Search, X, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { ExploreHeader, SixtyFourCard } from "@/components/explore/ExploreTop";
+import { ExploreSections, SectionTitle } from "@/components/explore/ExploreSections";
+import { ExploreRail } from "@/components/explore/ExploreRail";
+import { FillPassport } from "@/components/explore/FillPassport";
+import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
+import { ParkCard, CardSkeleton } from "@/components/ParkCard";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
-import { PublicFooter, FIXED_BANNER_CLEARANCE } from "@/components/public/PublicFooter";
+import { PublicFooter } from "@/components/public/PublicFooter";
+import { SignUpBanner } from "@/components/public/SignUpBanner";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -44,47 +49,12 @@ function milesFrom(from: { lat: number; lng: number }, p: Park): number {
   return 3958.8 * 2 * Math.asin(Math.sqrt(a));
 }
 
-const STATE_NAMES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
-  CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
-  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
-  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
-  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri",
-  MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
-  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio",
-  OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
-  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont",
-  VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
-  DC: "Washington D.C.", AS: "American Samoa", GU: "Guam", MP: "Northern Mariana Islands",
-  PR: "Puerto Rico", VI: "U.S. Virgin Islands",
-};
-
-const GRADIENTS = [
-  ["#1F3D2E", "#2F7A4A", "#C56B3D"],
-  ["#2D4F66", "#1F3D2E", "#D89A3A"],
-  ["#7B3A1F", "#C56B3D", "#1F3D2E"],
-  ["#3A2E5C", "#6E97A3", "#D89A3A"],
-  ["#2F7A4A", "#1F3D2E", "#2D4F66"],
-];
-
-function parkGradient(code: string) {
-  const idx = code.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % GRADIENTS.length;
-  const [a, b, c] = GRADIENTS[idx];
-  return `linear-gradient(160deg, ${a} 0%, ${b} 55%, ${c} 130%)`;
-}
-
 function parkStatus(code: string, visits: Visit[]): "visited" | "bucketList" | "notVisited" {
   const parkVisits = visits.filter((v) => v.park_code === code);
   if (parkVisits.some((v) => !v.is_bucket_list && v.visited_date)) return "visited";
   if (parkVisits.some((v) => v.is_bucket_list)) return "bucketList";
   return "notVisited";
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  visited: "Visited",
-  bucketList: "Bucket list",
-  notVisited: "Not visited",
-};
 
 
 // ── Regions ───────────────────────────────────────────────────────────────────
@@ -103,154 +73,6 @@ const REGIONS: { label: string; states: string[] }[] = [
 ];
 
 // ── Skeleton ──────────────────────────────────────────────────────────────────
-
-function topoPattern(color: string, opacity: number): string {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'><g fill='none' stroke='${color}' stroke-opacity='${opacity}' stroke-width='1'><path d='M-20 60 Q 60 30 130 60 T 280 60 T 440 60'/><path d='M-20 110 Q 60 80 130 110 T 280 110 T 440 110'/><path d='M-20 160 Q 60 130 130 160 T 280 160 T 440 160'/><path d='M-20 210 Q 60 180 130 210 T 280 210 T 440 210'/><path d='M-20 260 Q 60 230 130 260 T 280 260 T 440 260'/><path d='M-20 310 Q 60 280 130 310 T 280 310 T 440 310'/><path d='M-20 360 Q 60 330 130 360 T 280 360 T 440 360'/><path d='M-20 410 Q 60 380 130 410 T 280 410 T 440 410'/></g></svg>`;
-  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
-}
-
-const SKELETON_GRADIENTS = [
-  ["#1F3D2E", "#2F7A4A"],
-  ["#2D4F66", "#1F3D2E"],
-  ["#7B3A1F", "#C56B3D"],
-  ["#3A2E5C", "#6E97A3"],
-  ["#2F7A4A", "#2D4F66"],
-  ["#1F3D2E", "#3A2E5C"],
-];
-
-function CardSkeleton({ index }: { index: number }) {
-  const [a, b] = SKELETON_GRADIENTS[index % SKELETON_GRADIENTS.length];
-  const gradient = `linear-gradient(160deg, ${a} 0%, ${b} 100%)`;
-  return (
-    <div
-      style={{
-        background: "var(--surface)",
-        border: "0.5px solid var(--hairline)",
-        borderRadius: 14,
-        overflow: "hidden",
-        animation: "pqSkeleton 1.6s ease-in-out infinite",
-        animationDelay: `${(index % 6) * 0.08}s`,
-      }}
-    >
-      <style>{`@keyframes pqSkeleton { 0%,100%{opacity:1} 50%{opacity:0.5} }`}</style>
-      <div style={{ height: 120, background: gradient, backgroundImage: topoPattern("#ffffff", 0.10) }} />
-      <div style={{ padding: "12px 14px 14px", display: "flex", flexDirection: "column", gap: 7 }}>
-        <div style={{ width: 48, height: 9, borderRadius: 4, background: "var(--surface-alt)" }} />
-        <div style={{ width: "80%", height: 14, borderRadius: 5, background: "var(--surface-alt)" }} />
-        <div style={{ width: "100%", height: 11, borderRadius: 4, background: "var(--surface-alt)" }} />
-        <div style={{ width: "65%", height: 11, borderRadius: 4, background: "var(--surface-alt)" }} />
-      </div>
-    </div>
-  );
-}
-
-// ── ParkCard ──────────────────────────────────────────────────────────────────
-
-function ParkCard({ park, status, showStatus = true }: { park: Park; status: "visited" | "bucketList" | "notVisited"; showStatus?: boolean }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const gradient = parkGradient(park.park_code);
-  const stateAbbr = park.states.split(",")[0]?.trim() ?? park.states;
-  const state = STATE_NAMES[stateAbbr] ?? stateAbbr;
-
-  return (
-    <Link href={`/parks/${park.park_code}`} style={{ textDecoration: "none", display: "block" }}>
-      <div
-        style={{
-          background: "var(--surface)",
-          border: park.is_national_park ? "1.5px solid var(--primary)" : "0.5px solid var(--hairline)",
-          borderRadius: 14,
-          overflow: "hidden",
-          cursor: "pointer",
-          transition: "box-shadow 0.18s ease",
-        }}
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLDivElement).style.boxShadow = "0 0 0 2px #2F7A4A, 0 4px 20px rgba(47,122,74,0.18)";
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLDivElement).style.boxShadow = "none";
-        }}
-      >
-        {/* Cover image / color band */}
-        <div style={{ height: 120, position: "relative", background: gradient, overflow: "hidden" }}>
-          {park.image_url && !imgFailed && (
-            <Image
-              src={park.image_url}
-              alt={park.name}
-              fill
-              sizes="320px"
-              style={{ objectFit: "cover" }}
-              onError={() => setImgFailed(true)}
-            />
-          )}
-          {/* Gradient overlay so badge stays readable over photos */}
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 50%)" }} />
-          {showStatus && (
-            <div
-              style={{
-                position: "absolute",
-                top: 10,
-                left: 10,
-                background:
-                  status === "visited"    ? "#2F7A4A" :
-                  status === "bucketList" ? "#C48A20" :
-                  "rgba(30,30,30,0.52)",
-                backdropFilter: status === "notVisited" ? "blur(6px)" : undefined,
-                borderRadius: 100,
-                padding: "4px 10px",
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              {status === "visited"    && <Check    size={10} strokeWidth={2.8} color="#fff" />}
-              {status === "bucketList" && <Bookmark size={10} strokeWidth={2.5} color="#fff" />}
-              {status === "notVisited" && <Plus     size={10} strokeWidth={2.8} color="#fff" />}
-              <span style={{ fontSize: 10, fontWeight: 700, color: "#fff", letterSpacing: "0.3px" }}>
-                {STATUS_LABEL[status]}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Info */}
-        <div style={{ padding: "12px 14px 14px" }}>
-          <div
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 9,
-              fontWeight: 700,
-              color: "var(--ink-mute)",
-              letterSpacing: "1px",
-              textTransform: "uppercase",
-              marginBottom: 4,
-            }}
-          >
-            {state}
-          </div>
-          <div style={{ fontWeight: 800, fontSize: 14, color: "var(--ink)", lineHeight: 1.2, letterSpacing: -0.2 }}>
-            {park.name}
-          </div>
-          {park.description && (
-            <div
-              style={{
-                fontSize: 11.5,
-                color: "var(--ink-mute)",
-                marginTop: 6,
-                lineHeight: 1.5,
-                display: "-webkit-box",
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: "vertical",
-                overflow: "hidden",
-              }}
-            >
-              {park.description}
-            </div>
-          )}
-        </div>
-      </div>
-    </Link>
-  );
-}
 
 // ── FilterSidebar ─────────────────────────────────────────────────────────────
 
@@ -322,14 +144,12 @@ function FilterSidebar({
     gap: 8,
   });
 
+  // Sentence case (v2.1 redesign).
   const sectionLabel: React.CSSProperties = {
     padding: "4px 10px 6px",
-    fontFamily: "var(--font-mono)",
-    fontSize: 8.5,
-    letterSpacing: "1.2px",
+    fontSize: 13,
     color: "var(--ink-mute)",
-    textTransform: "uppercase",
-    fontWeight: 700,
+    fontWeight: 600,
   };
 
   const hasActiveFilters = statusFilter !== "all" || stateFilter !== "all" || activityFilters.length > 0 || topicFilters.length > 0;
@@ -346,7 +166,7 @@ function FilterSidebar({
       }}
     >
       <div style={{ padding: "0 16px 10px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: "1.6px", color: "var(--ink-mute)", textTransform: "uppercase", fontWeight: 600 }}>
+        <span style={{ fontSize: 16, color: "var(--ink)", fontWeight: 800 }}>
           Filters
         </span>
         <button
@@ -662,8 +482,8 @@ function ParksPageContent() {
   const parkGrid = (
     <>
       {hasFilter && (
-        <div style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--ink-mute)", letterSpacing: "1px", marginBottom: 14, fontWeight: 600 }}>
-          {filtered.length} RESULT{filtered.length !== 1 ? "S" : ""}
+        <div style={{ fontSize: 14, color: "var(--ink-mute)", marginBottom: 14, fontWeight: 600 }}>
+          {filtered.length} {filtered.length === 1 ? "result" : "results"}
         </div>
       )}
       {loading ? (
@@ -697,21 +517,98 @@ function ParksPageContent() {
     </>
   );
 
+  // For the v2.1 Explore (signed in).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const statusCounts = useMemo(() => {
+    const c = { visited: 0, bucketList: 0, notVisited: 0 };
+    parks.forEach((p) => { c[parkStatus(p.park_code, visits)]++; });
+    return c;
+  }, [parks, visits]);
+  const rankByUse = (m: Record<string, string[]>, limit: number) => {
+    const freq: Record<string, number> = {};
+    parks.forEach((p) => (m[p.park_code] ?? []).forEach((x) => { freq[x] = (freq[x] ?? 0) + 1; }));
+    return Object.entries(freq).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n]) => n).slice(0, limit);
+  };
+  const topActivities = useMemo(() => rankByUse(activitiesMap, 40), [parks, activitiesMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const topTopics = useMemo(() => rankByUse(topicsMap, 60), [parks, topicsMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each park's NPS activities and topics, lowercase, for Picked for you's newer interests.
+  const parkTags = useMemo(() => {
+    if (filtersLoading) return null;
+    const m = new Map<string, Set<string>>();
+    for (const src of [activitiesMap, topicsMap]) {
+      for (const [code, names] of Object.entries(src)) {
+        const set = m.get(code) ?? new Set<string>();
+        names.forEach((n) => set.add(n.toLowerCase()));
+        m.set(code, set);
+      }
+    }
+    return m;
+  }, [activitiesMap, topicsMap, filtersLoading]);
+
+  const filterCount = (statusFilter !== "all" ? 1 : 0) + (stateFilter !== "all" ? 1 : 0)
+    + activityFilters.length + topicFilters.length;
+  const filtersButton = (
+    <button
+      onClick={() => setFiltersOpen(true)}
+      style={{
+        height: 38, padding: "0 14px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit",
+        display: "flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 600,
+        background: filterCount ? "var(--primary)" : "var(--surface)",
+        color: filterCount ? "#FFFBF1" : "var(--ink-soft)",
+        border: `0.5px solid ${filterCount ? "var(--primary)" : "var(--hairline)"}`,
+      }}
+    >
+      <SlidersHorizontal size={15} strokeWidth={2} />
+      Filters
+      {filterCount > 0 && (
+        <span style={{ minWidth: 18, height: 18, borderRadius: 9, background: "#FFFBF1", color: "var(--primary)", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>
+          {filterCount}
+        </span>
+      )}
+    </button>
+  );
+  const filtersDialog = (statuses: React.ComponentProps<typeof ParkFiltersDialog>["statuses"]) => (
+    <ParkFiltersDialog
+      open={filtersOpen}
+      onOpenChange={setFiltersOpen}
+      statuses={statuses}
+      status={statusFilter}
+      onStatus={(k) => setStatusFilter(k as StatusFilter)}
+      regions={REGIONS.map(r => r.label)}
+      region={stateFilter}
+      onRegion={setStateFilter}
+      activities={topActivities}
+      pickedActivities={activityFilters}
+      onToggleActivity={toggleActivity}
+      topics={topTopics}
+      pickedTopics={topicFilters}
+      onToggleTopic={toggleTopic}
+      listsLoading={filtersLoading}
+      hasFilter={filterCount > 0}
+      onReset={() => { setStatusFilter("all"); setStateFilter("all"); setActivityFilters([]); setTopicFilters([]); }}
+    />
+  );
+
   // Public layout for unauthenticated users
   if (isLoaded && !isSignedIn) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <div style={{ minHeight: "100dvh", background: "var(--bg)" }}>
         <PublicNav active="parks" redirectTo="/parks" />
 
-        <div style={{ display: "flex", height: `calc(100vh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
-          <FilterSidebar {...filterSidebarProps} isPublic />
+        <div style={{ display: "flex", height: `calc(100dvh - ${PUBLIC_NAV_HEIGHT}px)`, overflow: "hidden" }}>
+          {/* Phones open the filters from a button instead (v2.1 redesign, session 51). */}
+          <div className="hidden md:flex" style={{ flexShrink: 0 }}>
+            <FilterSidebar {...filterSidebarProps} isPublic />
+          </div>
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-            <div style={{ padding: "28px 32px", paddingBottom: 48 }}>
-              {/* Header */}
+            <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48 }}>
+              {/* Header: no personal status anywhere when signed out (v2.1 redesign, session 39). */}
               <div style={{ marginBottom: 20 }}>
-                <div style={{ fontWeight: 900, fontSize: 30, color: "var(--ink)", letterSpacing: -0.8 }}>
-                  Explore the Parks
+                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
+                <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 2px" }}>Parks</h1>
+                <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
+                  {parks.filter(p => p.is_national_park).length || 64} National Parks · {parks.length ? `${Math.floor(parks.length / 100) * 100}+` : "300+"} Park Areas
                 </div>
               </div>
 
@@ -731,121 +628,92 @@ function ParksPageContent() {
                     </button>
                   )}
                 </div>
+                <div className="md:hidden">{filtersButton}</div>
                 {sortSelect}
               </div>
 
               {parkGrid}
             </div>
-            <PublicFooter bottomClearance={FIXED_BANNER_CLEARANCE} />
+            <SignUpBanner title="Track your national park adventures" sub="Log visits, earn badges, and see which parks your friends have been to." />
+            <PublicFooter />
           </div>
         </div>
 
-        {/* Sticky sign-up banner */}
-        <div style={{
-          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-          background: "var(--primary)", padding: "16px 24px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16,
-        }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: "#FFFBF1" }}>
-              Track your national park adventures
-            </div>
-            <div style={{ fontSize: 12.5, color: "rgba(255,251,241,0.75)", marginTop: 2 }}>
-              Log visits, earn badges, and connect with friends who love the outdoors.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-            <Link href="/sign-in?redirect=/parks" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "rgba(255,251,241,0.15)", border: "1px solid rgba(255,251,241,0.35)",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600,
-                color: "#FFFBF1", cursor: "pointer",
-              }}>Sign in</button>
-            </Link>
-            <Link href="/sign-up" style={{ textDecoration: "none" }}>
-              <button style={{
-                background: "#FFFBF1", border: "none",
-                borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 700,
-                color: "var(--primary)", cursor: "pointer",
-              }}>Create free account</button>
-            </Link>
-          </div>
-        </div>
+        {filtersDialog([])}
       </div>
     );
   }
 
-  // Authenticated layout
+  // Authenticated layout: the v2.1 redesign's Explore (session 33). The date and
+  // greeting, the Sixty-Four card, the interests check-in, Picked for you and
+  // the collections, with Great in {month}, recent trips and trending in the
+  // right rail; then All parks with search, Filters (a dialog like the app's
+  // sheet) and sort.
   return (
-    <DesktopShell fullbleed>
-      <div style={{ display: "flex", height: "100%", overflow: "hidden" }}>
+    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} loaded={!loading} />} railBorder={false}>
+      <div style={{ padding: "28px 32px 40px", maxWidth: 1040 }}>
+        <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
+        <SixtyFourCard parks={parks} visits={visits} loaded={!loading} />
+        <ExploreSections parks={parks} visits={visits} tags={parkTags} loaded={!loading} />
+        <FillPassport visits={visits} loaded={!loading} />
 
-        <FilterSidebar {...filterSidebarProps} />
-
-        <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-          <div style={{ padding: "28px 32px" }}>
-
-            {/* Header */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-                <div style={{ fontWeight: 900, fontSize: 30, color: "var(--ink)", letterSpacing: -0.8 }}>
-                  Explore the Parks
-                </div>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-mute)", fontWeight: 600 }}>
-                  {visitedCount} / {parks.length} visited
-                </div>
-              </div>
-            </div>
-
-            {/* Search bar + sort */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-              <div
+        <div id="all-parks" style={{ marginTop: 34, scrollMarginTop: 20 }}>
+          <SectionTitle>All parks</SectionTitle>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 16px" }}>
+            <div
+              style={{
+                flex: 1, minWidth: 0, height: 38, boxSizing: "border-box",
+                display: "flex", alignItems: "center", gap: 10,
+                background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12,
+                padding: "0 14px",
+              }}
+            >
+              <Search size={15} style={{ color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2} />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search parks"
                 style={{
-                  flex: 1, minWidth: 0, height: 36, boxSizing: "border-box",
-                  display: "flex", alignItems: "center", gap: 10,
-                  background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12,
-                  padding: "0 14px",
+                  flex: 1, minWidth: 0, border: 0, outline: "none",
+                  background: "transparent", fontSize: 14.5,
+                  color: "var(--ink)", fontFamily: "var(--font-sans)",
                 }}
-              >
-                <Search size={15} style={{ color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search parks…"
-                  style={{
-                    flex: 1, minWidth: 0, border: 0, outline: "none",
-                    background: "transparent", fontSize: 14, fontWeight: 500,
-                    color: "var(--ink)", fontFamily: "var(--font-sans)",
-                  }}
-                />
-                {query && (
-                  <button onClick={() => setQuery("")} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-mute)", display: "flex", padding: 0 }}>
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-              {sortSelect}
+              />
+              {query && (
+                <button onClick={() => setQuery("")} aria-label="Clear search" style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-mute)", display: "flex", padding: 0 }}>
+                  <X size={14} />
+                </button>
+              )}
             </div>
-
-            {parkGrid}
-
-            {/* Data attribution */}
-            <div style={{ padding: "20px 0 8px", borderTop: "0.5px solid var(--hairline)", marginTop: 28 }}>
-              <p style={{ fontSize: 11, color: "var(--ink-mute)", lineHeight: 1.6, margin: 0 }}>
-                Park information is sourced directly from the{" "}
-                <a href="https://www.nps.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                  National Park Service (NPS)
-                </a>
-                . Weather forecasts are provided by the{" "}
-                <a href="https://www.weather.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
-                  National Weather Service (NWS)
-                </a>
-                . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.
-              </p>
-            </div>
+            {filtersButton}
+            {sortSelect}
           </div>
+
+          {parkGrid}
+        </div>
+
+        {/* Data attribution */}
+        <div style={{ padding: "20px 0 8px", borderTop: "0.5px solid var(--hairline)", marginTop: 28 }}>
+          <p style={{ fontSize: 12, color: "var(--ink-mute)", lineHeight: 1.6, margin: 0 }}>
+            Park information is sourced directly from the{" "}
+            <a href="https://www.nps.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              National Park Service (NPS)
+            </a>
+            . Weather forecasts are provided by the{" "}
+            <a href="https://www.weather.gov" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              National Weather Service (NWS)
+            </a>
+            . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.
+          </p>
         </div>
       </div>
+
+      {filtersDialog([
+        { key: "all", label: "All parks", count: parks.length },
+        { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
+        { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
+        { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
+      ])}
     </DesktopShell>
   );
 }

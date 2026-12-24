@@ -3,7 +3,7 @@ import { isPostNumber, isPostShareId } from '@parkquest/types';
 import { posts } from '@/lib/db/schema';
 
 // Whether apps share random links. App version 2.0.5 can't open them, so keep
-// this off until most people have 3.0.0. Changing it doesn't need an app update.
+// this off until most people have 2.1.0. Changing it doesn't need an app update.
 const SHARE_RANDOM_LINKS: boolean = false;
 
 const MAX_INTEGER = 2_147_483_647;

@@ -1,210 +1,119 @@
-import { sql } from 'drizzle-orm';
-import Link from 'next/link';
-import { ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
-import { db } from '@/lib/db';
-import { Card } from '@/components/ui/card';
+import { redirect } from 'next/navigation';
+import { Download } from 'lucide-react';
+import { requireAdmin } from '@/lib/admin';
+import { parseAdminRange } from '@/lib/adminRange';
+import { ACTIVITY_FILTERS, getActivity } from '@/lib/adminActivity';
+import { ActivityDays } from '@/components/admin/ActivityRows';
+import {
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, fmt, rangeSince } from '@/components/admin/kit';
+import { Columns } from '@/components/admin/DashboardCharts';
 import { Pagination } from '../Pagination';
+import { LiveToggle } from './LiveToggle';
 
-const PAGE_SIZE = 40;
+// v2.1 redesign admin Activity (session 42): the god view. Everything anyone
+// did, newest first, grouped by day (see components/admin/ActivityRows.tsx
+// for how a person's burst folds into one row).
 
-type ActivityRow = {
-  type: string;
-  created_at: string;
-  detail: string;
-  actor_username: string | null;
-  actor_display_name: string | null;
-  target_username: string | null;
-  target_display_name: string | null;
-  park_name: string | null;
-  badge_name: string | null;
-  badge_emoji: string | null;
-};
+export const dynamic = 'force-dynamic';
 
-const TYPE_LABEL: Record<string, string> = {
-  visit: 'Visit',
-  post: 'Post',
-  like: 'Like',
-  comment: 'Comment',
-  badge_earned: 'Badge',
-  notification: 'Notification',
-  friendship: 'Friendship',
-  report: 'Report',
-};
+const PAGE_SIZE = 150;
 
-function actorLabel(username: string | null, displayName: string | null) {
-  return username ? `@${username}` : displayName ?? 'Unknown user';
-}
+const TILES: { key: string; label: string }[] = [
+  { key: 'all', label: 'Events' },
+  { key: 'visits', label: 'Visits' },
+  { key: 'posts', label: 'Posts' },
+  { key: 'likes', label: 'Likes' },
+  { key: 'comments', label: 'Comments' },
+  { key: 'joined', label: 'New members' },
+];
 
-const SORT_COLUMNS = ['type', 'actor', 'park', 'when'] as const;
-type SortColumn = (typeof SORT_COLUMNS)[number];
-const DEFAULT_SORT: SortColumn = 'when';
+export default async function AdminActivityPage({ searchParams }: { searchParams: Promise<{ range?: string; type?: string; page?: string }> }) {
+  if (!(await requireAdmin())) redirect('/');
+  const sp = await searchParams;
+  const range = parseAdminRange(sp.range);
+  const type = ACTIVITY_FILTERS.some(f => f.key === sp.type) ? sp.type! : 'all';
+  const page = Math.max(1, Number(sp.page) || 1);
+  const a = await getActivity(range, type, page, PAGE_SIZE);
+  const b = a.bounds;
+  const qs = (t: string) => `?range=${range}${t === 'all' ? '' : `&type=${t}`}`;
+  const filterLabel = ACTIVITY_FILTERS.find(f => f.key === type)!.label;
 
-function isSortColumn(v: string | undefined): v is SortColumn {
-  return !!v && (SORT_COLUMNS as readonly string[]).includes(v);
-}
-
-const SORT_EXPR: Record<SortColumn, ReturnType<typeof sql>> = {
-  type: sql`e.type`,
-  actor: sql`COALESCE(au.username, au.display_name, '')`,
-  park: sql`COALESCE(p.name, '')`,
-  when: sql`e.created_at`,
-};
-
-function SortHeader({
-  col, label, sort, dir,
-}: { col: SortColumn; label: string; sort: SortColumn; dir: 'asc' | 'desc' }) {
-  const active = sort === col;
-  // Clicking an already-active column flips direction; switching columns
-  // starts descending (matches "most recent / most of" as the useful default).
-  const nextDir = active && dir === 'desc' ? 'asc' : 'desc';
-  const Icon = active ? (dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-  return (
-    <th className="px-4 py-3">
-      <Link
-        href={`/admin/activity?sort=${col}&dir=${nextDir}&page=1`}
-        scroll={false}
-        className={`flex items-center gap-1 hover:text-ink ${active ? 'text-ink' : ''}`}
-      >
-        {label} <Icon size={12} />
-      </Link>
-    </th>
-  );
-}
-
-export default async function AdminActivityPage({
-  searchParams,
-}: { searchParams: Promise<{ page?: string; sort?: string; dir?: string }> }) {
-  const params = await searchParams;
-  const page = Math.max(1, Number(params.page) || 1);
-  const offset = (page - 1) * PAGE_SIZE;
-  const sort: SortColumn = isSortColumn(params.sort) ? params.sort : DEFAULT_SORT;
-  const dir: 'asc' | 'desc' = params.dir === 'asc' ? 'asc' : 'desc';
-  const dirSql = dir === 'asc' ? sql`ASC` : sql`DESC`;
-  const orderExpr = SORT_EXPR[sort];
-
-  // Every mutating action (visit, post, like, comment, badge earned,
-  // notification, friend request, report) has its own table with no shared
-  // audit log — union them into one timeline ordered by created_at, rather
-  // than adding a new audit table just for this view.
-  const result = await db.execute(sql`
-    WITH events AS (
-      SELECT 'visit' AS type, v.created_at AS created_at, v.clerk_user_id AS actor_id,
-        NULL::varchar AS target_id, v.park_code AS park_code, NULL::varchar AS badge_id,
-        CASE WHEN v.is_bucket_list THEN 'added park to bucket list' ELSE 'logged a visit' END AS detail
-      FROM visits v
-
-      UNION ALL
-      SELECT 'post', po.created_at, po.clerk_user_id, NULL, po.park_code, NULL,
-        CASE
-          WHEN po.badge_id IS NOT NULL THEN 'shared a badge post'
-          WHEN po.quoted_post_id IS NOT NULL THEN 'reposted a post'
-          WHEN po.caption IS NOT NULL AND po.caption <> '' THEN 'posted: "' || LEFT(po.caption, 60) || '"'
-          ELSE 'created a post'
-        END
-      FROM posts po
-
-      UNION ALL
-      SELECT 'like', l.created_at, l.user_id, po.clerk_user_id, po.park_code, NULL, 'liked a post'
-      FROM likes l JOIN posts po ON l.post_id = po.id
-
-      UNION ALL
-      SELECT 'comment', c.created_at, c.user_id, po.clerk_user_id, po.park_code, NULL,
-        'commented: "' || LEFT(c.content, 60) || '"'
-      FROM comments c JOIN posts po ON c.post_id = po.id
-
-      UNION ALL
-      SELECT 'badge_earned', ub.earned_at, ub.clerk_user_id, NULL, NULL, ub.badge_id, 'earned a badge'
-      FROM user_badges ub
-
-      UNION ALL
-      SELECT 'notification', n.created_at, n.actor_id, n.recipient_id, n.park_code, NULL,
-        n.type || COALESCE(' — ' || (n.metadata->>'message'), '')
-      FROM notifications n
-
-      UNION ALL
-      SELECT 'friendship', f.created_at, f.requester_id, f.recipient_id, NULL, NULL,
-        'friend request ' || f.status
-      FROM friendships f
-
-      UNION ALL
-      SELECT 'report', r.created_at, r.reporter_id, NULL, NULL, NULL,
-        'reported ' || r.target_type || ' (' || r.reason || ') — ' || r.status
-      FROM reports r
-    )
-    SELECT
-      e.type AS type, e.created_at AS created_at, e.detail AS detail,
-      au.username AS actor_username, au.display_name AS actor_display_name,
-      tu.username AS target_username, tu.display_name AS target_display_name,
-      p.name AS park_name, cb.name AS badge_name, cb.emoji AS badge_emoji
-    FROM events e
-    LEFT JOIN user_profiles au ON au.clerk_user_id = e.actor_id
-    LEFT JOIN user_profiles tu ON tu.clerk_user_id = e.target_id
-    LEFT JOIN parks p ON p.park_code = e.park_code
-    LEFT JOIN custom_badges cb ON cb.badge_id = e.badge_id
-    ORDER BY ${orderExpr} ${dirSql}, e.created_at DESC
-    LIMIT ${PAGE_SIZE + 1} OFFSET ${offset}
-  `);
-
-  const rows = result.rows as unknown as ActivityRow[];
-  const hasMore = rows.length > PAGE_SIZE;
-  const items = rows.slice(0, PAGE_SIZE);
+  const total = a.series.reduce((s, p) => s + p.count, 0);
+  const perDay = new Map(b.unit === 'day' ? a.series.map(p => [p.bucket, p.count]) : []);
+  const perUnit = a.series.length ? total / a.series.length : 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">Activity</h1>
-        <p className="mt-1 text-sm text-ink-mute">
-          Every visit, post, like, comment, badge earned, notification, friend request, and report — most recent first.
-        </p>
-      </div>
-
-      <Card className="border-hairline p-0 shadow-[var(--shadow-card)]">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-hairline text-left text-xs font-bold uppercase tracking-wide text-ink-mute">
-              <SortHeader col="type" label="Type" sort={sort} dir={dir} />
-              <SortHeader col="actor" label="Actor" sort={sort} dir={dir} />
-              <th className="px-4 py-3">Detail</th>
-              <SortHeader col="park" label="Park" sort={sort} dir={dir} />
-              <SortHeader col="when" label="When" sort={sort} dir={dir} />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((r, i) => (
-              <tr key={i} className="border-b border-hairline-soft last:border-0">
-                <td className="px-4 py-3">
-                  <span className="rounded-full bg-surface-alt px-2 py-0.5 text-xs font-semibold text-ink-soft">
-                    {TYPE_LABEL[r.type] ?? r.type}
-                  </span>
-                </td>
-                <td className="px-4 py-3 font-semibold text-ink">
-                  {actorLabel(r.actor_username, r.actor_display_name)}
-                </td>
-                <td className="px-4 py-3 text-ink-soft">
-                  {r.badge_name ? `${r.badge_emoji ?? ''} ${r.detail} — ${r.badge_name}` : r.detail}
-                  {r.type === 'friendship' || r.type === 'notification'
-                    ? ` → ${actorLabel(r.target_username, r.target_display_name)}`
-                    : ''}
-                </td>
-                <td className="px-4 py-3 text-ink-soft">{r.park_name ?? '—'}</td>
-                <td className="px-4 py-3 text-ink-soft">
-                  {r.created_at ? new Date(r.created_at).toLocaleString() : '—'}
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-8 text-center text-ink-mute">No activity found.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </Card>
-
-      <Pagination
-        page={page}
-        hasMore={hasMore}
-        basePath="/admin/activity"
-        extraParams={`&sort=${sort}&dir=${dir}`}
+    <>
+      <AdminPageHeader
+        title="Activity"
+        subtitle={<>Everything anyone did, newest first. Times are Eastern.</>}
+        actions={
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+            {page === 1 && <LiveToggle />}
+            <a
+              href={`/api/admin/activity/export${qs(type)}`}
+              download
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 10, border: '0.5px solid var(--hairline)', background: 'var(--surface)', color: 'var(--ink-soft)', fontSize: 13.5, fontWeight: 600, textDecoration: 'none' }}
+            >
+              <Download style={{ width: 15, height: 15 }} strokeWidth={2} /> Export CSV
+            </a>
+            <RangeControl value={range} basePath="/admin/activity" query={type === 'all' ? '' : `&type=${type}`} />
+          </div>
+        }
       />
-    </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <StatStrip>
+          {TILES.map(t => (
+            <StatTile
+              key={t.key}
+              label={t.label}
+              value={fmt(a.counts[t.key] ?? 0)}
+              href={`/admin/activity${qs(t.key)}`}
+              compare={<Comparison cur={a.counts[t.key] ?? 0} prev={a.prevCounts?.[t.key] ?? null} priorLabel={b.priorLabel} fallback={rangeSince(b)} />}
+            />
+          ))}
+        </StatStrip>
+
+        {a.hours ? (
+          <Panel title={`${type === 'all' ? 'Events' : filterLabel} per hour`}>
+            <Columns
+              points={a.hours.map(p => ({ bucket: String(p.hour), value: p.count }))}
+              unit="hour"
+              noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
+              idle={<>{fmt(total)} since midnight, Eastern</>}
+            />
+          </Panel>
+        ) : (
+          <Panel title={`${type === 'all' ? 'Events' : filterLabel} per ${b.unit}`}>
+            <Columns
+              points={a.series.map(p => ({ bucket: p.bucket, value: p.count }))}
+              unit={b.unit}
+              noun={type === 'all' ? 'events' : filterLabel.toLowerCase()}
+              average={b.unit === 'day' ? 7 : undefined}
+              idle={<>{fmt(total)} {b.during} · {perUnit >= 10 ? Math.round(perUnit) : perUnit >= 0.1 ? perUnit.toFixed(1) : 'under 0.1'} a {b.unit} on average</>}
+            />
+          </Panel>
+        )}
+
+        <Chips
+          label="Event type"
+          items={ACTIVITY_FILTERS.map(f => ({ key: f.key, label: f.label, count: a.counts[f.key] ?? 0, href: `/admin/activity${qs(f.key)}`, on: f.key === type }))}
+        />
+
+        <Panel>
+          {a.events.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing {b.during}.</p>
+          ) : (
+            <ActivityDays events={a.events} today={b.end} dayCounts={perDay} />
+          )}
+          {(page > 1 || a.hasMore) && (
+            <div style={{ marginTop: 14 }}>
+              <Pagination page={page} hasMore={a.hasMore} basePath="/admin/activity" extraParams={`&range=${range}${type === 'all' ? '' : `&type=${type}`}`} />
+            </div>
+          )}
+        </Panel>
+      </div>
+    </>
   );
 }

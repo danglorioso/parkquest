@@ -110,5 +110,5 @@ export function mergeDrafts(server: VisitDraftEntry[], cache: DraftCache): Cache
 /** The device's copy key for one account: `pq-visit-drafts:{userId}`. Drafts are never kept without an owner. */
 export const draftCacheKey = (userId: string) => `pq-visit-drafts:${userId}`;
 export const DRAFT_CACHE_PREFIX = 'pq-visit-drafts:';
-/** Before the v3 redesign, drafts were kept under these keys with no owner. */
+/** Before the v2.1 redesign, drafts were kept under these keys with no owner. */
 export const LEGACY_DRAFT_KEYS = { visit: 'pq-visit-drafts', past_trips: 'pq-past-trip-drafts' } as const;

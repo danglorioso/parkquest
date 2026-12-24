@@ -1,7 +1,7 @@
 import {
-  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Modal, PanResponder, Platform,
-  Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput,
-  TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
+  Pressable, ScrollView, StyleSheet, Text, TextInput,
+  Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,22 +20,29 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { fullStateName } from '@/lib/stateNames';
+import { statesLabel } from '@/lib/stateNames';
+import { ParkPickerSheet } from '@/components/ParkPicker';
 import { CompanionSearch, type CompanionUser } from '@/components/CompanionSearch';
 import { ActivityChips } from '@/components/ActivityChips';
 import { STATIC as C, dyn, useColors, useReassertThemeOnUnmount } from '@/lib/palette';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { MonthYearWheel } from '@/components/MonthYearWheel';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { showToast } from '@/lib/toast';
-import { loadRawDrafts, upsertRawDraft, deleteRawDraft, type SavedDraft as SharedSavedDraft } from '@/lib/drafts';
+import { getDrafts, saveDraft, deleteDraft as removeDraft, onDraftsChanged, syncDrafts, type VisitDraftData } from '@/lib/drafts';
 import { PostCard, type FeedPost } from '@/components/PostCard';
 import { parkColor } from '@/lib/parkColors';
 import { relTime } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
-import { fmtDuration, fmtElevationFt, fmtMiles } from '@/lib/hikeStats';
+import { fmtDuration } from '@/lib/hikeStats';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtDistance, fmtElevation } from '@parkquest/types';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
+import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { usePastTrips, type PastDate } from '@/components/PastTrips';
+import { badgeOutcome, showMoment } from '@/lib/moments';
+import { failedForNoSignal } from '@/lib/network';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -48,6 +55,12 @@ interface Draft {
   // false = only a month/year was entered (day is a placeholder, always 1)
   startDateExact: boolean;
   endDateExact:   boolean;
+  // Only the year is known (a past trip logged with a year). Older saved
+  // drafts don't have it.
+  startYearOnly?: boolean;
+  // Editing a visit that has no post yet (a stamp from onboarding or Add past
+  // trips): whether saving also shares it as a post. Left out otherwise.
+  shareAsPost?: boolean;
   title:     string;
   rating:    number;
   crowd:     number;
@@ -70,7 +83,10 @@ interface Draft {
   routePolyline:        string | null;
 }
 
-interface ParkInfo { park_code: string; name: string; states: string; image_url: string | null; }
+interface ParkInfo {
+  park_code: string; name: string; states: string; image_url: string | null;
+  is_national_park?: boolean; designation?: string | null;
+}
 
 interface VisitDetail {
   id: number;
@@ -79,6 +95,7 @@ interface VisitDetail {
   end_date: string | null;
   visited_date_exact: boolean | null;
   end_date_exact: boolean | null;
+  visited_date_precision?: 'day' | 'month' | 'year';
   rating: number | null;
   crowd: number | null;
   difficulty: number | null;
@@ -96,6 +113,7 @@ interface VisitDetail {
   duration_seconds: number | null;
   elevation_gain_meters: number | null;
   route_polyline: string | null;
+  post_id?: number | null;
   external_source: string | null;
   external_activity_id: string | null;
 }
@@ -118,9 +136,6 @@ const RETURN_OPTS   = [
   { id: 'yes',   label: 'Definitely',   color: C.visited, icon: 'heart-outline' as const,  iconFilled: 'heart' as const },
   { id: 'maybe', label: 'Maybe',        color: C.bucket,  icon: 'repeat-outline' as const, iconFilled: 'repeat' as const },
   { id: 'no',    label: 'Probably not', color: C.inkMute, icon: 'cloud-outline' as const,  iconFilled: 'cloud' as const },
-];
-const STEPS = [
-  'Where & when', 'Rating', 'Crowd', 'Difficulty', 'Weather', 'Would you return?', 'Photos', 'Journal', 'Share',
 ];
 const STAR_SIZE = 56;
 
@@ -145,29 +160,55 @@ function makeBlank(): Draft {
 
 // ── Draft persistence ─────────────────────────────────────────────────────────
 
-type SavedDraft = SharedSavedDraft<Draft>;
+// A draft as this screen lists it. Drafts belong to the signed-in account and
+// are kept on the server (lib/drafts.ts, design v2.1.1 §2.1.1.2), in a format the
+// web shares (VisitDraftData).
+interface SavedDraft {
+  id: string;
+  savedAt: string; // ISO
+  parkName?: string;
+  // Set when this draft was saved while editing an existing visit (e.g. a
+  // failed save mid-edit), so restoring it later updates that visit instead
+  // of creating a brand-new one.
+  editVisitId?: number;
+  editPostId?: number | null;
+  draft: Draft;
+}
 
 function draftHasContent(d: Draft): boolean {
   return !!(d.parkCode || d.title || d.notes || d.highlight ||
     d.activities.length || d.photos.length || d.rating || d.startDate);
 }
 
+function draftFromData(data: VisitDraftData): Draft {
+  return {
+    ...makeBlank(),
+    ...(data as Partial<Draft>),
+    startDate: data.startDate ? new Date(data.startDate) : null,
+    endDate:   data.endDate   ? new Date(data.endDate)   : null,
+    // Drafts saved before the exact-day feature shipped won't have these
+    // keys at all — undefined must default to true (exact), not be treated
+    // as false, or resuming an old draft silently reopens the date picker
+    // in month/year mode and drops the day.
+    startDateExact: data.startDateExact ?? true,
+    endDateExact:   data.endDateExact   ?? true,
+    // Drafts from the web have no names and pictures for companions: the
+    // resume fetches them (see resumeDraft).
+    companionObjs: (data.companionObjs as CompanionUser[] | undefined) ?? [],
+  };
+}
+
+// JSON turns the dates into ISO strings.
+const draftToData = (d: Draft): VisitDraftData => JSON.parse(JSON.stringify(d));
+
 async function loadDrafts(): Promise<SavedDraft[]> {
-  const parsed = await loadRawDrafts<Draft>();
-  // Rehydrate date objects
-  return parsed.map(sd => ({
-    ...sd,
-    draft: {
-      ...sd.draft,
-      startDate: sd.draft.startDate ? new Date(sd.draft.startDate as unknown as string) : null,
-      endDate:   sd.draft.endDate   ? new Date(sd.draft.endDate   as unknown as string) : null,
-      // Drafts saved before the exact-day feature shipped won't have these
-      // keys at all — undefined must default to true (exact), not be treated
-      // as false, or resuming an old draft silently reopens the date picker
-      // in month/year mode and drops the day.
-      startDateExact: sd.draft.startDateExact ?? true,
-      endDateExact:   sd.draft.endDateExact   ?? true,
-    },
+  return (await getDrafts('visit')).map(sd => ({
+    id: sd.id,
+    savedAt: sd.saved_at,
+    parkName: sd.park_name ?? undefined,
+    editVisitId: sd.edit_visit_id ?? undefined,
+    editPostId: sd.edit_post_id,
+    draft: draftFromData(sd.draft as VisitDraftData),
   }));
 }
 
@@ -175,11 +216,15 @@ async function upsertDraft(
   d: Draft, parkName: string | undefined, id: string,
   editVisitId?: number, editPostId?: number | null,
 ): Promise<void> {
-  await upsertRawDraft<Draft>({ id, savedAt: new Date().toISOString(), parkName, editVisitId, editPostId, draft: d });
+  await saveDraft({
+    id, kind: 'visit', park_name: parkName ?? null,
+    edit_visit_id: editVisitId ?? null, edit_post_id: editPostId ?? null,
+    draft: draftToData(d) as Record<string, unknown>,
+  });
 }
 
 async function deleteDraft(id: string): Promise<void> {
-  await deleteRawDraft(id);
+  await removeDraft(id);
 }
 
 function draftAge(iso: string): string {
@@ -289,7 +334,25 @@ function StarRating({ value, onChange, onDragChange }: {
           drift, so a wide starting margin is what actually stops a
           slightly-off-horizontal swipe from instead being grabbed by the
           sheet's own swipe-to-dismiss gesture. */}
-      <View style={{ paddingVertical: 28, paddingHorizontal: 20 }} {...panResponder.panHandlers}>
+      {/* Room to drag around the stars, mostly below them, so Your rating
+          sits close above (Dan, Dec 5). */}
+      {/* VoiceOver can't drag: it's an adjustable control there, a half star
+          per swipe up or down. A double tap does nothing, rather than landing
+          a touch in the middle of the stars. */}
+      <View
+        style={{ paddingTop: 4, paddingBottom: 24, paddingHorizontal: 20 }}
+        {...panResponder.panHandlers}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Rating"
+        accessibilityValue={{ text: value > 0 ? `${value} out of 5, ${HALF_LABELS[value]}` : 'Not rated' }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={e => {
+          const step = e.nativeEvent.actionName === 'increment' ? 0.5 : e.nativeEvent.actionName === 'decrement' ? -0.5 : 0;
+          if (step) change(Math.min(5, Math.max(0, value + step)));
+        }}
+        onAccessibilityTap={() => {}}
+      >
         <View
           ref={r => {
             if (r) r.measure((_x, _y, _w, _h, px) => { containerX.current = px; });
@@ -320,8 +383,12 @@ const SLIDER_TRACK_H = 12;
 // and springing back on every snap.
 const SLIDER_SPRING = { damping: 22, stiffness: 260, overshootClamping: true };
 
-function ScaleRow({ value, onChange, labels, onDragChange }: {
+function ScaleRow({ value, onChange, labels, a11yLabel, onDragChange, color }: {
   value: number; onChange: (v: number) => void; labels: string[];
+  /** What VoiceOver calls the control ("Crowds", "Trail"). */
+  a11yLabel: string;
+  /** Fill and thumb color: gold for crowd, visited green for trail (v2.1.1 §2.1.1.1). */
+  color?: ColorValue;
   // See StarRating — reports active-drag state so the parent sheet can disable its
   // swipe-to-dismiss gesture while a touch is dragging this slider. Without this, a
   // drag that isn't perfectly horizontal registers as vertical pan-down and the
@@ -329,10 +396,17 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
   onDragChange?: (dragging: boolean) => void;
 }) {
   const C = useColors();
+  const fill = color ?? C.primary;
   const containerX = useRef(0);
   const trackWidth = useRef(0);
   const [, forceRender] = useState(0);
   const steps = labels.length;
+  // The PanResponder below is created once, so it reads the current value
+  // through a ref. Tapping the value that's already set clears it (both
+  // questions are optional and start empty).
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const tapToClear = useRef(false);
 
   const pctFor = (v: number) => (v > 0 ? ((v - 1) / (steps - 1)) * 100 : 0);
 
@@ -384,10 +458,18 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
       // the finger first (often past the dot) read as an overshoot-and-return.
       // Finger tracking takes over on the first real move event below.
       const v = valueFromX(e.nativeEvent.pageX - containerX.current);
+      // A tap on the value that's already set clears it on release, unless
+      // it turns into a drag first.
+      tapToClear.current = valueRef.current > 0 && v === valueRef.current;
+      if (tapToClear.current) return;
       rawPct.value = withSpring(pctFor(v), SLIDER_SPRING);
       change(v);
     },
-    onPanResponderMove: (e) => {
+    onPanResponderMove: (e, g) => {
+      if (tapToClear.current) {
+        if (Math.abs(g.dx) < 6) return;
+        tapToClear.current = false;
+      }
       const x = e.nativeEvent.pageX - containerX.current;
       rawPct.value = rawPctFromX(x);
       change(valueFromX(x));
@@ -395,9 +477,16 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
     onPanResponderRelease: () => {
       isDragging.current = false;
       onDragChange?.(false);
+      if (tapToClear.current) {
+        tapToClear.current = false;
+        change(0);
+        rawPct.value = withSpring(pctFor(0), SLIDER_SPRING);
+        return;
+      }
       rawPct.value = withSpring(pctFor(lastHaptic.current), SLIDER_SPRING);
     },
     onPanResponderTerminate: () => {
+      tapToClear.current = false;
       isDragging.current = false;
       onDragChange?.(false);
       rawPct.value = withSpring(pctFor(lastHaptic.current), SLIDER_SPRING);
@@ -421,7 +510,22 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
     // comment on the same pattern: it's the starting margin, not exact
     // touch-to-thumb precision, that keeps a wobbly drag from being grabbed by
     // the sheet's own swipe-to-dismiss gesture instead.
-    <View style={{ paddingHorizontal: 16, paddingVertical: 28 }} {...panResponder.panHandlers}>
+    // VoiceOver: an adjustable control, a step per swipe up or down, and down
+    // from the first step clears it (see StarRating).
+    <View
+      style={{ paddingHorizontal: 16, paddingVertical: 28 }}
+      {...panResponder.panHandlers}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={a11yLabel}
+      accessibilityValue={{ text: value > 0 ? labels[value - 1] : 'Not set' }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={e => {
+        const step = e.nativeEvent.actionName === 'increment' ? 1 : e.nativeEvent.actionName === 'decrement' ? -1 : 0;
+        if (step) change(Math.min(steps, Math.max(0, value + step)));
+      }}
+      onAccessibilityTap={() => {}}
+    >
       <View
         ref={r => { if (r) r.measure((_x, _y, _w, _h, px) => { containerX.current = px; }); }}
         onLayout={e => {
@@ -437,7 +541,11 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
           height: SLIDER_TRACK_H, borderRadius: SLIDER_TRACK_H / 2,
           backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
         }}>
-          <Reanimated.View style={[{ height: '100%', backgroundColor: C.primary, borderRadius: SLIDER_TRACK_H / 2 }, fillStyle]} />
+          {/* The fill color sits on an inner plain View: crowd and trail use
+              DynamicColorIOS tokens, which crash inside Reanimated styles. */}
+          <Reanimated.View style={[{ height: '100%', borderRadius: SLIDER_TRACK_H / 2, overflow: 'hidden' }, fillStyle]}>
+            <View style={{ flex: 1, backgroundColor: fill }} />
+          </Reanimated.View>
         </View>
 
         {/* step ticks — same half-thumb inset as the thumb's travel, so the
@@ -463,7 +571,7 @@ function ScaleRow({ value, onChange, labels, onDragChange }: {
         }, thumbStyle]}>
           <View style={{
             width: SLIDER_THUMB, height: SLIDER_THUMB, borderRadius: SLIDER_THUMB / 2,
-            backgroundColor: C.surface, borderWidth: 2, borderColor: value > 0 ? C.primary : C.hairline,
+            backgroundColor: C.surface, borderWidth: 2, borderColor: value > 0 ? fill : C.hairline,
             shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 2.5, shadowOffset: { width: 0, height: 1 }, elevation: 2,
           }} />
         </Reanimated.View>
@@ -567,6 +675,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
 // vertical room a single scrolling strip left empty — thumb size is computed per
 // device width in PhotoStrip so `cols` fixed columns always fill the row exactly.
 const PHOTO_GRID_COLS = 3;
+const NO_SIGNAL_PHOTOS = "No signal, so your photos weren't added. Try again with service.";
 const PHOTO_GAP = 10;
 const CROP_MAX_ZOOM = 4;
 // Long-edge cap applied at crop time — the happy medium between a crisp full-screen
@@ -916,14 +1025,20 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
   const uploadAll = async (items: { uri: string; mimeType?: string; fileName?: string }[]) => {
     setUploadProgress({ done: 0, total: items.length });
     // Fetch a fresh token right before uploading — this can happen many minutes into
-    // the modal session, well past a Clerk session token's short lifetime.
-    const tok = await getToken();
+    // the modal session, well past a Clerk session token's short lifetime. With no
+    // signal the refresh itself can throw, so it counts as a failed upload too.
+    let tok: string | null = null;
+    let tokenError: unknown = null;
+    try { tok = await getToken(); } catch (e) { tokenError = e; }
     if (!tok) {
-      showToast("Couldn't upload photos — please try again", 'error');
+      showToast(await failedForNoSignal(tokenError)
+        ? NO_SIGNAL_PHOTOS
+        : "Couldn't add your photos. Try again.", 'error');
       setUploadProgress({ done: 0, total: 0 });
       return;
     }
     const urls: string[] = [];
+    let noSignal = false;
     for (const item of items) {
       try {
         // Crop step already sized this down to CROP_TARGET_MAX_DIMENSION; this is
@@ -938,12 +1053,23 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
         urls.push(publicUrl);
       } catch (e) {
         console.warn('Photo upload failed:', e);
+        // The rest would fail the same way, so stop rather than wait on each.
+        if (await failedForNoSignal(e)) { noSignal = true; break; }
       } finally {
         setUploadProgress(p => ({ done: p.done + 1, total: p.total }));
       }
     }
     if (urls.length) onAdd(urls);
     setUploadProgress({ done: 0, total: 0 });
+    // Failed photos used to vanish without a word, which read as a broken
+    // picker. Say what happened, and say "No signal" when that's why.
+    const missed = items.length - urls.length;
+    if (noSignal) showToast(NO_SIGNAL_PHOTOS, 'error');
+    else if (missed > 0) {
+      showToast(missed === items.length
+        ? "Couldn't add your photos. Try again."
+        : `Couldn't add ${missed} of ${items.length} photos. Try again.`, 'error');
+    }
   };
 
   const advanceCrop = (finalUri: string, mimeType?: string) => {
@@ -1021,160 +1147,6 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
         <Text style={styles.photoReorderHint}>Press and hold a photo to reorder</Text>
       )}
     </View>
-  );
-}
-
-// ── ParkPickerSheet ───────────────────────────────────────────────────────────
-
-const AZ_INDEX = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-
-function groupParksByLetter(list: ParkInfo[]): { title: string; data: ParkInfo[] }[] {
-  const map = new Map<string, ParkInfo[]>();
-  for (const p of list) {
-    const c = (p.name[0] ?? '#').toUpperCase();
-    const letter = /[A-Z]/.test(c) ? c : '#';
-    if (!map.has(letter)) map.set(letter, []);
-    map.get(letter)!.push(p);
-  }
-  // `list` arrives pre-sorted by name, so Map insertion order is already
-  // alphabetical — no extra sort needed here.
-  return [...map.entries()].map(([title, data]) => ({ title, data }));
-}
-
-function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
-  visible: boolean; parks: ParkInfo[]; selected: string;
-  onClose: () => void; onPick: (code: string) => void;
-}) {
-  const C = useColors();
-  const [q, setQ] = useState('');
-  const insets = useSafeAreaInsets();
-  const listRef = useRef<SectionList<ParkInfo>>(null);
-  const [railH, setRailH] = useState(0);
-  const [activeLetter, setActiveLetter] = useState<string | null>(null);
-
-  const filtered = (q.trim()
-    ? parks.filter(p => p.name.toLowerCase().includes(q.toLowerCase()) || p.states.toLowerCase().includes(q.toLowerCase()))
-    : parks
-  ).sort((a, b) => a.name.localeCompare(b.name));
-
-  const sections = useMemo(() => groupParksByLetter(filtered), [filtered]);
-  // Grouping/jumping only makes sense against the unfiltered alphabet — once
-  // the user is typing a query, the search box is already doing the work.
-  const showIndexRail = !q.trim() && sections.length > 1;
-
-  const jumpToLetter = (letter: string) => {
-    const titles = sections.map(s => s.title);
-    let idx = titles.indexOf(letter);
-    if (idx === -1) idx = titles.findIndex(t => t > letter);
-    if (idx === -1) idx = titles.length - 1;
-    if (idx < 0) return;
-    if (letter !== activeLetter) setActiveLetter(letter);
-    listRef.current?.scrollToLocation({ sectionIndex: idx, itemIndex: 0, animated: false, viewOffset: 0 });
-  };
-
-  const letterAtY = (y: number) =>
-    AZ_INDEX[Math.min(AZ_INDEX.length - 1, Math.max(0, Math.floor((y / railH) * AZ_INDEX.length)))];
-
-  // Recreated each render so its handlers close over the latest sections/railH —
-  // cheap here, and avoids stale-closure bugs from caching via useRef.
-  const panResponder = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: e => { Haptics.selectionAsync(); jumpToLetter(letterAtY(e.nativeEvent.locationY)); },
-    onPanResponderMove: e => jumpToLetter(letterAtY(e.nativeEvent.locationY)),
-    onPanResponderRelease: () => setActiveLetter(null),
-    onPanResponderTerminate: () => setActiveLetter(null),
-  });
-
-  const availableLetters = useMemo(() => new Set(sections.map(s => s.title)), [sections]);
-
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.pickerContainer, { paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
-        {/* Header */}
-        <View style={styles.pickerHeader}>
-          <TouchableOpacity onPress={onClose}>
-            <Text style={{ fontSize: 17, color: C.inkMute }}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: C.ink }}>Which park?</Text>
-          <View style={{ width: 64 }} />
-        </View>
-
-        {/* Search */}
-        <View style={styles.pickerSearch}>
-          <Ionicons name="search" size={15} color={C.inkMute} />
-          <TextInput
-            value={q} onChangeText={setQ} placeholder={`Search ${parks.length} parks…`}
-            placeholderTextColor={C.inkMute} style={{ flex: 1, fontSize: 15, color: C.ink }}
-            autoFocus autoCorrect={false}
-          />
-          {q.length > 0 && (
-            <TouchableOpacity onPress={() => setQ('')}>
-              <Ionicons name="close-circle" size={17} color={C.inkMute} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* List + A–Z index rail */}
-        <View style={{ flex: 1, flexDirection: 'row' }}>
-          <SectionList
-            ref={listRef}
-            sections={sections}
-            keyExtractor={p => p.park_code}
-            keyboardShouldPersistTaps="handled"
-            stickySectionHeadersEnabled
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 20, paddingRight: showIndexRail ? 28 : 10 }}
-            onScrollToIndexFailed={() => {}}
-            renderSectionHeader={({ section }) => (
-              <View style={[styles.pickerSectionHeader, { backgroundColor: C.surface }]}>
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: C.inkMute }}>{section.title}</Text>
-              </View>
-            )}
-            renderItem={({ item: p }) => {
-              const on = selected === p.park_code;
-              const state2 = p.states.split(',')[0].trim().slice(0, 2).toUpperCase();
-              return (
-                <TouchableOpacity onPress={() => { onPick(p.park_code); onClose(); }} activeOpacity={0.7}
-                  style={[styles.parkRow, { backgroundColor: on ? C.surfaceAlt : 'transparent' }]}>
-                  <View style={[styles.parkBadge, { backgroundColor: C.primary }]}>
-                    <Text style={{ color: C.onPrimary, fontWeight: '800', fontSize: 13 }}>{state2}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 13.5, color: C.ink }}>{p.name}</Text>
-                    <Text style={{ fontSize: 13, color: C.inkMute }}>{fullStateName(p.states.split(',')[0].trim())}</Text>
-                  </View>
-                  {on && <Ionicons name="checkmark" size={17} color={C.primary} />}
-                </TouchableOpacity>
-              );
-            }}
-          />
-          {showIndexRail && (
-            <View
-              style={styles.pickerAzRail}
-              onLayout={e => setRailH(e.nativeEvent.layout.height)}
-              {...panResponder.panHandlers}
-            >
-              {AZ_INDEX.map(letter => (
-                <Text
-                  key={letter}
-                  style={[
-                    styles.pickerAzRailLetter,
-                    {
-                      color: C.primary,
-                      opacity: activeLetter === letter ? 1 : availableLetters.has(letter) ? 0.55 : 0.22,
-                      fontWeight: activeLetter === letter ? '800' : '700',
-                    },
-                  ]}
-                >
-                  {letter}
-                </Text>
-              ))}
-            </View>
-          )}
-        </View>
-      </View>
-    </Modal>
   );
 }
 
@@ -1343,11 +1315,12 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
 function RequirementTag({ kind }: { kind: 'required' | 'optional' }) {
   const C = useColors();
   return (
+    // Sentence case (v2.1 redesign: no all caps).
     <Text style={{
-      fontSize: 11, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase',
+      fontSize: 12, fontWeight: '600',
       color: kind === 'required' ? `${C.primary}99` : C.inkMute,
     }}>
-      {'  '}{kind}
+      {'  '}{kind === 'required' ? 'Required' : 'Optional'}
     </Text>
   );
 }
@@ -1393,45 +1366,20 @@ function ReactiveEmoji({ emoji, size = 60 }: { emoji: string; size?: number }) {
   );
 }
 
-// Full-slide "one big question" layout used by the Rating/Crowd/Difficulty/
-// Weather/WouldReturn steps — a big reactive emoji, a big headline question,
-// a live value readout, then the control. Unlike `Section`, this owns the
-// value label itself so StarRating/ScaleRow/WeatherGrid/ReturnRow stay pure
-// controls with no embedded text.
-function HeroSlide({ emoji, title, subtitle, children }: {
-  emoji: string; title: string; subtitle: string; children: React.ReactNode;
+// One question in the one-scroll sheet (v2.1 redesign): the question and its
+// live value on one row, then the control. (These were full-screen slides with
+// a big emoji when Log a visit had 9 steps.) Every question is optional.
+function HeroSlide({ title, subtitle, children }: {
+  emoji?: string; title: string; subtitle: string; children: React.ReactNode;
 }) {
   const C = useColors();
-  const { height: winH } = useWindowDimensions();
   return (
-    <View style={{ flex: 1, minHeight: Math.min(440, winH * 0.55) }}>
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <Reanimated.View entering={FadeInDown.delay(40).duration(320)} style={{ marginBottom: 14 }}>
-          <ReactiveEmoji emoji={emoji} />
-        </Reanimated.View>
-
-        <Reanimated.View entering={FadeInDown.delay(120).duration(340)} style={{ alignItems: 'center', marginBottom: 28 }}>
-          <Text numberOfLines={2} style={{ fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.4, textAlign: 'center' }}>
-            {title}
-          </Text>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: C.primary, marginTop: 8, minHeight: 20 }}>
-            {subtitle}
-          </Text>
-        </Reanimated.View>
-
-        <Reanimated.View entering={FadeInDown.delay(200).duration(380)} style={{ width: '100%' }}>
-          {children}
-        </Reanimated.View>
+    <View style={styles.question}>
+      <View style={styles.questionHead}>
+        <Text style={styles.questionTitle}>{title}</Text>
+        <Text style={[styles.questionValue, { color: C.primary }]} numberOfLines={1}>{subtitle}</Text>
       </View>
-
-      {/* Every HeroSlide step (Rating/Crowd/Difficulty/Weather/WouldReturn) is
-          skippable — canContinue only gates step 0 — but nothing on-screen
-          said so, which read as required. Laid out in normal flow below the
-          centered content (not absolute) so a tall grid like Weather's can't
-          grow into it — see StepPhotos for the same label on its own step. */}
-      <Text style={{ alignSelf: 'flex-end', fontSize: 11, color: C.inkMute, paddingTop: 8 }}>
-        Optional
-      </Text>
+      {children}
     </View>
   );
 }
@@ -1535,7 +1483,7 @@ function StepWhere({
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
-                    <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }}>{fullStateName(park.states.split(',')[0].trim())}</Text>
+                    <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }} numberOfLines={1}>{statesLabel(park.states, 30)}</Text>
                   </View>
                   {/* Pill is always light cream, so its ink stays dark in both themes */}
                   <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,251,241,0.92)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100 }}>
@@ -1580,7 +1528,9 @@ function StepWhere({
               <View style={{ flex: 1 }}>
                 <Text style={styles.dateLabel}>Start *</Text>
                 <Text style={[styles.dateValue, { color: draft.startDate ? C.ink : C.inkMute }]}>
-                  {draft.startDate ? fmtDate(draft.startDate, draft.startDateExact) : 'Select'}
+                  {draft.startDate
+                    ? (draft.startYearOnly ? String(draft.startDate.getFullYear()) : fmtDate(draft.startDate, draft.startDateExact))
+                    : 'Select'}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
@@ -1611,7 +1561,8 @@ function StepWhere({
           )}
         </Section>
 
-        <Section title="Trip title" mb={0}>
+        {/* The questions' own gap before Your rating (Dan, Dec 5). */}
+        <Section title="Trip title" mb={30}>
           <TextInput
             value={draft.title} onChangeText={v => set('title', v.slice(0, 80))}
             placeholder="Give this trip a name" placeholderTextColor={C.inkMute}
@@ -1635,7 +1586,7 @@ function StepRating({ draft, set, onSliderDragChange }: {
   return (
     <HeroSlide
       emoji={RATING_EMOJI[Math.min(5, Math.max(0, Math.ceil(r)))]}
-      title="How was it?"
+      title="Your rating"
       subtitle={r > 0 ? `${r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)} / 5 · ${HALF_LABELS[r]}` : 'Tap or swipe to rate'}
     >
       <StarRating value={r} onChange={v => set('rating', v)} onDragChange={onSliderDragChange} />
@@ -1654,7 +1605,7 @@ function StepCrowd({ draft, set, onSliderDragChange }: {
       title="How crowded was it?"
       subtitle={v > 0 ? CROWD_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} onDragChange={onSliderDragChange} />
+      <ScaleRow value={v} onChange={x => set('crowd', x)} labels={CROWD_LABELS} a11yLabel="How crowded it was" onDragChange={onSliderDragChange} color={C.bucket} />
     </HeroSlide>
   );
 }
@@ -1666,6 +1617,7 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
   onPickGpx: () => void;
   gpxLoading: boolean;
 }) {
+  const distanceUnit = useDistanceUnit();
   const C = useColors();
   const v = draft.difficulty;
   return (
@@ -1674,7 +1626,7 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
       title="How tough was the trail?"
       subtitle={v > 0 ? DIFF_LABELS[v - 1] : 'Drag or tap to set'}
     >
-      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} onDragChange={onSliderDragChange} />
+      <ScaleRow value={v} onChange={x => set('difficulty', x)} labels={DIFF_LABELS} a11yLabel="How tough the trail was" onDragChange={onSliderDragChange} color={C.visited} />
 
       {/* Trail GPX import lives here rather than on Where & when — it pairs
           naturally with rating the trail's difficulty. See lib/gpx.ts. */}
@@ -1687,9 +1639,9 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }}>GPX route attached</Text>
               <Text style={{ fontSize: 12.5, color: C.inkMute }}>
-                {draft.distanceMeters != null ? fmtMiles(draft.distanceMeters) : ''}
+                {draft.distanceMeters != null ? fmtDistance(draft.distanceMeters, distanceUnit) : ''}
                 {draft.durationSeconds != null ? ` · ${fmtDuration(draft.durationSeconds)}` : ''}
-                {draft.elevationGainMeters != null ? ` · ${fmtElevationFt(draft.elevationGainMeters)} gain` : ''}
+                {draft.elevationGainMeters != null ? ` · ${fmtElevation(draft.elevationGainMeters, distanceUnit)} gain` : ''}
               </Text>
             </View>
             <TouchableOpacity onPress={onClearHike} hitSlop={8}>
@@ -1843,62 +1795,37 @@ function StepJournal({ draft, set, token, npsActivityNames }: {
   );
 }
 
-// The share-step preview IS the real feed card: a synthetic FeedPost built
-// from the draft, rendered by the actual PostCard inside an inert wrapper.
-// No hand-mirrored layout to drift out of date — whatever PostCard renders in
-// the feed is exactly what this shows.
-function VisitPreview({ draft, park, userName, username, avatarUrl }: {
-  draft: Draft; park: ParkInfo | undefined; userName: string; username?: string | null; avatarUrl?: string | null;
-}) {
-  const previewPost: FeedPost = useMemo(() => ({
-    id: -1,
-    caption: draft.caption || null,
-    photos: draft.photos.length > 0 ? draft.photos : null,
-    park_code: draft.parkCode || null,
-    badge_id: null,
-    visit_id: -1,
-    created_at: new Date().toISOString(),
-    clerk_user_id: 'preview',
-    park_name: park?.name ?? null,
-    park_image_url: park?.image_url ?? null,
-    username: username ?? null,
-    display_name: userName,
-    avatar_url: avatarUrl ?? null,
-    like_count: 0,
-    comment_count: 0,
-    liked_by_me: false,
-    is_friend_post: false,
-    visibility: draft.visibility.toLowerCase(),
-    visit_date: draft.startDate ? draft.startDate.toISOString() : null,
-    visit_rating: draft.rating > 0 ? draft.rating : null,
-    visit_activities: draft.activities.length > 0 ? draft.activities : null,
-    visit_weather: draft.weather.length > 0 ? draft.weather : null,
-    visit_crowd: draft.crowd > 0 ? draft.crowd : null,
-    visit_difficulty: draft.difficulty > 0 ? draft.difficulty : null,
-    visit_companion_count: draft.companionObjs.length > 0 ? draft.companionObjs.length : null,
-    visit_companion_names: draft.companionObjs.length > 0
-      ? draft.companionObjs.map(c => ({ user_id: c.clerk_user_id, username: c.username, display_name: c.display_name, avatar_url: c.avatar_url }))
-      : null,
-    visit_highlight: draft.highlight || null,
-    visit_title: draft.title || null,
-    visit_ordinal: null,
-  }), [draft, park, userName, username, avatarUrl]);
-
-  return (
-    <View pointerEvents="none">
-      <PostCard post={previewPost} myUserId="preview" />
-    </View>
-  );
-}
-
-
-function StepShare({ draft, set, park, userName, username, avatarUrl }: {
+function StepShare({ draft, set }: {
   draft: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void;
-  park: ParkInfo | undefined; userName: string; username?: string | null; avatarUrl?: string | null;
 }) {
   const C = useColors();
+  // A stamp with no post yet: sharing it is a choice (v2.1 redesign), and the
+  // caption only matters once it's on.
+  const canShare = draft.shareAsPost !== undefined;
+  const showCaption = !canShare || draft.shareAsPost;
   return (
     <View>
+      {canShare && (
+        <Reanimated.View entering={FadeInDown.duration(360)}>
+          <View style={styles.shareRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shareTitle}>Share as a post</Text>
+              <Text style={styles.shareSub}>
+                {draft.visibility === 'Private'
+                  ? 'Only you will see it, in your own feed. Pick Friends or Public below to share it.'
+                  : 'With your photos and a caption. It goes to the top of friends\' feeds, marked with the trip\'s date.'}
+              </Text>
+            </View>
+            <Switch
+              value={!!draft.shareAsPost}
+              onValueChange={v => set('shareAsPost', v)}
+              trackColor={{ true: C.primary }}
+              accessibilityLabel="Share as a post"
+            />
+          </View>
+        </Reanimated.View>
+      )}
+      {showCaption && (
       <Reanimated.View entering={FadeInDown.duration(360)}>
         <Section title="Add a caption">
           <TextInput
@@ -1911,6 +1838,7 @@ function StepShare({ draft, set, park, userName, username, avatarUrl }: {
           <Text style={styles.charCountOutside}>{draft.caption.length}/500</Text>
         </Section>
       </Reanimated.View>
+      )}
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
         <Section title="Who can see this?">
@@ -1918,11 +1846,6 @@ function StepShare({ draft, set, park, userName, username, avatarUrl }: {
         </Section>
       </Reanimated.View>
 
-      <Reanimated.View entering={FadeInDown.delay(160).duration(360)}>
-        <Section title="Preview">
-          <VisitPreview draft={draft} park={park} userName={userName} username={username} avatarUrl={avatarUrl} />
-        </Section>
-      </Reanimated.View>
     </View>
   );
 }
@@ -1947,13 +1870,25 @@ export default function LogVisitModal() {
   const {
     visitId: visitIdParam, postId: postIdParam, parkCode: parkCodeParam,
     parkName: parkNameParam, parkStates: parkStatesParam, parkImageUrl: parkImageUrlParam,
+    share: shareParam,
+    tripStart, tripEnd, tripStartExact, tripEndExact, tripPrecision,
+    withId, withUsername, withName, withAvatar,
   } = useLocalSearchParams<{
     visitId?: string; postId?: string; parkCode?: string;
     parkName?: string; parkStates?: string; parkImageUrl?: string;
+    // '1': opened to write up a stamp as a post (journal entry, onboarding).
+    share?: string;
+    // From a notification that a friend tagged you on their trip: its dates
+    // (ISO), and that friend, filled in as who came along.
+    tripStart?: string; tripEnd?: string; tripStartExact?: string; tripEndExact?: string; tripPrecision?: string;
+    withId?: string; withUsername?: string; withName?: string; withAvatar?: string;
   }>();
   const editVisitId = visitIdParam ? Number(visitIdParam) : null;
   const editPostId  = postIdParam && !isNaN(Number(postIdParam)) ? Number(postIdParam) : null;
   const isEdit = editVisitId != null && !isNaN(editVisitId);
+  // Two modes (v2.1 redesign): the + button opens Add past trips; a park page,
+  // an edit or a draft opens Log one visit.
+  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam ? 'one' : 'past'));
 
   const [token,      setToken]      = useState<string | null>(null);
   // Clerk session tokens are short-lived (~60s) — this modal's flow can easily run
@@ -1970,12 +1905,26 @@ export default function LogVisitModal() {
   const [draft,      setDraftState] = useState<Draft>(() => {
     const blank = makeBlank();
     if (!isEdit && parkCodeParam) blank.parkCode = parkCodeParam;
+    if (!isEdit && tripStart) {
+      const start = new Date(tripStart);
+      if (!isNaN(start.getTime())) {
+        blank.startDate = start;
+        blank.startDateExact = tripStartExact !== '0' && tripPrecision !== 'year' && tripPrecision !== 'month';
+        blank.startYearOnly = tripPrecision === 'year';
+        const end = tripEnd ? new Date(tripEnd) : null;
+        if (end && !isNaN(end.getTime())) { blank.endDate = end; blank.endDateExact = tripEndExact !== '0'; }
+      }
+    }
+    if (!isEdit && withId && withUsername) {
+      blank.companions = [withId];
+      blank.companionObjs = [{ clerk_user_id: withId, username: withUsername, display_name: withName ?? null, avatar_url: withAvatar ?? null }];
+    }
     return blank;
   });
-  const [step,       setStep]       = useState(0);
   // Measured height of the floating footer bar, so the scroll content can reserve
   // enough bottom padding not to end up hidden underneath it.
   const [footerH,    setFooterH]    = useState(0);
+  const [headerH,    setHeaderH]    = useState(0);
   // Seed with the park we were opened from (passed via route params) so the "Where"
   // step's park banner renders filled on the very first frame instead of flashing
   // an empty "Select a park" state while the full /api/parks list is still loading.
@@ -1989,6 +1938,10 @@ export default function LogVisitModal() {
   // the screen root so the DateSheet overlay can render outside the step
   // ScrollView (see the render at the bottom of this component).
   const [openPicker, setOpenPicker] = useState<'start' | 'end' | null>(null);
+  // Add past trips borrows the date sheet and the park search.
+  const [pastDatePick, setPastDatePick] = useState<{
+    title: string; value: Date; exact: boolean; onPick: (d: Date, exact: boolean) => void;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(isEdit);
   const scrollRef = useRef<ScrollView>(null);
@@ -2013,12 +1966,26 @@ export default function LogVisitModal() {
   const [resumedEdit, setResumedEdit] = useState<{ visitId: number; postId: number | null } | null>(null);
   const isEditing = isEdit || resumedEdit != null;
   const activeEditVisitId = isEdit ? editVisitId : (resumedEdit?.visitId ?? null);
-  const activeEditPostId  = isEdit ? editPostId  : (resumedEdit?.postId  ?? null);
+  // An edit opened without a postId (the journal's pencil) finds the visit's
+  // post itself.
+  const [fetchedPostId, setFetchedPostId] = useState<number | null>(null);
+  const activeEditPostId  = isEdit ? (editPostId ?? fetchedPostId) : (resumedEdit?.postId ?? null);
   // Set right before any router.back() we trigger ourselves (Cancel/Discard/Save draft/
   // submit) — those paths already handle the draft + any messaging. Left false, it means
   // the screen is being torn down by something we didn't drive, i.e. the native swipe-down
   // gesture, so the listener below saves the draft and reassures the user it's not lost.
   const leavingViaAction = useRef(false);
+  const past = usePastTrips({
+    parks,
+    getToken: getFreshToken,
+    onOpenDate: (p, cur: PastDate | undefined, onPick) => setPastDatePick({
+      title: p.name,
+      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year' ? new Date(cur.year, 5, 1) : new Date(),
+      exact: cur?.kind === 'date' ? cur.exact : false,
+      onPick,
+    }),
+    onDone: () => { leavingViaAction.current = true; router.back(); },
+  });
 
   // The sheet dismisses via the native swipe-down-to-close gesture on this `presentation:
   // 'modal'` screen (see app/_layout.tsx). That gesture and the star/slider controls both
@@ -2040,10 +2007,10 @@ export default function LogVisitModal() {
   // (Other saved drafts are no obstacle — the resume banner lists every
   // draft, so a swipe-away save can't bury one.)
   const activeSliderDrags = useRef(0);
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  const isDragStep = (s: number) => s >= 1 && s <= 3;
-  const blockSwipe = isEditing;
+  // Also blocked in Add past trips once parks are ticked, so closing always
+  // asks Save draft / Discard / Keep editing (v2.1 redesign: it no longer saves
+  // a draft silently). iOS finishes a swipe-dismiss before JS can stop it.
+  const blockSwipe = isEditing || (mode === 'past' && past.dirty);
   const blockSwipeRef = useRef(blockSwipe);
   blockSwipeRef.current = blockSwipe;
   // Also freezes the step ScrollView while a slider drag is live — a slightly
@@ -2053,18 +2020,22 @@ export default function LogVisitModal() {
     activeSliderDrags.current = Math.max(0, activeSliderDrags.current + (dragging ? 1 : -1));
     setControlDragging(activeSliderDrags.current > 0);
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !isDragStep(stepRef.current) && !blockSwipeRef.current,
+      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipeRef.current,
     });
   }, [navigation]);
   useEffect(() => {
     navigation.setOptions({
-      gestureEnabled: !isDragStep(step) && activeSliderDrags.current === 0 && !blockSwipe,
+      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipe,
     });
-  }, [step, navigation, blockSwipe]);
+  }, [navigation, blockSwipe]);
 
+  // The list follows saves here, and drafts from the server (another device
+  // or the web) as they arrive.
   useEffect(() => {
     if (isEdit) return;
     loadDrafts().then(setSavedDrafts);
+    syncDrafts();
+    return onDraftsChanged(() => { loadDrafts().then(setSavedDrafts); });
   }, [isEdit]);
 
   // Seed a fresh visit's visibility from the user's saved default (Privacy &
@@ -2145,6 +2116,16 @@ export default function LogVisitModal() {
   useEffect(() => {
     const unsub = navigation.addListener('beforeRemove', e => {
       if (leavingViaAction.current) return;
+      if (mode === 'past') {
+        if (!past.dirty) return;
+        // Swipe is off while there are picks, so this is the Android back key.
+        e.preventDefault();
+        past.promptClose(() => {
+          leavingViaAction.current = true;
+          navigation.dispatch(e.data.action);
+        });
+        return;
+      }
       if (!blockSwipe) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         if (draftHasContent(draft)) {
@@ -2164,12 +2145,22 @@ export default function LogVisitModal() {
       });
     });
     return unsub;
-  }, [navigation, promptExit, blockSwipe, draft, parks]);
+  }, [navigation, promptExit, blockSwipe, draft, parks, mode, past]);
 
   const resumeDraft = (sd: SavedDraft) => {
     const doSwitch = () => {
       setDraftState(sd.draft);
       draftId.current = sd.id;
+      // A draft from the web has companions but not their names and pictures.
+      const ids = sd.draft.companions;
+      if (ids.length && !sd.draft.companionObjs.length) {
+        getFreshToken().then(tok => {
+          if (!tok) return;
+          apiFetch<CompanionUser[]>(`/api/users?ids=${ids.join(',')}`, tok)
+            .then(objs => setDraftState(prev => (prev.companions === ids ? { ...prev, companionObjs: objs } : prev)))
+            .catch(() => {});
+        });
+      }
       // The banner list filters out the active id, so the restored row
       // disappears on its own while any remaining drafts stay reachable.
       if (sd.editVisitId != null) {
@@ -2292,9 +2283,11 @@ export default function LogVisitModal() {
     (async () => {
       try {
         const v = await apiFetch<VisitDetail>(`/api/visits/${editVisitId}`, token);
+        const postId = editPostId ?? v.post_id ?? null;
+        if (editPostId == null) setFetchedPostId(v.post_id ?? null);
         let caption = '';
-        if (editPostId != null) {
-          const post = await apiFetch<{ caption: string | null }>(`/api/posts/${editPostId}`, token).catch(() => null);
+        if (postId != null) {
+          const post = await apiFetch<{ caption: string | null }>(`/api/posts/${postId}`, token).catch(() => null);
           caption = post?.caption ?? '';
         }
         let companionObjs: CompanionUser[] = [];
@@ -2315,6 +2308,7 @@ export default function LogVisitModal() {
           startDate:  v.visited_date ? new Date(v.visited_date) : null,
           endDate:    v.end_date ? new Date(v.end_date) : null,
           startDateExact: v.visited_date_exact ?? true,
+          startYearOnly: v.visited_date_precision === 'year',
           endDateExact:   v.end_date_exact ?? true,
           title:      v.title ?? '',
           rating:     v.rating ?? 0,
@@ -2335,6 +2329,9 @@ export default function LogVisitModal() {
           durationSeconds:     v.duration_seconds,
           elevationGainMeters: v.elevation_gain_meters,
           routePolyline:       v.route_polyline,
+          // No post yet: offer to share it (on when opened to write it up).
+          // An older API without post_id leaves it out.
+          ...(postId == null && v.post_id !== undefined ? { shareAsPost: shareParam === '1' } : {}),
         });
       } catch {
         Alert.alert('Could not load visit', 'Please try again.');
@@ -2343,7 +2340,7 @@ export default function LogVisitModal() {
         setEditLoading(false);
       }
     })();
-  }, [isEdit, token, editVisitId, editPostId, router]);
+  }, [isEdit, token, editVisitId, editPostId, shareParam, router]);
 
   // Union of NPS activity names across all parks — feeds activity autocomplete
   const [npsActivityNames, setNpsActivityNames] = useState<string[]>([]);
@@ -2358,29 +2355,17 @@ export default function LogVisitModal() {
       .catch(() => {});
   }, []);
 
-  const canContinue = step === 0 ? !!draft.parkCode && !!draft.startDate : true;
-  const isLast = step === STEPS.length - 1;
-
-  const goNext = () => {
-    if (!canContinue) return;
-    const next = Math.min(step + 1, STEPS.length - 1);
-    setStep(next);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
-  const goBack = () => {
-    if (step === 0) return;
-    setStep(s => s - 1);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
-  // Jump straight to Share (visibility + optional caption), skipping the
-  // Visit/Journal steps for people who just want to log park + date fast.
-  const goToShare = () => {
-    if (!canContinue) return;
-    setStep(STEPS.length - 1);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
+  // A park and a start date are all a visit needs; everything else is optional.
+  const canSave = !!draft.parkCode && !!draft.startDate;
+  // Saving this edit also shares the stamp as a post (StepShare's switch).
+  // A private stamp's post shows only in your own feed (v2.1.1 §2.1.1.5).
+  const sharingNow = isEditing && activeEditPostId == null && draft.shareAsPost === true;
 
   const handleCancel = () => {
+    if (mode === 'past') {
+      past.promptClose(() => { leavingViaAction.current = true; router.back(); });
+      return;
+    }
     promptExit(() => {
       leavingViaAction.current = true;
       router.back();
@@ -2404,6 +2389,7 @@ export default function LogVisitModal() {
             visited_date:       draft.startDate.toISOString(),
             end_date:           draft.endDate?.toISOString() ?? null,
             visited_date_exact: draft.startDateExact,
+            visited_date_precision: draft.startYearOnly ? 'year' : null,
             end_date_exact:     draft.endDate ? draft.endDateExact : true,
             rating:             draft.rating  > 0 ? draft.rating  : null,
             crowd:              draft.crowd   > 0 ? draft.crowd   : null,
@@ -2435,6 +2421,18 @@ export default function LogVisitModal() {
               park_code: draft.parkCode,
             }),
           });
+        } else if (sharingNow) {
+          // A past trip written up as a post. The feed puts it on top and
+          // its header shows the trip's date.
+          await apiFetch('/api/posts', tok, {
+            method: 'POST',
+            body: JSON.stringify({
+              caption:   draft.caption || null,
+              photos:    draft.photos.length > 0 ? draft.photos : null,
+              park_code: draft.parkCode,
+              visit_id:  activeEditVisitId,
+            }),
+          });
         }
         // Original photos dropped during this edit are no longer referenced anywhere — clean them up.
         deletePhotos([...originalPhotos.current].filter(p => !draft.photos.includes(p)), tok);
@@ -2443,24 +2441,24 @@ export default function LogVisitModal() {
           if (saveTimer.current) clearTimeout(saveTimer.current);
           deleteDraft(draftId.current);
         }
-        // Badge awards are evaluated server-side on this fetch; fire it now so a
-        // newly earned badge pushes a banner immediately instead of waiting for
-        // the user to open a badges screen.
-        apiFetch('/api/badges', tok).catch(() => {});
+        // Badge awards are evaluated server-side on this fetch. An edit that
+        // earns one gets the Badge earned moment (v2.1 redesign).
+        badgeOutcome(tok).then(o => { if (o.badges.length) showMoment({ kind: 'badge', badges: o.badges }); });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        showToast('Visit updated');
+        showToast(sharingNow ? 'Shared as a post' : 'Visit updated');
         leavingViaAction.current = true;
         router.back();
         return;
       }
 
-      const visitRes = await apiFetch<{ visit: { id: number } }>('/api/visits', tok, {
+      const visitRes = await apiFetch<{ visit: { id: number }; message?: string }>('/api/visits', tok, {
         method: 'POST',
         body: JSON.stringify({
           park_code:          draft.parkCode,
           visited_date:       draft.startDate.toISOString(),
           end_date:           draft.endDate?.toISOString() ?? null,
           visited_date_exact: draft.startDateExact,
+            visited_date_precision: draft.startYearOnly ? 'year' : null,
           end_date_exact:     draft.endDate ? draft.endDateExact : true,
           rating:             draft.rating  > 0 ? draft.rating  : null,
           crowd:              draft.crowd   > 0 ? draft.crowd   : null,
@@ -2484,7 +2482,9 @@ export default function LogVisitModal() {
         }),
       });
 
-      if (draft.visibility !== 'Private' && visitRes.visit?.id) {
+      // Private visits get a post too: it inherits the visit's visibility, so
+      // it shows only in your own feed, Journal and park page (v2.1.1 §2.1.1.5).
+      if (visitRes.visit?.id) {
         await apiFetch('/api/posts', tok, {
           method: 'POST',
           body: JSON.stringify({
@@ -2498,14 +2498,31 @@ export default function LogVisitModal() {
 
       if (saveTimer.current) clearTimeout(saveTimer.current);
       deleteDraft(draftId.current);
-      // Badge awards are evaluated server-side on this fetch; fire it now so a
-      // newly earned badge pushes a banner immediately instead of waiting for
-      // the user to open a badges screen.
-      apiFetch('/api/badges', tok).catch(() => {});
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast('Visit logged!');
+      // Badge awards are evaluated server-side on this fetch. Then the Stamped
+      // moment (v2.1 redesign; it replaced the "Visit logged!" toast). Its new
+      // tick only shows for a first visit to a National Park.
+      const outcome = await badgeOutcome(tok);
+      const park = parks.find(p => p.park_code === draft.parkCode);
+      const firstVisit = visitRes.message !== 'Visit updated';
       leavingViaAction.current = true;
       router.back();
+      showMoment({
+        kind: 'stamped',
+        parks: [{
+          park_code: draft.parkCode,
+          name: park?.name ?? parkNameParam ?? '',
+          states: park?.states ?? parkStatesParam ?? '',
+          is_national_park: park?.is_national_park,
+        }],
+        date: {
+          iso: draft.startDate.toISOString(),
+          precision: draft.startYearOnly ? 'year' : draft.startDateExact ? 'day' : 'month',
+        },
+        npVisited: outcome.npVisited,
+        npTotal: outcome.npTotal,
+        newNp: firstVisit && park?.is_national_park ? 1 : 0,
+        badges: outcome.badges,
+      });
     } catch (e) {
       if (e instanceof Error && e.message.includes('409')) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -2518,249 +2535,169 @@ export default function LogVisitModal() {
         const parkName = parks.find(p => p.park_code === draft.parkCode)?.name;
         upsertDraft(draft, parkName, draftId.current, activeEditVisitId ?? undefined, activeEditPostId);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        showToast("Couldn't post — saved as a draft", 'error');
+        // Many parks have little or no service. Nothing retries on its own
+        // yet (an outbox is planned for 2.1.1), so tell them where the draft is.
+        if (await failedForNoSignal(e)) {
+          Alert.alert(
+            'No signal',
+            'Your visit is saved as a draft. Once you have service, open Log a visit and post it from Saved drafts.',
+          );
+        } else {
+          showToast("Couldn't post — saved as a draft", 'error');
+        }
       }
     } finally {
       setSubmitting(false);
     }
   };
 
+  const visibleDrafts = isEditing ? [] : savedDrafts.filter(sd => sd.id !== draftId.current);
+
+  // Laid out for a native form sheet (SHEET.large): react-native-screens
+  // sizes the sheet's first ScrollView to the whole sheet, so the ScrollView
+  // comes first and fills it, and the header and the Stamp button float over
+  // it in one overlay. The content is padded to clear both.
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: C.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={0}
-    >
-      {/* Header: close on the LEFT — every other sheet in the app puts its
-          X there (Search, badges, etc.). The step progress bar sits inline
-          with it now, in the column the title used to occupy; the kicker
-          ("STEP n OF m") stays directly underneath the bar, same adjacency
-          as before. The title moved out to its own row below, no longer
-          inline with the close button. The grabber floats centered over the
-          FULL sheet width regardless — inside either column it'd sit off
-          the sheet's true midline. */}
-      <View style={styles.modalTopRow}>
-        <View pointerEvents="none" style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center' }}>
-          <View style={styles.grabber} />
-        </View>
-        {/* +4 centers the circle in the full sheet-top → step-divider span
-            (row padding is 10/10 but the divider sits 8 further down) */}
-        <TouchableOpacity onPress={handleCancel} style={[styles.modalClose, { transform: [{ translateY: 4 }] }]} hitSlop={8}>
-          <GlassIconBg />
-          <Ionicons name="close" size={22} color={C.inkSoft} />
-        </TouchableOpacity>
-        <View style={[styles.stepBar, { flex: 1, marginLeft: 12, paddingHorizontal: 0, paddingTop: 0 }]}>
-          {STEPS.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.stepDot, {
-                flex: i === step ? 2 : 1,
-                backgroundColor: i <= step ? C.primary : C.hairline,
-              }]}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* Step kicker — still directly underneath the status bar */}
-      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 4 }}>
-        <Text style={styles.kicker}>STEP {step + 1} OF {STEPS.length}</Text>
-      </View>
-
-      {/* Title — its own row now, below the close button instead of inline with it */}
-      <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-        <Text style={styles.modalTitle}>{isEditing ? 'Edit visit' : 'Log a visit'}</Text>
-      </View>
-
-      {/* Content */}
+    <>
       <ScrollView
         ref={scrollRef}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 20, paddingBottom: 24 + footerH, flexGrow: 1 }}
+        style={{ flex: 1, backgroundColor: C.bg }}
+        contentContainerStyle={{ paddingTop: headerH + 6, paddingHorizontal: 20, paddingBottom: footerH + 24 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         scrollEnabled={!controlDragging}
       >
-        {step === 0 && (() => {
-          const visibleDrafts = savedDrafts.filter(s => s.id !== draftId.current);
-          if (visibleDrafts.length === 0) return null;
-          return (
-            <View style={styles.draftBanner}>
-              <Text style={styles.draftBannerTitle}>
-                {visibleDrafts.length === 1 ? 'You have a saved draft' : `Saved drafts (${visibleDrafts.length})`}
-              </Text>
-              {visibleDrafts.map((sd, i) => (
-                <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.draftBannerSub} numberOfLines={1}>
-                      {sd.parkName ?? 'No park selected'}
-                      {sd.draft.title ? ` — ${sd.draft.title}` : ''}
-                    </Text>
-                    <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
-                  </View>
-                  <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7}>
-                    <Ionicons name="trash-outline" size={16} color={C.inkMute} />
-                  </TouchableOpacity>
+        {mode === 'past' ? past.content : (<>
+        {visibleDrafts.length > 0 && (
+          <View style={styles.draftBanner}>
+            <Text style={styles.draftBannerTitle}>Saved drafts ({visibleDrafts.length})</Text>
+            {visibleDrafts.map((sd, i) => (
+              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.draftBannerSub} numberOfLines={1}>
+                    {sd.parkName ?? 'No park selected'}
+                    {sd.draft.title ? ` — ${sd.draft.title}` : ''}
+                  </Text>
+                  <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
                 </View>
-              ))}
-            </View>
-          );
-        })()}
-        {editLoading && (
+                <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
+                  <Ionicons name="trash-outline" size={16} color={C.inkMute} />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+        {editLoading ? (
           <View style={{ paddingTop: 80, alignItems: 'center' }}>
             <ActivityIndicator size="small" color={C.inkMute} />
           </View>
+        ) : (
+          <>
+            <StepWhere
+              draft={draft} set={set} parks={parks}
+              onPickPark={() => setShowPicker(true)} onOpenPicker={setOpenPicker}
+            />
+            <StepRating draft={draft} set={set} onSliderDragChange={setSliderDragging} />
+            <StepDifficulty
+              draft={draft} set={set} onSliderDragChange={setSliderDragging}
+              onClearHike={clearHike} onPickGpx={pickGpxFile} gpxLoading={gpxLoading}
+            />
+            <StepCrowd draft={draft} set={set} onSliderDragChange={setSliderDragging} />
+            <StepWeather draft={draft} set={set} />
+            <StepWouldReturn draft={draft} set={set} />
+            <View style={styles.questionGap}>
+              <StepPhotos draft={draft} set={set} getToken={getFreshToken} originalPhotos={originalPhotos.current} onDragActiveChange={setSliderDragging} />
+            </View>
+            {token && (
+              <View style={styles.questionGap}>
+                <StepJournal draft={draft} set={set} token={token} npsActivityNames={npsActivityNames} />
+              </View>
+            )}
+            <StepShare draft={draft} set={set} />
+          </>
         )}
-        {!editLoading && step === 0 && (
-          <StepWhere
-            draft={draft} set={set} parks={parks}
-            onPickPark={() => setShowPicker(true)} onOpenPicker={setOpenPicker}
-          />
-        )}
-        {step === 1 && <StepRating draft={draft} set={set} onSliderDragChange={setSliderDragging} />}
-        {step === 2 && <StepCrowd draft={draft} set={set} onSliderDragChange={setSliderDragging} />}
-        {step === 3 && (
-          <StepDifficulty
-            draft={draft} set={set} onSliderDragChange={setSliderDragging}
-            onClearHike={clearHike} onPickGpx={pickGpxFile} gpxLoading={gpxLoading}
-          />
-        )}
-        {step === 4 && <StepWeather draft={draft} set={set} />}
-        {step === 5 && <StepWouldReturn draft={draft} set={set} />}
-        {step === 6 && <StepPhotos draft={draft} set={set} getToken={getFreshToken} originalPhotos={originalPhotos.current} onDragActiveChange={setSliderDragging} />}
-        {step === 7 && token && <StepJournal draft={draft} set={set} token={token} npsActivityNames={npsActivityNames} />}
-        {step === 8 && (
-          <StepShare
-            draft={draft}
-            set={set}
-            park={parks.find(p => p.park_code === draft.parkCode)}
-            userName={user?.fullName ?? user?.username ?? 'You'}
-            username={user?.username}
-            avatarUrl={user?.imageUrl}
-          />
-        )}
+        </>)}
       </ScrollView>
 
-      {/* Footer nav — floats over the scroll content, so it needs its own fade so
-          text scrolling underneath doesn't cut off hard against the button bar. */}
-      <View
-        style={styles.footerFloat}
-        onLayout={e => setFooterH(e.nativeEvent.layout.height)}
-        pointerEvents="box-none"
-      >
-        <LinearGradient
-          // Same RGB (bg) at both stops, alpha-only ramp — black-transparent
-          // start would tint the fade gray over light content underneath.
-          // Literal stops per scheme: LinearGradient can't take DynamicColorIOS.
-          colors={isDark ? ['rgba(23,21,17,0)', '#171511'] : ['rgba(242,235,219,0)', '#F2EBDB']}
-          style={styles.footerFade}
-          pointerEvents="none"
-        />
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.footerTopRow}>
-            <View style={{ width: 80 }} />
-
-            <View style={{ flexDirection: 'row', gap: 5 }}>
-              {STEPS.map((_, i) => (
-                <View key={i} style={[styles.progDot, {
-                  width: i === step ? 18 : 6,
-                  backgroundColor: i <= step ? C.primary : C.hairline,
-                }]} />
-              ))}
-            </View>
-
-            <View style={{ width: 80 }} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+        <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>
+            <Text style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
           </View>
-
-          {step > 0 ? (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {/* On the last step the right button reads "Post"/"Save" —
-                  the actual submit, worth more visual weight — so the back
-                  arrow (icon-only already) narrows a bit further and Post
-                  takes the space. Earlier "Continue" steps keep the
-                  original 1:3 split. */}
-              <TouchableOpacity onPress={goBack} style={[styles.backBtn, { flex: isLast ? 0.7 : 1, width: undefined }]} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={18} color={C.ink} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={isLast ? handleSubmit : goNext}
-                disabled={!canContinue || submitting}
-                style={[
-                  styles.nextBtn,
-                  { flex: isLast ? 3.3 : 3, width: undefined },
-                  {
-                    backgroundColor: canContinue ? C.primary : C.surfaceAlt,
-                    borderWidth: canContinue ? 0 : 1,
-                    borderColor: C.hairline,
-                    shadowColor: C.primary,
-                    shadowOpacity: canContinue ? 0.3 : 0,
-                    elevation: canContinue ? 4 : 0,
-                    opacity: canContinue ? 1 : 0.45,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                {isLast && submitting ? (
-                  <ActivityIndicator color={C.onPrimary} size="small" />
-                ) : (
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: canContinue ? C.onPrimary : C.inkMute }}>
-                    {isLast ? (isEditing ? 'Save' : 'Post') : 'Continue'}
-                  </Text>
-                )}
-                {!isLast && <Ionicons name="arrow-forward" size={15} color={canContinue ? C.onPrimary : C.inkMute} />}
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity
-                onPress={goToShare}
-                disabled={!canContinue}
-                style={[styles.backBtn, { flex: 1, width: undefined, opacity: canContinue ? 1 : 0.45 }]}
-                activeOpacity={0.7}
-              >
-                <Text style={{ fontSize: 13.5, fontWeight: '700', color: C.ink }}>Skip & save</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={goNext}
-                disabled={!canContinue}
-                style={[
-                  styles.nextBtn,
-                  { flex: 3, width: undefined },
-                  {
-                    backgroundColor: canContinue ? C.primary : C.surfaceAlt,
-                    borderWidth: canContinue ? 0 : 1,
-                    borderColor: C.hairline,
-                    shadowColor: C.primary,
-                    shadowOpacity: canContinue ? 0.3 : 0,
-                    elevation: canContinue ? 4 : 0,
-                    opacity: canContinue ? 1 : 0.45,
-                  },
-                ]}
-                activeOpacity={0.85}
-              >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: canContinue ? C.onPrimary : C.inkMute }}>
-                  Continue
-                </Text>
-                <Ionicons name="arrow-forward" size={15} color={canContinue ? C.onPrimary : C.inkMute} />
-              </TouchableOpacity>
+          <GlassButton onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
+            <Ionicons name="close" size={22} color={C.inkSoft} />
+          </GlassButton>
+          {!isEditing && (
+            <View style={styles.modeSwitch}>
+              <GlassScrubTabs
+                segments={[{ key: 'past', label: 'Add past trips' }, { key: 'one', label: 'Log one visit' }]}
+                active={mode}
+                onChange={m => { setMode(m); scrollRef.current?.scrollTo({ y: 0, animated: false }); }}
+              />
             </View>
           )}
         </View>
-      </View>
 
-      <ParkPickerSheet
-        visible={showPicker} parks={parks} selected={draft.parkCode}
-        onClose={() => setShowPicker(false)} onPick={code => set('parkCode', code)}
-      />
+        <View style={{ flex: 1 }} pointerEvents="none" />
 
-      {/* Date sheet — rendered at the screen root (not inside StepWhere's
+        {/* The bottom button floats over the content, with a fade so text
+            scrolling underneath doesn't cut off hard against it. */}
+        <View onLayout={e => setFooterH(e.nativeEvent.layout.height)} pointerEvents="box-none">
+          <LinearGradient
+            // Same RGB (bg) at both stops, alpha-only ramp. Literal stops per
+            // scheme: LinearGradient can't take DynamicColorIOS.
+            colors={isDark ? ['rgba(23,21,17,0)', '#171511'] : ['rgba(242,235,219,0)', '#F2EBDB']}
+            style={styles.footerFade}
+            pointerEvents="none"
+          />
+          <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+            {mode === 'past' ? past.footer : (
+            <TouchableOpacity
+              onPress={handleSubmit}
+              disabled={!canSave || submitting}
+              style={[styles.nextBtn, { width: undefined, alignSelf: 'stretch', backgroundColor: canSave ? C.primary : C.surfaceAlt, opacity: canSave ? 1 : 0.6 }]}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color={C.onPrimary} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="checkmark" size={19} color={canSave ? C.onPrimary : C.inkMute} />
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
+                    {isEditing ? (sharingNow ? 'Save and share' : 'Save changes') : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        <ParkPickerSheet
+          visible={showPicker} parks={parks} selected={draft.parkCode}
+          onClose={() => setShowPicker(false)}
+          onPick={code => set('parkCode', code)}
+        />
+
+        <DateSheet
+          visible={pastDatePick !== null}
+          title={pastDatePick?.title ?? ''}
+          value={pastDatePick?.value ?? new Date()}
+          exact={pastDatePick?.exact ?? false}
+          maximumDate={new Date()}
+          onPick={(d, exact) => pastDatePick?.onPick(d, exact)}
+          onClose={() => setPastDatePick(null)}
+        />
+
+        {/* Date sheet — rendered at the screen root (not inside StepWhere's
           ScrollView, and deliberately not an RN Modal — see DateSheet). */}
-      <DateSheet
+        <DateSheet
         visible={openPicker !== null}
         title={openPicker === 'end' ? 'End date' : 'Start date'}
         value={openPicker === 'end'
@@ -2776,13 +2713,15 @@ export default function LogVisitModal() {
           } else {
             set('startDate', d);
             set('startDateExact', exact);
+            set('startYearOnly', false);
             // Keep the range valid — an end date before the new start is stale
             if (draft.endDate && stripTime(draft.endDate) < stripTime(d)) set('endDate', null);
           }
         }}
         onClose={() => setOpenPicker(null)}
       />
-    </KeyboardAvoidingView>
+      </View>
+    </>
   );
 }
 
@@ -2827,18 +2766,17 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 
-  // Modal chrome
-  grabber: {
-    width: 36, height: 4.5, borderRadius: 3,
-    backgroundColor: dyn('rgba(27,26,22,0.18)', 'rgba(240,234,217,0.24)'),
+  // Sheet header (v2.1 redesign): the kicker over the title, ✕ on the right.
+  // It floats over the content, so it carries the background.
+  sheetHeader: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12,
+    // More room at the top and between the lines (Dan, Dec 4: it felt cramped).
+    paddingHorizontal: 20, paddingTop: 32, paddingBottom: 12,
+    backgroundColor: C.bg,
   },
-  modalTopRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 20, paddingTop: 10, paddingBottom: 10,
-  },
-  modalTitle: {
-    fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.5, lineHeight: 30,
-  },
+  sheetKicker: { fontSize: 15, fontWeight: '600', color: C.inkMute, marginBottom: 5 },
+  modeSwitch: { width: '100%', marginTop: 8 },
+  sheetTitle: { fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: -0.5 },
   // Matches SearchOverlay's closeBtn (44pt Liquid Glass circle) — GlassIconBg
   // needs overflow hidden and no backgroundColor of its own.
   modalClose: {
@@ -2849,13 +2787,15 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  // Step bar
-  stepBar: {
-    flexDirection: 'row', gap: 4, paddingHorizontal: 20, paddingTop: 8,
+  // One question in the scroll: the question and its value on one row.
+  question: { marginBottom: 30 },
+  questionHead: {
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
+    marginBottom: 14,
   },
-  stepDot: {
-    height: 4, borderRadius: 2,
-  },
+  questionTitle: { flexShrink: 1, fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
+  questionValue: { flexShrink: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
+  questionGap: { marginBottom: 30 },
 
   // Typography
   kicker: {
@@ -3005,41 +2945,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5, color: 'rgba(255,251,241,0.6)',
   },
 
-  // Park picker
-  pickerContainer: {
-    flex: 1, backgroundColor: C.surface,
-  },
-  pickerHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingBottom: 14,
-    borderBottomWidth: 0.5, borderBottomColor: C.hairline,
-  },
-  pickerSearch: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    margin: 12, backgroundColor: C.surfaceAlt, borderRadius: 12,
-    padding: 10, borderWidth: 0.5, borderColor: C.hairline,
-  },
-  parkRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 11,
-    padding: 10, borderRadius: 10,
-  },
-  parkBadge: {
-    width: 34, height: 34, borderRadius: 9,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  pickerSectionHeader: {
-    paddingHorizontal: 14, paddingVertical: 4,
-  },
-  // Fixed width, full-height touch/drag target — letters are spaced out with
-  // justify-content so a tap or vertical drag anywhere maps to a letter via
-  // (touchY / railHeight) * 26 in ParkPickerSheet's letterAtY.
-  pickerAzRail: {
-    width: 22, alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 6,
-  },
-  pickerAzRailLetter: {
-    fontSize: 10, lineHeight: 12,
-  },
 
   // Date sheet
   dateBackdrop: {
@@ -3078,6 +2983,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end', marginTop: 5,
     fontSize: 13, color: C.inkMute, fontWeight: '600', letterSpacing: 0.5,
   },
+  shareRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24,
+    backgroundColor: C.surface, borderRadius: 14, padding: 13,
+    borderWidth: 0.5, borderColor: C.hairline,
+  },
+  shareTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
+  shareSub: { fontSize: 13, lineHeight: 18, color: C.inkSoft, marginTop: 2 },
 
 
   // Date rows
@@ -3095,10 +3007,6 @@ const styles = StyleSheet.create({
     fontSize: 15, fontWeight: '600', marginTop: 1,
   },
 
-  // Footer — floats over the scroll content instead of docking in normal flow.
-  footerFloat: {
-    position: 'absolute', left: 0, right: 0, bottom: 0,
-  },
   footerFade: {
     position: 'absolute', left: 0, right: 0, top: -28, height: 28,
   },
@@ -3106,23 +3014,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 10, gap: 12,
     backgroundColor: C.bg,
   },
-  footerTopRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
-  backBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-    width: 80, justifyContent: 'center',
-  },
-  progDot: {
-    height: 6, borderRadius: 3,
-  },
   nextBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 15, borderRadius: 14, minHeight: 50,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    height: 52, borderRadius: 26,
     width: '100%',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8, elevation: 4,
   },
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, desc, and, or, sql, notInArray } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
@@ -90,6 +91,7 @@ export async function GET(
           ? sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`
           : sql<boolean>`false`,
         visit_date: visits.visited_date,
+        visit_date_precision: visitDatePrecision,
         visit_rating: visits.rating,
         visit_activities: visits.activities,
         visit_weather: visits.weather_conditions,
@@ -99,6 +101,12 @@ export async function GET(
         visit_companion_names: sql<Array<{ user_id: string; username: string; display_name: string | null; avatar_url: string | null }> | null>`(SELECT json_agg(json_build_object('user_id', up.clerk_user_id, 'username', up.username, 'display_name', up.display_name, 'avatar_url', up.avatar_url)) FROM user_profiles up WHERE up.clerk_user_id = ANY(SELECT jsonb_array_elements_text(${visits.companions})))`,
         visit_highlight: visits.highlight,
         visit_title: visits.title,
+        // An attached GPX hike, drawn as the post's route slide.
+        visit_distance_meters:       visits.distance_meters,
+        visit_duration_seconds:      visits.duration_seconds,
+        visit_elevation_gain_meters: visits.elevation_gain_meters,
+        visit_route_polyline:        visits.route_polyline,
+        visit_external_source:       visits.external_source,
         visit_ordinal: sql<number>`(SELECT COUNT(*)::int FROM visits v2 WHERE v2.clerk_user_id = ${posts.clerk_user_id} AND v2.park_code = ${posts.park_code} AND v2.visited_date IS NOT NULL AND v2.is_bucket_list = false AND (v2.visited_date < ${visits.visited_date} OR (v2.visited_date = ${visits.visited_date} AND v2.id <= ${visits.id})))`,
       })
       .from(posts)

@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, inArray, sql } from 'drizzle-orm';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   DEFAULT_PRIVACY_PREFERENCES,
@@ -85,6 +85,26 @@ export function parsePreferencesUpdate(body: unknown): UpdateUserPreferences | s
 
   if (Object.keys(update).length === 0) return 'notifications, map_view or privacy is required';
   return update;
+}
+
+/**
+ * People who turned off a privacy switch that's on by default, out of `among`
+ * (or everyone). Errors are thrown: showing someone who opted out is worse
+ * than the request failing.
+ */
+export async function privacyOptedOut(
+  key: 'suggest_me' | 'show_activity',
+  among?: string[]
+): Promise<Set<string>> {
+  if (among && among.length === 0) return new Set();
+  const rows = await db
+    .select({ id: userPreferences.clerk_user_id })
+    .from(userPreferences)
+    .where(and(
+      sql`${userPreferences.privacy} ->> ${key} = 'false'`,
+      among ? inArray(userPreferences.clerk_user_id, among) : undefined,
+    ));
+  return new Set(rows.map((r) => r.id));
 }
 
 /**

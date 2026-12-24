@@ -33,7 +33,7 @@ export default function AccountDropdown({
                             <div>
                                 <p className="text-sm font-medium text-gray-500">Username</p>
                                 <Link
-                                    href={`/profile/${username}`}
+                                    href={`/u/${username}`}
                                     className="flex items-center gap-1.5 text-base text-emerald-600 hover:underline font-medium"
                                 >
                                     <UserRound className="h-4 w-4" />

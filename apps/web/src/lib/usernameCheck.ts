@@ -3,11 +3,13 @@ import { sql } from 'drizzle-orm';
 import { USERNAME_MAX, USERNAME_PATTERN, isReservedUsername, sanitizeUsername, type UsernameCheck } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { userProfiles } from '@/lib/db/schema';
+import { reservedAmong } from '@/lib/reservedUsernames';
 
-// The live username check (design v3.1 §3.1.4). A username has to be free in
+// The live username check (design v2.1.1 §2.1.1.4). A username has to be free in
 // both ParkQuest's profiles and Clerk: Settings changes only the profile's,
-// and Clerk's can differ from it. Says only whether a name is free, never who
-// has it.
+// and Clerk's can differ from it. Reserved names (lib/reservedUsernames.ts)
+// are never free, except to someone who already has one. Says only whether a
+// name is free, never who has it.
 
 /** Which of `names` someone other than `exceptUserId` already has. */
 export async function takenUsernames(names: string[], exceptUserId: string | null): Promise<Set<string>> {
@@ -51,9 +53,12 @@ export async function checkUsername(
 ): Promise<UsernameCheck> {
   const u = raw.trim().toLowerCase().replace(/^@/, '');
   if (!USERNAME_PATTERN.test(u)) return { available: false, reason: 'invalid' };
-  if (isReservedUsername(u)) return { available: false, reason: 'reserved' };
 
-  if (!(await takenUsernames([u], userId)).has(u)) return { available: true };
+  const [reserved, taken] = await Promise.all([reservedAmong([u]), takenUsernames([u], userId)]);
+  // An admin can reserve a name someone already has. They keep it, so their
+  // own name still checks as available to them.
+  if (reserved.has(u) && !(await hasUsername(userId, u))) return { available: false, reason: 'reserved' };
+  if (!taken.has(u)) return { available: true };
 
   let firstName = sanitizeUsername(first ?? '');
   let lastName = sanitizeUsername(last ?? '');
@@ -63,6 +68,18 @@ export async function checkUsername(
     lastName = sanitizeUsername(me?.lastName ?? '');
   }
   const options = candidates(u, firstName, lastName);
-  const taken = await takenUsernames(options, userId);
-  return { available: false, reason: 'taken', suggestions: options.filter((c) => !taken.has(c)).slice(0, 3) };
+  const [takenOptions, reservedOptions] = await Promise.all([takenUsernames(options, userId), reservedAmong(options)]);
+  const free = options.filter((c) => !takenOptions.has(c) && !reservedOptions.has(c));
+  return { available: false, reason: 'taken', suggestions: free.slice(0, 3) };
+}
+
+/** Whether `userId`'s profile has the username `u`. */
+async function hasUsername(userId: string | null, u: string): Promise<boolean> {
+  if (!userId) return false;
+  const [row] = await db
+    .select({ username: userProfiles.username })
+    .from(userProfiles)
+    .where(sql`${userProfiles.clerk_user_id} = ${userId} AND lower(${userProfiles.username}) = ${u}`)
+    .limit(1);
+  return !!row;
 }

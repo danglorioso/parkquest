@@ -3,7 +3,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dyn, useColors } from './palette';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { useTabBarSpace } from '@/lib/tabBar';
 
 type ToastKind = 'success' | 'error';
 interface ToastMsg { id: number; text: string; kind: ToastKind }

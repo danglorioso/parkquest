@@ -2,7 +2,7 @@
   "expo": {
     "name": "ParkQuest",
     "slug": "parkquest",
-    "version": "1.0.3",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "parkquest",
@@ -11,10 +11,11 @@
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F2EBDB"
+      "backgroundColor": "#15271D"
     },
     "ios": {
       "supportsTablet": true,
+      "requireFullScreen": false,
       "bundleIdentifier": "com.danglorioso.parkquest",
       "buildNumber": "58",
       "developmentTeam": "U8AK9PG243",
@@ -24,6 +25,7 @@
       "infoPlist": {
         "NSCameraUsageDescription": "ParkQuest uses your camera to capture and share photos from your park visits.",
         "NSMotionUsageDescription": "ParkQuest uses motion data to power the holographic shimmer effect on your passport cover.",
+        "LSApplicationQueriesSchemes": ["instagram-stories"],
         "ITSAppUsesNonExemptEncryption": false
       }
     },

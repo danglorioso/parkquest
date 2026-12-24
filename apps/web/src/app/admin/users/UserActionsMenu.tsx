@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MoreVertical, ShieldOff, ShieldCheck, Trash2 } from 'lucide-react';
 
-export function UserActionsMenu({ userId, username, banned }: { userId: string; username: string; banned: boolean }) {
+export function UserActionsMenu({ userId, username, banned, afterDelete }: { userId: string; username: string; banned: boolean; /** Where to go once the account is gone (the person page can't refresh into it). */ afterDelete?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -54,7 +54,8 @@ export function UserActionsMenu({ userId, username, banned }: { userId: string; 
       }
       setConfirmOpen(false);
       setConfirmText('');
-      router.refresh();
+      if (afterDelete) router.push(afterDelete);
+      else router.refresh();
     } finally {
       setBusy(false);
     }

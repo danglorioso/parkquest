@@ -1,4 +1,4 @@
-// Usernames (design v3.1 §3.1.4). Clerk allows 3 to 20 characters, so that's
+// Usernames (design v2.1.1 §2.1.1.4). Clerk allows 3 to 20 characters, so that's
 // the limit everywhere, even though the profile API accepts longer.
 
 export const USERNAME_MIN = 3;

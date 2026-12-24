@@ -1,0 +1,40 @@
+diff --git a/ios/bottom-tabs/RNSTabBarController.mm b/ios/bottom-tabs/RNSTabBarController.mm
+index 1dce6d08b2f1ab7a727d859e0d925b9a24e007f8..387f864e347c2ee5b0f6a69e3f9518bff33041ea 100644
+--- a/ios/bottom-tabs/RNSTabBarController.mm
++++ b/ios/bottom-tabs/RNSTabBarController.mm
+@@ -159,6 +159,26 @@ - (void)updateSelectedViewController
+   [self setSelectedViewController:selectedViewController];
+ }
+ 
++// ParkQuest patch: in sidebar mode (iPadOS 18+) the floating top tab bar and
++// the sidebar ignore tabBar.tintColor. Tint the controller's own chrome, every
++// subview that doesn't hold the tab content, so tab pages keep their own tint.
++- (void)viewDidLayoutSubviews
++{
++  [super viewDidLayoutSubviews];
++  if (@available(iOS 18.0, *)) {
++    UIColor *tint = self.tabsHostComponentView.tabBarTintColor;
++    UIView *content = self.selectedViewController.view;
++    if (self.mode != UITabBarControllerModeTabSidebar || tint == nil || content == nil) {
++      return;
++    }
++    for (UIView *subview in self.view.subviews) {
++      if (![content isDescendantOfView:subview] && ![subview.tintColor isEqual:tint]) {
++        subview.tintColor = tint;
++      }
++    }
++  }
++}
++
+ - (void)updateTabBarAppearanceIfNeeded
+ {
+   if (_needsUpdateOfTabBarAppearance) {
+@@ -175,6 +195,8 @@ - (void)updateTabBarAppearance
+                                    withHostComponentView:self.tabsHostComponentView
+                                     tabScreenControllers:_tabScreenControllers
+                                              imageLoader:[self.tabsHostComponentView reactImageLoader]];
++  // ParkQuest patch: re-tint the sidebar chrome (viewDidLayoutSubviews).
++  [self.view setNeedsLayout];
+ }
+ 
+ #if !defined(NDEBUG)

@@ -79,7 +79,7 @@ export async function getDrafts(userId: string): Promise<VisitDraftEntry[]> {
 
 /**
  * A draft that edits a visit or post can only point at the signed-in person's
- * own (v3.1 §3.1.2). The visit and post routes check this again on save.
+ * own (v2.1.1 §2.1.1.2). The visit and post routes check this again on save.
  */
 export async function ownsEditTargets(userId: string, visitId: number | null, postId: number | null) {
   const [visit, post] = await Promise.all([

@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { shortParkName } from '@parkquest/types';
 import {
-  ActivityIndicator, Animated, AppState, FlatList, Linking, Modal, PanResponder, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import MaskedView from '@react-native-masked-view/masked-view';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Avatar } from '@/components/Avatar';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { AdminStar } from '@/components/AdminStar';
+import { useIsTeam } from '@/lib/team';
+import { GlassButton } from '@/components/GlassButton';
 import {
   getNotifications, getUnreadNotificationCount, markNotificationsRead,
   respondFriendRequest, dismissNotification, setNotificationRead,
@@ -16,18 +24,24 @@ import {
 } from '@/lib/api';
 import { STATIC as C, dyn, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
+import { refreshPendingRequests } from '@/lib/friendRequests';
 
-const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; bg: string; color: string }> = {
-  friend_request:  { icon: 'person-add', bg: '#EDE9FE', color: '#7C3AED' },
-  friend_accepted: { icon: 'checkmark',  bg: '#D1FAE5', color: '#059669' },
-  like:            { icon: 'heart',      bg: '#FEE2E2', color: '#DC2626' },
-  comment:         { icon: 'chatbubble', bg: '#D1FAE5', color: '#059669' },
-  post:            { icon: 'location',   bg: '#DCFCE7', color: '#16A34A' },
-  visit_logged:    { icon: 'location',   bg: '#DCFCE7', color: '#16A34A' },
-  badge_earned:    { icon: 'trophy',     bg: '#FEF3C7', color: '#D97706' },
-  system:          { icon: 'sparkles',   bg: '#FEF3C7', color: '#D97706' },
-  recommendation:  { icon: 'sparkles',   bg: '#FEF3C7', color: '#D97706' },
+// Each type's badge on the avatar, as in the design: a solid color with a
+// white icon (green visit, red like, blue comment, gold badge, purple
+// friend request).
+const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; bg: string }> = {
+  friend_request:  { icon: 'person-add',          bg: '#7A5BA8' },
+  friend_accepted: { icon: 'checkmark',           bg: '#3F7D58' },
+  like:            { icon: 'heart',               bg: '#D9534F' },
+  comment:         { icon: 'chatbubble-outline',  bg: '#40698A' },
+  post:            { icon: 'location-outline',    bg: '#3F7D58' },
+  visit_logged:    { icon: 'location-outline',    bg: '#3F7D58' },
+  visit_tag:       { icon: 'people',              bg: '#3F7D58' },
+  badge_earned:    { icon: 'star',                bg: '#D2A43A' },
+  system:          { icon: 'sparkles',            bg: '#D2A43A' },
+  recommendation:  { icon: 'sparkles',            bg: '#D2A43A' },
 };
+const AVATAR = 48;
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -51,6 +65,7 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
     case 'comment':         return { actorName: d, rest: ' commented on your post' };
     case 'post':            return { actorName: d, rest: n.park_name ? ` posted at ${n.park_name}` : ' shared a new post' };
     case 'visit_logged':    return { actorName: d, rest: n.park_name ? ` visited ${n.park_name}` : ' logged a visit' };
+    case 'visit_tag':       return { actorName: d, rest: n.park_name ? ` tagged you at ${n.park_name}` : ' tagged you on a trip' };
     case 'badge_earned':    return {
       actorName: null,
       rest: n.metadata?.badge_emoji
@@ -61,93 +76,158 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
   }
 }
 
-const DISMISS_THRESHOLD = -80;
-// Width of the exposed "Unread" action when the row is swiped open to the right.
-const UNREAD_ACTION_WIDTH = 96;
+// "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
+const shortPark = shortParkName;
 
-function SwipeableRow({ children, onDismiss, onMarkUnread }: {
+// Log a visit, filled in from a friend's trip you were tagged on: the park,
+// their dates and them as who came along (log-visit reads these params).
+function logTripPath(n: NotificationItem): string {
+  const trip = n.metadata?.trip;
+  const params: Record<string, string> = {
+    parkCode: n.park_code ?? '',
+    ...(n.park_name ? { parkName: n.park_name } : {}),
+    ...(n.park_states ? { parkStates: n.park_states } : {}),
+    ...(trip?.start ? { tripStart: trip.start } : {}),
+    ...(trip?.end ? { tripEnd: trip.end } : {}),
+    ...(trip ? { tripStartExact: trip.start_exact ? '1' : '0', tripEndExact: trip.end_exact ? '1' : '0' } : {}),
+    ...(trip?.precision ? { tripPrecision: trip.precision } : {}),
+    ...(n.actor_id ? { withId: String(n.actor_id) } : {}),
+    ...(n.actor_username ? { withUsername: n.actor_username } : {}),
+    ...(n.actor_display_name ? { withName: n.actor_display_name } : {}),
+    ...(n.actor_avatar_url ? { withAvatar: n.actor_avatar_url } : {}),
+  };
+  const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return `/(modals)/log-visit?${q}`;
+}
+
+// Swipe like Apple Mail (Dan, Dec 5): the row follows your finger, and on
+// release it snaps open to one button (Unread on the left, Delete on the
+// right) or closed. Swiping past FULL_SWIPE of the row does the action
+// itself, with a tap of haptics as you cross that point: right marks it
+// unread and springs back, left slides it away and deletes it. Runs on the
+// UI thread (gesture handler + Reanimated), so it tracks the finger exactly.
+// The colored panels move with the row's edge, so nothing shows through the
+// row's see-through card.
+// True while a row is being swiped (and a moment after), so the row's own
+// taps ignore the touch that ended the swipe (Dan, Dec 5: a long swipe
+// opened the notification on release).
+const SwipeGuard = createContext<{ current: boolean } | null>(null);
+
+const ACTION_W = 88;
+const FULL_SWIPE = 0.55;
+const SWIPE_SPRING = { damping: 24, stiffness: 280, mass: 0.8 };
+const UNREAD_BLUE = '#2F6FD6';
+const DELETE_RED = '#D9534F';
+
+// Swiping right toggles read: an unread one is marked read, a read one
+// unread (Dan, Dec 11: it offered Unread on rows already unread).
+function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
   children: React.ReactNode;
+  read: boolean;
   onDismiss: () => void;
-  onMarkUnread: () => void;
+  onToggleRead: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const translateX = useRef(new Animated.Value(0)).current;
-  // Settled resting offset: 0 (closed) or UNREAD_ACTION_WIDTH (Unread button revealed).
-  // PanResponder gives dx relative to gesture start, so drags from an open row
-  // need this base to compute the absolute position.
-  const settled = useRef(0);
-  const [actionOpen, setActionOpen] = useState(false);
+  const [rowW, setRowW] = useState(0);
+  const [open, setOpen] = useState(false);
+  const tx = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const armed = useSharedValue(0);
+  const width = useSharedValue(0);
+  const swiping = useRef(false);
+  const swipeEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startSwipe = useCallback(() => {
+    if (swipeEnd.current) clearTimeout(swipeEnd.current);
+    swiping.current = true;
+  }, []);
+  const endSwipe = useCallback(() => {
+    if (swipeEnd.current) clearTimeout(swipeEnd.current);
+    swipeEnd.current = setTimeout(() => { swiping.current = false; }, 350);
+  }, []);
+  useEffect(() => () => { if (swipeEnd.current) clearTimeout(swipeEnd.current); }, []);
 
+  const buzz = useCallback(() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }, []);
   const close = useCallback(() => {
-    settled.current = 0;
-    setActionOpen(false);
-    Animated.spring(translateX, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
-  }, [translateX]);
+    tx.value = withSpring(0, SWIPE_SPRING);
+    setOpen(false);
+  }, [tx]);
+  const toggleRead = useCallback(() => { onToggleRead(); close(); }, [onToggleRead, close]);
+  const remove = useCallback(() => {
+    tx.value = withTiming(-(width.value || 500), { duration: 200 }, done => { if (done) runOnJS(onDismiss)(); });
+  }, [tx, width, onDismiss]);
 
-  const panResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > Math.abs(dy) + 4,
-    // Once we own a horizontal drag, don't let the list scroll steal it mid-gesture.
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, { dx }) => {
-      const pos = settled.current + dx;
-      // Rubber-band past the unread button so the row can't fly off to the right.
-      translateX.setValue(pos > UNREAD_ACTION_WIDTH
-        ? UNREAD_ACTION_WIDTH + (pos - UNREAD_ACTION_WIDTH) / 4
-        : pos);
-    },
-    onPanResponderRelease: (_, { dx, vx }) => {
-      const pos = settled.current + dx;
-      if (pos < DISMISS_THRESHOLD || vx < -0.8) {
-        Animated.timing(translateX, { toValue: -500, duration: 200, useNativeDriver: true })
-          .start(onDismiss);
-      } else if (pos > UNREAD_ACTION_WIDTH / 2 || (pos > 0 && vx > 0.8)) {
-        settled.current = UNREAD_ACTION_WIDTH;
-        setActionOpen(true);
-        Animated.spring(translateX, { toValue: UNREAD_ACTION_WIDTH, useNativeDriver: true, bounciness: 4 }).start();
-      } else {
-        close();
+  const pan = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .onStart(() => { startX.value = tx.value; runOnJS(startSwipe)(); })
+    .onFinalize(() => { runOnJS(endSwipe)(); })
+    .onUpdate(e => {
+      const x = startX.value + e.translationX;
+      tx.value = x;
+      const full = width.value * FULL_SWIPE;
+      const a = x > full ? 1 : x < -full ? -1 : 0;
+      if (a !== armed.value) {
+        armed.value = a;
+        if (a !== 0) runOnJS(buzz)();
       }
-    },
-    // If something does take the responder away, snap shut so the row is never
-    // left stranded at a partial offset.
-    onPanResponderTerminate: () => close(),
-  })).current;
+    })
+    .onEnd(e => {
+      const x = tx.value;
+      const full = width.value * FULL_SWIPE;
+      armed.value = 0;
+      if (x > full) {
+        runOnJS(onToggleRead)();
+        tx.value = withSpring(0, SWIPE_SPRING);
+        runOnJS(setOpen)(false);
+      } else if (x < -full) {
+        tx.value = withTiming(-width.value, { duration: 200 }, done => { if (done) runOnJS(onDismiss)(); });
+      } else if (x > ACTION_W / 2 || (x > 0 && e.velocityX > 600)) {
+        tx.value = withSpring(ACTION_W, SWIPE_SPRING);
+        runOnJS(setOpen)(true);
+      } else if (x < -ACTION_W / 2 || (x < 0 && e.velocityX < -600)) {
+        tx.value = withSpring(-ACTION_W, SWIPE_SPRING);
+        runOnJS(setOpen)(true);
+      } else {
+        tx.value = withSpring(0, SWIPE_SPRING);
+        runOnJS(setOpen)(false);
+      }
+    });
+
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
+  // Each panel's inner edge rides the row's edge.
+  const leftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, tx.value) - width.value }] }));
+  const rightStyle = useAnimatedStyle(() => ({ transform: [{ translateX: width.value + Math.min(0, tx.value) }] }));
 
   return (
-    <View style={{ overflow: 'hidden' }}>
-      {/* Underlay stays invisible until the row has actually moved — the row
-          above it is a TouchableOpacity, so its press-in dim would otherwise
-          flash the unread/delete buttons through on every plain tap. */}
-      <Animated.View
-        style={[
-          styles.swipeUnderlay,
-          { opacity: translateX.interpolate({ inputRange: [-8, 0, 8], outputRange: [1, 0, 1] }) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.unreadAction}
-          activeOpacity={0.85}
-          onPress={() => { onMarkUnread(); close(); }}
-        >
-          <View style={styles.unreadActionInner}>
-            <Ionicons name="mail-unread-outline" size={18} color="#fff" />
-            <Text style={styles.unreadActionText}>Unread</Text>
-          </View>
-        </TouchableOpacity>
-        <View style={styles.dismissAction}>
-          <View style={styles.dismissActionInner}>
-            <Ionicons name="trash-outline" size={18} color="#fff" />
-          </View>
-        </View>
-      </Animated.View>
-      <Animated.View style={{ transform: [{ translateX }] }} {...panResponder.panHandlers}>
-        {children}
-        {actionOpen && (
-          // While the Unread button is exposed, a tap on the row closes it
-          // instead of navigating — matches mail-app swipe behavior.
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
-        )}
-      </Animated.View>
+    <View
+      style={styles.swipeWrap}
+      onLayout={e => { const w = e.nativeEvent.layout.width; width.value = w; setRowW(w); }}
+    >
+      {rowW > 0 && (
+        <>
+          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
+            <TouchableOpacity style={styles.swipeAction} onPress={toggleRead} activeOpacity={0.8} accessibilityLabel={read ? 'Mark unread' : 'Mark read'}>
+              <Ionicons name={read ? 'mail-unread' : 'mail-open'} size={20} color="#fff" />
+              <Text style={styles.swipeActionText}>{read ? 'Unread' : 'Read'}</Text>
+            </TouchableOpacity>
+          </Reanimated.View>
+          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
+            <TouchableOpacity style={styles.swipeAction} onPress={remove} activeOpacity={0.8} accessibilityLabel="Delete">
+              <Ionicons name="trash" size={20} color="#fff" />
+              <Text style={styles.swipeActionText}>Delete</Text>
+            </TouchableOpacity>
+          </Reanimated.View>
+        </>
+      )}
+      <GestureDetector gesture={pan}>
+        <Reanimated.View style={rowStyle}>
+          <SwipeGuard.Provider value={swiping}>{children}</SwipeGuard.Provider>
+          {open && (
+            // While a button shows, a tap on the row closes it, as in Mail.
+            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
+          )}
+        </Reanimated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -160,7 +240,7 @@ function SwipeableRow({ children, onDismiss, onMarkUnread }: {
 type FriendReqStatus = 'pending' | 'accepted' | 'declined';
 
 function NotificationRow({
-  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark,
+  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onLogTrip,
 }: {
   n: NotificationItem;
   status: FriendReqStatus;
@@ -169,6 +249,8 @@ function NotificationRow({
   onNavigateToBadge: (badgeId: string) => void;
   onNavigateToPost: (postId: number, openMode?: 'likes' | 'comments') => void;
   onNavigateToPark: (parkCode: string) => void;
+  /** A friend's trip you were on: log it yourself, with its park and dates filled in. */
+  onLogTrip: (n: NotificationItem) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system;
@@ -186,7 +268,14 @@ function NotificationRow({
     try { await onRespond(n.id, fid, action); } finally { setBusy(false); }
   };
 
-  const handlePress = badgeId
+  // Tagged on a friend's trip to a park you haven't logged: offer to log it.
+  const canLogTrip = n.type === 'visit_tag' && !!n.park_code && n.you_logged_park === false;
+
+  const handlePress = canLogTrip
+    ? () => onLogTrip(n)
+    : n.type === 'visit_tag' && n.park_code
+      ? () => onNavigateToPark(n.park_code!)
+    : badgeId
     ? () => onNavigateToBadge(badgeId)
     : postTypes && n.post_id != null
       ? () => onNavigateToPost(n.post_id!, n.type === 'like' ? 'likes' : n.type === 'comment' ? 'comments' : undefined)
@@ -196,31 +285,35 @@ function NotificationRow({
           ? () => onNavigateToUser(String(n.actor_id))
           : undefined;
 
-  const goToActor = n.actor_id ? () => onNavigateToUser(String(n.actor_id)) : undefined;
+  // A swipe's last touch isn't a tap (see SwipeGuard).
+  const swipeGuard = useContext(SwipeGuard);
+  const tap = (fn?: () => void) => (fn ? () => { if (!swipeGuard?.current) fn(); } : undefined);
+  const goToActor = tap(n.actor_id ? () => onNavigateToUser(String(n.actor_id)) : undefined);
+  // The team's star after the name, inline in the sentence (Dan, Dec 11).
+  const isTeam = useIsTeam({ id: n.actor_id != null ? String(n.actor_id) : null, username: n.actor_username });
+  const star = isTeam ? <>{' '}<AdminStar size={13} /></> : null;
 
   return (
     <TouchableOpacity
       activeOpacity={handlePress ? 0.7 : 1}
-      onPress={handlePress}
+      onPress={tap(handlePress)}
       style={[styles.row, !n.read && styles.rowUnread]}
     >
-      {/* Unread accent bar */}
-      {!n.read && <View style={styles.unreadBar} />}
 
       {/* Avatar / type icon */}
       <View style={{ flexShrink: 0, alignSelf: 'flex-start', position: 'relative' }}>
         {n.actor_id ? (
           <TouchableOpacity onPress={goToActor} activeOpacity={0.7} hitSlop={4}>
-            <Avatar url={n.actor_avatar_url} name={actorName ?? undefined} size={40} />
+            <Avatar url={n.actor_avatar_url} name={actorName ?? undefined} size={AVATAR} />
           </TouchableOpacity>
         ) : (
           <View style={[styles.typeCircle, { backgroundColor: cfg.bg }]}>
-            <Ionicons name={cfg.icon} size={18} color={cfg.color} />
+            <Ionicons name={cfg.icon} size={22} color="#FFFFFF" />
           </View>
         )}
         {n.actor_id && (
           <View style={[styles.typeDot, { backgroundColor: cfg.bg }]}>
-            <Ionicons name={cfg.icon} size={8} color={cfg.color} />
+            <Ionicons name={cfg.icon} size={11} color="#FFFFFF" />
           </View>
         )}
       </View>
@@ -237,21 +330,47 @@ function NotificationRow({
               {actorName ? (
                 <>
                   {status === 'accepted' ? ' with ' : ' from '}
-                  <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                  <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}
                 </>
               ) : null}
             </Text>
           ) : n.type === 'badge_earned' ? (
             <>
-              {n.metadata?.badge_emoji ? <Text>{n.metadata.badge_emoji} </Text> : null}
-              <Text>You earned the </Text>
+              <Text>You earned the badge </Text>
               <Text style={styles.rowTextBold}>{n.metadata?.badge_name ?? 'badge'}</Text>
-              <Text> badge!</Text>
+            </>
+          ) : (n.type === 'like' || n.type === 'comment') && n.park_name ? (
+            // "liked your post about Joshua Tree", "commented on your
+            // Yosemite visit", as in the design.
+            <>
+              {actorName ? (
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
+              ) : null}
+              {n.type === 'like' ? (
+                <>
+                  <Text> liked your post about </Text>
+                  <Text style={styles.rowTextBold}>{shortPark(n.park_name)}</Text>
+                </>
+              ) : (
+                <>
+                  <Text> commented on </Text>
+                  <Text style={styles.rowTextBold}>your {shortPark(n.park_name)} visit</Text>
+                </>
+              )}
+            </>
+          ) : n.type === 'visit_tag' && n.park_name ? (
+            <>
+              {actorName ? (
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
+              ) : null}
+              <Text> tagged you at </Text>
+              <Text style={styles.rowTextBold}>{n.park_name}</Text>
+              {canLogTrip ? <Text>. Log it on your passport too?</Text> : null}
             </>
           ) : (n.type === 'post' || n.type === 'visit_logged') && n.park_name ? (
             <>
               {actorName ? (
-                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
               ) : null}
               <Text>{n.type === 'post' ? ' posted at ' : ' visited '}</Text>
               <Text style={styles.rowTextBold}>{n.park_name}</Text>
@@ -259,7 +378,7 @@ function NotificationRow({
           ) : (
             <>
               {actorName ? (
-                <Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>
+                <><Text style={styles.rowTextBold} onPress={goToActor}>{actorName}</Text>{star}</>
               ) : null}
               <Text>{rest}</Text>
             </>
@@ -271,6 +390,14 @@ function NotificationRow({
             <Text style={styles.rowExcerpt} numberOfLines={1}>
               &ldquo;{n.metadata.excerpt}&rdquo;
             </Text>
+          </View>
+        ) : null}
+
+        {canLogTrip ? (
+          <View style={styles.actionRow}>
+            <TouchableOpacity onPress={tap(() => onLogTrip(n))} style={styles.acceptBtn} activeOpacity={0.8}>
+              <Text style={styles.acceptText}>Log this trip</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
 
@@ -312,6 +439,8 @@ function NotificationRow({
 
         <Text style={styles.rowTime}>{timeAgo(n.created_at)}</Text>
       </View>
+      {/* Unread until it's opened or Mark all read is tapped (v2.1 redesign). */}
+      {!n.read && <View style={styles.unreadDot} accessibilityLabel="Unread" />}
     </TouchableOpacity>
   );
 }
@@ -323,13 +452,18 @@ type PushStatus = 'granted' | 'denied' | 'undetermined';
 // This singleton ensures one fetch serves both instances.
 const _countSetters = new Set<React.Dispatch<React.SetStateAction<number>>>();
 let _cachedCount = 0;
+// How many of the unread are friend requests (for the Feed tab's count).
+const _frSetters = new Set<React.Dispatch<React.SetStateAction<number>>>();
+let _cachedFR = 0;
 let _getTokenFn: (() => Promise<string | null>) | null = null;
 let _appStateSub: ReturnType<typeof AppState.addEventListener> | null = null;
 let _notifSub: ReturnType<typeof Notifications.addNotificationReceivedListener> | null = null;
 
-function _broadcastCount(n: number) {
+function _broadcastCount(n: number, friendRequests = 0) {
   _cachedCount = n;
   _countSetters.forEach(s => s(n));
+  _cachedFR = friendRequests;
+  _frSetters.forEach(s => s(friendRequests));
 }
 
 async function _fetchCount(retriesLeft = 4) {
@@ -343,90 +477,31 @@ async function _fetchCount(retriesLeft = 4) {
       return;
     }
     const d = await getUnreadNotificationCount(tok);
-    _broadcastCount(d.unread_count ?? 0);
+    _broadcastCount(d.unread_count ?? 0, d.unread_friend_requests ?? 0);
   } catch { /* silent */ }
 }
 
-export function NotificationBell({ style }: { style?: ViewStyle }) {
+/** Re-fetches the unread count (after marking things read or unread). */
+export function refreshUnreadCount() { _fetchCount(); }
+
+/**
+ * The unread notification count, shared by every bell and the Feed tab's dot:
+ * one fetch on mount, again when the app comes back and when a push arrives.
+ */
+export function useUnreadCount(): number {
   const { getToken } = useAuth();
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const T = useColors();
-  const styles = useThemedStyles(makeStyles);
-
-  const [open, setOpen] = useState(false);
-  // Guards the badge against `items` being stale the instant `open` flips true —
-  // without it, displayCount below switches to newCount (derived from last
-  // session's already-read items, or an empty first-open array) before this
-  // session's fetch has actually populated `items`, flashing the badge to 0.
-  const [itemsFresh, setItemsFresh] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
-  // Our own accept/decline outcome per friend request, keyed by friendship_id — kept
-  // out of `items` so responding never touches (or hides) the underlying notification.
-  const [friendReqStatus, setFriendReqStatus] = useState<Record<number, 'accepted' | 'declined'>>({});
-  const [pushStatus, setPushStatus] = useState<PushStatus>('undetermined');
-
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-
-  useEffect(() => {
-    Notifications.getPermissionsAsync().then(({ status }) => {
-      setPushStatus(status as PushStatus);
-    });
-  }, []);
-
-  const dragY = useRef(new Animated.Value(800)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-
-  const animateIn = useCallback(() => {
-    Animated.parallel([
-      Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 3, speed: 14 }),
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 240, useNativeDriver: true }),
-    ]).start();
-  }, [dragY, backdropOpacity]);
-
-  const dismiss = useCallback(() => {
-    Animated.parallel([
-      Animated.timing(dragY, { toValue: 800, duration: 220, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => {
-      setOpen(false);
-    });
-  }, [dragY, backdropOpacity]);
-
-  const panResponder = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, { dy }) => dy > 4,
-    onPanResponderMove: (_, { dy }) => { if (dy > 0) dragY.setValue(dy); },
-    onPanResponderRelease: (_, { dy, vy }) => {
-      if (dy > 80 || vy > 0.8) {
-        Animated.parallel([
-          Animated.timing(dragY, { toValue: 800, duration: 220, useNativeDriver: true }),
-          Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-        ]).start(() => { setOpen(false); });
-      } else {
-        Animated.spring(dragY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
-      }
-    },
-  })).current;
-
-  const handleOpenPushSettings = () => Linking.openURL('app-settings:');
-
+  const [unreadCount, setUnreadCount] = useState(_cachedCount);
   useEffect(() => {
     _countSetters.add(setUnreadCount);
     setUnreadCount(_cachedCount);
     _getTokenFn = getToken;
-
     if (_countSetters.size === 1) {
       _fetchCount();
-      _appStateSub = AppState.addEventListener('change', s => {
-        if (s === 'active') _fetchCount();
+      _appStateSub = AppState.addEventListener('change', st => {
+        if (st === 'active') _fetchCount();
       });
       _notifSub = Notifications.addNotificationReceivedListener(() => _fetchCount());
     }
-
     return () => {
       _countSetters.delete(setUnreadCount);
       if (_countSetters.size === 0) {
@@ -437,371 +512,377 @@ export function NotificationBell({ style }: { style?: ViewStyle }) {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  return unreadCount;
+}
+
+/** How many unread notifications are friend requests (kept with the count above). */
+export function useUnreadFriendRequestCount(): number {
+  const [n, setN] = useState(_cachedFR);
+  useEffect(() => {
+    _frSetters.add(setN);
+    setN(_cachedFR);
+    return () => { _frSetters.delete(setN); };
+  }, []);
+  return n;
+}
+
+// The bell (v2.1 redesign): opens the Notifications sheet (app/notifications.tsx).
+// Not on iPad, where the sidebar has the bell (components/PadSidebar.tsx).
+/**
+ * The red count dot on the bell and the Friends button, with a page-colored
+ * ring around it. The ring is its own circle behind the dot, not a border:
+ * iOS paints a view's fill out under its rounded border to the very edge,
+ * so a bordered dot left a sliver of red outside the ring that read as a
+ * second dot or a shadow (Dan, Dec 23). `style` places it; the ring adds
+ * 1.5pt on every side of the 18pt dot.
+ */
+export function CountBadge({ count, style }: { count: number; style?: ViewStyle }) {
+  return (
+    <View style={[countBadgeStyles.ring, style]} pointerEvents="none">
+      <View style={countBadgeStyles.dot}>
+        <Text style={countBadgeStyles.text}>{count > 99 ? '99+' : count}</Text>
+      </View>
+    </View>
+  );
+}
+
+const countBadgeStyles = StyleSheet.create({
+  ring: { position: 'absolute', padding: 1.5, borderRadius: 10.5, backgroundColor: C.bg },
+  dot: {
+    minWidth: 18, height: 18, borderRadius: 9,
+    backgroundColor: '#DC2626',
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  text: { fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15 },
+});
+
+export function NotificationBell({ style }: { style?: ViewStyle }) {
+  const router = useRouter();
+  const styles = useThemedStyles(makeStyles);
+  const unreadCount = useUnreadCount();
+  if (Platform.OS === 'ios' && Platform.isPad) return null;
+  return (
+    // The unread badge is a sibling of the clipped glass circle, not a child:
+    // `style` carries the button's overflow:hidden, which would slice it.
+    <View style={{ position: 'relative' }}>
+      <GlassButton
+        style={style}
+        onPress={() => router.push('/notifications' as never)}
+        accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
+        <Ionicons name="notifications-outline" size={22} color={C.inkSoft} />
+      </GlassButton>
+      {unreadCount > 0 && <CountBadge count={unreadCount} style={{ top: -1.5, right: -1.5 }} />}
+    </View>
+  );
+}
+
+type Filter = 'all' | 'friends' | 'social' | 'badges';
+const FILTERS: { key: Filter; label: string; types: NotificationType[] | null }[] = [
+  { key: 'all', label: 'All', types: null },
+  { key: 'friends', label: 'Friends', types: ['friend_request', 'friend_accepted', 'visit_logged', 'visit_tag', 'post'] },
+  { key: 'social', label: 'Likes & comments', types: ['like', 'comment'] },
+  { key: 'badges', label: 'Badges', types: ['badge_earned'] },
+];
+
+// The Notifications sheet (v2.1 redesign), a native Liquid Glass sheet at
+// medium and large (SHEET.mediumLargeGlass). The title and ✕, "Mark all read" on its own line, and
+// one line of filter chips float over the list, with the push status at the
+// bottom; react-native-screens sizes the sheet's first scroll view (the list)
+// to the whole sheet. Opening it no longer marks everything read: unread rows
+// keep their dot until they're opened or Mark all read is tapped.
+export function NotificationsSheet() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const T = useColors();
+  const styles = useThemedStyles(makeStyles);
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [headerH, setHeaderH] = useState(0);
+  const [footerH, setFooterH] = useState(0);
+  // The footer sits on the sheet's bottom at both heights (Dan, Dec 5).
+  // React Native lays out only after each native resize, so while the sheet
+  // grows or shrinks a pinned footer trails it and bounces (react-native-
+  // screens' native sheet footer is Android only). Instead it fades out as
+  // soon as the sheet starts changing size and back in once it settles.
+  const footerFade = useRef(new Animated.Value(1)).current;
+  const lastH = useRef(0);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onRootLayout = (h: number) => {
+    const prev = lastH.current;
+    lastH.current = h;
+    if (!prev || Math.abs(h - prev) < 1) return;
+    footerFade.stopAnimation();
+    footerFade.setValue(0);
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      Animated.timing(footerFade, { toValue: 1, duration: 160, useNativeDriver: true }).start();
+    }, 220);
+  };
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
+  // Our own accept/decline outcome per friend request, keyed by friendship_id.
+  const [friendReqStatus, setFriendReqStatus] = useState<Record<number, 'accepted' | 'declined'>>({});
+  const [pushStatus, setPushStatus] = useState<PushStatus>('undetermined');
 
   useEffect(() => {
-    if (!open) return;
+    Notifications.getPermissionsAsync().then(({ status }) => setPushStatus(status as PushStatus));
     let active = true;
-    setItemsFresh(false);
-    // Slide the sheet in right away — don't wait on the fetch. The panel shows
-    // its own "Loading…" state (via `loading` below) while data comes in, so
-    // tapping the bell feels instant instead of stalling on the network.
-    animateIn();
     (async () => {
-      setLoading(true);
       try {
         const tok = await getTokenRef.current();
         if (!tok) return;
         const data = await getNotifications(tok);
-        if (!active) return;
-        setItems(data);
-        setItemsFresh(true);
-        if (data.some(n => !n.read)) {
-          markNotificationsRead(tok)
-            .then(() => { if (active) _broadcastCount(0); })
-            .catch(() => {});
-        } else {
-          _broadcastCount(0);
-        }
-      } catch { /* silent */ } finally {
+        if (active) setItems(data);
+      } catch { /* the empty state shows */ } finally {
         if (active) setLoading(false);
       }
     })();
     return () => { active = false; };
-  }, [open, animateIn]);
+  }, []);
+
+  const unread = items.filter(n => !n.read).length;
+  const types = FILTERS.find(f => f.key === filter)?.types;
+  const shown = types ? items.filter(n => types.includes(n.type)) : items;
+
+  const markAllRead = async () => {
+    if (!unread) return;
+    setItems(prev => prev.map(n => ({ ...n, read: true })));
+    _broadcastCount(0);
+    try {
+      const tok = await getTokenRef.current();
+      if (tok) await markNotificationsRead(tok);
+    } catch { refreshUnreadCount(); }
+  };
+
+  const markRead = async (id: number) => {
+    if (items.find(n => n.id === id)?.read) return;
+    setItems(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)));
+    try {
+      const tok = await getTokenRef.current();
+      if (tok) { await setNotificationRead(tok, id, true); refreshUnreadCount(); }
+    } catch { /* keep it read here */ }
+  };
+
+  // Close the sheet, then open the page behind it.
+  const go = (id: number, path: string) => {
+    markRead(id);
+    router.back();
+    setTimeout(() => router.push(path as never), 320);
+  };
 
   const handleRespond = useCallback(async (notificationId: number, friendshipId: number, action: 'accept' | 'reject') => {
     const tok = await getTokenRef.current();
     if (!tok) return;
     setFriendReqStatus(prev => ({ ...prev, [friendshipId]: action === 'accept' ? 'accepted' : 'declined' }));
+    markRead(notificationId);
     try {
       await respondFriendRequest(tok, friendshipId, action);
+      refreshPendingRequests();
       if (action === 'accept') {
         const actor = items.find(n => n.id === notificationId);
         const name = actor?.actor_display_name || actor?.actor_username || 'them';
         showToast(`You and ${name} are now friends`);
       }
-      // The server now marks this notification resolved (metadata.resolved)
-      // instead of deleting it — for both accept and decline, so it settles
-      // into "You are now friends with X" / "You declined the friend request
-      // from X" and stays there on the next fetch, rather than vanishing.
     } catch {
-      // Roll back to pending so Accept/Decline reappear — the request is still live.
       setFriendReqStatus(prev => {
         const next = { ...prev };
         delete next[friendshipId];
         return next;
       });
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
   const handleDismiss = useCallback(async (id: number) => {
     setItems(prev => prev.filter(n => n.id !== id));
     try {
       const tok = await getTokenRef.current();
-      if (tok) await dismissNotification(tok, id);
-    } catch { /* already removed from UI */ }
+      if (tok) { await dismissNotification(tok, id); refreshUnreadCount(); }
+    } catch { /* already removed from the list */ }
   }, []);
 
-  const handleMarkUnread = useCallback(async (id: number) => {
-    setItems(prev => prev.map(n => (n.id === id ? { ...n, read: false } : n)));
+  const handleSetRead = useCallback(async (id: number, read: boolean) => {
+    setItems(prev => prev.map(n => (n.id === id ? { ...n, read } : n)));
     try {
       const tok = await getTokenRef.current();
-      if (tok) {
-        await setNotificationRead(tok, id, false);
-        // Refresh the bell badge so the count survives closing the panel.
-        _fetchCount();
-      }
-    } catch { /* keep the optimistic unread state */ }
+      if (tok) { await setNotificationRead(tok, id, read); refreshUnreadCount(); }
+    } catch { /* keep the optimistic state */ }
   }, []);
 
-  const newCount = items.filter(n => !n.read).length;
-  const displayCount = (open && itemsFresh) ? newCount : unreadCount;
+  // The sheet is Liquid Glass (see SHEET.mediumLargeGlass), so the header
+  // and footer have no fill of their own: the list fades out under them
+  // instead of showing through.
+  const listMask = (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: Math.max(0, headerH - 8) }} />
+      <LinearGradient colors={['transparent', '#000']} style={{ height: 12 }} />
+      <View style={{ flex: 1, backgroundColor: '#000' }} />
+      <LinearGradient colors={['#000', 'transparent']} style={{ height: 12 }} />
+      <View style={{ height: Math.max(0, footerH - 8) }} />
+    </View>
+  );
 
   return (
     <>
-      {/* The unread badge is a sibling of the clipped glass circle, not a
-          child of it — `style` carries the button's own overflow:hidden
-          (needed to clip GlassIconBg into a circle), and a corner-anchored
-          badge inside that same clip was getting sliced by the rounded
-          edge. Wrapping lets the badge sit fully on top instead. */}
-      <View style={{ position: 'relative' }}>
-        <TouchableOpacity style={style} activeOpacity={0.7} onPress={() => { dragY.setValue(800); backdropOpacity.setValue(0); setOpen(true); }}>
-          <GlassIconBg />
-          {open && <View style={[StyleSheet.absoluteFill, styles.bellActive]} pointerEvents="none" />}
-          {loading ? (
-            <ActivityIndicator size="small" color={T.primary} />
-          ) : (
-            <Ionicons name={open ? 'notifications' : 'notifications-outline'} size={22} color={open ? T.primary : C.inkSoft} />
-          )}
-        </TouchableOpacity>
-        {displayCount > 0 && (
-          <View style={styles.badge} pointerEvents="none">
-            <Text style={styles.badgeText}>{displayCount > 99 ? '99+' : displayCount}</Text>
+      <MaskedView style={{ flex: 1 }} maskElement={listMask}>
+      <FlatList
+        data={loading ? [] : shown}
+        keyExtractor={n => String(n.id)}
+        style={{ flex: 1, backgroundColor: 'transparent' }}
+        contentContainerStyle={{ paddingTop: headerH + 2, paddingBottom: footerH + 12 }}
+        ListEmptyComponent={loading ? (
+          <View style={styles.centerBox}><ActivityIndicator color={C.inkMute} /></View>
+        ) : (
+          <View style={styles.centerBox}>
+            <Text style={styles.emptyTitle}>{filter === 'all' ? 'All quiet here' : 'Nothing here yet'}</Text>
+            <Text style={styles.centerMuted}>
+              {filter === 'all' ? 'Add friends and log visits to get things going.' : 'Try another filter.'}
+            </Text>
           </View>
         )}
-      </View>
+        renderItem={({ item }) => (
+          <SwipeableRow read={item.read} onDismiss={() => handleDismiss(item.id)} onToggleRead={() => handleSetRead(item.id, !item.read)}>
+            <NotificationRow
+              n={item}
+              status={item.metadata?.friendship_id != null
+                ? (friendReqStatus[item.metadata.friendship_id] ?? item.metadata?.resolved ?? 'pending')
+                : 'pending'}
+              onRespond={handleRespond}
+              onNavigateToUser={userId => go(item.id, `/user/${userId}`)}
+              onNavigateToBadge={badgeId => go(item.id, `/profile/badges?badgeId=${badgeId}`)}
+              onNavigateToPost={(postId, openMode) => go(item.id, `/(tabs)/feed/post/${postId}${openMode ? `?open=${openMode}` : ''}`)}
+              onNavigateToPark={parkCode => go(item.id, `/park/${parkCode}`)}
+              onLogTrip={n => go(item.id, logTripPath(n))}
+            />
+          </SwipeableRow>
+        )}
+      />
+      </MaskedView>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="none"
-        onRequestClose={dismiss}
-        statusBarTranslucent
-      >
-        <View style={styles.overlayContainer}>
-          <Animated.View style={[StyleSheet.absoluteFill, styles.overlayBackdrop, { opacity: backdropOpacity }]} pointerEvents="none" />
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={dismiss} />
-          <Animated.View style={[styles.sheet, { transform: [{ translateY: dragY }] }]}>
+      {/* Watches the sheet's size for the footer fade. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={e => onRootLayout(e.nativeEvent.layout.height)} />
 
-            {/* Drag handle + header share one relative wrapper so the close button
-                can center on the whole band (handle + header) down to the divider,
-                instead of just matching the title text's own line height. */}
-            <View style={{ position: 'relative' }}>
-              <View style={styles.dragHandle} {...panResponder.panHandlers}>
-                <View style={styles.dragIndicator} />
-              </View>
-
-              <View style={styles.sheetHeader} {...panResponder.panHandlers}>
-                <View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={styles.sheetTitle}>Notifications</Text>
-                    {newCount > 0 && (
-                      <View style={styles.newChip}>
-                        <Text style={styles.newChipText}>{newCount} new</Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.closeBtnWrap} pointerEvents="box-none">
-                <TouchableOpacity onPress={dismiss} style={styles.closeBtn} hitSlop={8}>
-                  <GlassIconBg />
-                  <Ionicons name="close" size={22} color={C.inkSoft} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+        <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
+          <View style={styles.sheetTitleRow}>
+            <Text style={styles.sheetTitle}>Notifications</Text>
+            <GlassButton onPress={() => router.back()} style={styles.closeBtn} hitSlop={8} accessibilityLabel="Close">
+              <Ionicons name="close" size={22} color={C.inkSoft} />
+            </GlassButton>
+          </View>
+          <TouchableOpacity onPress={markAllRead} disabled={!unread} style={styles.markAll} hitSlop={6}>
+            <Ionicons name="checkmark" size={17} color={unread ? T.primary : C.inkMute} />
+            <Text style={[styles.markAllText, { color: unread ? T.primary : C.inkMute }]}>Mark all read</Text>
+          </TouchableOpacity>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
+            {FILTERS.map(f => {
+              const on = filter === f.key;
+              return (
+                <TouchableOpacity key={f.key} onPress={() => setFilter(f.key)} style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                  <Text style={[styles.chipText, on && { color: '#FFFBF1' }]} numberOfLines={1}>{f.label}</Text>
                 </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Denied banner */}
-            {pushStatus === 'denied' && (
-              <TouchableOpacity
-                style={styles.permBanner}
-                onPress={handleOpenPushSettings}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="notifications-off-outline" size={13} color="#92400E" />
-                <Text style={styles.permBannerText}>Push notifications disabled</Text>
-                <Text style={styles.permBannerCta}>Enable →</Text>
-              </TouchableOpacity>
-            )}
-
-            {/* List */}
-            {loading ? (
-              <View style={styles.centerBox}>
-                <Text style={styles.centerMuted}>Loading…</Text>
-              </View>
-            ) : items.length === 0 ? (
-              <View style={styles.centerBox}>
-                <Text style={styles.emptyEmoji}>🔔</Text>
-                <Text style={styles.emptyTitle}>All quiet here</Text>
-                <Text style={styles.centerMuted}>Add friends and interact with posts to get started.</Text>
-              </View>
-            ) : (
-              <FlatList
-                data={items}
-                keyExtractor={n => String(n.id)}
-                style={{ maxHeight: 500 }}
-                contentContainerStyle={{ paddingTop: 6 }}
-                renderItem={({ item }) => (
-                  <SwipeableRow
-                    onDismiss={() => handleDismiss(item.id)}
-                    onMarkUnread={() => handleMarkUnread(item.id)}
-                  >
-                    <NotificationRow
-                      n={item}
-                      status={item.metadata?.friendship_id != null
-                        ? (friendReqStatus[item.metadata.friendship_id] ?? item.metadata?.resolved ?? 'pending')
-                        : 'pending'}
-                      onRespond={handleRespond}
-                      onNavigateToUser={(userId) => {
-                        dismiss();
-                        router.push(`/user/${userId}` as any);
-                      }}
-                      onNavigateToBadge={(badgeId) => {
-                        dismiss();
-                        router.push(`/profile/badges?badgeId=${badgeId}` as any);
-                      }}
-                      onNavigateToPost={(postId, openMode) => {
-                        dismiss();
-                        router.push(`/(tabs)/feed/post/${postId}${openMode ? `?open=${openMode}` : ''}` as any);
-                      }}
-                      onNavigateToPark={(parkCode) => {
-                        dismiss();
-                        router.push(`/park/${parkCode}` as any);
-                      }}
-                    />
-                  </SwipeableRow>
-                )}
-              />
-            )}
-
-            {/* Push permission footer — extends into the safe area itself so its
-                background/border reach the true bottom edge instead of leaving a
-                bare gap below it. */}
-            <TouchableOpacity
-              style={[styles.permFooter, { paddingTop: 16, paddingBottom: 11 + insets.bottom }]}
-              onPress={handleOpenPushSettings}
-              activeOpacity={0.8}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Ionicons
-                  name={pushStatus === 'granted' ? 'notifications' : 'notifications-off-outline'}
-                  size={12}
-                  color={pushStatus === 'granted' ? T.primary : C.inkMute}
-                />
-                <Text style={styles.permFooterLabel}>
-                  Push notifications:{' '}
-                  <Text style={{ color: pushStatus === 'granted' ? T.primary : C.inkMute, fontWeight: '600' }}>
-                    {pushStatus === 'granted' ? 'On' : pushStatus === 'denied' ? 'Off' : 'Not set'}
-                  </Text>
-                </Text>
-              </View>
-              <Text style={styles.permFooterAction}>Manage →</Text>
-            </TouchableOpacity>
-          </Animated.View>
+              );
+            })}
+          </ScrollView>
         </View>
-      </Modal>
+
+        <View style={{ flex: 1 }} pointerEvents="none" />
+
+        <Animated.View style={{ opacity: footerFade }}>
+        <TouchableOpacity
+          style={[styles.permFooter, { paddingBottom: 14 + insets.bottom }]}
+          onPress={() => Linking.openURL('app-settings:')}
+          activeOpacity={0.8}
+          onLayout={e => setFooterH(e.nativeEvent.layout.height)}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons
+              name={pushStatus === 'granted' ? 'notifications-outline' : 'notifications-off-outline'}
+              size={16}
+              color={C.inkMute}
+            />
+            <Text style={styles.permFooterLabel}>
+              Push notifications:{' '}
+              <Text style={{ color: pushStatus === 'granted' ? T.primary : C.inkMute, fontWeight: '700' }}>
+                {pushStatus === 'granted' ? 'On' : pushStatus === 'denied' ? 'Off' : 'Not set'}
+              </Text>
+            </Text>
+          </View>
+          <Text style={styles.permFooterAction}>Manage</Text>
+        </TouchableOpacity>
+        </Animated.View>
+      </View>
     </>
   );
 }
 
 const makeStyles = (T: Colors) => StyleSheet.create({
-  bellActive: {
-    backgroundColor: `${T.primary}12`,
-  },
-  badge: {
-    position: 'absolute', top: 0, right: 0,
-    minWidth: 18, height: 18, borderRadius: 9,
-    backgroundColor: '#DC2626',
-    borderWidth: 1.5, borderColor: C.bg,
-    alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  badgeText: {
-    fontSize: 13, fontWeight: '700', color: '#fff', lineHeight: 15,
-  },
+  // Rows are inset, rounded cards on the glass, as in the design.
+  swipeWrap: { overflow: 'hidden', marginHorizontal: 12, marginBottom: 4, borderRadius: 18 },
+  swipePanel: { position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' },
+  swipeAction: { width: ACTION_W, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  swipeActionText: { fontSize: 12, fontWeight: '700', color: '#fff' },
 
-  swipeUnderlay: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: C.surfaceAlt,
+  // Sheet header (v2.1 redesign): the title and ✕, then Mark all read on its
+  // own line, then one line of filter chips. It floats over the list.
+  sheetTop: {
+    paddingTop: 22, paddingBottom: 12,
   },
-  // Wider than the exposed area so rubber-band overshoot never reveals a gap;
-  // the inner wrappers keep the icon/label centered within the exposed strip.
-  unreadAction: {
-    width: 160,
-    backgroundColor: '#2563EB',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  unreadActionInner: {
-    width: UNREAD_ACTION_WIDTH,
-    alignItems: 'center',
-    gap: 2,
-  },
-  unreadActionText: {
-    fontSize: 11, fontWeight: '700', color: '#fff',
-  },
-  dismissAction: {
-    width: 160,
-    backgroundColor: '#DC2626',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  dismissActionInner: {
-    width: UNREAD_ACTION_WIDTH,
-    alignItems: 'center',
-  },
-
-  overlayContainer: {
-    flex: 1, justifyContent: 'flex-end',
-  },
-  overlayBackdrop: {
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  sheet: {
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 22, borderTopRightRadius: 22,
-    borderWidth: 0.5, borderColor: C.hairline,
-    overflow: 'hidden',
-  },
-  dragHandle: {
-    alignItems: 'center', paddingTop: 10, paddingBottom: 4,
-  },
-  dragIndicator: {
-    width: 36, height: 4, borderRadius: 2,
-    backgroundColor: dyn('rgba(27,26,22,0.15)', 'rgba(240,234,217,0.20)'),
-  },
-
-  sheetHeader: {
-    paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14,
-    borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft,
-    flexDirection: 'row', alignItems: 'center',
+  sheetTitleRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 18,
   },
   sheetTitle: {
-    fontWeight: '800', fontSize: 20, color: C.ink, letterSpacing: -0.3,
+    fontWeight: '800', fontSize: 28, color: C.ink, letterSpacing: -0.6,
   },
-  newChip: {
-    backgroundColor: T.primary, borderRadius: 100,
-    paddingHorizontal: 8, paddingVertical: 3,
-  },
-  newChipText: {
-    fontSize: 13, fontWeight: '700', color: C.onPrimary, letterSpacing: 0.3,
-  },
-  // Stretches to span the drag handle + header (its relative parent) so the
-  // button centers on that whole band instead of just the header row/title.
-  closeBtnWrap: {
-    position: 'absolute', top: 0, bottom: 0, right: 18,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  // 44pt Liquid Glass circle, matching the header buttons and the search
-  // overlay's X — no backgroundColor (GlassIconBg is the fill).
+  // 44pt Liquid Glass circle; GlassIconBg is the fill.
   closeBtn: {
     width: 44, height: 44, borderRadius: 22,
     overflow: 'hidden',
-    borderWidth: 0.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
+  markAll: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start',
+    paddingHorizontal: 18, paddingTop: 2, paddingBottom: 14,
+  },
+  markAllText: { fontSize: 16, fontWeight: '700' },
+  chips: { gap: 6, paddingHorizontal: 16 },
+  chip: {
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100,
+    backgroundColor: dyn('rgba(255,255,255,0.5)', 'rgba(255,255,255,0.08)'),
+    borderWidth: 0.5, borderColor: C.hairline,
+  },
+  chipText: { fontSize: 15, fontWeight: '600', color: C.inkSoft },
 
   // Rows
   row: {
-    flexDirection: 'row', gap: 12,
-    paddingHorizontal: 18, paddingVertical: 13,
+    flexDirection: 'row', gap: 14,
+    paddingHorizontal: 14, paddingVertical: 14,
     position: 'relative',
-    backgroundColor: C.surface,
   },
-  rowUnread: {
-    backgroundColor: C.surfaceAlt,
-  },
-  unreadBar: {
-    position: 'absolute',
-    left: 0, top: 10, bottom: 10,
-    width: 3, borderRadius: 2,
-    backgroundColor: T.primary,
+  // Unread: a faint card behind the row, and the green dot.
+  rowUnread: { backgroundColor: dyn('rgba(60,72,58,0.07)', 'rgba(255,255,255,0.07)') },
+  unreadDot: {
+    width: 9, height: 9, borderRadius: 5, alignSelf: 'flex-start', marginTop: 7,
+    backgroundColor: C.visited,
   },
   typeCircle: {
-    width: 40, height: 40, borderRadius: 20,
+    width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2,
     alignItems: 'center', justifyContent: 'center',
   },
   typeDot: {
-    position: 'absolute', bottom: -1, right: -1,
-    width: 17, height: 17, borderRadius: 9,
-    borderWidth: 1.5, borderColor: C.surface,
+    position: 'absolute', bottom: -3, right: -3,
+    width: 22, height: 22, borderRadius: 11,
+    borderWidth: 2, borderColor: dyn('#FFFFFF', '#2A2721'),
     alignItems: 'center', justifyContent: 'center',
   },
-  rowText: { fontSize: 13.5, color: C.ink, lineHeight: 19 },
-  rowTextBold: { fontWeight: '700', fontSize: 13.5, color: C.ink },
+  rowText: { fontSize: 16, color: C.ink, lineHeight: 21 },
+  rowTextBold: { fontWeight: '700', fontSize: 16, color: C.ink },
   excerptWrap: {
     backgroundColor: C.surfaceAlt, borderRadius: 8,
     paddingHorizontal: 9, paddingVertical: 5,
@@ -810,7 +891,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   rowExcerpt: {
     fontSize: 13, color: C.inkSoft, fontStyle: 'italic',
   },
-  rowTime: { fontSize: 13, color: C.inkMute, marginTop: 1 },
+  rowTime: { fontSize: 14, color: C.inkMute, marginTop: 2 },
 
   // Friend request
   actionRow: { flexDirection: 'row', gap: 7, marginTop: 8 },
@@ -831,23 +912,13 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   respondedText: { fontSize: 13, color: C.inkMute },
 
   // Push permission
-  permBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: dyn('#FEF3C7', '#3A2E14'),
-    borderBottomWidth: 0.5, borderBottomColor: dyn('#F59E0B', '#B98A2E'),
-    paddingHorizontal: 16, paddingVertical: 9,
-  },
-  permBannerText: { flex: 1, fontSize: 13, color: dyn('#92400E', '#F2CD88'), fontWeight: '500' },
-  permBannerCta: { fontSize: 13, color: dyn('#92400E', '#F2CD88'), fontWeight: '700' },
   permFooter: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingVertical: 11,
-    borderTopWidth: 0.5, borderTopColor: C.hairlineSoft,
-    backgroundColor: C.surface,
-    marginTop: 0,
+    paddingHorizontal: 18, paddingTop: 14,
+    borderTopWidth: 0.5, borderTopColor: C.hairline,
   },
-  permFooterLabel: { fontSize: 13, color: C.inkMute },
-  permFooterAction: { fontSize: 13, color: C.inkMute, fontWeight: '600' },
+  permFooterLabel: { fontSize: 15, color: C.inkSoft },
+  permFooterAction: { fontSize: 15, color: C.ink, fontWeight: '700' },
 
   // Empty / loading — sized to content (not a fixed height) so an empty/loading
   // sheet doesn't reserve a huge block of blank space before the footer below it.
@@ -855,7 +926,6 @@ const makeStyles = (T: Colors) => StyleSheet.create({
     paddingVertical: 56, paddingHorizontal: 32,
     alignItems: 'center', justifyContent: 'center', gap: 6,
   },
-  emptyEmoji: { fontSize: 38, marginBottom: 6 },
   emptyTitle: {
     fontSize: 16, color: C.ink, fontWeight: '700', letterSpacing: -0.2,
   },

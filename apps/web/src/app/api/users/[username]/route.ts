@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, count, countDistinct, and, or, isNotNull, sql, desc } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
@@ -91,7 +92,9 @@ export async function GET(
         latitude:     parks.latitude,
         longitude:    parks.longitude,
         image_url:    parks.image_url,
+        is_national_park: parks.is_national_park,
         visited_date: visits.visited_date,
+        visited_date_precision: visitDatePrecision,
         is_bucket_list: visits.is_bucket_list,
         visibility:   visits.visibility,
         title:        visits.title,
@@ -130,6 +133,7 @@ export async function GET(
           ? sql<boolean>`EXISTS(SELECT 1 FROM likes WHERE likes.post_id = ${posts.id} AND likes.user_id = ${viewerId})`
           : sql<boolean>`false`,
         visit_date:           visits.visited_date,
+        visit_date_precision: visitDatePrecision,
         visit_rating:         visits.rating,
         visit_activities:     visits.activities,
         visit_weather:        visits.weather_conditions,
@@ -139,6 +143,12 @@ export async function GET(
         visit_companion_names: sql<Array<{user_id: string; username: string; display_name: string | null; avatar_url: string | null}> | null>`(SELECT json_agg(json_build_object('user_id', up.clerk_user_id, 'username', up.username, 'display_name', up.display_name, 'avatar_url', up.avatar_url)) FROM user_profiles up WHERE up.clerk_user_id = ANY(SELECT jsonb_array_elements_text(${visits.companions})))`,
         visit_highlight:      visits.highlight,
         visit_title:          visits.title,
+        // An attached GPX hike, drawn as the post's route slide.
+        visit_distance_meters:       visits.distance_meters,
+        visit_duration_seconds:      visits.duration_seconds,
+        visit_elevation_gain_meters: visits.elevation_gain_meters,
+        visit_route_polyline:        visits.route_polyline,
+        visit_external_source:       visits.external_source,
       })
         .from(posts)
         .leftJoin(parks, eq(posts.park_code, parks.park_code))
@@ -219,6 +229,7 @@ export async function GET(
     const journal = visitedParks.map((v) => ({
       visit_id:     v.id,
       visited_date: v.visited_date,
+      visited_date_precision: v.visited_date_precision,
       park_code:    v.park_code,
       park_name:    v.name,
       states:       v.states,
@@ -287,6 +298,11 @@ export async function GET(
         visit_companion_names: viewerId ? p.visit_companion_names : null,
         visit_highlight:      p.visit_highlight,
         visit_title:          p.visit_title,
+        visit_distance_meters:       p.visit_distance_meters,
+        visit_duration_seconds:      p.visit_duration_seconds,
+        visit_elevation_gain_meters: p.visit_elevation_gain_meters,
+        visit_route_polyline:        p.visit_route_polyline,
+        visit_external_source:       p.visit_external_source,
       }));
 
     return NextResponse.json({
@@ -303,6 +319,7 @@ export async function GET(
       friendship_id,
       mutual_friends,
       is_own_profile:    isOwnProfile,
+      is_locked:         isLocked,
       recent_visits:     visitedParks.slice(0, 6),
       visited_parks:     visitedParks,
       recent_posts:      visiblePosts,

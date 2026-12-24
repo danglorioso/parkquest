@@ -3,51 +3,27 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bell, X } from "lucide-react";
+import { enableWebPush, shouldAskForWebPush } from "@/lib/webPush.client";
 
-const STORAGE_KEY = "pq_push_asked";
-
-export function PushPermissionPrompt() {
+/** "Stay in the loop": offered once, to a signed-in account only (push is saved to an account). */
+export function PushPermissionPrompt({ signedIn }: { signedIn: boolean }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !("Notification" in window) ||
-      !("serviceWorker" in navigator) ||
-      Notification.permission !== "default" ||
-      localStorage.getItem(STORAGE_KEY)
-    ) return;
-
+    if (!signedIn) { setVisible(false); return; }
+    if (!shouldAskForWebPush()) return;
     // Small delay so the shell finishes rendering before the prompt appears
     const id = setTimeout(() => setVisible(true), 1800);
     return () => clearTimeout(id);
-  }, []);
+  }, [signedIn]);
 
   async function handleAllow() {
-    dismiss();
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") return;
-
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(
-          process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!
-        ),
-      });
-      await fetch("/api/push-subscriptions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sub.toJSON()),
-      });
-    } catch {
-      // Push subscription failed silently — user can re-enable from browser settings
-    }
+    setVisible(false);
+    await enableWebPush();
   }
 
   function dismiss() {
-    localStorage.setItem(STORAGE_KEY, "1");
+    localStorage.setItem("pq_push_asked", "1");
     setVisible(false);
   }
 
@@ -61,7 +37,7 @@ export function PushPermissionPrompt() {
         left: 12,
         zIndex: 10000,
         width: 360,
-        background: "rgba(255,251,241,0.98)",
+        background: "var(--surface)",
         backdropFilter: "blur(24px) saturate(160%)",
         WebkitBackdropFilter: "blur(24px) saturate(160%)",
         border: "0.5px solid var(--hairline)",
@@ -136,11 +112,4 @@ export function PushPermissionPrompt() {
     </div>,
     document.body
   );
-}
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  return new Uint8Array([...rawData].map((c) => c.charCodeAt(0)));
 }

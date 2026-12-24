@@ -417,7 +417,7 @@ interface ParkOption { park_code: string; name: string; designation: string | nu
 
 const DESIGNATION_SUFFIX = /\s+National (Monument|Historical Park|Historic Site|Preserve|Recreation Area|Seashore|Memorial|Park)$/;
 
-export function EditParkPanel({ parks, initialCode }: { parks: ParkOption[]; initialCode?: string }) {
+export function EditParkPanel({ parks, initialCode, locked }: { parks: ParkOption[]; initialCode?: string; /** Hide the park picker (the per-park editor dialog). */ locked?: boolean }) {
   const router = useRouter();
   const tick = useParkChangeTick();
   const [selected, setSelected] = useState(initialCode ?? '');
@@ -528,6 +528,7 @@ export function EditParkPanel({ parks, initialCode }: { parks: ParkOption[]; ini
       subtitle="Redesignations (a monument becoming a National Park), renames, and metadata fixes. The park code never changes."
     >
       <div className="flex flex-col gap-4">
+        {!locked && (
         <select className={`${fieldClass} sm:max-w-sm`} value={selected} onChange={e => pick(e.target.value)}>
           <option value="">Select a park…</option>
           {parks.map(p => (
@@ -536,6 +537,7 @@ export function EditParkPanel({ parks, initialCode }: { parks: ParkOption[]; ini
             </option>
           ))}
         </select>
+        )}
 
         {loading && <p className="text-sm text-ink-mute">Loading…</p>}
         {error && (

@@ -1,5 +1,6 @@
-export * from './parkGlyphs';
+export * from './parkStamps';
 export * from './parkTypes';
+export * from './parkNames';
 export * from './tokens';
 export * from './interests';
 export * from './collections';
@@ -9,8 +10,28 @@ export * from './username';
 export * from './greetings';
 export * from './people';
 export * from './links';
+export * from './statsRanks';
+export * from './mostVisited';
+export * from './picks';
+export * from './greetingPick';
+export * from './lineIcons';
+export * from './adminStar';
+export * from './greatNow';
+export * from './badgePatch';
+export * from './badgeIcons';
+export * from './badgeRarity';
+export * from './mrz';
+export * from './temperature';
+export * from './distance';
+export * from './route';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
+
+/**
+ * How much of a visit's date is known: the exact day, a month and year, or just
+ * a year (v2.1 redesign; Add past trips). APIs return it next to each visit date.
+ */
+export type DatePrecision = 'day' | 'month' | 'year';
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'legendary';
 
 export interface Park {
@@ -171,7 +192,7 @@ export type BadgeLevel = 1 | 2 | 3;
 export type BadgeColorFamily = 'forest' | 'canyon' | 'glacier' | 'gold' | 'ember' | 'legend';
 
 /**
- * The v3 redesign's patch fields. Older API responses don't have them, and they're
+ * The v2.1 redesign's patch fields. Older API responses don't have them, and they're
  * null for badges without a design yet, so be ready to fall back to `emoji` and
  * `tier`. Some `icon` names are stored before their icon has been drawn.
  */
@@ -192,6 +213,10 @@ export interface Badge extends BadgeDesign {
   earned_at: Date | null;
   progress_current: number | null;
   progress_target: number | null;
+  /** v2.1 redesign lightbox: what the badge counts, one sentence per condition. */
+  what_counts?: string[];
+  /** Share of members holding the badge, 0–100, rounded to the nearest 5 (roundBadgePct). Null with no members. */
+  earned_pct?: number | null;
 }
 
 export interface UserStats {
@@ -206,6 +231,8 @@ export interface UserStats {
 export interface BadgesResponse {
   badges: Badge[];
   stats: UserStats;
+  /** v2.1 redesign: ids of the badges awarded by this request (just earned). */
+  newly_earned?: string[];
 }
 
 // ── Custom badges (admin-defined) ───────────────────────────────────────────
@@ -223,7 +250,11 @@ export type BadgeConditionType =
   | 'visits_to_single_park'  // most trips logged to any one park >= count
   | 'parks_in_year'          // unique parks visited in one calendar year >= count
   | 'visits_in_year'         // visit logs in one calendar year >= count
-  | 'specific_parks';        // visited a specific collection of parks
+  | 'specific_parks'         // visited a specific collection of parks
+  | 'completed_collection'   // visited every park in one Explore collection (collectionSlug)
+  | 'parks_in_one_day'       // most different parks visited on any one day >= count
+  | 'seasons_visited'        // seasons with a trip >= count (samePark: all at one park)
+  | 'visit_on_date';         // a trip in `month` (on `day`, if set), in >= count different years
 
 /**
  * Which slice of `parks` a `parks_visited`/`all_parks_visited` condition
@@ -245,6 +276,17 @@ export interface BadgeCondition {
   parkCodes?: string[];
   /** specific_parks only: visit 'all' listed parks, or 'any' `count` of them. Defaults to 'all'. */
   mode?: 'all' | 'any';
+  /** completed_collection only: the collection's slug. */
+  collectionSlug?: string;
+  /** parks_in_year only: count the parks of a single state, so the year's
+      parks have to share one. */
+  sameState?: boolean;
+  /** seasons_visited only: the seasons have to be at one park. */
+  samePark?: boolean;
+  /** visit_on_date only: the month, 1 to 12. */
+  month?: number;
+  /** visit_on_date only: the day of the month, 1 to 31. Leave it out for any day in the month. */
+  day?: number;
 }
 
 export interface CustomBadge extends BadgeDesign {
@@ -257,6 +299,8 @@ export interface CustomBadge extends BadgeDesign {
   colors?: BadgeColors | null;
   conditions: BadgeCondition[];
   enabled: boolean;
+  /** When the badge goes live. Until then nobody sees it or earns it; null = live now. */
+  release_at: Date | null;
   created_at: Date | null;
   updated_at: Date | null;
 }
@@ -276,3 +320,6 @@ export interface ParkWithStatus extends Park {
   status: ParkStatus;
   visit?: Visit;
 }
+export * from './visitation';
+export * from './hiddenStamps';
+export * from './signupPlatform';

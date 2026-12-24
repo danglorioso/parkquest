@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { eq, count, countDistinct, and, or, isNotNull, sql } from 'drizzle-orm';
+import { eq, count, countDistinct, and, or, isNotNull, sql, inArray } from 'drizzle-orm';
+import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
@@ -40,7 +41,17 @@ export async function GET(
       }
     }
 
-    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows, isPrivate] = await Promise.all([
+    const friendIdsOf = (who: string) => db
+      .select({
+        friend_id: sql<string>`CASE WHEN ${friendships.requester_id} = ${who} THEN ${friendships.recipient_id} ELSE ${friendships.requester_id} END`,
+      })
+      .from(friendships)
+      .where(and(
+        or(eq(friendships.requester_id, who), eq(friendships.recipient_id, who)),
+        eq(friendships.status, 'accepted'),
+      ));
+
+    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows, isPrivate, [areasRow], viewerFriends, targetFriends] = await Promise.all([
       // Distinct park_code, scoped to National Parks (the curated 64) — not
       // a raw visit-log count, which double-counts repeat visits and would
       // include every park designation with no distinction.
@@ -70,7 +81,10 @@ export async function GET(
           latitude:     parks.latitude,
           longitude:    parks.longitude,
           stamp_glyph:  parks.stamp_glyph,
+          is_national_park: parks.is_national_park,
+          image_url:    parks.image_url,
           visited_date: visits.visited_date,
+          visited_date_precision: visitDatePrecision,
           title:        visits.title,
           notes:        visits.notes,
           rating:       visits.rating,
@@ -92,7 +106,29 @@ export async function GET(
           )).limit(1)
         : Promise.resolve([] as typeof friendships.$inferSelect[]),
       isPrivateProfile(userId),
+      // Park Areas: every designation, distinct parks.
+      db
+        .select({ count: countDistinct(visits.park_code) })
+        .from(visits)
+        .where(sql`${visits.clerk_user_id} = ${userId} AND ${visits.is_bucket_list} = false AND ${visits.visited_date} IS NOT NULL`),
+      // Friends in common, for "Friends with Maya R. and 1 other".
+      isOtherUser ? friendIdsOf(viewerId) : Promise.resolve([] as { friend_id: string }[]),
+      isOtherUser ? friendIdsOf(userId) : Promise.resolve([] as { friend_id: string }[]),
     ]);
+
+    const viewerFriendSet = new Set(viewerFriends.map((r) => r.friend_id));
+    const mutualIds = targetFriends.map((r) => r.friend_id).filter((fid) => viewerFriendSet.has(fid));
+    const mutualPreview = mutualIds.length > 0
+      ? await db
+          .select({
+            clerk_user_id: userProfiles.clerk_user_id,
+            username:      userProfiles.username,
+            display_name:  userProfiles.display_name,
+            avatar_url:    userProfiles.avatar_url,
+          })
+          .from(userProfiles)
+          .where(inArray(userProfiles.clerk_user_id, mutualIds.slice(0, 3)))
+      : [];
 
     let friendship_status: 'none' | 'pending_sent' | 'pending_received' | 'accepted' = 'none';
     const existing = friendshipRows[0];
@@ -113,9 +149,24 @@ export async function GET(
       !isLocked && canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
 
+    // National Parks with stamps the viewer can't see any visit to, by what
+    // hides them (lib/hiddenStamps in @parkquest/types words the Stamps tab):
+    // 'friends' if any visit to the park is set to Friends, else 'private'.
+    const visibleParks = new Set(visibleVisits.filter((v) => v.is_national_park).map((v) => v.park_code));
+    const hiddenFriends = new Set<string>();
+    const hiddenPrivate = new Set<string>();
+    if (!isLocked) {
+      for (const v of allVisitsRaw) {
+        if (!v.is_national_park || visibleParks.has(v.park_code)) continue;
+        (v.visibility === 'friends' ? hiddenFriends : hiddenPrivate).add(v.park_code);
+      }
+      for (const code of hiddenFriends) hiddenPrivate.delete(code);
+    }
+
     const journal = visibleVisits.map((v) => ({
       visit_id:     v.visit_id,
       visited_date: v.visited_date,
+      visited_date_precision: v.visited_date_precision,
       park_code:    v.park_code,
       park_name:    v.park_name,
       title:        v.title,
@@ -136,15 +187,23 @@ export async function GET(
       level:     BADGE_MAP.get(b.badge_id)?.level ?? null,
       color_family: BADGE_MAP.get(b.badge_id)?.color_family ?? null,
       icon:      BADGE_MAP.get(b.badge_id)?.icon ?? null,
+      description: BADGE_MAP.get(b.badge_id)?.description ?? null,
     })).reverse();
 
     return NextResponse.json({
       ...profileFields(profile, isOwnProfile),
       parks_visited: visitStats.count,
       parks_total: parksTotalRow.count,
+      areas_visited: areasRow.count,
+      // v2.1 redesign: a private profile the viewer isn't friends with. Only
+      // the passport totals come back for it.
+      is_locked: isLocked,
+      mutual_friends: mutualIds.length,
+      mutual_preview: mutualPreview,
       friend_count: friendCountRow.count,
       friendship_status,
       badges,
+      hidden_stamps: { friends: hiddenFriends.size, private: hiddenPrivate.size },
       visited_parks: visibleVisits.map((v) => ({
         park_code:    v.park_code,
         name:         v.park_name,
@@ -152,7 +211,10 @@ export async function GET(
         latitude:     v.latitude,
         longitude:    v.longitude,
         stamp_glyph:  v.stamp_glyph,
+        is_national_park: v.is_national_park,
+        image_url:    v.image_url,
         visited_date: v.visited_date,
+        visited_date_precision: v.visited_date_precision,
       })),
       journal,
     });

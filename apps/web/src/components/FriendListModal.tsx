@@ -150,7 +150,7 @@ export default function FriendListModal({
             ) : (
               (friends ?? []).map(u => (
                 <div key={u.clerk_user_id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 transition-colors">
-                  <Link href={`/profile/${u.username}`} onClick={() => onOpenChange(false)} className="shrink-0">
+                  <Link href={`/u/${u.username}`} onClick={() => onOpenChange(false)} className="shrink-0">
                     {u.avatar_url ? (
                       <img src={u.avatar_url} alt={u.username} className="w-10 h-10 rounded-full object-cover border border-gray-200" />
                     ) : (
@@ -160,7 +160,7 @@ export default function FriendListModal({
                     )}
                   </Link>
                   <div className="flex-1 min-w-0">
-                    <Link href={`/profile/${u.username}`} onClick={() => onOpenChange(false)} className="block">
+                    <Link href={`/u/${u.username}`} onClick={() => onOpenChange(false)} className="block">
                       {u.display_name && (
                         <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{u.display_name}</p>
                       )}
@@ -191,7 +191,7 @@ export default function FriendListModal({
                 const responded = respondedTo.has(u.friendship_id);
                 return (
                   <div key={u.friendship_id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 transition-colors">
-                    <Link href={`/profile/${u.username}`} onClick={() => onOpenChange(false)} className="shrink-0">
+                    <Link href={`/u/${u.username}`} onClick={() => onOpenChange(false)} className="shrink-0">
                       {u.avatar_url ? (
                         <img src={u.avatar_url} alt={u.username} className="w-10 h-10 rounded-full object-cover border border-gray-200" />
                       ) : (
@@ -201,7 +201,7 @@ export default function FriendListModal({
                       )}
                     </Link>
                     <div className="flex-1 min-w-0">
-                      <Link href={`/profile/${u.username}`} onClick={() => onOpenChange(false)} className="block">
+                      <Link href={`/u/${u.username}`} onClick={() => onOpenChange(false)} className="block">
                         {u.display_name && (
                           <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{u.display_name}</p>
                         )}

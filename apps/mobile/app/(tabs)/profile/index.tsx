@@ -1,54 +1,60 @@
 import {
-  ActivityIndicator, Animated, Dimensions, Easing, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert, useColorScheme,
+  Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  Text, TouchableOpacity, View, Alert,
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { HeaderBlurFade } from '@/components/HeaderBlurFade';
-import { passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
+import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
-import { BadgeDetailModal, BadgePatch } from '@/components/BadgeDetailModal';
+import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
-import { StampDetailModal } from '@/components/StampDetailModal';
-import { Wordmark } from '@/components/Wordmark';
-import { GlassIconBg } from '@/components/GlassIconBg';
-import { GlassView, GlassContainer, liquidGlassAvailable } from '@/lib/glass';
-import { ParkStamp } from '@/components/ParkStamp';
-import type { CustomStampGlyph } from '@parkquest/types';
-import { NotificationBell } from '@/components/NotificationCenter';
-import { SearchOverlay } from '@/components/SearchOverlay';
-import { EmptyState } from '@/components/EmptyState';
+import { StampLightbox } from '@/components/StampLightbox';
+import { YouTabs, type YouStamp } from '@/components/YouTabs';
+import type { BadgeCellData } from '@/components/BadgeCell';
+import { GlassButton } from '@/components/GlassButton';
 import {
-  PassportBackdrop, PASSPORT_CARD_INSET, PASSPORT_CARD_RADIUS, PASSPORT_CARD_W, PASSPORT_STAT_LINKS,
+  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_STAT_LINKS, usePassportCardRect,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
-import { FeedbackSheet } from '@/components/FeedbackSheet';
-import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
-import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { STATIC as C, colorStr, useColors } from '@/lib/palette';
+import { ColumnWidthContext, EXPAND_TAB_BAR, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { TopFade } from '@/components/TopFade';
+import { NotificationBell } from '@/components/NotificationCenter';
+import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
+import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
+import { flushDrafts } from '@/lib/drafts';
+import Svg, { Path } from 'react-native-svg';
+import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
+import { CLIENT_HEADERS } from '@/lib/clientPlatform';
+import { loadPassportCache, savePassportCache, type PassportCache, type PassportParkScopes } from '@/lib/passportCache';
+import { countPassportParks, type PassportParkCounts } from '@/lib/passport';
+import { getParks, type ParkDetail } from '@/lib/api';
+import { loadOfflineParks } from '@/lib/offlineParks';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
-const SCREEN_W = Dimensions.get('window').width;
-// Cream frame above the hole (between the top bar and the card's top edge).
+// Cream frame below the hole, between the card and the section under it.
 const HOLE_TOP_PAD = 20;
+// The page header ("Your passport" and the gear) is part of the page:
+// it starts 72pt down on Dynamic Island iPhones, and the card sits 14pt
+// under it.
+const HEADER_H = 56;
+const HEADER_GAP = 14;
 
 // SVG path for the page's cream "frame": a full-width rect with the card's
 // rounded rect cut out of it (evenodd), so the passport backdrop shows
 // through the cutout. This is how the profile screen shows a passport card
 // without drawing one — see PassportBackdrop's own comment.
-function frameHolePath(frameH: number, holeTop: number, holeH: number) {
-  const x = PASSPORT_CARD_INSET, y = holeTop, w = PASSPORT_CARD_W, h = holeH, r = PASSPORT_CARD_RADIUS;
+function frameHolePath(frameH: number, holeTop: number, holeH: number, screenW: number, card: { w: number; left: number }) {
+  const x = card.left, y = holeTop, w = card.w, h = holeH, r = PASSPORT_CARD_RADIUS;
+  const SCREEN_W = screenW;
   // Before the backdrop has reported its card block's height there's no
   // hole to cut yet — a degenerate rounded rect would draw garbage arcs.
   // The rect runs 1pt past frameH — see the Svg it's drawn into.
@@ -69,7 +75,7 @@ interface ProfileInfo {
   avatar_url: string | null;
 }
 
-interface BadgeSummary {
+interface BadgeSummary extends BadgeDesign {
   id: string;
   name: string;
   emoji: string;
@@ -79,26 +85,11 @@ interface BadgeSummary {
   earned_at: string | null;
 }
 
-interface Park {
-  park_code: string;
-  name: string;
-  states: string;
-}
-
-interface StampPreview {
-  park_code: string;
-  name: string;
-  states: string;
-  colorIdx: number;
-  stamp_glyph: CustomStampGlyph | null;
-  visited_date: string | null;
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 
 async function apiFetch<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${BASE}${path}`, { headers: { ...CLIENT_HEADERS, Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -120,28 +111,13 @@ function usePulse() {
   return pulse;
 }
 
-// Horizontal strip placeholder — matches the stamp/badge preview rows
-function PreviewSkeleton() {
-  const pulse = usePulse();
-  return (
-    <Animated.View style={{ flexDirection: 'row', gap: 6, paddingBottom: 4, opacity: pulse }}>
-      {[0, 1, 2, 3].map(i => (
-        <View key={i} style={styles.badgePreviewItem}>
-          <View style={styles.skeletonCircle} />
-          <View style={styles.skeletonLine} />
-        </View>
-      ))}
-    </Animated.View>
-  );
-}
-
 // Passport card placeholder, painted over the hole before the real cover
 // (PassportBackdrop) has reported its card block's height. Mirrors that
 // card's own padding/spacing (not its styles) so its natural height lands
 // close to the real one — the hole sizes itself off WHICHEVER height has
 // been measured so far (this or the real card's), so it never has to sit at
 // 0 and pop open once the real height finally lands.
-function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
+function PassportSkeleton({ width, onLayout }: { width: number; onLayout: (h: number) => void }) {
   const T = useColors();
   const pulse = usePulse();
   const Bar = ({ w, h, mt = 0 }: { w: number | `${number}%`; h: number; mt?: number }) => (
@@ -149,24 +125,35 @@ function PassportSkeleton({ onLayout }: { onLayout: (h: number) => void }) {
   );
   return (
     <View
-      style={[styles.skelCard, { backgroundColor: T.primaryDeep }]}
+      style={[styles.skelCard, { width, backgroundColor: PASSPORT_COVER }]}
       onLayout={e => onLayout(e.nativeEvent.layout.height)}
     >
-      <Animated.View style={[styles.skelAvatar, { opacity: pulse }]} />
-      <Bar w={150} h={20} mt={12} />
-      <Bar w={90} h={12} mt={8} />
-      <Bar w={110} h={12} mt={8} />
-      <View style={styles.skelStatsRow}>
-        {[0, 1, 2, 3].map(i => (
-          <View key={i} style={styles.skelStatItem}>
-            <Bar w={48} h={10} />
-            <Bar w={34} h={20} mt={5} />
+      {/* Same shape as PassportFace: band, holder row, three stats,
+          ticks, MRZ. */}
+      <View style={styles.skelBand} />
+      <View style={styles.skelBody}>
+        <View style={styles.skelHolder}>
+          <Animated.View style={[styles.skelAvatar, { opacity: pulse }]} />
+          <View style={{ flex: 1 }}>
+            <Bar w={120} h={8} />
+            <Bar w={150} h={24} mt={6} />
+            <Bar w={70} h={11} mt={6} />
           </View>
-        ))}
+        </View>
+        <View style={styles.skelStatsRow}>
+          {[1.25, 0.95, 0.75, 0.75].map((flex, i) => (
+            <View key={i} style={{ flex }}>
+              <Bar w={50} h={9} />
+              <Bar w={34} h={24} mt={4} />
+            </View>
+          ))}
+        </View>
+        <Bar w="100%" h={5} />
       </View>
-      <Bar w="100%" h={3} mt={18} />
-      <Bar w="70%" h={9} mt={16} />
-      <Bar w="55%" h={9} mt={4} />
+      <View style={styles.skelMrz}>
+        <Bar w="80%" h={10} />
+        <Bar w="65%" h={10} mt={4} />
+      </View>
     </View>
   );
 }
@@ -208,32 +195,47 @@ export default function ProfileScreen() {
   const tabBarSpace = useTabBarSpace();
   const { user }     = useUser();
   const { signOut }  = useClerk();
-  // Floating glass top bar — duplicated from the feed screen's header so both
-  // tabs share the same look (blur/glass fill, safe-area math, hairline).
   const insets = useSafeAreaInsets();
-  const TOP_BAR_H = insets.top + 50;
-  const barGlass = liquidGlassAvailable && GlassView != null && GlassContainer != null;
-  const isDark = useColorScheme() === 'dark';
+  // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
+  // the card is centered and follows the live width when an iPad rotates.
+  const winW = useContentWidth();
+  // The card (and its hole): centered, or the left column of a wide iPad's
+  // two columns (useYouSplit: the card and the groups on the left, Stamps ·
+  // Journal · Badges on the right, as in the design).
+  const card = usePassportCardRect();
+  const split = useYouSplit();
+  const holeX = card.left;
+  // The page itself fills the screen, so it scrolls and takes touches
+  // anywhere, but its content is a centered column on iPad (YOU_COLUMN; Dan,
+  // Dec 5), lined up with the card. The header sits on the column's edges.
+  const headerInset = split ? YOU_SPLIT_PAD : Math.max(20, (winW - YOU_COLUMN) / 2 + 20);
+  // Two columns: the left one ends YOU_SPLIT_GAP past the card, less the
+  // tabs' own 16pt padding; the tabs get the rest, less the page edge's 20.
+  const SPLIT_LEFT = YOU_SPLIT_PAD + YOU_LEFT_W + YOU_SPLIT_GAP - 16;
+  const splitTabsW = winW - SPLIT_LEFT - (YOU_SPLIT_PAD - 16);
+  // Under the status bar.
+  const topInset = useTopInset();
+  const HEADER_TOP = topInset + 13;
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
-  // National Parks only (the curated 64), deduped by park_code — sourced
-  // from /api/badges' stats.parkScopes.national_park, not computed from raw
-  // visits here, so this can't drift from the passport screen's own count.
-  const [parksVisited, setParksVisited] = useState(0);
-  const [parksTotal,   setParksTotal]   = useState(0);
-  // Every park area regardless of designation — mirrors the passport
-  // screen's own AREAS stat (stats.parkScopes.all), not just the curated 64.
-  const [areasVisited, setAreasVisited] = useState(0);
+  // The cover's park numbers (National Parks of the curated 64, and every
+  // park area): /api/badges' own stats.parkScopes once that request has
+  // returned this session; until then counted on the phone from the visits
+  // and the parks list (countPassportParks, same rules), so the card doesn't
+  // wait on badge checks; the saved copy's numbers as a last resort.
+  const [serverScopes, setServerScopes] = useState<{ scopes: PassportParkScopes; live: boolean } | null>(null);
+  // Every park, for those counts and the open passport's "Your stats": the
+  // copy the Parks and Explore tabs saved on the phone, then a fresh one.
+  const [allParks, setAllParks] = useState<ParkDetail[]>([]);
+  const [parksListLoaded, setParksListLoaded] = useState(false);
   const [badgesEarned, setBadgesEarned] = useState(0);
   const [totalBadges,  setTotalBadges]  = useState(0);
   const [friendCount,  setFriendCount]  = useState(0);
-  const [earnedBadges, setEarnedBadges] = useState<BadgeSummary[]>([]);
-  // Full earned list (not the 5-item preview slice) — handed to the passport
-  // expand overlay's badges section so it needs no fetch of its own.
-  const [allEarnedBadges, setAllEarnedBadges] = useState<BadgeSummary[]>([]);
-  const [selectedBadge, setSelectedBadge] = useState<BadgeSummary | null>(null);
-  const [sharingBadge, setSharingBadge] = useState<BadgeSummary | null>(null);
-  const [selectedStamp, setSelectedStamp] = useState<StampPreview | null>(null);
+  // Every badge, earned or not, with progress — the Badges tab's grid.
+  const [allBadges, setAllBadges] = useState<BadgeCellData[]>([]);
+  const [selectedBadge, setSelectedBadge] = useState<BadgeCellData | null>(null);
+  const [sharingBadge, setSharingBadge] = useState<BadgeCellData | null>(null);
+  const [lightboxStamp, setLightboxStamp] = useState<YouStamp | null>(null);
   // Avatar's own rect within the card (see PassportFace's onAvatarLayout) —
   // used to float a dedicated avatar-shaped tap target over the hole while
   // the passport is closed, same idea as PASSPORT_STAT_LINKS's stat rects.
@@ -245,10 +247,7 @@ export default function ProfileScreen() {
         ? prev : r,
     );
   }, []);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [rawVisits, setRawVisits] = useState<any[]>([]);
-  const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState(false);
   // Per-fetch success flags — sections show skeletons until their data has
   // actually arrived, so an offline/slow start never looks like an empty account
@@ -256,20 +255,44 @@ export default function ProfileScreen() {
   const [badgesLoaded,  setBadgesLoaded]  = useState(false);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
 
+  const parkCounts = useMemo<PassportParkCounts | null>(() => {
+    const fromServer = (sc: PassportParkScopes): PassportParkCounts => ({
+      parksVisited: sc.national_park?.visited ?? 0,
+      parksTotal: sc.national_park?.total ?? 0,
+      areasVisited: sc.all?.visited ?? 0,
+    });
+    if (serverScopes?.live) return fromServer(serverScopes.scopes);
+    if (visitsLoaded && allParks.length) return countPassportParks(rawVisits, allParks);
+    return serverScopes ? fromServer(serverScopes.scopes) : null;
+  }, [serverScopes, visitsLoaded, rawVisits, allParks]);
+  const parksVisited = parkCounts?.parksVisited ?? 0;
+  const parksTotal   = parkCounts?.parksTotal ?? 0;
+  const areasVisited = parkCounts?.areasVisited ?? 0;
+
   // getToken from @clerk/clerk-expo is a new function every render — keeping it
   // in dep arrays re-triggers effects on each render and loops fetches forever.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  // Re-pressing the Profile tab while already on it scrolls back to the top.
+  // A second tap on the You tab scrolls back to the top (the tab layout sends
+  // it; iOS's own version can't find this page's scroll view). One that
+  // arrives as the page reappears, from a pushed screen popping, isn't a tap.
   const scrollRef = useRef<ScrollView>(null);
-  useScrollToTop(scrollRef);
+  const focusedAtRef = useRef(0);
+  useFocusEffect(useCallback(() => { focusedAtRef.current = Date.now(); }, []));
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('profileTabPress', () => {
+      if (Date.now() - focusedAtRef.current < 800) return;
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    });
+    return () => sub.remove();
+  }, []);
 
   // The passport "card" on this screen is a hole, not a component — see the
   // render below and PassportBackdrop's own comment. Its rect: HOLE_TOP
   // from the screen top (at scroll 0), PASSPORT_CARD_INSET from the sides,
   // and as tall as the backdrop reports its card block to be.
-  const HOLE_TOP = TOP_BAR_H + HOLE_TOP_PAD;
+  const HOLE_TOP = HEADER_TOP + HEADER_H + HEADER_GAP;
   const [holeH, setHoleH] = useState(0);
   // True once the REAL cover (PassportBackdrop) has reported its own card
   // height — until then the hole sizes itself off the skeleton's height
@@ -314,70 +337,133 @@ export default function ProfileScreen() {
   // the passport is closed so its card block stays glued to the hole as
   // this page scrolls (the hole scrolls; the backdrop otherwise wouldn't).
   const scrollY = useRef(new Animated.Value(0)).current;
+  // The compact header shows once the passport's name row has scrolled up
+  // behind the status bar (its threshold is set below, once the hole and the
+  // card's avatar row are known), and hides again when it comes back.
+  const [compactShown, setCompactShown] = useState(false);
+  const compactAtRef = useRef(Number.MAX_VALUE);
   const onProfileScroll = useMemo(
-    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }),
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+      useNativeDriver: true,
+      listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+        const show = e.nativeEvent.contentOffset.y > compactAtRef.current;
+        setCompactShown(prev => (prev === show ? prev : show));
+      },
+    }),
     [scrollY],
   );
+  const compactAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(compactAnim, {
+      toValue: compactShown ? 1 : 0, useNativeDriver: true, damping: 22, stiffness: 260, mass: 1,
+    }).start();
+  }, [compactShown, compactAnim]);
 
-  // Pull-to-refresh spins its OWN native indicator — must not also swap the
-  // whole page to the full-screen loading state (the `loading && !profile`
-  // branch below), which is why this takes an isRefresh flag rather than
-  // just reusing `loading` for both.
+  // Each part of the page fills in as soon as its own data is known: from
+  // the copy saved on the phone (lib/passportCache.ts) the moment the tab
+  // opens, then from each request as it returns. It used to be one
+  // full-screen spinner until all four requests had finished (Dan, Dec 22).
+  const applyProfile = useCallback((p: ProfileInfo) => {
+    setProfile(p);
+    // The iPad sidebar shows the same name and @handle.
+    setSidebarCounts({ name: p.display_name, username: p.username, avatarUrl: p.avatar_url });
+  }, []);
+  const applyVisits = useCallback((vs: any[]) => {
+    setRawVisits(vs);
+    setVisitsLoaded(true);
+    setSidebarCounts({ journal: journalCount(vs) });
+  }, []);
+  const applyBadges = useCallback((all: (BadgeSummary & BadgeCellData)[], scopes: PassportParkScopes | undefined, live: boolean) => {
+    const earned = all.filter(b => b.earned).length;
+    setBadgesEarned(earned);
+    setTotalBadges(all.length);
+    setSidebarCounts({ badgesEarned: earned, badgesTotal: all.length });
+    if (scopes) setServerScopes({ scopes, live });
+    setAllBadges(all);
+    setBadgesLoaded(true);
+  }, []);
+  const applyFriendCount = useCallback((n: number) => {
+    setFriendCount(n);
+    setFriendsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    let fresh = false;
+    loadOfflineParks().then(cache => {
+      if (fresh || !cache?.parks?.length) return;
+      setAllParks(cache.parks);
+      setParksListLoaded(true);
+    });
+    (async () => {
+      const tok = await getTokenRef.current();
+      if (!tok) { setParksListLoaded(true); return; }
+      try {
+        const parks = await getParks(tok);
+        fresh = true;
+        setAllParks(parks);
+      } catch (e) {
+        console.error('Passport parks load:', e);
+      } finally {
+        setParksListLoaded(true);
+      }
+    })();
+  }, []);
+
+  // Which parts the network has already filled in this session, so a slow
+  // read of the saved copy never paints over newer data.
+  const liveRef = useRef({ profile: false, visits: false, badges: false, friends: false });
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    let cancelled = false;
+    loadPassportCache(uid).then(c => {
+      if (cancelled || !c) return;
+      const live = liveRef.current;
+      if (c.profile && !live.profile) applyProfile(c.profile);
+      if (Array.isArray(c.visits) && !live.visits) applyVisits(c.visits);
+      if (Array.isArray(c.badges) && !live.badges) applyBadges(c.badges, c.parkScopes, false);
+      if (typeof c.friendCount === 'number' && !live.friends) applyFriendCount(c.friendCount);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
+
+  // Pull-to-refresh spins its own native indicator; a plain load shows the
+  // sections' skeletons (or the saved copy) instead.
   const [refreshing, setRefreshing] = useState(false);
   const loadData = useCallback(async (isRefresh = false) => {
     const tok = await getTokenRef.current();
-    if (!tok) { setLoading(false); setRefreshing(false); return; }
-    if (isRefresh) setRefreshing(true); else setLoading(true);
+    if (!tok) { setRefreshing(false); return; }
+    if (isRefresh) setRefreshing(true);
     setError(false);
+    const uid = user?.id;
+    const live = liveRef.current;
+    const fresh: PassportCache = {};
     try {
-      const [profRes, visitsRes, badgesRes, friendsRes] = await Promise.allSettled([
-        apiFetch<ProfileInfo>('/api/profile', tok),
-        apiFetch<any[]>('/api/visits', tok),
-        apiFetch<{ badges: BadgeSummary[]; stats?: { parkScopes?: {
-          national_park?: { visited: number; total: number };
-          all?: { visited: number; total: number };
-        } } }>('/api/badges', tok),
-        apiFetch<any[]>(`/api/friends?userId=${user?.id}&type=friends`, tok),
+      const results = await Promise.allSettled([
+        apiFetch<ProfileInfo>('/api/profile', tok).then(p => {
+          live.profile = true; applyProfile(p); fresh.profile = p;
+        }),
+        apiFetch<any[]>('/api/visits', tok).then(vs => {
+          live.visits = true; applyVisits(vs); fresh.visits = vs;
+        }),
+        apiFetch<{ badges: (BadgeSummary & BadgeCellData)[]; stats?: { parkScopes?: PassportParkScopes } }>('/api/badges', tok).then(r => {
+          const all = r.badges ?? [];
+          const scopes = r.stats?.parkScopes;
+          live.badges = true; applyBadges(all, scopes, true);
+          fresh.badges = all;
+          if (scopes) fresh.parkScopes = scopes;
+        }),
+        apiFetch<any[]>(`/api/friends?userId=${uid}&type=friends`, tok).then(fs => {
+          const n = Array.isArray(fs) ? fs.length : 0;
+          live.friends = true; applyFriendCount(n); fresh.friendCount = n;
+        }),
       ]);
-
-      if ([profRes, visitsRes, badgesRes, friendsRes].every(r => r.status === 'rejected')) {
-        setError(true);
-      }
-
-      if (profRes.status === 'fulfilled')   setProfile(profRes.value);
-      if (visitsRes.status === 'fulfilled') {
-        const vs = visitsRes.value;
-        setRawVisits(vs);
-        setVisitsLoaded(true);
-      }
-      if (badgesRes.status === 'fulfilled') {
-        const all = badgesRes.value.badges ?? [];
-        const earned = all
-          .filter((b: any) => b.earned)
-          // Most recently earned first; badges with no timestamp sink to the end.
-          .sort((a: any, b: any) => (b.earned_at ?? '').localeCompare(a.earned_at ?? ''));
-        setBadgesEarned(earned.length);
-        setTotalBadges(all.length);
-        const npScope = badgesRes.value.stats?.parkScopes?.national_park;
-        if (npScope) { setParksVisited(npScope.visited); setParksTotal(npScope.total); }
-        const allScope = badgesRes.value.stats?.parkScopes?.all;
-        if (allScope) setAreasVisited(allScope.visited);
-        setEarnedBadges(earned.slice(0, 5));
-        setAllEarnedBadges(earned);
-        setBadgesLoaded(true);
-      }
-      if (friendsRes.status === 'fulfilled') {
-        setFriendCount(Array.isArray(friendsRes.value) ? friendsRes.value.length : 0);
-        setFriendsLoaded(true);
-      }
-    } catch (e) {
-      console.error('Profile load error:', e);
-      setError(true);
+      if (results.every(r => r.status === 'rejected')) setError(true);
+      if (uid && Object.keys(fresh).length) savePassportCache(uid, fresh);
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
 
   const handleRefresh = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -385,6 +471,8 @@ export default function ProfileScreen() {
   }, [loadData]);
 
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+  // Back on You (from Journal, say): the tab bar comes back full size.
+  useFocusEffect(useCallback(() => { DeviceEventEmitter.emit(EXPAND_TAB_BAR); }, []));
 
   // null = identity not loaded yet (offline/slow) — show a skeleton, not "Explorer"
   const realName    = profile?.display_name || user?.fullName || user?.username || null;
@@ -401,64 +489,6 @@ export default function ProfileScreen() {
   const joinDate    = user?.createdAt
     ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : null;
-  const mapParks = useMemo(() => {
-    const seen = new Set<string>();
-    return rawVisits
-      .filter((v: any) => {
-        if (!v.latitude || !v.longitude || v.is_bucket_list || !v.visited_date) return false;
-        if (seen.has(v.park_code)) return false;
-        seen.add(v.park_code);
-        return true;
-      })
-      .map((v: any) => ({
-        park_code: v.park_code,
-        name: v.park_name,
-        lat: parseFloat(v.latitude),
-        lng: parseFloat(v.longitude),
-      }))
-      .filter((p: any) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-  }, [rawVisits]);
-
-  const mapRegion = useMemo(() => {
-    if (mapParks.length === 0) return undefined;
-    const lats = mapParks.map(p => p.lat);
-    const lngs = mapParks.map(p => p.lng);
-    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
-    return {
-      latitude: (minLat + maxLat) / 2,
-      longitude: (minLng + maxLng) / 2,
-      latitudeDelta: Math.max((maxLat - minLat) * 1.5, 4),
-      longitudeDelta: Math.max((maxLng - minLng) * 1.5, 6),
-    };
-  }, [mapParks]);
-
-  // Most recently earned stamps first. A stamp is earned by the FIRST visit
-  // to a park, so dedupe keeps the earliest visit per park — the old
-  // last-write-wins dedupe kept whichever visit the API happened to return
-  // last, which scrambled the order for re-visited parks. colorIdx =
-  // chronological index so colors match the passport screen.
-  const recentStamps = useMemo((): StampPreview[] => {
-    const byPark = new Map<string, any>();
-    rawVisits.forEach((v: any) => {
-      if (v.is_bucket_list || !v.visited_date) return;
-      const cur = byPark.get(v.park_code);
-      if (!cur || v.visited_date.localeCompare(cur.visited_date) < 0) byPark.set(v.park_code, v);
-    });
-    return [...byPark.values()]
-      .sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''))
-      .map((v, idx) => ({
-        park_code: v.park_code,
-        name: v.park_name ?? v.park_code,
-        states: v.states ?? '',
-        colorIdx: idx,
-        stamp_glyph: v.stamp_glyph ?? null,
-        visited_date: v.visited_date ?? null,
-      }))
-      .slice(-5)
-      .reverse();
-  }, [rawVisits]);
-
   // Passport card's share button → the pre-share/export screen (image
   // preview + destinations), same flow the full passport screen opens.
   const handleShare = () => router.push('/passport-share' as never);
@@ -482,6 +512,8 @@ export default function ProfileScreen() {
       {
         text: 'Sign out', style: 'destructive',
         onPress: async () => {
+          // Unsent drafts reach the server first: signing out deletes this device's copy.
+          await flushDrafts();
           await signOut();
           router.replace('/(auth)/sign-in' as never);
         },
@@ -491,9 +523,10 @@ export default function ProfileScreen() {
 
   // MRZ-style bottom strip — encodes real user data in passport MRZ format
   const mrzLine1 = (() => {
-    const parts = displayName.toUpperCase().replace(/[^A-Z ]/g, '').split(' ');
+    const parts = mrzNameParts(displayName);
     const surname = (parts[0] ?? 'UNKNOWN').slice(0, 12);
-    const given = (parts.slice(1).join('<') || 'EXPLORER').slice(0, 10);
+    // One-word names leave the given-name field as filler (see lib/passport.ts).
+    const given = parts.slice(1).join('<').slice(0, 10);
     const raw = `P<USA<<${surname}<<${given}`;
     return raw.padEnd(44, '<').slice(0, 44);
   })();
@@ -504,14 +537,14 @@ export default function ProfileScreen() {
       ? new Date(user.createdAt).toISOString().slice(2, 10).replace(/-/g, '')
       : '000000';
     const parks3 = String(parksVisited).padStart(3, '0');
-    const uname = username.toUpperCase().slice(0, 9).padEnd(9, '<');
+    const uname = mrzHandle(username).slice(0, 9).padEnd(9, '<');
     const raw = `${uid}<USA${joined}${parks3}${uname}`;
     return raw.padEnd(44, '<').slice(0, 44);
   })();
 
   // Tapping the passport card (or any of its "see more" affordances) no
   // longer navigates anywhere or mounts a new component — the full passport
-  // (<PassportBackdrop>, cover + stamp grid + badges) is ALREADY rendered,
+  // (<PassportBackdrop>, cover + Your stats) is ALREADY rendered,
   // permanently, behind this screen's own foreground (see the render below)
   // — it never resizes, fades, or remounts itself. "Opening" is this
   // screen's own foreground (the top bar + the page, i.e. the frame around
@@ -538,6 +571,17 @@ export default function ProfileScreen() {
     }).start();
   }, [passportForeground]);
 
+  // Explore's avatar menu can open the passport: /profile with passport=1
+  // and a fresh `at`, once the card has been measured (it zooms from there).
+  const { passport: askedPassport, at: askedAt } = useLocalSearchParams<{ passport?: string; at?: string }>();
+  const passportAskedAt = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (askedPassport !== '1' || !askedAt || passportAskedAt.current === askedAt) return;
+    if (!cardMeasured || passportOpen) return;
+    passportAskedAt.current = askedAt;
+    openPassport();
+  }, [askedPassport, askedAt, cardMeasured, passportOpen, openPassport]);
+
   const closePassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     Animated.timing(passportForeground, {
@@ -545,84 +589,83 @@ export default function ProfileScreen() {
     }).start(() => setPassportOpen(false));
   }, [passportForeground]);
 
-  // Floating glass top bar — duplicated from the feed screen's header
-  // (same wordmark + notification/search/settings actions, same
-  // blur/glass fill and safe-area math) so both tabs match exactly.
-  const topBarActions = (
-    <View style={styles.topBarActions}>
-      <NotificationBell style={styles.iconBtn} />
-      <TouchableOpacity
-        style={styles.iconBtn}
-        activeOpacity={0.8}
-        onPress={() => setSearchOpen(true)}
-      >
-        <GlassIconBg />
-        <Ionicons name="search" size={22} color={C.inkSoft} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.iconBtn}
-        activeOpacity={0.8}
-        onPress={() => router.push('/profile/edit' as never)}
-      >
-        <GlassIconBg />
-        <Ionicons name="settings-outline" size={22} color={C.inkSoft} />
-      </TouchableOpacity>
-    </View>
-  );
+  const openSettings = () => router.push('/settings' as never);
 
-  const topBar = (
-    <View style={[styles.topBar, { height: TOP_BAR_H }]}>
-      {barGlass && GlassView && GlassContainer ? (
-        <GlassContainer style={StyleSheet.absoluteFill}>
-          <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" tintColor={isDark ? '#171511' : '#F2EBDB'} />
-          {/* Fades the glass tint to fully transparent by the bar's own
-              bottom edge — same height, no hard cutoff */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={isDark
-              ? ['rgba(23,21,17,0.5)', 'rgba(23,21,17,0.22)', 'rgba(23,21,17,0)']
-              : ['rgba(242,235,219,0.5)', 'rgba(242,235,219,0.22)', 'rgba(242,235,219,0)']}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-            <View style={{ height: 44, justifyContent: 'center' }}>
-              <Wordmark onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
-            </View>
-            {topBarActions}
-          </View>
-        </GlassContainer>
-      ) : (
-        <>
-          {/* Blur + tint that both dissolve toward the bar's bottom edge —
-              no hard line where the blur stops. Shared with the feed tab. */}
-          <HeaderBlurFade isDark={isDark} />
-          <View style={[styles.topBarInner, { marginTop: insets.top - 8 }]}>
-            <View style={{ height: 44, justifyContent: 'center' }}>
-              <Wordmark onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
-            </View>
-            {topBarActions}
-          </View>
-        </>
-      )}
-    </View>
-  );
-
-  if (loading && !profile) {
-    return (
-      <View style={styles.screen}>
-        <View style={{ flex: 1, marginTop: TOP_BAR_H, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={C.primary} />
-        </View>
-        {topBar}
+  // "Your passport" and the gear. Part of the page: it scrolls (and zooms
+  // away with the frame when the passport opens). No eyebrow: "Your
+  // passport" over "You" said the same thing twice (Dan, Dec 11).
+  const pageHeader = (
+    <View style={[styles.pageHeader, { top: HEADER_TOP, left: headerInset, right: headerInset }]} pointerEvents="box-none">
+      <Text style={styles.pageTitle}>Your passport</Text>
+      {/* The bell here too (Dan, Dec 5), as on Explore and Feed. */}
+      <View style={styles.headerBtns}>
+        <NotificationBell style={styles.gearBtn} />
+        <GlassButton style={styles.gearBtn} onPress={openSettings} accessibilityLabel="Settings">
+          <Ionicons name="settings-outline" size={21} color={C.inkSoft} />
+        </GlassButton>
       </View>
-    );
-  }
+    </View>
+  );
 
+  // The name row sits beside the avatar, so the avatar's rect marks it.
+  // Until the card reports it, a plain distance stands in.
+  const nameBottom = avatarRect ? avatarRect.y + avatarRect.height : 120;
+  compactAtRef.current = HOLE_TOP + nameBottom - topInset - 7;
+  const COMPACT_H = topInset + 56;
+  const compactHeader = (
+    <Animated.View
+      pointerEvents={compactShown && !passportOpen ? 'auto' : 'none'}
+      // Slides in from above with no fade: any ancestor below full opacity
+      // turns Liquid Glass off, which left the gear without its circle
+      // (Dan, Dec 4). Clamped so the spring's overshoot never opens a gap.
+      style={[styles.compactHeader, {
+        height: COMPACT_H,
+        paddingTop: topInset,
+        transform: [{ translateY: compactAnim.interpolate({ inputRange: [0, 1], outputRange: [-COMPACT_H, 0], extrapolate: 'clamp' }) }],
+      }]}
+    >
+      {/* Tapping your picture or name goes back to the top (Dan, Dec 5). */}
+      <TouchableOpacity
+        style={styles.compactWho}
+        onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+        activeOpacity={0.6}
+        accessibilityRole="button"
+        accessibilityLabel="Scroll to top"
+      >
+        <View style={styles.compactAvatarRing}>
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
+          ) : (
+            <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
+              <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
+            </View>
+          )}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
+          <Text style={styles.compactSub} numberOfLines={1}>
+            {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
+            {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+      <NotificationBell style={styles.compactGear} />
+      <GlassButton style={styles.compactGear} onPress={openSettings} accessibilityLabel="Settings">
+        <Ionicons name="settings-outline" size={19} color={C.inkSoft} />
+      </GlassButton>
+    </Animated.View>
+  );
+
+  // The error state sits in the same full-width layer as the page, so on
+  // iPad the sides around the column match it (they showed the tab's
+  // default light background in dark mode). Only when nothing loaded and
+  // nothing was saved: the page itself shows skeletons while loading.
   if (error && !profile) {
     return (
+      <View style={styles.outer}>
       <View style={styles.screen}>
-        <View style={{ flex: 1, marginTop: TOP_BAR_H, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+        {pageHeader}
+        <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load</Text>
           <TouchableOpacity
@@ -632,7 +675,8 @@ export default function ProfileScreen() {
             <Text style={{ color: '#FFFBF1', fontWeight: '700', fontSize: 14 }}>Retry</Text>
           </TouchableOpacity>
         </View>
-        {topBar}
+        <TopFade />
+      </View>
       </View>
     );
   }
@@ -644,10 +688,14 @@ export default function ProfileScreen() {
   // each wrapper's own box — both the scroll content and the top bar
   // wrapper start at screen y=0, so they share this one pivot) so the page
   // expands outward FROM the passport specifically.
-  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 3] });
+  // 4x, not 3x: with the v2.1 redesign's glass tab bar, what sits right under
+  // the card ("See your stats") still showed through it at 3x (Dan, Dec 11).
+  // The pivot's X is the card's center, which on a wide iPad is the left
+  // column's, not the screen's.
+  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 4] });
   const pageZoomStyle = {
     transform: [{ scale: zoomScale }],
-    transformOrigin: ['50%', HOLE_TOP + holeH / 2, 0] as [string, number, number],
+    transformOrigin: [holeX + card.w / 2, HOLE_TOP + holeH / 2, 0] as [number, number, number],
   };
   // -scrollY while closed (backdrop rides with the hole as this page
   // scrolls), easing to 0 as the passport opens so the cover settles into
@@ -664,9 +712,10 @@ export default function ProfileScreen() {
   // below snapped to the pixel grid, leaving a 1px dark seam of backdrop
   // showing through as a full-width black line under the card.
   const FRAME_H = Math.ceil(HOLE_TOP + holeH + HOLE_TOP_PAD);
-  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH);
+  const framePaths = frameHolePath(FRAME_H, HOLE_TOP, holeH, winW, card);
 
   return (
+    <View style={styles.outer}>
     <View style={styles.screen}>
       {/* Permanently mounted, never resized/remounted, and the ONLY place
           the passport cover is drawn — this screen's own "card" is a hole
@@ -678,19 +727,29 @@ export default function ProfileScreen() {
         holeTop={HOLE_TOP}
         shiftY={backdropShift}
         onCardHeight={handleCardHeight}
+        openProgress={passportForeground}
         onStatsLayout={handleStatsLayout}
         onAvatarLayout={handleAvatarLayout}
         getToken={getToken}
         rawVisits={rawVisits}
-        earnedBadges={allEarnedBadges}
         profile={{ avatarUrl, name: realName, username, joinDate, bio: profile?.bio ?? null }}
         stats={{ parksVisited, parksTotal, areasVisited, badgesEarned, friendCount }}
+        parksLoaded={parkCounts != null}
+        allParks={allParks}
+        parksListLoaded={parksListLoaded}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
+        visitsLoaded={visitsLoaded}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
-        isDark={isDark}
       />
+
+      {/* The same at the bottom: iOS 26 fades the page out under the tab bar
+          too, which showed the open passport's stamp grid through the bar
+          (Dan, Dec 5). Cream there while the passport is closed. */}
+      {!passportOpen && (
+        <View pointerEvents="none" style={[styles.bottomBacking, { height: tabBarSpace + 60 }]} />
+      )}
 
       {/* This screen's own foreground. Everything here scales up
           (pageZoomStyle) and clears off past the screen edges on open,
@@ -705,20 +764,20 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onProfileScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}
+        // Grows to the screen's height so a short page (common on iPad) is
+        // cream to the bottom rather than showing the passport backdrop.
+        contentContainerStyle={{ flexGrow: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
             tintColor={C.primary}
-            // The floating top bar overlaps content now (it blurs what
-            // scrolls under it) — without this the spinner sits hidden
-            // behind it, same fix as the feed tab's own pull-to-refresh.
-            progressViewOffset={TOP_BAR_H}
+            // Below the status bar and the top fade.
+            progressViewOffset={topInset}
           />
         }
       >
-        <Animated.View style={pageZoomStyle}>
+        <Animated.View style={[{ flexGrow: 1 }, pageZoomStyle]}>
 
         {/* ── The passport "card": a rounded hole in the page's cream frame,
             through which the backdrop's cover shows. The frame runs from
@@ -730,27 +789,30 @@ export default function ProfileScreen() {
               opaque section below (a later sibling, so it paints on top) —
               no exposed edge row between the two for the backdrop to bleed
               through, whatever the pixel rounding does. */}
-          <Svg width={SCREEN_W} height={FRAME_H + 1} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
+          <Svg width={winW} height={FRAME_H + 1} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
             <Path d={framePaths.frame} fill={colorStr(C.bg)} fillRule="evenodd" />
             {framePaths.hole && (
               <Path d={framePaths.hole} fill="none" stroke="rgba(0,0,0,0.3)" strokeWidth={0.5} />
             )}
           </Svg>
+          {/* After the frame, which would otherwise paint over it. */}
+          {pageHeader}
           {/* Painted over the (possibly still blank) hole until the real
               cover reports its own height — see PassportSkeleton above. */}
           {!cardMeasured && (
             <View
-              style={{ position: 'absolute', left: PASSPORT_CARD_INSET, top: HOLE_TOP }}
+              style={{ position: 'absolute', left: holeX, top: HOLE_TOP }}
               pointerEvents="none"
             >
-              <PassportSkeleton onLayout={handleSkeletonHeight} />
+              <PassportSkeleton width={card.w} onLayout={handleSkeletonHeight} />
             </View>
           )}
-          {/* Tap anywhere on the card to open it (the backdrop's own
-              stat/avatar taps take over once it's open). Transparent — the
-              content it sits over is the backdrop's, not its own. */}
+          {/* Tap anywhere on the card to open the passport: the page zooms
+              away and the whole passport, with your stats under the cover,
+              is there behind it (Dan, Dec 11, as before the v2.1 redesign).
+              Transparent — the content it sits over is the backdrop's. */}
           <TouchableOpacity
-            style={{ position: 'absolute', left: PASSPORT_CARD_INSET, top: HOLE_TOP, width: PASSPORT_CARD_W, height: holeH }}
+            style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}
             onPress={openPassport}
             activeOpacity={1}
           />
@@ -769,7 +831,7 @@ export default function ProfileScreen() {
               collapsable={false}
               style={{
                 position: 'absolute',
-                left: PASSPORT_CARD_INSET + avatarRect.x,
+                left: holeX + avatarRect.x,
                 top: HOLE_TOP + avatarRect.y,
                 width: avatarRect.width,
                 height: avatarRect.height,
@@ -786,7 +848,7 @@ export default function ProfileScreen() {
               of the hole target above, so they win the touch. Stats with no
               link of their own get no target: the tap falls through to the
               hole and opens the passport, same as tapping anywhere else. */}
-          {statsRect && passportStatHitRects(statsRect).map((r, i) => {
+          {statsRect && passportStatHitRects(statsRect, 4).map((r, i) => {
             const href = PASSPORT_STAT_LINKS[i];
             if (!href) return null;
             return (
@@ -795,283 +857,175 @@ export default function ProfileScreen() {
                 // both link to /profile/journal (two views of the same
                 // visit log), so href alone isn't a unique key here.
                 key={i}
-                style={{ position: 'absolute', left: PASSPORT_CARD_INSET + r.left, top: HOLE_TOP + r.top, width: r.width, height: r.height }}
+                style={{ position: 'absolute', left: holeX + r.left, top: HOLE_TOP + r.top, width: r.width, height: r.height }}
                 onPress={() => router.push(href as never)}
                 activeOpacity={1}
                 hitSlop={4}
               />
             );
           })}
-          {/* Share profile — top-right corner of the card */}
+          {/* Share passport: a target over the face's own share button,
+              which can't take touches through the hole. */}
           <TouchableOpacity
-            style={[styles.shareBtn, { top: HOLE_TOP + 34 }]}
-            activeOpacity={0.7}
+            style={{
+              position: 'absolute',
+              top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
+              left: holeX + card.w - PASSPORT_SHARE_TARGET.right - PASSPORT_SHARE_TARGET.size,
+              width: PASSPORT_SHARE_TARGET.size,
+              height: PASSPORT_SHARE_TARGET.size,
+              borderRadius: PASSPORT_SHARE_TARGET.size / 2,
+            }}
+            activeOpacity={1}
             onPress={handleShare}
             hitSlop={8}
-          >
-            <Ionicons name="share-outline" size={16} color={GOLD} />
-          </TouchableOpacity>
+            accessibilityLabel="Share passport"
+          />
         </View>
 
         {/* Everything below the card — plain opaque cream, continuing the
             frame (which already carries the gap under the hole); zooms with it. */}
-        <View style={{ backgroundColor: C.bg }}>
+        {split ? (
+          // iPad, wide: two columns. The row starts level with the card, so
+          // the left column opens with a see-through spacer over the hole
+          // (taps fall through to the card's targets above); the cream
+          // starts under it. The right column is cream all the way.
+          <View style={[styles.splitRow, { marginTop: HOLE_TOP - FRAME_H }]} pointerEvents="box-none">
+            <View style={{ width: SPLIT_LEFT }} pointerEvents="box-none">
+              <View style={{ height: FRAME_H - HOLE_TOP }} pointerEvents="none" />
+              <View style={[styles.splitLeft, { paddingBottom: tabBarSpace + 16 }]}>
+                <View style={{ marginLeft: YOU_SPLIT_PAD - 16, width: YOU_LEFT_W + 32 }}>
+                {/* "Tap to expand" — a labeled rule the width of the card, sitting
+                    in the frame's gap just under it (negative marginTop pulls it up
+                    into that gap; the frame is cream too, so there's no seam). Taps
+                    open the passport like the card does. */}
+                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+                  <View style={styles.expandHintRule} />
+                  <Text style={styles.expandHintText}>See your stats</Text>
+                  <View style={styles.expandHintRule} />
+                </TouchableOpacity>
+
+                {/* ── Support ───────────────────────────────────────────────────────── */}
+                <View style={[styles.section, styles.supportSection]}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="heart-outline" size={13} color={C.inkMute} />
+                    <Text style={styles.sectionKicker}>SUPPORT PARKQUEST</Text>
+                  </View>
+                  <View style={styles.card}>
+                    <NavRow
+                      icon="share-social-outline"
+                      label="Invite a friend"
+                      subtitle="Share the ParkQuest download link"
+                      onPress={handleInviteFriend}
+                    />
+                    <View style={styles.rowDivider} />
+                    <NavRow
+                      icon="chatbox-ellipses-outline"
+                      label="Send feedback"
+                      onPress={() => router.push('/feedback' as never)}
+                    />
+                  </View>
+                </View>
+
+                {/* ── Account settings ─────────────────────────────────────────────── */}
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="person-outline" size={13} color={C.inkMute} />
+                    <Text style={styles.sectionKicker}>ACCOUNT</Text>
+                  </View>
+                  <View style={styles.card}>
+                    <NavRow
+                      icon="settings-outline"
+                      label="Settings"
+                      onPress={openSettings}
+                    />
+                    <View style={styles.rowDivider} />
+                    <NavRow
+                      icon="log-out-outline"
+                      label="Sign Out"
+                      danger
+                      onPress={handleSignOut}
+                    />
+                  </View>
+                </View>
+
+                {user?.publicMetadata?.role === 'admin' && (
+                  <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                      <Ionicons name="shield-outline" size={13} color={C.inkMute} />
+                      <Text style={styles.sectionKicker}>ADMIN</Text>
+                    </View>
+                    <View style={styles.card}>
+                      <NavRow
+                        icon="analytics-outline"
+                        label="Admin Dashboard"
+                        subtitle=""
+                        onPress={() => router.push('/admin' as never)}
+                      />
+                    </View>
+                  </View>
+                )}
+
+                {/* Attribution */}
+                <Text style={styles.attribution}>
+                  © {new Date().getFullYear()}{' '}
+                  <Text
+                    style={{ fontWeight: '600', textDecorationLine: 'underline' }}
+                    onPress={() => Linking.openURL('https://parkquest.me')}
+                    suppressHighlighting
+                  >
+                    ParkQuest
+                  </Text>
+                  {' '}· Track your national park adventures
+                </Text>
+                </View>
+              </View>
+            </View>
+            <View style={[styles.splitRight, { paddingBottom: tabBarSpace + 16 }]}>
+              <ColumnWidthContext.Provider value={splitTabsW}>
+              {/* Stamps · Journal · Badges */}
+              <YouTabs
+                visits={rawVisits}
+                visitsLoaded={visitsLoaded}
+                badges={allBadges}
+                badgesLoaded={badgesLoaded}
+                getToken={() => getTokenRef.current()}
+                onChanged={() => loadData(true)}
+                onOpenStamp={setLightboxStamp}
+                onOpenBadge={setSelectedBadge}
+                wide
+              />
+
+              </ColumnWidthContext.Provider>
+            </View>
+          </View>
+        ) : (
+        <View style={{ backgroundColor: C.bg, flexGrow: 1, paddingBottom: tabBarSpace + 16 }}>
+        <View style={styles.column}>
 
         {/* "Tap to expand" — a labeled rule the width of the card, sitting
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={styles.expandHint} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
-          <Text style={styles.expandHintText}>TAP TO EXPAND</Text>
+          <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />
         </TouchableOpacity>
 
-        {/* ── Recent stamps preview — skeleton until visits load, hidden only when truly empty ── */}
-        {(!visitsLoaded || recentStamps.length > 0) && (
-          <View style={styles.badgesPreview}>
-            <TouchableOpacity
-              onPress={openPassport}
-              hitSlop={10}
-              style={styles.sectionHeader}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="book-outline" size={13} color={C.primary} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={[styles.sectionKicker, { color: C.primary }]}>RECENT STAMPS</Text>
-                <Ionicons name="chevron-forward" size={16} color={C.primary} />
-              </View>
-            </TouchableOpacity>
-            {!visitsLoaded ? <PreviewSkeleton /> : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
-              {recentStamps.map(s => (
-                <TouchableOpacity
-                  key={s.park_code}
-                  onPress={() => setSelectedStamp(s)}
-                  activeOpacity={0.7}
-                  style={styles.badgePreviewItem}
-                >
-                  <View style={{ marginBottom: 6 }}>
-                    <ParkStamp
-                      parkCode={s.park_code}
-                      name={s.name}
-                      states={s.states}
-                      colorIdx={s.colorIdx}
-                      size={52}
-                      idSuffix="-profile"
-                      customGlyph={s.stamp_glyph}
-                      dark={isDark}
-                    />
-                  </View>
-                  <Text style={styles.badgePreviewName} numberOfLines={2}>{s.name}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                onPress={openPassport}
-                style={styles.badgePreviewItem}
-                activeOpacity={0.7}
-              >
-                <Svg width={52} height={52} viewBox="0 0 52 52" style={{ marginBottom: 6 }}>
-                  <Circle
-                    cx={26} cy={26} r={25.5}
-                    fill="none"
-                    stroke={C.primary}
-                    strokeWidth={1}
-                    strokeDasharray="3 2.5"
-                  />
-                  <SvgText
-                    x={26} y={19.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >SEE</SvgText>
-                  <SvgText
-                    x={26} y={32.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >ALL</SvgText>
-                </Svg>
-                <Text style={[styles.badgePreviewName, { color: C.primary }]} numberOfLines={2}>All Stamps</Text>
-              </TouchableOpacity>
-            </ScrollView>
-            )}
-          </View>
-        )}
-
-        {/* ── Earned badges preview — skeleton until badges load, hidden only when truly empty ── */}
-        {(!badgesLoaded || earnedBadges.length > 0) && (
-          <View style={styles.badgesPreview}>
-            <TouchableOpacity
-              onPress={() => router.push('/profile/badges' as never)}
-              hitSlop={10}
-              style={styles.sectionHeader}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="ribbon-outline" size={13} color={C.primary} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <Text style={[styles.sectionKicker, { color: C.primary }]}>RECENT BADGES</Text>
-                <Ionicons name="chevron-forward" size={16} color={C.primary} />
-              </View>
-            </TouchableOpacity>
-            {!badgesLoaded ? <PreviewSkeleton /> : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
-              {earnedBadges.map(b => (
-                <TouchableOpacity
-                  key={b.id}
-                  onPress={() => setSelectedBadge(b)}
-                  activeOpacity={0.7}
-                  style={styles.badgePreviewItem}
-                >
-                  <View style={{ marginBottom: 6 }}>
-                    <BadgePatch emoji={b.emoji} tier={b.tier} colors={b.colors} size={52} earned />
-                  </View>
-                  <Text style={styles.badgePreviewName} numberOfLines={2}>{b.name}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                onPress={() => router.push('/profile/badges' as never)}
-                style={styles.badgePreviewItem}
-                activeOpacity={0.7}
-              >
-                <Svg width={52} height={52} viewBox="0 0 52 52" style={{ marginBottom: 6 }}>
-                  <Circle
-                    cx={26} cy={26} r={25.5}
-                    fill="none"
-                    stroke={C.primary}
-                    strokeWidth={1}
-                    strokeDasharray="3 2.5"
-                  />
-                  <SvgText
-                    x={26} y={19.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >SEE</SvgText>
-                  <SvgText
-                    x={26} y={32.5}
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    fill={C.primary}
-                    fontSize={9.5}
-                    fontWeight="800"
-                    letterSpacing={0.6}
-                  >ALL</SvgText>
-                </Svg>
-                <Text style={[styles.badgePreviewName, { color: C.primary }]} numberOfLines={2}>All Badges</Text>
-              </TouchableOpacity>
-            </ScrollView>
-            )}
-          </View>
-        )}
-
-        {/* ── Visited parks map ────────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="map-outline" size={13} color={C.inkMute} />
-            <Text style={styles.sectionKicker}>VISITED PARKS</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.mapCard}
-            activeOpacity={0.85}
-            onPress={() => router.push('/(tabs)/map' as never)}
-          >
-            {mapParks.length > 0 ? (
-              <MapView
-                style={{ width: '100%', height: 200, borderRadius: 14 }}
-                provider={PROVIDER_DEFAULT}
-                initialRegion={mapRegion}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                scrollEnabled={false}
-                zoomEnabled={false}
-                toolbarEnabled={false}
-                pointerEvents="none"
-              >
-                {mapParks.map(p => (
-                  <Marker
-                    key={p.park_code}
-                    coordinate={{ latitude: p.lat, longitude: p.lng }}
-                    tracksViewChanges={false}
-                  >
-                    <View style={styles.markerDot} />
-                  </Marker>
-                ))}
-              </MapView>
-            ) : visitsLoaded ? (
-              <View style={styles.mapEmpty}>
-                <EmptyState
-                  icon="map-outline"
-                  title="No park visits yet"
-                  action={{
-                    label: 'Add a visit',
-                    // Nested TouchableOpacity — claims the touch itself, so this
-                    // doesn't also trigger the card's own onPress (which pushes
-                    // to the full map view).
-                    onPress: () => router.push('/(modals)/log-visit' as never),
-                  }}
-                />
-              </View>
-            ) : (
-              <View style={styles.mapEmpty}>
-                <ActivityIndicator size="small" color={C.inkMute} />
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* ── My collection nav rows ───────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="grid-outline" size={13} color={C.inkMute} />
-            <Text style={styles.sectionKicker}>MY COLLECTION</Text>
-          </View>
-          <View style={styles.card}>
-            <NavRow
-              icon="ribbon-outline"
-              label="Badges"
-              subtitle="Achievements and milestones"
-              count={badgesEarned > 0 ? badgesEarned : undefined}
-              onPress={() => router.push('/profile/badges' as never)}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="journal-outline"
-              label="Visits"
-              subtitle="Every park you've logged"
-              count={parksVisited > 0 ? parksVisited : undefined}
-              onPress={() => router.push('/profile/journal' as never)}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="book-outline"
-              label="Passport"
-              subtitle="Stamps from every visit"
-              count={parksVisited > 0 ? parksVisited : undefined}
-              onPress={openPassport}
-            />
-            <View style={styles.rowDivider} />
-            <NavRow
-              icon="people-outline"
-              label="Friends"
-              subtitle="People exploring with you"
-              count={friendCount > 0 ? friendCount : undefined}
-              onPress={() => router.push('/profile/friends' as never)}
-            />
-          </View>
-        </View>
+        {/* Stamps · Journal · Badges */}
+        <YouTabs
+          visits={rawVisits}
+          visitsLoaded={visitsLoaded}
+          badges={allBadges}
+          badgesLoaded={badgesLoaded}
+          getToken={() => getTokenRef.current()}
+          onChanged={() => loadData(true)}
+          onOpenStamp={setLightboxStamp}
+          onOpenBadge={setSelectedBadge}
+        />
 
         {/* ── Support ───────────────────────────────────────────────────────── */}
-        <View style={styles.section}>
+        <View style={[styles.section, styles.supportSection]}>
           <View style={styles.sectionHeader}>
             <Ionicons name="heart-outline" size={13} color={C.inkMute} />
             <Text style={styles.sectionKicker}>SUPPORT PARKQUEST</Text>
@@ -1087,7 +1041,7 @@ export default function ProfileScreen() {
             <NavRow
               icon="chatbox-ellipses-outline"
               label="Send feedback"
-              onPress={() => setFeedbackOpen(true)}
+              onPress={() => router.push('/feedback' as never)}
             />
           </View>
         </View>
@@ -1102,7 +1056,7 @@ export default function ProfileScreen() {
             <NavRow
               icon="settings-outline"
               label="Settings"
-              onPress={() => router.push('/profile/edit' as never)}
+              onPress={openSettings}
             />
             <View style={styles.rowDivider} />
             <NavRow
@@ -1144,15 +1098,18 @@ export default function ProfileScreen() {
           {' '}· Track your national park adventures
         </Text>
         </View>
+        </View>
+        )}
         </Animated.View>
       </Animated.ScrollView>
 
-      <Animated.View style={[StyleSheet.absoluteFillObject, pageZoomStyle]} pointerEvents="box-none">
-        {topBar}
-      </Animated.View>
+      {/* The compact header replaces the fade while it's showing. Neither
+          zooms with the page; both go when the passport opens. */}
+      {!passportOpen && !compactShown && <TopFade />}
+      {compactHeader}
 
       {selectedBadge ? (
-        <BadgeDetailModal
+        <BadgeLightbox
           badge={selectedBadge}
           onClose={() => setSelectedBadge(null)}
           onShare={() => { setSharingBadge(selectedBadge); setSelectedBadge(null); }}
@@ -1163,27 +1120,32 @@ export default function ProfileScreen() {
         <BadgeShareSheet badge={sharingBadge} onClose={() => setSharingBadge(null)} />
       ) : null}
 
-      {selectedStamp ? (
-        <StampDetailModal
-          stamp={selectedStamp}
-          onClose={() => setSelectedStamp(null)}
-          onViewVisits={s => {
-            setSelectedStamp(null);
-            router.push({ pathname: '/profile/journal', params: { parkCode: s.park_code, parkName: s.name } } as never);
+      {lightboxStamp ? (
+        <StampLightbox
+          stamp={lightboxStamp}
+          visits={rawVisits.filter((v: any) =>
+            v.park_code === lightboxStamp.park_code && !v.is_bucket_list && v.visited_date)}
+          onClose={() => setLightboxStamp(null)}
+          onViewPark={() => {
+            setLightboxStamp(null);
+            router.push(`/park/${lightboxStamp.park_code}` as never);
           }}
-          onParkInfo={s => {
-            setSelectedStamp(null);
-            router.push(`/park/${s.park_code}` as never);
+          onLogVisit={() => {
+            setLightboxStamp(null);
+            router.push({
+              pathname: '/(modals)/log-visit',
+              params: { parkCode: lightboxStamp.park_code, parkName: lightboxStamp.name, parkStates: lightboxStamp.states },
+            } as never);
+          }}
+          onOpenVisit={id => {
+            setLightboxStamp(null);
+            router.push(`/profile/journal/${id}` as never);
           }}
         />
       ) : null}
 
-      <SearchOverlay visible={searchOpen} onClose={() => setSearchOpen(false)} />
-
-      {feedbackOpen ? (
-        <FeedbackSheet onClose={() => setFeedbackOpen(false)} />
-      ) : null}
       </Animated.View>
+    </View>
     </View>
   );
 }
@@ -1191,44 +1153,32 @@ export default function ProfileScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  outer: { flex: 1, backgroundColor: C.bg },
+  bottomBacking: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: C.bg },
   screen: { flex: 1, backgroundColor: C.bg },
+  // The content under the card: the You column on iPad, the width on phones.
+  column: { width: '100%', maxWidth: YOU_COLUMN, alignSelf: 'center' },
+  // iPad, wide: the two columns (see the render).
+  splitRow: { flexDirection: 'row', flexGrow: 1 },
+  splitLeft: { flexGrow: 1, backgroundColor: C.bg },
+  splitRight: { flex: 1, backgroundColor: C.bg, paddingRight: YOU_SPLIT_PAD - 16 },
 
   // Passport card — everything visual about it (pattern, avatar, name,
   // stats, MRZ, watermark) lives in PassportBackdrop; this screen only cuts
   // the hole (see frameHolePath) and floats this one button over it.
+  // As wide as the card (set inline).
   expandHint: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: PASSPORT_CARD_INSET,
+    alignSelf: 'center',
     // HOLE_TOP_PAD (20) of cream frame sits between the hole and this
     // section — pull up into it so the hint reads as the card's caption,
     // not the next section's header.
     marginTop: -HOLE_TOP_PAD + 8,
-    marginBottom: 18,
+    // The tabs' own 16pt top padding is the gap below (Dan, Dec 5: 34 was too much).
+    marginBottom: 0,
   },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
-  expandHintText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: C.inkMute },
-  shareBtn: {
-    // Deliberately smaller than the app-wide 44pt round buttons — it's a
-    // quiet corner affordance on the passport card, not primary chrome.
-    // `top` is set inline (relative to the hole's measured position).
-    position: 'absolute', right: PASSPORT_CARD_INSET + 16, zIndex: 2,
-    width: 34, height: 34, borderRadius: 17,
-    overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(201,169,74,0.35)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-
-  // Badges preview
-  badgesPreview: {
-    marginBottom: 20, paddingLeft: 16,
-  },
-
-  badgePreviewItem: {
-    alignItems: 'center', width: 70,
-  },
-  badgePreviewName: {
-    fontSize: 13, fontWeight: '600', color: C.ink, textAlign: 'center', lineHeight: 13,
-  },
+  expandHintText: { fontSize: 14, fontWeight: '700', color: C.inkMute },
 
   // Sections
   section: {
@@ -1237,11 +1187,10 @@ const styles = StyleSheet.create({
   sectionHeader: {
     marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
   },
+  // Room between the tab content's last divider and Support (Dan, Dec 4).
+  supportSection: { marginTop: 28 },
   sectionKicker: {
     fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 1.4, textTransform: 'uppercase',
-  },
-  sectionTitle: {
-    fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, marginTop: 2,
   },
   card: {
     backgroundColor: C.surface, borderRadius: 14,
@@ -1274,65 +1223,25 @@ const styles = StyleSheet.create({
     height: 0.5, backgroundColor: C.hairline, marginLeft: 66,
   },
 
-  // Map
-  mapCard: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    backgroundColor: '#CECDBC',
-  },
-  mapEmpty: {
-    height: 200,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: C.surface,
-    borderRadius: 14,
-  },
-  mapEmptyText: {
-    fontSize: 13,
-    color: C.inkMute,
-  },
-  markerDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: C.visited,
-    borderWidth: 2,
-    borderColor: C.onPrimary,
-  },
-
-  // Loading skeletons
-  skeletonCircle: {
-    width: 52, height: 52, borderRadius: 26,
-    backgroundColor: dyn('rgba(27,26,22,0.08)', 'rgba(240,234,217,0.10)'), marginBottom: 6,
-  },
-  skeletonLine: {
-    width: 48, height: 9, borderRadius: 5,
-    backgroundColor: dyn('rgba(27,26,22,0.06)', 'rgba(240,234,217,0.07)'),
-  },
-
   // Passport card skeleton — see PassportSkeleton above.
+  // As wide as the card (set inline).
   skelCard: {
-    width: PASSPORT_CARD_W, alignItems: 'center',
     borderRadius: PASSPORT_CARD_RADIUS,
-    paddingHorizontal: 20, paddingVertical: 24,
+    overflow: 'hidden',
   },
+  skelBand: { height: 31 },
+  skelBody: { paddingHorizontal: 18, paddingTop: 22, paddingBottom: 20, gap: 22 },
+  skelHolder: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  skelMrz: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16 },
   skelAvatar: {
-    width: 84, height: 84, borderRadius: 42,
+    width: 54, height: 54, borderRadius: 27,
     backgroundColor: 'rgba(240,197,80,0.16)',
   },
   skelBar: {
     borderRadius: 5,
     backgroundColor: 'rgba(240,197,80,0.16)',
   },
-  skelStatsRow: {
-    flexDirection: 'row', alignSelf: 'stretch', justifyContent: 'space-between',
-    marginTop: 26, paddingTop: 12,
-    borderTopWidth: 0.5, borderTopColor: 'rgba(201,169,74,0.2)',
-  },
-  skelStatItem: { flex: 1, alignItems: 'center' },
+  skelStatsRow: { flexDirection: 'row', gap: 6 },
 
   // Attribution
   attribution: {
@@ -1340,34 +1249,63 @@ const styles = StyleSheet.create({
     marginTop: 24, marginHorizontal: 16,
   },
 
-  // Floating glass top bar — duplicated verbatim from the feed screen.
-  topBar: {
+  // Page header: "Your passport" and the gear.
+  pageHeader: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    height: HEADER_H,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  pageTitle: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink },
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  gearBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: 'hidden',
+    borderWidth: 0.5,
+    borderColor: C.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Compact header that slides down once the passport's name scrolls away.
+  compactWho: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  compactHeader: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 10,
-    overflow: 'hidden',
-  },
-  topBarInner: {
+    zIndex: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 8,
+    gap: 10,
+    paddingHorizontal: 20,
+    backgroundColor: C.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.hairline,
   },
-  topBarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  // A gold ring with a thin gap of page color between it and the photo.
+  compactAvatarRing: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: GOLD,
+    padding: 1.5,
+    backgroundColor: C.bg,
   },
-  iconBtn: {
-    // 44pt — the app-wide round icon button size (matches the park page
-    // header buttons).
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  compactAvatar: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden' },
+  compactInitial: { fontSize: 15, fontWeight: '800', color: GOLD },
+  compactName: { fontSize: 16, fontWeight: '800', color: C.ink },
+  compactSub: { fontSize: 12, color: C.inkMute, marginTop: 1 },
+  compactGear: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 0.5,
     borderColor: C.hairline,

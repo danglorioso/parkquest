@@ -1,17 +1,20 @@
-import { useEffect, useRef } from 'react';
-import {
-  Animated, Modal, PanResponder, Pressable, StyleSheet, Switch, Text, TouchableOpacity, View,
-} from 'react-native';
+import { Modal, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { STATIC as C, dyn, useColors } from '@/lib/palette';
-import { PARK_TYPES } from '@/lib/parkTypes';
+import { GlassButton } from '@/components/GlassButton';
+import { STATIC as C, useColors } from '@/lib/palette';
+import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 
-// One consolidated "how the map is displayed" sheet — Apple Maps' own "Map
-// Details" pattern (a single bottom-right button opening a grouped sheet)
-// instead of three separate floating pills competing for attention along
-// the top edge. Same slide-up structure as VisitPickerSheet/FriendsVisitedSheet.
+// Map options (v2.1 redesign; was "Map Details"): how the map is displayed, in
+// one native page sheet opened from the sliders button at the top of the
+// map's right-hand controls. Laid out like Apple Mail's Filters (Dan, Dec 5):
+// a centered title with a round check to finish, plain group headings, and
+// rounded cards of tall rows with a colored icon and a checkmark.
+// - Status: one of All / Visited / Bucket list / To go, each with its count
+//   (counted within the park types shown) and a checkmark on the current one.
+// - Park types: any combination with counts. "All Park Areas" turns every
+//   type on; at least one type always stays on (the map handles that).
+// - Labels: Show park names, and the label size.
 
 export interface StatusOption { key: string; dot: string; label: string; count: number }
 
@@ -32,245 +35,186 @@ interface Props {
   labelFontMax: number;
 }
 
+// Each choice's icon and its color. Shared with Explore's filters sheet.
+export const STATUS_ICONS: Record<string, { icon: keyof typeof Ionicons.glyphMap; color?: string }> = {
+  all:        { icon: 'map-outline' },
+  visited:    { icon: 'checkmark-circle', color: C.visited as unknown as string },
+  bucketList: { icon: 'bookmark', color: C.bucket as unknown as string },
+  notVisited: { icon: 'ellipse-outline', color: '#9A938A' },
+};
+const TYPE_ICONS = PARK_TYPE_ICONS;
+
+/** One tall option row, Mail Filters style. Also used by Explore's filters
+ *  sheet (ParkFiltersSheet), so the two sheets match. No icon: the label
+ *  starts at the left edge. */
+export function OptionRow({ icon, iconColor, label, count, checked, onPress, first, role }: {
+  icon?: keyof typeof Ionicons.glyphMap; iconColor?: string; label: string; count?: number;
+  checked: boolean; onPress: () => void; first: boolean; role: 'radio' | 'checkbox' | 'button';
+}) {
+  const T = useColors();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      style={optionSheetStyles.row}
+      accessibilityRole={role}
+      accessibilityState={role === 'radio' ? { selected: checked } : role === 'checkbox' ? { checked } : undefined}
+    >
+      {icon && <View style={optionSheetStyles.iconSlot}><Ionicons name={icon} size={21} color={iconColor ?? (C.ink as unknown as string)} /></View>}
+      <View style={[optionSheetStyles.rowBody, !first && optionSheetStyles.rowSep]}>
+        <Text style={optionSheetStyles.rowLabel} numberOfLines={1}>{label}</Text>
+        {count != null && <Text style={optionSheetStyles.count}>{count}</Text>}
+        <View style={optionSheetStyles.checkSlot}>
+          {checked && <Ionicons name="checkmark" size={21} color={T.primary} />}
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export function MapDetailsSheet({
   onClose,
   statusOptions, activeStatus, onSelectStatus,
   enabledParkTypes, parkTypeCounts, onToggleParkType, onToggleAllParkTypes,
   labelsEnabled, onLabelsEnabledChange, labelFontSize, onLabelFontSizeChange, labelFontMin, labelFontMax,
 }: Props) {
-  const insets = useSafeAreaInsets();
   const T = useColors();
-
-  const slide = useRef(new Animated.Value(400)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(slide, { toValue: 0, duration: 260, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
-    ]).start();
-  }, [slide, backdropOpacity]);
-
-  const dismiss = () => {
-    Animated.parallel([
-      Animated.timing(slide, { toValue: 400, duration: 200, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-    ]).start(() => onClose());
-  };
-
-  // Swipe DOWN to dismiss (mirrors SearchOverlay's swipe-up-to-dismiss) —
-  // grabbed from the handle bar only, so it doesn't steal drags meant for
-  // the Slider/Switch/rows below.
-  const panResponder = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, { dy }) => dy > 6,
-    onPanResponderMove: (_, { dy }) => { if (dy > 0) slide.setValue(dy); },
-    onPanResponderRelease: (_, { dy, vy }) => {
-      if (dy > 80 || vy > 0.8) {
-        Animated.parallel([
-          Animated.timing(slide, { toValue: 400, duration: 200, useNativeDriver: true }),
-          Animated.timing(backdropOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),
-        ]).start(() => onClose());
-      } else {
-        Animated.spring(slide, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
-      }
-    },
-  })).current;
+  const allOn = enabledParkTypes.size === PARK_TYPES.length;
+  const total = Object.values(parkTypeCounts).reduce((a, b) => a + b, 0);
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View
-          style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdropOpacity }]}
-          pointerEvents="none"
-        />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
-        <Animated.View
-          style={[styles.sheet, { paddingBottom: insets.bottom + 8, transform: [{ translateY: slide }] }]}
-        >
-          <View style={styles.handleGrabZone} {...panResponder.panHandlers}>
-            <View style={styles.handle} />
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle="pageSheet"
+      allowSwipeDismissal
+      onRequestClose={onClose}
+    >
+      <ScrollView style={optionSheetStyles.screen} contentContainerStyle={optionSheetStyles.content} showsVerticalScrollIndicator={false}>
+        <View style={optionSheetStyles.header}>
+          <View style={optionSheetStyles.headerSide} />
+          <Text style={optionSheetStyles.title}>Map options</Text>
+          <View style={optionSheetStyles.headerSide}>
+            <GlassButton
+              style={optionSheetStyles.done}
+              onPress={onClose}
+              tintColor={T.primary}
+              fallbackColor={T.primary}
+              accessibilityLabel="Done"
+            >
+              <Ionicons name="checkmark" size={24} color="#FFFBF1" />
+            </GlassButton>
           </View>
+        </View>
 
-          {/* ── Status — single-select ── */}
-          <Text style={[styles.sectionLabel, { marginTop: 4 }]}>Status</Text>
-          <View style={styles.section}>
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Show</Text>
+          <View style={optionSheetStyles.card}>
             {statusOptions.map((s, i) => {
-              const active = s.key === activeStatus;
-              const isFirst = i === 0;
-              const isLast = i === statusOptions.length - 1;
+              const ic = STATUS_ICONS[s.key] ?? { icon: 'ellipse-outline' as const };
               return (
-                <TouchableOpacity
+                <OptionRow
                   key={s.key}
+                  icon={ic.icon}
+                  iconColor={ic.color ?? (C.ink as unknown as string)}
+                  label={s.label}
+                  count={s.count}
+                  checked={s.key === activeStatus}
                   onPress={() => onSelectStatus(s.key)}
-                  activeOpacity={0.7}
-                  style={[styles.row, i < statusOptions.length - 1 && styles.rowBorder]}
-                >
-                  {active && (
-                    // Two stacked radius-only rects (no borderWidth on
-                    // either) instead of an actual RN border — a rounded
-                    // corner combined with borderWidth is the iOS "gray
-                    // band" bug (see log-visit.tsx's date sheet comment),
-                    // and a SQUARE border paired with this rounded fill
-                    // just moved the mismatch to the opposite layer instead
-                    // of fixing it. Drawing the "border" as a slightly
-                    // bigger colored rect peeking out from behind the inset
-                    // fill sidesteps the bug entirely — both layers round
-                    // together since they're both plain radius, no stroke.
-                    <>
-                      <View
-                        pointerEvents="none"
-                        style={[
-                          StyleSheet.absoluteFill,
-                          styles.rowActiveBorder,
-                          isFirst && styles.rowActiveRadiusFirst,
-                          isLast && styles.rowActiveRadiusLast,
-                        ]}
-                      />
-                      <View
-                        pointerEvents="none"
-                        style={[
-                          styles.rowActiveFill,
-                          isFirst && styles.rowActiveRadiusFirst,
-                          isLast && styles.rowActiveRadiusLast,
-                        ]}
-                      />
-                    </>
-                  )}
-                  <View style={[styles.dot, { backgroundColor: s.dot }]} />
-                  <Text style={[styles.rowLabel, active && styles.rowLabelActive]}>{s.label}</Text>
-                  <Text style={styles.rowCount}>{s.count}</Text>
-                </TouchableOpacity>
+                  first={i === 0}
+                  role="radio"
+                />
               );
             })}
           </View>
+        </View>
 
-          {/* ── Park types — multi-select ── */}
-          <Text style={styles.sectionLabel}>Park types</Text>
-          <View style={styles.section}>
-            {(() => {
-              const allChecked = enabledParkTypes.size === PARK_TYPES.length;
-              return (
-                <TouchableOpacity
-                  onPress={onToggleAllParkTypes}
-                  activeOpacity={0.7}
-                  style={[styles.row, styles.rowBorder]}
-                >
-                  <Ionicons
-                    name={allChecked ? 'checkbox' : 'square-outline'}
-                    size={19}
-                    color={allChecked ? T.primary : C.inkMute}
-                  />
-                  <Text style={[styles.rowLabel, allChecked && styles.rowLabelActive]}>All</Text>
-                  <Text style={styles.rowCount}>
-                    {Object.values(parkTypeCounts).reduce((a, b) => a + b, 0)}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })()}
-            {PARK_TYPES.map((t, i) => {
-              const checked = enabledParkTypes.has(t.key);
-              return (
-                <TouchableOpacity
-                  key={t.key}
-                  onPress={() => onToggleParkType(t.key)}
-                  activeOpacity={0.7}
-                  style={[styles.row, i < PARK_TYPES.length - 1 && styles.rowBorder]}
-                >
-                  <Ionicons
-                    name={checked ? 'checkbox' : 'square-outline'}
-                    size={19}
-                    color={checked ? T.primary : C.inkMute}
-                  />
-                  <Text style={[styles.rowLabel, checked && styles.rowLabelActive]}>{t.label}</Text>
-                  <Text style={styles.rowCount}>{parkTypeCounts[t.key] ?? 0}</Text>
-                </TouchableOpacity>
-              );
-            })}
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Park types</Text>
+          <View style={optionSheetStyles.card}>
+            <OptionRow
+              icon="layers-outline"
+              iconColor={T.primary}
+              label="All Park Areas"
+              count={total}
+              checked={allOn}
+              onPress={onToggleAllParkTypes}
+              first
+              role="checkbox"
+            />
+            {PARK_TYPES.map(t => (
+              <OptionRow
+                key={t.key}
+                icon={TYPE_ICONS[t.key] ?? 'location-outline'}
+                iconColor={T.primary}
+                label={t.label}
+                count={parkTypeCounts[t.key] ?? 0}
+                checked={enabledParkTypes.has(t.key)}
+                onPress={() => onToggleParkType(t.key)}
+                first={false}
+                role="checkbox"
+              />
+            ))}
           </View>
+        </View>
 
-          {/* ── Labels ── */}
-          <Text style={styles.sectionLabel}>Labels</Text>
-          <View style={styles.section}>
-            <View style={[styles.row, styles.rowBorder]}>
-              <Text style={[styles.rowLabel, styles.rowLabelActive, { flex: 1 }]}>Show labels</Text>
-              <Switch
-                value={labelsEnabled}
-                onValueChange={onLabelsEnabledChange}
-                trackColor={{ true: T.primary }}
-              />
+        <View style={optionSheetStyles.group}>
+          <Text style={optionSheetStyles.groupLabel}>Labels</Text>
+          <View style={optionSheetStyles.card}>
+            <View style={optionSheetStyles.row}>
+              <View style={optionSheetStyles.iconSlot}><Ionicons name="text-outline" size={20} color={T.primary} /></View>
+              <View style={optionSheetStyles.rowBody}>
+                <Text style={optionSheetStyles.rowLabel}>Show park names</Text>
+                <Switch value={labelsEnabled} onValueChange={onLabelsEnabledChange} trackColor={{ true: T.primary }} />
+              </View>
             </View>
-            <View style={[styles.row, { opacity: labelsEnabled ? 1 : 0.4 }]}>
-              <Text style={{ fontSize: 10, color: C.inkMute }}>A</Text>
-              <Slider
-                style={{ flex: 1, height: 28, marginHorizontal: 8 }}
-                minimumValue={labelFontMin}
-                maximumValue={labelFontMax}
-                step={0.5}
-                value={labelFontSize}
-                onValueChange={onLabelFontSizeChange}
-                disabled={!labelsEnabled}
-                minimumTrackTintColor={T.primary as string}
-                maximumTrackTintColor={C.hairline as unknown as string}
-              />
-              <Text style={{ fontSize: 16, color: C.inkMute }}>A</Text>
+            <View style={[optionSheetStyles.row, { opacity: labelsEnabled ? 1 : 0.4 }]}>
+              <View style={optionSheetStyles.iconSlot}><Text style={optionSheetStyles.aSmall}>A</Text></View>
+              <View style={[optionSheetStyles.rowBody, optionSheetStyles.rowSep, optionSheetStyles.sliderBody]}>
+                <Slider
+                  style={optionSheetStyles.slider}
+                  minimumValue={labelFontMin}
+                  maximumValue={labelFontMax}
+                  step={0.5}
+                  value={labelFontSize}
+                  onValueChange={onLabelFontSizeChange}
+                  disabled={!labelsEnabled}
+                  minimumTrackTintColor={T.primary}
+                  accessibilityLabel="Label size"
+                />
+                <Text style={optionSheetStyles.aLarge}>A</Text>
+              </View>
             </View>
           </View>
-        </Animated.View>
-      </View>
+        </View>
+      </ScrollView>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: {
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 18, borderTopRightRadius: 18,
-    paddingTop: 8, paddingHorizontal: 18, paddingBottom: 34,
+export const optionSheetStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.bg },
+  content: { paddingTop: 16, paddingHorizontal: 16, paddingBottom: 40, gap: 26 },
+  header: { flexDirection: 'row', alignItems: 'center' },
+  headerSide: { width: 52, alignItems: 'flex-end' },
+  title: { flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '700', color: C.ink },
+  done: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  group: { gap: 10 },
+  groupLabel: { paddingHorizontal: 18, fontSize: 17, fontWeight: '600', color: C.inkMute },
+  card: { borderRadius: 26, backgroundColor: C.surface, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: 18 },
+  iconSlot: { width: 30, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
+  // The divider starts after the icon, as in Mail.
+  rowBody: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingVertical: 15, paddingRight: 18, minHeight: 54,
   },
-  handleGrabZone: {
-    alignItems: 'center', paddingTop: 2, paddingBottom: 12, marginTop: -2,
-  },
-  handle: {
-    width: 36, height: 4, borderRadius: 2,
-    backgroundColor: C.hairline,
-  },
-  sectionLabel: {
-    fontSize: 15, fontWeight: '700', color: C.ink,
-    letterSpacing: 0.2,
-    marginTop: 18, marginBottom: 8,
-  },
-  section: {
-    borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: C.hairline,
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingHorizontal: 12, paddingVertical: 11,
-  },
-  rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.hairline,
-  },
-  // Full-bleed colored rect, sits behind rowActiveFill — the 1.5px ring
-  // that peeks out around the inset fill below IS the "border". No
-  // borderWidth property anywhere on this, just a flat backgroundColor.
-  rowActiveBorder: {
-    backgroundColor: dyn('rgba(31,61,46,0.55)', 'rgba(240,234,217,0.5)'),
-  },
-  // Inset 1.5px from rowActiveBorder on every side, revealing the ring.
-  // Dark mode darkens (rgba black) rather than lightens — the row's own
-  // text is already a light cream in dark mode, so a light cream-tinted
-  // fill behind it (the previous rgba(240,234,217,...)) was cutting the
-  // exact contrast that made it readable.
-  rowActiveFill: {
-    position: 'absolute', top: 1.5, left: 1.5, right: 1.5, bottom: 1.5,
-    backgroundColor: dyn('rgba(31,61,46,0.08)', 'rgba(0,0,0,0.28)'),
-  },
-  rowActiveRadiusFirst: { borderTopLeftRadius: 10, borderTopRightRadius: 10 },
-  rowActiveRadiusLast: { borderBottomLeftRadius: 10, borderBottomRightRadius: 10 },
-  dot: { width: 9, height: 9, borderRadius: 4.5 },
-  rowLabel: { fontSize: 14, fontWeight: '600', color: C.inkSoft },
-  rowLabelActive: { color: C.ink },
-  rowCount: { marginLeft: 'auto', fontSize: 13, fontWeight: '600', color: C.inkMute, fontVariant: ['tabular-nums'] },
+  rowSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.hairline },
+  rowLabel: { flex: 1, fontSize: 17, color: C.ink },
+  count: { fontSize: 15, color: C.inkMute, fontVariant: ['tabular-nums'] },
+  checkSlot: { width: 22, alignItems: 'center' },
+  sliderBody: { paddingVertical: 10 },
+  slider: { flex: 1, height: 32 },
+  aSmall: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  aLarge: { fontSize: 20, fontWeight: '600', color: C.inkMute },
 });

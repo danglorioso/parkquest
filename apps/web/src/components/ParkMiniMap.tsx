@@ -154,17 +154,24 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks }: Props) {
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: buildStyle(),
-      center: [lng, lat],
-      zoom: 5.5,
-      scrollZoom: false,
-      dragRotate: false,
-      touchPitch: false,
-      interactive: false,
-      attributionControl: false,
-    });
+    // Without WebGL2 (old devices, some locked-down browsers) maplibre throws,
+    // which would take the whole park page down; leave the tile blank instead.
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildStyle(),
+        center: [lng, lat],
+        zoom: 5.5,
+        scrollZoom: false,
+        dragRotate: false,
+        touchPitch: false,
+        interactive: false,
+        attributionControl: false,
+      });
+    } catch {
+      return;
+    }
 
     map.on("load", () => {
       const features: GeoJSON.Feature[] = allParks

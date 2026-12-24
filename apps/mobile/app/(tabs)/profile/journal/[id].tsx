@@ -1,56 +1,33 @@
+import { DISTANCE_UNIT_WORD, fmtDistanceNumber, type DatePrecision } from '@parkquest/types';
+import { useDistanceUnit } from '@/lib/distance';
 import {
-  Alert, Dimensions, KeyboardAvoidingView, Platform, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
-import { GlassIconBg } from '@/components/GlassIconBg';
-import * as ImagePicker from 'expo-image-picker';
-import { fitUnderUploadCap } from '@/lib/uploadImage';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/palette';
-import { dayCount, fmtDate, fmtRange, MONTHS } from '@/lib/dates';
+import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { HikeStatsCard } from '@/components/HikeStatsCard';
-import { CompanionSearch, type CompanionUser } from '@/components/CompanionSearch';
-import { ActivityChips } from '@/components/ActivityChips';
+import { Avatar } from '@/components/Avatar';
+import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import type { CompanionUser } from '@/components/CompanionSearch';
+import { VisitChips, VisitMeters, STAR } from '@/components/VisitStats';
 
 const DANGER = '#C0392B';
-
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-const W    = Dimensions.get('window').width;
 
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const WEATHER_OPTS = [
-  { value: 'clear',   label: '☀️ Clear' },
-  { value: 'partly',  label: '⛅ Partly Cloudy' },
-  { value: 'cloudy',  label: '☁️ Overcast' },
-  { value: 'rain',    label: '🌧️ Rain' },
-  { value: 'storm',   label: '⛈️ Storms' },
-  { value: 'snow',    label: '❄️ Snow' },
-  { value: 'fog',     label: '🌫️ Fog' },
-  { value: 'wind',    label: '💨 Windy' },
-];
-
-const CROWD_LABELS  = ['Empty', 'Quiet', 'Moderate', 'Busy', 'Packed'];
-const DIFF_LABELS   = ['Easy',  'Light', 'Moderate', 'Hard', 'Strenuous'];
-const RETURN_OPTS   = [
-  { value: 'yes',   label: 'Yes',   icon: 'checkmark-circle-outline' },
-  { value: 'maybe', label: 'Maybe', icon: 'help-circle-outline' },
-  { value: 'no',    label: 'No',    icon: 'close-circle-outline' },
-];
-
-const VIS_OPTS = [
-  { value: 'private', label: 'Private', icon: 'lock-closed-outline'  },
-  { value: 'friends', label: 'Friends', icon: 'people-outline'       },
-  { value: 'public',  label: 'Public',  icon: 'globe-outline'        },
-];
+const VIS_LABELS: Record<string, string> = { private: 'Only you', friends: 'Friends', public: 'Public' };
+const RETURN_ANSWERS: Record<string, string> = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -61,6 +38,7 @@ interface JournalEntry {
   states: string | null;
   visited_date: string | null;
   end_date: string | null;
+  visited_date_precision?: DatePrecision;
   is_bucket_list: boolean;
   rating: number | null;
   crowd: number | null;
@@ -75,7 +53,6 @@ interface JournalEntry {
   photos: string[] | null;
   cover_photo: string | null;
   visibility: string | null;
-  caption: string | null;
   created_at: string | null;
   distance_meters: number | null;
   duration_seconds: number | null;
@@ -84,341 +61,230 @@ interface JournalEntry {
   external_source: string | null;
 }
 
-interface Draft {
-  title: string;
-  visited_date: Date;
-  end_date: Date | null;
-  rating: number;
-  crowd: number;
-  difficulty: number;
-  weather_conditions: string[];
-  activities: string[];
-  companions: string[];
-  companionObjs: CompanionUser[];
-  would_return: string;
-  highlight: string;
-  notes: string;
-  photos: string[];
-  cover_photo: string | null;
+// The entry's own post, when it has one: its caption and how it's doing.
+interface EntryPost {
+  id: number;
+  caption: string | null;
+  like_count: number;
+  comment_count: number;
   visibility: string;
-  caption: string;
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// The park page's hero height (v2.1 redesign): 380 on phones, 30% of the
+// screen's height (260 to 380) on iPad, so more of the entry shows at first.
+const HERO_PHONE = 380;
+const heroHeightFor = (winW: number, winH: number) =>
+  winW < 600 ? HERO_PHONE : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
+// The body's column on iPad, like a reading width.
+const BODY_MAX = 680;
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// ── Sub-components ────────────────────────────────────────────────────────────
+// ── Hero ──────────────────────────────────────────────────────────────────────
 
-function RatingInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const T = useColors();
-  return (
-    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <TouchableOpacity key={i} onPress={() => onChange(i + 1)} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
-          <Ionicons name={i < value ? 'star' : 'star-outline'} size={26} color={T.accent} />
-        </TouchableOpacity>
-      ))}
-      {value > 0 && (
-        <TouchableOpacity onPress={() => onChange(0)} style={{ marginLeft: 4 }}>
-          <Text style={{ fontSize: 13, color: C.inkMute }}>Clear</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-}
+// The entry's photos, full width and swipeable, with the park page's photo
+// dashes, and the park and title over the bottom (v2.1 redesign; Dan, Dec 5).
+// Like the park page, the photo changes on its own every 5 seconds, and the
+// strip under it shows every photo with the current one ringed: a tap on
+// another shows it up top, a tap on the ringed one opens the photo viewer.
+// No photos shows the park's color.
+const HERO_CYCLE_MS = 5000;
+const THUMB_W = 110;
+const THUMB_GAP = 8;
 
-function ScaleInput({ value, labels, onChange }: { value: number; labels: string[]; onChange: (n: number) => void }) {
+function JournalHero({ photos, cover, color, park, title, height, width, onPark }: {
+  photos: string[]; cover: string | null; color: string; park: string; title: string;
+  height: number; width: number; onPark: () => void;
+}) {
   const s = useThemedStyles(makeStyles);
-  return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
-      {labels.map((lbl, i) => {
-        const active = value === i + 1;
-        return (
-          <TouchableOpacity key={i} onPress={() => onChange(i + 1)} style={[s.scalePill, active && s.scalePillOn]}>
-            <Text style={[s.scalePillText, active && s.scalePillTextOn]}>{lbl}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
+  const start = Math.max(0, cover ? photos.indexOf(cover) : 0);
+  const [idx, setIdx] = useState(start);
+  const idxRef = useRef(start);
+  idxRef.current = idx;
+  const heroRef = useRef<ScrollView>(null);
+  const stripRef = useRef<ScrollView>(null);
+  const [stripW, setStripW] = useState(0);
+  // Bumped on every swipe or strip tap, so the timer restarts and never
+  // moves the photo right after you picked one.
+  const [epoch, setEpoch] = useState(0);
+  const n = photos.length;
+  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} });
 
-function MultiChips({
-  options, selected, onChange,
-}: { options: { value: string; label: string }[]; selected: string[]; onChange: (v: string[]) => void }) {
-  const s = useThemedStyles(makeStyles);
-  function toggle(v: string) {
-    onChange(selected.includes(v) ? selected.filter(x => x !== v) : [...selected, v]);
-  }
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
-      {options.map(opt => {
-        const on = selected.includes(opt.value);
-        return (
-          <TouchableOpacity key={opt.value} onPress={() => toggle(opt.value)} style={[s.chip, on && s.chipOn]}>
-            <Text style={[s.chipText, on && s.chipTextOn]}>{opt.label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
+  const show = useCallback((i: number) => {
+    heroRef.current?.scrollTo({ x: i * width, y: 0, animated: true });
+    setIdx(i);
+  }, [width]);
 
-// ── Photo section (view mode) ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (n < 2) return;
+    const tid = setInterval(() => show((idxRef.current + 1) % n), HERO_CYCLE_MS);
+    return () => clearInterval(tid);
+  }, [n, show, epoch]);
 
-function PhotoHero({ photos, cover }: { photos: string[]; cover: string | null }) {
-  const s = useThemedStyles(makeStyles);
-  const [idx, setIdx] = useState(() => {
-    const ci = cover ? photos.indexOf(cover) : -1;
-    return ci >= 0 ? ci : 0;
-  });
-
-  if (!photos.length) return null;
+  // Keep the shown photo in view in the strip, centered where it can be.
+  useEffect(() => {
+    if (!stripW || n < 2) return;
+    const contentW = 16 * 2 + n * THUMB_W + (n - 1) * THUMB_GAP;
+    const center = 16 + idx * (THUMB_W + THUMB_GAP) + THUMB_W / 2;
+    stripRef.current?.scrollTo({ x: Math.max(0, Math.min(center - stripW / 2, contentW - stripW)), animated: true });
+  }, [idx, stripW, n]);
 
   return (
     <View>
-      <View style={{ width: W, height: 280, backgroundColor: '#111' }}>
-        <Image
-          source={{ uri: photos[idx] }}
-          style={{ width: W, height: 280 }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
-        {/* Prev / next arrows */}
-        {photos.length > 1 && (
-          <>
-            <TouchableOpacity
-              style={[s.heroArrow, idx === 0 && { opacity: 0.3 }]}
-              onPress={() => setIdx(i => (i - 1 + photos.length) % photos.length)}
-              disabled={idx === 0}
-            >
-              <View style={s.heroArrowBg}>
-                <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-                <Ionicons name="chevron-back" size={18} color="#FFFBF1" />
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[s.heroArrow, { right: 12, left: undefined }, idx === photos.length - 1 && { opacity: 0.3 }]}
-              onPress={() => setIdx(i => (i + 1) % photos.length)}
-              disabled={idx === photos.length - 1}
-            >
-              <View style={s.heroArrowBg}>
-                <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-                <Ionicons name="chevron-forward" size={18} color="#FFFBF1" />
-              </View>
-            </TouchableOpacity>
-            {/* Dot indicators */}
-            <View style={s.heroDots}>
-              {photos.map((_, i) => (
-                <TouchableOpacity key={i} onPress={() => setIdx(i)}>
-                  <View style={[s.heroDot, i === idx && s.heroDotOn]} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
+      <View style={{ height, backgroundColor: color }}>
+        {n > 0 && (
+          <ScrollView
+            ref={heroRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            contentOffset={{ x: start * width, y: 0 }}
+            onScrollBeginDrag={() => setEpoch(e => e + 1)}
+            onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
+          >
+            {photos.map((uri, i) => (
+              <Pressable
+                key={i}
+                onPress={() => open(i)}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${i + 1} of ${n}`}
+              >
+                <Image source={{ uri }} style={{ width, height }} contentFit="cover" cachePolicy="memory-disk" />
+              </Pressable>
+            ))}
+          </ScrollView>
         )}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.72)']}
+          locations={[0, 0.45, 1]}
+          style={s.heroFade}
+          pointerEvents="none"
+        />
+        <View style={s.heroText} pointerEvents="box-none">
+          <TouchableOpacity onPress={onPark} activeOpacity={0.7} style={{ alignSelf: 'flex-start' }} accessibilityRole="link">
+            <Text style={s.heroPark}>{park} ›</Text>
+          </TouchableOpacity>
+          <Text style={s.heroTitle} numberOfLines={3}>{title}</Text>
+          {n > 1 && (
+            <View style={s.heroDashes} pointerEvents="none">
+              {photos.slice(0, 9).map((_, i) => <View key={i} style={[s.heroDash, i === Math.min(idx, 8) && s.heroDashOn]} />)}
+            </View>
+          )}
+        </View>
       </View>
 
-      {/* Thumbnail strip (if >1 photo) */}
-      {photos.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: '#000' }}>
-          {photos.map((uri, i) => (
-            <TouchableOpacity key={i} onPress={() => setIdx(i)}>
-              <Image
-                source={{ uri }}
-                style={{ width: 64, height: 64, opacity: i === idx ? 1 : 0.45 }}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-              />
-            </TouchableOpacity>
-          ))}
+      {n > 1 && (
+        <ScrollView
+          ref={stripRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.thumbStrip}
+          onLayout={e => setStripW(e.nativeEvent.layout.width)}
+        >
+          {photos.map((uri, i) => {
+            const on = i === idx;
+            return (
+              <TouchableOpacity
+                key={i}
+                onPress={() => { if (on) open(i); else { show(i); setEpoch(e => e + 1); } }}
+                activeOpacity={0.85}
+                style={[s.thumbRing, on && s.thumbRingOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Photo ${i + 1} of ${n}`}
+              >
+                <View style={[s.thumbPhoto, { backgroundColor: color }, !on && s.thumbPhotoOff]}>
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       )}
     </View>
   );
 }
 
-// ── Photo strip for edit mode ─────────────────────────────────────────────────
+// ── Pieces ────────────────────────────────────────────────────────────────────
 
-function PhotoStrip({
-  photos, cover, onPhotosChange, onCoverChange, token,
-}: {
-  photos: string[];
-  cover: string | null;
-  onPhotosChange: (p: string[]) => void;
-  onCoverChange: (p: string | null) => void;
-  token: string;
-}) {
+// A Strava-style strip: big numbers on one left edge, plain labels under.
+function StatStrip({ items }: { items: { value: string; label: string; star?: boolean }[] }) {
   const s = useThemedStyles(makeStyles);
-  const T = useColors();
-  const [uploading, setUploading] = useState(false);
-
-  async function pickAndUpload() {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') { Alert.alert('Permission needed', 'Allow photo access in settings.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-      allowsMultipleSelection: true,
-      selectionLimit: Math.max(0, 5 - photos.length),
-    });
-    if (result.canceled || !result.assets.length) return;
-    setUploading(true);
-    try {
-      const newUrls: string[] = [];
-      for (const asset of result.assets) {
-        // Photos upload at original dimensions; only shrunk if they'd blow the
-        // request body cap (Vercel Functions cap bodies at 4.5 MB) — see /lib/uploadImage.
-        const { blob, mimeType } = await fitUnderUploadCap(asset.uri, asset.mimeType);
-        const up = await fetch(`${BASE}/api/upload`, {
-          method: 'POST',
-          headers: { 'Content-Type': mimeType, Authorization: `Bearer ${token}` },
-          body: blob,
-        });
-        if (!up.ok) continue;
-        const { publicUrl } = await up.json();
-        newUrls.push(publicUrl);
-      }
-      const updated = [...photos, ...newUrls];
-      onPhotosChange(updated);
-      if (!cover && updated.length > 0) onCoverChange(updated[0]);
-    } catch {
-      Alert.alert('Upload failed', 'Could not upload one or more photos.');
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  function remove(uri: string) {
-    const updated = photos.filter(p => p !== uri);
-    onPhotosChange(updated);
-    if (cover === uri) onCoverChange(updated[0] ?? null);
-  }
-
+  if (items.length === 0) return null;
   return (
-    <View style={{ gap: 8 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
-        <View style={{ flexDirection: 'row', gap: 8, paddingRight: 4 }}>
-          {photos.map(uri => (
-            <View key={uri} style={s.stripThumb}>
-              <Image source={{ uri }} style={{ width: 80, height: 80 }} contentFit="cover" />
-              {/* Cover star */}
-              <TouchableOpacity
-                style={s.stripCoverBtn}
-                onPress={() => onCoverChange(uri === cover ? null : uri)}
-              >
-                <GlassIconBg onMedia borderRadius={11} fallbackColor="rgba(0,0,0,0.4)" />
-                <Ionicons name={cover === uri ? 'star' : 'star-outline'} size={12} color="#FFFBF1" />
-              </TouchableOpacity>
-              {/* Remove */}
-              <TouchableOpacity style={s.stripRemoveBtn} onPress={() => remove(uri)}>
-                <GlassIconBg onMedia borderRadius={11} fallbackColor="rgba(0,0,0,0.4)" />
-                <Ionicons name="close" size={14} color="#FFFBF1" />
-              </TouchableOpacity>
-            </View>
-          ))}
-
-          {photos.length < 5 && (
-            <TouchableOpacity onPress={pickAndUpload} disabled={uploading} style={s.stripAdd}>
-              {uploading
-                ? <Ionicons name="cloud-upload-outline" size={22} color={T.primary} />
-                : <Ionicons name="add-circle-outline" size={22} color={T.primary} />}
-              <Text style={{ fontSize: 13, color: T.primary, fontWeight: '600', marginTop: 4 }}>
-                {uploading ? 'Uploading…' : 'Add photo'}
-              </Text>
-            </TouchableOpacity>
-          )}
+    <View style={s.strip}>
+      {items.map(it => (
+        <View key={it.label} style={s.stripCell}>
+          <View style={s.stripValueRow}>
+            {it.star && <Ionicons name="star" size={17} color={STAR} />}
+            <Text style={s.stripValue} numberOfLines={1}>{it.value}</Text>
+          </View>
+          <Text style={s.stripLabel}>{it.label}</Text>
         </View>
-      </ScrollView>
-      {photos.length > 0 && (
-        <Text style={{ fontSize: 13, color: C.inkMute }}>Tap ★ to set cover photo</Text>
-      )}
+      ))}
     </View>
   );
 }
 
-// ── Date row ─────────────────────────────────────────────────────────────────
-
-function DateRow({
-  label, value, onChange,
-}: { label: string; value: Date | null; onChange: (d: Date | null) => void }) {
+// One of the park page's section cards.
+function Section({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
   const s = useThemedStyles(makeStyles);
-  const T = useColors();
-  const [open, setOpen] = useState(false);
-
   return (
-    <View style={{ gap: 6 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TouchableOpacity onPress={() => setOpen(o => !o)} style={s.dateBtn}>
-        <Ionicons name="calendar-outline" size={15} color={T.primary} />
-        <Text style={s.dateBtnText}>
-          {value ? `${MONTHS[value.getMonth()]} ${value.getDate()}, ${value.getFullYear()}` : 'Select date'}
-        </Text>
-        {value && label === 'End date' && (
-          <TouchableOpacity onPress={() => onChange(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close-circle" size={16} color={C.inkMute} />
-          </TouchableOpacity>
-        )}
-      </TouchableOpacity>
-      {open && (
-        <DateTimePicker
-          value={value ?? new Date()}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          onChange={(_, d) => {
-            if (Platform.OS !== 'ios') setOpen(false);
-            if (d) onChange(d);
-          }}
-          accentColor={T.primary}
-          style={{ alignSelf: 'flex-start' }}
-        />
-      )}
+    <View style={s.section}>
+      <View style={s.sectionHead}>
+        <Text style={s.sectionTitle}>{title}</Text>
+        {aside ? <Text style={s.sectionAside}>{aside}</Text> : null}
+      </View>
+      {children}
     </View>
+  );
+}
+
+// A labelled line inside a section: the label above, what was logged under.
+function Fact({ label, children, first }: { label: string; children: React.ReactNode; first?: boolean }) {
+  const s = useThemedStyles(makeStyles);
+  return (
+    <View style={[s.fact, !first && s.factSep]}>
+      <Text style={s.factLabel}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+// A tappable row: the park, the post.
+function LinkRow({ children, onPress, label }: { children: React.ReactNode; onPress: () => void; label: string }) {
+  const s = useThemedStyles(makeStyles);
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={s.linkRow} accessibilityRole="link" accessibilityLabel={label}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 }}>{children}</View>
+      <Ionicons name="chevron-forward" size={18} color={C.inkMute} />
+    </TouchableOpacity>
   );
 }
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 
 export default function JournalEntryScreen() {
-  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const { getToken } = useAuth();
   const tabBarSpace = useTabBarSpace();
-  const insets = useSafeAreaInsets();
+  // Under the status bar.
+  const topInset = useTopInset();
   const router = useRouter();
   const s = useThemedStyles(makeStyles);
   const T = useColors();
+  const distanceUnit = useDistanceUnit();
+  const isDark = useColorScheme() === 'dark';
+  const { width: winW, height: winH } = useWindowDimensions();
+  const heroH = heroHeightFor(winW, winH) + topInset;
+  const bodyPad = Math.max(0, (winW - BODY_MAX) / 2);
 
   const [entry,   setEntry]   = useState<JournalEntry | null>(null);
+  // undefined until known; null when the entry has no post.
+  const [post,    setPost]    = useState<EntryPost | null | undefined>(undefined);
+  const [people,  setPeople]  = useState<CompanionUser[]>([]);
   const [loading, setLoading] = useState(true);
-  // Deep-linked from the journal list's "Edit entry" quick action.
-  const [editing, setEditing] = useState(edit === '1');
-  const [saving,  setSaving]  = useState(false);
   const [token,   setToken]   = useState('');
-
-  const [draft, setDraft] = useState<Draft>({
-    title: '', visited_date: new Date(), end_date: null, rating: 0,
-    crowd: 0, difficulty: 0, weather_conditions: [], activities: [],
-    companions: [], companionObjs: [],
-    would_return: '', highlight: '', notes: '', photos: [],
-    cover_photo: null, visibility: 'private', caption: '',
-  });
-
-  // Union of NPS activity names across all parks — feeds activity autocomplete,
-  // same corpus the log-visit wizard's own Activities step uses.
-  const [npsActivityNames, setNpsActivityNames] = useState<string[]>([]);
-  useEffect(() => {
-    fetch(`${BASE}/api/parks/activities`)
-      .then(r => r.ok ? r.json() : {})
-      .then((map: Record<string, string[]>) => {
-        const names = new Set<string>();
-        Object.values(map).forEach(list => list.forEach(n => names.add(n)));
-        setNpsActivityNames([...names].sort());
-      })
-      .catch(() => {});
-  }, []);
 
   // getToken is unstable across renders — dep arrays containing it loop forever
   const getTokenRef = useRef(getToken);
@@ -428,23 +294,35 @@ export default function JournalEntryScreen() {
     const tok = await getTokenRef.current();
     if (!tok) return;
     setToken(tok);
-    setLoading(true);
     try {
       const res = await fetch(`${BASE}/api/visits`, { headers: { Authorization: `Bearer ${tok}` } });
       if (!res.ok) return;
       const all: JournalEntry[] = await res.json();
       const found = all.find(e => String(e.id) === String(id));
-      if (found) {
-        setEntry(found);
-        setDraft(entryToDraft(found));
-        // Companions come back as bare clerk_user_ids — resolve to
-        // display-ready profiles for the chip row + picker.
-        if (found.companions?.length) {
-          const objs = await fetch(`${BASE}/api/users?ids=${found.companions.join(',')}`, {
-            headers: { Authorization: `Bearer ${tok}` },
-          }).then(r => r.ok ? r.json() : []).catch(() => []);
-          setDraft(d => ({ ...d, companionObjs: objs }));
-        }
+      if (!found) { setEntry(null); return; }
+      setEntry(found);
+      const headers = { Authorization: `Bearer ${tok}` };
+      // Its post, if it's been shared as one: the caption, likes and comments.
+      fetch(`${BASE}/api/visits/${found.id}`, { headers })
+        .then(r => (r.ok ? r.json() : null))
+        .then(async (v: { post_id?: number | null } | null) => {
+          if (!v?.post_id) { setPost(v && v.post_id === null ? null : undefined); return; }
+          const p = await fetch(`${BASE}/api/posts/${v.post_id}`, { headers }).then(r => (r.ok ? r.json() : null));
+          setPost(p ? {
+            id: v.post_id, caption: p.caption ?? null,
+            like_count: Number(p.like_count ?? 0), comment_count: Number(p.comment_count ?? 0),
+            visibility: p.visibility ?? found.visibility ?? 'private',
+          } : undefined);
+        })
+        .catch(() => {});
+      // Companions come back as bare clerk_user_ids.
+      if (found.companions?.length) {
+        fetch(`${BASE}/api/users?ids=${found.companions.join(',')}`, { headers })
+          .then(r => (r.ok ? r.json() : []))
+          .then((objs: CompanionUser[]) => setPeople(objs))
+          .catch(() => {});
+      } else {
+        setPeople([]);
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
@@ -452,80 +330,15 @@ export default function JournalEntryScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  function entryToDraft(e: JournalEntry): Draft {
-    return {
-      title:              e.title ?? '',
-      visited_date:       e.visited_date ? new Date(e.visited_date) : new Date(),
-      end_date:           e.end_date ? new Date(e.end_date) : null,
-      rating:             e.rating ?? 0,
-      crowd:              e.crowd ?? 0,
-      difficulty:         e.difficulty ?? 0,
-      weather_conditions: e.weather_conditions ?? [],
-      activities:         e.activities ?? [],
-      // companionObjs resolved separately in load() (companions here are
-      // bare ids) — reset to empty so a stale prior entry's tagged people
-      // don't bleed into this one while resolution is in flight.
-      companions:         e.companions ?? [],
-      companionObjs:      [],
-      would_return:       e.would_return ?? '',
-      highlight:          e.highlight ?? '',
-      notes:              e.notes ?? '',
-      photos:             e.photos ?? [],
-      cover_photo:        e.cover_photo ?? null,
-      visibility:         e.visibility ?? 'private',
-      caption:            e.caption ?? '',
-    };
-  }
-
-  function set<K extends keyof Draft>(k: K, v: Draft[K]) {
-    setDraft(d => ({ ...d, [k]: v }));
-  }
-
-  async function save() {
+  function editEntry() {
     if (!entry) return;
-    setSaving(true);
-    try {
-      const body = {
-        parkCode:          entry.park_code,
-        startDate:         draft.visited_date.toISOString().split('T')[0],
-        endDate:           draft.end_date ? draft.end_date.toISOString().split('T')[0] : null,
-        title:             draft.title || null,
-        rating:            draft.rating || null,
-        crowd:             draft.crowd || null,
-        difficulty:        draft.difficulty || null,
-        weather:           draft.weather_conditions,
-        activities:        draft.activities,
-        companions:        draft.companions,
-        wouldReturn:       draft.would_return || null,
-        highlight:         draft.highlight || null,
-        notes:             draft.notes || null,
-        photos:            draft.photos,
-        cover:             draft.cover_photo,
-        visibility:        draft.visibility,
-        caption:           draft.caption || null,
-      };
-      const res = await fetch(`${BASE}/api/visits`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        await load();
-        setEditing(false);
-      } else {
-        Alert.alert('Save failed', 'Could not save changes. Try again.');
-      }
-    } catch {
-      Alert.alert('Save failed', 'Network error.');
-    } finally {
-      setSaving(false);
-    }
+    router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id) } } as never);
   }
 
   function confirmDelete() {
     if (!entry) return;
     Alert.alert(
-      'Delete entry',
+      'Delete visit',
       `Delete your ${entry.park_name ?? entry.park_code} visit? This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -537,27 +350,34 @@ export default function JournalEntryScreen() {
               { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
             );
             if (res.ok) router.back();
-            else Alert.alert('Delete failed', 'Could not delete entry.');
+            else Alert.alert('Delete failed', 'Could not delete this visit.');
           },
         },
       ],
     );
   }
 
-  const title = entry ? (entry.title || fmtDate(entry.visited_date)) : 'Entry';
-  const days  = entry ? dayCount(entry.visited_date, entry.end_date) : 0;
-  const photos = entry?.photos ?? [];
+  const backButton = (
+    <GlassButton
+      style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
+      onPress={() => router.back()}
+      hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Back">
+      <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
+    </GlassButton>
+  );
 
   if (loading) {
+    // Shaped like the entry (no header, the hero at the top), so the photo
+    // lands where its placeholder was (Dan, Dec 11).
     return (
       <SafeAreaView style={s.screen} edges={['bottom']}>
-        <Stack.Screen options={{ title: '' }} />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ gap: 14, width: W - 32 }}>
-            {Array.from({ length: 4 }).map((_, i) => (
-              <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
-            ))}
-          </View>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>{backButton}</View>
+        <View style={{ height: heroH, backgroundColor: C.surfaceAlt }} />
+        <View style={{ gap: 14, paddingTop: 22, paddingHorizontal: 20 + bodyPad }}>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
+          ))}
         </View>
       </SafeAreaView>
     );
@@ -566,10 +386,10 @@ export default function JournalEntryScreen() {
   if (!entry) {
     return (
       <SafeAreaView style={s.screen} edges={['bottom']}>
-        <Stack.Screen options={{ title: 'Not found' }} />
+        <Stack.Screen options={{ title: 'Not found', headerShown: true }} />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="journal-outline" size={40} color={C.inkMute} />
-          <Text style={{ fontSize: 16, color: C.inkMute }}>Entry not found</Text>
+          <Text style={{ fontSize: 16, color: C.inkMute }}>Visit not found</Text>
           <TouchableOpacity onPress={() => router.back()} style={s.ctaBtn}>
             <Text style={s.ctaBtnText}>Go back</Text>
           </TouchableOpacity>
@@ -578,373 +398,230 @@ export default function JournalEntryScreen() {
     );
   }
 
-  // ── View mode ────────────────────────────────────────────────────────────────
+  const precision = entry.visited_date_precision ?? 'day';
+  const photos = entry.photos ?? [];
+  const days = entry.visited_date && precision === 'day' ? dayCount(entry.visited_date, entry.end_date) : 0;
+  const parkName = entry.park_name ?? entry.park_code;
+  const title = entry.title || fmtDate(entry.visited_date, precision);
+  const visKey = (post?.visibility ?? entry.visibility ?? 'private').toLowerCase();
+  const hasHike = !!entry.external_source && entry.distance_meters != null;
 
-  if (!editing) {
-    const visKey   = (entry.visibility ?? 'private').toLowerCase();
-    const placeholderBg = parkColor(entry.park_code);
-    const weatherLabels = (entry.weather_conditions ?? []).map(
-      v => WEATHER_OPTS.find(o => o.value === v)?.label ?? v
-    );
-    const hasHike = !!entry.external_source && entry.distance_meters != null;
-    // Plain label: value rows, grouped into sections like the park profile
-    // page — not PostCard's spread-out stat strip, and not one undifferentiated
-    // list either, since "when/who/what it was like" are different questions.
-    type Row = { key: string; value: string };
-    const tripRows: Row[] = [
-      { key: 'Visit date', value: fmtRange(entry.visited_date, entry.end_date) + (days > 1 ? ` · ${days} days` : '') },
-      { key: 'Visibility', value: capitalize(visKey) },
-      ...(entry.created_at ? [{ key: 'Post date', value: fmtDate(entry.created_at) }] : []),
-    ];
-    const statRows: Row[] = [
-      ...(entry.rating ? [{ key: 'Rating', value: `${entry.rating}/5` }] : []),
-      ...(entry.crowd ? [{ key: 'Crowd', value: CROWD_LABELS[(entry.crowd ?? 1) - 1] }] : []),
-      ...(entry.difficulty ? [{ key: 'Difficulty', value: DIFF_LABELS[(entry.difficulty ?? 1) - 1] }] : []),
-      ...(entry.would_return ? [{ key: 'Would return', value: capitalize(entry.would_return) }] : []),
-    ];
-    const activityRows: Row[] = [
-      ...(weatherLabels.length > 0 ? [{ key: 'Weather', value: weatherLabels.join(', ') }] : []),
-      ...((entry.activities?.length ?? 0) > 0 ? [{ key: 'Activities', value: entry.activities!.map(capitalize).join(', ') }] : []),
-      ...((entry.companions?.length ?? 0) > 0 ? [{ key: 'With', value: `${entry.companions!.length} ${entry.companions!.length === 1 ? 'person' : 'people'}` }] : []),
-    ];
+  // Under the photo: when, how long, and who can see it. The date is already
+  // the title when the trip has no name.
+  const metaLine = [
+    entry.title ? fmtRange(entry.visited_date, entry.end_date, precision) : null,
+    days > 1 ? plural(days, 'day') : null,
+    VIS_LABELS[visKey] ?? visKey,
+  ].filter(Boolean).join(' · ');
 
-    return (
-      <SafeAreaView style={s.screen} edges={['bottom']}>
-        <Stack.Screen options={{ headerShown: false }} />
+  const r = entry.rating;
+  const stats = [
+    ...(r ? [{ value: r % 1 === 0 ? r.toFixed(0) : r.toFixed(1), label: 'Rating', star: true }] : []),
+    ...(days > 0 ? [{ value: String(days), label: days === 1 ? 'Day' : 'Days' }] : []),
+    ...(hasHike ? [{ value: fmtDistanceNumber(entry.distance_meters!, distanceUnit), label: DISTANCE_UNIT_WORD[distanceUnit] }] : []),
+    ...(photos.length > 0 ? [{ value: String(photos.length), label: photos.length === 1 ? 'Photo' : 'Photos' }] : []),
+  ];
 
-        {/* Floating back + edit + log-another-visit — 44pt glass circles
-            over the hero, same recipe (and same edit/log-visit icon pair)
-            as the park detail page's header buttons for an already-visited
-            park. */}
-        <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
-          <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, left: 16 }]}
-            onPress={() => router.back()}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-            <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, right: 68 }]}
-            onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id) } } as never)}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-            <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.floatBtn, { top: insets.top + 8, right: 16 }]}
-            onPress={() => router.push({
-              pathname: '/(modals)/log-visit',
-              params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
-            } as never)}
-            hitSlop={8}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
-            <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
-        </View>
+  // The shared visit pieces read the feed's field names.
+  const weatherOnly = { visit_weather: entry.weather_conditions };
+  const activitiesOnly = { visit_activities: entry.activities };
+  const meters = { visit_crowd: entry.crowd, visit_difficulty: entry.difficulty };
+  const tripFacts: { label: string; node: React.ReactNode }[] = [
+    ...(entry.weather_conditions?.length ? [{ label: 'Weather', node: <VisitChips visit={weatherOnly} inset={16} /> }] : []),
+    ...(entry.activities?.length ? [{ label: 'Activities', node: <VisitChips visit={activitiesOnly} inset={16} /> }] : []),
+    ...(entry.crowd || entry.difficulty ? [{ label: 'How it was', node: <VisitMeters visit={meters} /> }] : []),
+    ...(entry.would_return ? [{
+      label: 'Would go back',
+      node: <Text style={s.factValue}>{RETURN_ANSWERS[entry.would_return] ?? entry.would_return}</Text>,
+    }] : []),
+  ];
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
-          {/* Hero photo section */}
-          {photos.length > 0
-            ? <PhotoHero photos={photos} cover={entry.cover_photo} />
-            : (
-              <View style={[s.heroPlaceholder, { backgroundColor: placeholderBg }]}>
-                <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.6)', fontWeight: '600', letterSpacing: 0.8 }}>
-                  {(entry.park_name ?? entry.park_code).toUpperCase()}
-                </Text>
+  const loggedOn = entry.created_at ? fmtDate(entry.created_at) : null;
+  const postLine = post
+    ? [VIS_LABELS[post.visibility] ?? post.visibility, plural(post.like_count, 'like'), plural(post.comment_count, 'comment')].join(' · ')
+    : null;
+  const cell = Math.floor((Math.min(winW, BODY_MAX) - 32 - 32 - 12) / 3);
+
+  return (
+    <SafeAreaView style={s.screen} edges={['bottom']}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Back, edit and log another visit: the park page's glass buttons. */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>
+        {backButton}
+        <GlassButton
+          style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
+          onPress={editEntry}
+          hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Edit">
+          <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
+        </GlassButton>
+        <GlassButton
+          style={[s.floatBtn, { top: topInset + 8, right: 16 }]}
+          onPress={() => router.push({
+            pathname: '/(modals)/log-visit',
+            params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
+          } as never)}
+          hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Log another visit">
+          <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
+        </GlassButton>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: tabBarSpace + 16 }}>
+        <JournalHero
+          key={winW}
+          photos={photos}
+          cover={entry.cover_photo}
+          color={parkColor(entry.park_code)}
+          park={parkName}
+          title={title}
+          height={heroH}
+          width={winW}
+          onPark={() => router.push(`/park/${entry.park_code}` as never)}
+        />
+
+        <View style={[s.body, { paddingHorizontal: bodyPad }]}>
+          {/* The park's stamp, big and faint, tilted and cropped by the
+              screen's right edge, behind the words (first child = bottom of
+              the stack). One ink, like the feed card's watermark. */}
+          <View style={[s.watermark, { opacity: isDark ? 0.16 : 0.1 }]} pointerEvents="none">
+            <ParkStamp
+              parkCode={entry.park_code}
+              name={parkName}
+              states={entry.states ?? ''}
+              colorIdx={stampSeed(entry.park_code)}
+              size={210}
+              rotated={false}
+              inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
+              idSuffix="-entry-wm"
+              dark={isDark}
+            />
+          </View>
+          <View style={s.lead}>
+            <Text style={s.meta}>{metaLine}</Text>
+            {post?.caption ? <Text style={s.caption}>{post.caption}</Text> : null}
+            <StatStrip items={stats} />
+            {entry.highlight ? (
+              <View style={s.quote}>
+                <Text style={s.quoteLabel}>Highlight</Text>
+                <Text style={s.quoteText}>{entry.highlight}</Text>
               </View>
-            )
-          }
-
-          {/* Body */}
-          <View style={s.body}>
-            {/* Park + state — links to the park's own profile page */}
-            <TouchableOpacity
-              onPress={() => router.push(`/park/${entry.park_code}` as never)}
-              activeOpacity={0.6}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' }}
-            >
-              <Ionicons name="location" size={12} color={T.primary} />
-              <Text style={s.parkLabel}>
-                {entry.park_name ?? entry.park_code}
-                {entry.states ? <Text style={{ color: C.inkMute }}> · {entry.states}</Text> : null}
-              </Text>
-              <Ionicons name="chevron-forward" size={13} color={T.primary} />
-            </TouchableOpacity>
-
-            {/* Title */}
-            <Text style={s.entryTitle}>{title}</Text>
-
-            {/* Caption */}
-            {entry.caption ? (
-              <Text style={{ fontSize: 14, color: C.inkSoft, lineHeight: 21, marginTop: 4 }}>{entry.caption}</Text>
             ) : null}
+          </View>
 
-            {/* Grouped into sections, like the park profile page, instead of
-                one undifferentiated list — when/who/what-it-was-like are
-                different questions. */}
-            {tripRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Trip</Text>
-                <View style={s.detailList}>
-                  {tripRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
+          {entry.notes ? (
+            <Section title="Notes">
+              <Text style={s.notes}>{entry.notes}</Text>
+            </Section>
+          ) : null}
 
-            {statRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Conditions</Text>
-                <View style={s.detailList}>
-                  {statRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
+          {tripFacts.length > 0 && (
+            <Section title="The trip">
+              {tripFacts.map((f, i) => (
+                <Fact key={f.label} label={f.label} first={i === 0}>{f.node}</Fact>
+              ))}
+            </Section>
+          )}
 
-            {activityRows.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Activity</Text>
-                <View style={s.detailList}>
-                  {activityRows.map((row, i) => (
-                    <View key={row.key} style={[s.detailRow, i === 0 && { borderTopWidth: 0 }]}>
-                      <Text style={s.detailKey}>{row.key}</Text>
-                      <Text style={s.detailVal}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {(entry.highlight || entry.notes) && (
-              <View style={{ gap: 8 }}>
-                <Text style={s.sectionLabel}>Notes</Text>
-                {entry.highlight ? (
-                  <View style={s.highlightBox}>
-                    <Ionicons name="sparkles-outline" size={13} color={T.accent} style={{ marginTop: 2 }} />
-                    <Text style={s.highlightText}>"{entry.highlight}"</Text>
+          {people.length > 0 && (
+            <Section title="Who came along">
+              {people.map((p, i) => (
+                <TouchableOpacity
+                  key={p.clerk_user_id}
+                  onPress={() => router.push(`/user/${p.clerk_user_id}` as never)}
+                  activeOpacity={0.7}
+                  style={[s.person, i > 0 && s.factSep]}
+                  accessibilityRole="link"
+                >
+                  <Avatar url={p.avatar_url} name={p.display_name ?? p.username} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.personName} numberOfLines={1}>{p.display_name ?? p.username}</Text>
+                    <Text style={s.personHandle} numberOfLines={1}>@{p.username}</Text>
                   </View>
-                ) : null}
-                {entry.notes ? <Text style={s.notesText}>{entry.notes}</Text> : null}
-              </View>
-            )}
+                  <Ionicons name="chevron-forward" size={18} color={C.inkMute} />
+                </TouchableOpacity>
+              ))}
+            </Section>
+          )}
 
-            {/* Hike stats + route (attached from a GPX upload in the log-visit wizard) */}
-            {hasHike ? (
+          {hasHike ? (
+            <View style={s.block}>
               <HikeStatsCard
                 distanceMeters={entry.distance_meters}
                 durationSeconds={entry.duration_seconds}
                 elevationGainMeters={entry.elevation_gain_meters}
                 routePolyline={entry.route_polyline}
               />
-            ) : null}
+            </View>
+          ) : null}
 
-            {/* Edit + delete */}
-            <TouchableOpacity onPress={() => setEditing(true)} style={s.editEntryBtn}>
-              <Ionicons name="pencil-outline" size={15} color={T.primary} />
-              <Text style={[s.editEntryBtnText, { color: T.primary }]}>Edit entry</Text>
+          {photos.length > 1 && (
+            <Section title="Photos" aside={String(photos.length)}>
+              <View style={s.grid}>
+                {photos.map((uri, i) => (
+                  <Pressable
+                    key={uri + i}
+                    onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} })}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
+                  >
+                    <Image source={{ uri }} style={[s.gridPhoto, { width: cell, height: cell }]} contentFit="cover" cachePolicy="memory-disk" />
+                  </Pressable>
+                ))}
+              </View>
+            </Section>
+          )}
+
+          {/* Its post, or a way to share a stamp that has none (onboarding,
+              Add past trips) as a full post in the log-visit editor. */}
+          {post ? (
+            <View style={s.section}>
+              <LinkRow onPress={() => router.push(`/p/${post.id}` as never)} label="Open the post">
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.rowTitle}>Your post</Text>
+                  <Text style={s.rowSub}>{postLine}</Text>
+                </View>
+              </LinkRow>
+            </View>
+          ) : post === null ? (
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id), share: '1' } } as never)}
+              style={[s.sharePill, { backgroundColor: T.primary }]}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="paper-plane-outline" size={17} color="#FFFBF1" />
+              <Text style={s.sharePillText}>Share as a post</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={confirmDelete} style={s.deleteBtn}>
-              <Ionicons name="trash-outline" size={15} color={DANGER} />
-              <Text style={s.deleteBtnText}>Delete entry</Text>
+          ) : null}
+
+          <View style={s.section}>
+            <LinkRow onPress={() => router.push(`/park/${entry.park_code}` as never)} label={`Open ${parkName}`}>
+              <ParkStamp
+                parkCode={entry.park_code}
+                name={parkName}
+                states={entry.states ?? ''}
+                colorIdx={stampSeed(entry.park_code)}
+                size={56}
+                idSuffix="-entry"
+                dark={isDark}
+              />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.rowTitle} numberOfLines={2}>{parkName}</Text>
+                {entry.states ? <Text style={s.rowSub} numberOfLines={1}>{entry.states}</Text> : null}
+              </View>
+            </LinkRow>
+          </View>
+
+          <View style={s.footer}>
+            <TouchableOpacity onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
+              <Text style={[s.footerText, { color: T.primary }]}>Edit visit</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
+              <Text style={[s.footerText, { color: DANGER }]}>Delete visit</Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  // ── Edit mode ────────────────────────────────────────────────────────────────
-
-  return (
-    <SafeAreaView style={s.screen} edges={['bottom']}>
-      <Stack.Screen options={{
-        title: 'Edit Entry',
-        headerRight: () => (
-          <TouchableOpacity onPress={() => { setEditing(false); setDraft(entryToDraft(entry)); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={{ fontSize: 15, color: C.inkMute }}>Cancel</Text>
-          </TouchableOpacity>
-        ),
-      }} />
-
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: tabBarSpace + 24, gap: 22 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Park name (non-editable) */}
-          <View style={s.editField}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 14 }}>
-              <Ionicons name="location" size={14} color={T.primary} />
-              <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink }}>{entry.park_name ?? entry.park_code}</Text>
-            </View>
-          </View>
-
-          {/* Title */}
-          <View style={{ gap: 6 }}>
-            <Text style={s.fieldLabel}>Title</Text>
-            <TextInput
-              value={draft.title} onChangeText={v => set('title', v)}
-              placeholder="Give this visit a title…"
-              placeholderTextColor={C.inkMute}
-              style={s.editInput}
-              clearButtonMode="while-editing"
-            />
-          </View>
-
-          {/* Dates */}
-          <DateRow label="Visit date" value={draft.visited_date} onChange={d => set('visited_date', d ?? new Date())} />
-          <DateRow label="End date"   value={draft.end_date}     onChange={d => set('end_date', d)} />
-
-          {/* Rating */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Rating</Text>
-            <RatingInput value={draft.rating} onChange={v => set('rating', v)} />
-          </View>
-
-          {/* Crowds */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Crowds</Text>
-            <ScaleInput value={draft.crowd} labels={CROWD_LABELS} onChange={v => set('crowd', v)} />
-          </View>
-
-          {/* Difficulty */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Difficulty</Text>
-            <ScaleInput value={draft.difficulty} labels={DIFF_LABELS} onChange={v => set('difficulty', v)} />
-          </View>
-
-          {/* Weather */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Weather</Text>
-            <MultiChips
-              options={WEATHER_OPTS}
-              selected={draft.weather_conditions}
-              onChange={v => set('weather_conditions', v)}
-            />
-          </View>
-
-          {/* Would return */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Would return?</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {RETURN_OPTS.map(opt => {
-                const on = draft.would_return === opt.value;
-                return (
-                  <TouchableOpacity key={opt.value} onPress={() => set('would_return', on ? '' : opt.value)} style={[s.chip, on && s.chipOn]}>
-                    <Ionicons name={opt.icon as any} size={14} color={on ? C.onPrimary : C.inkSoft} />
-                    <Text style={[s.chipText, on && s.chipTextOn]}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Activities — fixed chips + free-text add, same picker the
-              log-visit wizard uses */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Activities</Text>
-            <ActivityChips value={draft.activities} onChange={v => set('activities', v)} npsActivityNames={npsActivityNames} />
-          </View>
-
-          {/* Who came along */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Who came along?</Text>
-            <CompanionSearch
-              companions={draft.companions}
-              companionObjs={draft.companionObjs}
-              onChange={(ids, objs) => { set('companions', ids); set('companionObjs', objs); }}
-              token={token}
-            />
-          </View>
-
-          {/* Highlight */}
-          <View style={{ gap: 6 }}>
-            <Text style={s.fieldLabel}>Highlight</Text>
-            <TextInput
-              value={draft.highlight} onChangeText={v => set('highlight', v)}
-              placeholder="Your best moment…"
-              placeholderTextColor={C.inkMute}
-              style={[s.editInput, { fontStyle: draft.highlight ? 'italic' : 'normal' }]}
-              clearButtonMode="while-editing"
-            />
-          </View>
-
-          {/* Notes */}
-          <View style={{ gap: 6 }}>
-            <Text style={s.fieldLabel}>Notes</Text>
-            <TextInput
-              value={draft.notes} onChangeText={v => set('notes', v)}
-              placeholder="Trail conditions, tips, memories…"
-              placeholderTextColor={C.inkMute}
-              style={[s.editInput, s.editTextarea]}
-              multiline textAlignVertical="top"
-            />
-          </View>
-
-          {/* Caption */}
-          <View style={{ gap: 6 }}>
-            <Text style={s.fieldLabel}>Caption</Text>
-            <TextInput
-              value={draft.caption} onChangeText={v => set('caption', v)}
-              placeholder="Short caption for social sharing…"
-              placeholderTextColor={C.inkMute}
-              style={s.editInput}
-              clearButtonMode="while-editing"
-            />
-          </View>
-
-          {/* Photos */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Photos</Text>
-            <PhotoStrip
-              photos={draft.photos}
-              cover={draft.cover_photo}
-              onPhotosChange={v => set('photos', v)}
-              onCoverChange={v => set('cover_photo', v)}
-              token={token}
-            />
-          </View>
-
-          {/* Visibility */}
-          <View style={{ gap: 8 }}>
-            <Text style={s.fieldLabel}>Visibility</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {VIS_OPTS.map(opt => {
-                const on = (draft.visibility ?? 'private') === opt.value;
-                return (
-                  <TouchableOpacity key={opt.value} onPress={() => set('visibility', opt.value)} style={[s.chip, on && s.chipOn]}>
-                    <Ionicons name={opt.icon as any} size={13} color={on ? C.onPrimary : C.inkSoft} />
-                    <Text style={[s.chipText, on && s.chipTextOn]}>{opt.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Save button */}
-          <TouchableOpacity onPress={save} disabled={saving} style={[s.ctaBtn, saving && { opacity: 0.6 }]}>
-            <Text style={s.ctaBtnText}>{saving ? 'Saving…' : 'Save changes'}</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          {loggedOn ? <Text style={s.logged}>Logged {loggedOn}</Text> : null}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -954,130 +631,78 @@ export default function JournalEntryScreen() {
 const makeStyles = (T: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
 
-  heroPlaceholder: { width: W, height: 200, justifyContent: 'flex-end', padding: 16 },
-  heroArrow: { position: 'absolute', left: 12, top: '50%', marginTop: -20 },
-  heroArrowBg: {
-    width: 36, height: 36, borderRadius: 18, overflow: 'hidden',
-    alignItems: 'center', justifyContent: 'center',
+  // Hero
+  heroFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '60%' },
+  heroText: { position: 'absolute', left: 20, right: 20, bottom: 20, gap: 4 },
+  heroPark: { fontSize: 15, fontWeight: '700', color: 'rgba(255,251,241,0.88)' },
+  heroTitle: {
+    fontSize: 30, fontWeight: '800', letterSpacing: -0.8, lineHeight: 34, color: '#FFFBF1',
+    textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8,
   },
-
+  heroDashes: { flexDirection: 'row', gap: 5, marginTop: 8 },
+  heroDash: { width: 14, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,251,241,0.45)' },
+  heroDashOn: { width: 26, backgroundColor: '#FFFBF1' },
+  // The photo strip under the hero: park/[id]'s stripRing recipe.
+  thumbStrip: { paddingHorizontal: 16, paddingTop: 12, gap: THUMB_GAP, flexDirection: 'row' },
+  thumbRing: { width: THUMB_W, height: 72, borderRadius: 13, borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  thumbRingOn: { borderColor: C.ink },
+  thumbPhoto: { flex: 1, borderRadius: 9, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden' },
+  thumbPhotoOff: { opacity: 0.5 },
   // Floating header — 44pt circle recipe shared with park/[id]'s backBtn.
   floatBtn: {
     position: 'absolute',
     width: 44, height: 44, borderRadius: 22, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center',
   },
-  heroDots: {
-    position: 'absolute', bottom: 12, left: 0, right: 0,
-    flexDirection: 'row', justifyContent: 'center', gap: 6,
-  },
-  heroDot:   { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.5)' },
-  heroDotOn: { backgroundColor: C.onPrimary },
 
-  body: { padding: 16, paddingTop: 20, gap: 16 },
+  // Body
+  body: { paddingTop: 16 },
+  watermark: { position: 'absolute', top: -4, right: -48, transform: [{ rotate: '-14deg' }] },
+  lead: { paddingHorizontal: 20, gap: 14, marginBottom: 18 },
+  meta: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  caption: { fontSize: 17, lineHeight: 24, color: C.ink },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 12, paddingVertical: 2 },
+  stripCell: { gap: 2 },
+  stripValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30 },
+  stripValue: { fontSize: 26, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6, color: C.ink, fontVariant: ['tabular-nums'] },
+  stripLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  // The highlight as a pull quote on one left edge.
+  quote: { borderLeftWidth: 3, borderLeftColor: T.accent, paddingLeft: 14, paddingVertical: 2, gap: 4 },
+  quoteLabel: { fontSize: 13, fontWeight: '700', color: C.inkMute },
+  quoteText: { fontSize: 19, lineHeight: 26, fontWeight: '600', fontStyle: 'italic', color: C.ink },
 
-  parkLabel:  { fontSize: 13, fontWeight: '700', color: T.primary },
-  entryTitle: { fontSize: 22, fontWeight: '900', color: C.ink, letterSpacing: -0.5, lineHeight: 28 },
+  // The park page's section cards (v2.1 redesign).
+  section: {
+    marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 16,
+    borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
+  },
+  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
+  sectionAside: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  block: { marginHorizontal: 16, marginBottom: 12 },
+  notes: { fontSize: 16, lineHeight: 24, color: C.ink },
+  fact: { gap: 8, paddingVertical: 12 },
+  factSep: { borderTopWidth: 0.5, borderTopColor: C.hairline },
+  factLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+  factValue: { fontSize: 16, fontWeight: '600', color: C.ink },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  personName: { fontSize: 16, fontWeight: '700', color: C.ink },
+  personHandle: { fontSize: 14, color: C.inkMute },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  gridPhoto: { borderRadius: 10, backgroundColor: C.surfaceAlt },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: -4 },
+  rowTitle: { fontSize: 16, fontWeight: '700', color: C.ink },
+  rowSub: { fontSize: 14, color: C.inkMute },
+  sharePill: {
+    marginHorizontal: 16, marginBottom: 12, height: 52, borderRadius: 26,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  sharePillText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8 },
+  footerBtn: { paddingVertical: 10 },
+  footerText: { fontSize: 16, fontWeight: '700' },
+  logged: { paddingHorizontal: 20, paddingTop: 4, fontSize: 13, color: C.inkMute },
 
-  sectionLabel: { fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 0.8, textTransform: 'uppercase' },
-  detailList: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline,
-    paddingHorizontal: 14,
-  },
-  detailRow: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    paddingVertical: 11,
-    borderTopWidth: 0.5, borderTopColor: C.hairline,
-  },
-  detailKey: { fontSize: 13.5, fontWeight: '600', color: C.inkMute, width: 96 },
-  detailVal: { flex: 1, fontSize: 13.5, color: C.ink, fontWeight: '500', lineHeight: 19 },
-
-  highlightBox: {
-    flexDirection: 'row', gap: 8, alignItems: 'flex-start',
-    backgroundColor: C.surface, borderRadius: 12,
-    borderLeftWidth: 3, borderLeftColor: T.accent,
-    padding: 12, paddingLeft: 10,
-  },
-  highlightText: { flex: 1, fontSize: 14.5, fontStyle: 'italic', color: C.inkSoft, lineHeight: 22 },
-  notesText: { fontSize: 14.5, color: C.inkSoft, lineHeight: 22 },
-
-  editEntryBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    paddingVertical: 13, borderRadius: 12,
-    borderWidth: 1, borderColor: C.hairline,
-    backgroundColor: C.surface,
-  },
-  editEntryBtnText: { fontSize: 14, fontWeight: '600' },
-
-  // Edit form
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: C.inkMute, letterSpacing: 0.8, textTransform: 'uppercase' },
-  editField: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline,
-    overflow: 'hidden',
-  },
-  editInput: {
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline,
-    paddingHorizontal: 14, paddingVertical: 13,
-    fontSize: 15, color: C.ink,
-  },
-  editTextarea: { minHeight: 100, paddingTop: 12 },
-
-  dateBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: C.surface, borderRadius: 12,
-    borderWidth: 0.5, borderColor: C.hairline,
-    paddingHorizontal: 14, paddingVertical: 13,
-  },
-  dateBtnText: { flex: 1, fontSize: 15, color: C.ink },
-
-  scalePill: {
-    paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-  },
-  scalePillOn:     { backgroundColor: T.primary, borderColor: T.primary },
-  scalePillText:   { fontSize: 13, fontWeight: '600', color: C.inkSoft },
-  scalePillTextOn: { color: C.onPrimary },
-
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100,
-    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-  },
-  chipOn:     { backgroundColor: T.primary, borderColor: T.primary },
-  chipText:   { fontSize: 13, fontWeight: '500', color: C.inkSoft },
-  chipTextOn: { color: C.onPrimary },
-
-  // Photo strip
-  stripThumb: { width: 80, height: 80, borderRadius: 8, overflow: 'hidden' },
-  stripCoverBtn: {
-    position: 'absolute', top: 4, left: 4,
-    width: 22, height: 22, borderRadius: 11, overflow: 'hidden',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  stripRemoveBtn: {
-    position: 'absolute', top: 4, right: 4,
-    width: 22, height: 22, borderRadius: 11, overflow: 'hidden',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  stripAdd: {
-    width: 80, height: 80, borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed',
-    borderColor: T.primary, alignItems: 'center', justifyContent: 'center',
-  },
-
-  deleteBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    paddingVertical: 13, borderRadius: 12,
-    borderWidth: 1, borderColor: 'rgba(192,57,43,0.25)',
-    backgroundColor: 'rgba(192,57,43,0.06)',
-  },
-  deleteBtnText: { fontSize: 14, fontWeight: '600', color: DANGER },
-
-  ctaBtn: {
-    backgroundColor: T.primary, borderRadius: 14,
-    paddingVertical: 16, alignItems: 'center',
-  },
+  ctaBtn: { backgroundColor: T.primary, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, alignItems: 'center' },
   ctaBtnText: { fontSize: 16, fontWeight: '700', color: C.onPrimary, letterSpacing: -0.1 },
 });

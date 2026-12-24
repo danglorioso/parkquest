@@ -1,4 +1,4 @@
-// The account emails, based on the "Emails" page in the v3 design.
+// The account emails, based on the "Emails" page in the v2.1 design.
 //
 // - Only welcomeEmail() is in use (see sendWelcomeEmail.ts). Resend sends it.
 // - The codes and the changed-email notice are Clerk's standard emails, because

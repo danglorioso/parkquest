@@ -17,6 +17,25 @@ export interface LastAccount {
 }
 
 const KEY = 'pq_last_account';
+// Set once any account has signed in on this phone. In the Keychain like
+// KEY, so it outlives a reinstall; "Not you? Sign in" clears KEY but not
+// this. A phone with neither is a first install: the sign-in screen opens on
+// Create your account (Dan, Dec 22).
+const SIGNED_IN_HERE_KEY = 'pq_signed_in_here';
+
+/** True if an account has signed in on this phone before (this install or an earlier one). */
+export async function hasSignedInHere(): Promise<boolean> {
+  try {
+    if ((await SecureStore.getItemAsync(SIGNED_IN_HERE_KEY)) === '1') return true;
+    return (await SecureStore.getItemAsync(KEY)) != null;
+  } catch {
+    return false;
+  }
+}
+
+function markSignedInHere() {
+  return SecureStore.setItemAsync(SIGNED_IN_HERE_KEY, '1').catch(() => {});
+}
 
 export async function getLastAccount(): Promise<LastAccount | null> {
   try {
@@ -42,6 +61,7 @@ export async function markLastAuthStrategy(strategy: AuthStrategy, email?: strin
       avatarUrl: existing?.avatarUrl ?? null,
     };
     await SecureStore.setItemAsync(KEY, JSON.stringify(next));
+    await markSignedInHere();
   } catch { /* best-effort — quick-resume is a convenience, not a requirement */ }
 }
 
@@ -63,6 +83,7 @@ export async function syncLastAccountProfile(profile: {
       avatarUrl: profile.avatarUrl,
     };
     await SecureStore.setItemAsync(KEY, JSON.stringify(next));
+    await markSignedInHere();
   } catch { /* best-effort */ }
 }
 

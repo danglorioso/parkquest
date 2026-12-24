@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, FlatList, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Dimensions, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { GlassButton } from '@/components/GlassButton';
 import { npsImage } from '@/lib/npsImage';
 import Reanimated, {
-  useSharedValue, useAnimatedStyle, withTiming,
+  Easing as REasing, useSharedValue, useAnimatedStyle, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
 const { width: W, height: H } = Dimensions.get('window');
@@ -18,6 +18,14 @@ const FRAME_H = H * 0.75;
 const FRAME_LEFT = W * 0.05;
 const FRAME_TOP = (H - FRAME_H) / 2;
 const ARROW_FADE_DELAY = 2500;
+// Opening and closing (Dan, Dec 5: it used to pop in and out).
+const OPEN_MS = 240;
+const CLOSE_MS = 220;
+// The photo strip at the bottom.
+const THUMB_W = 60;
+const THUMB_H = 44;
+const THUMB_GAP = 6;
+const THUMB_PAD = 16;
 
 export interface LightboxImage {
   url: string;
@@ -28,11 +36,15 @@ export interface LightboxImage {
 // its neighbors, and un-zooms itself the moment it's swiped off-screen ───────
 
 function LightboxPage({
-  image, active, onRequestClose, onZoomChange, onTouch, onToggleChrome,
+  image, active, drag, onRequestClose, onDragChange, onZoomChange, onTouch, onToggleChrome,
 }: {
   image: LightboxImage;
   active: boolean;
-  onRequestClose: () => void;
+  /** 0–1, how far a swipe-to-close has pulled; the backdrop dims with it. */
+  drag: SharedValue<number>;
+  /** dir: which way the photo leaves (1 down, -1 up); none for the close button. */
+  onRequestClose: (dir?: number) => void;
+  onDragChange: (dragging: boolean) => void;
   onZoomChange: (zoomed: boolean) => void;
   onTouch: () => void;
   onToggleChrome: () => void;
@@ -93,10 +105,27 @@ function LightboxPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onZoomChange]);
 
+  // Pinch zooms around the spot between your fingers, like the double tap
+  // (Dan, Dec 5), and moving both fingers pans. The photo point under the
+  // fingers at the start stays under them: scale is center-origin, so with
+  // d the fingers' offset from center, translate = d - scale * q, where q
+  // is that point in the photo's own unscaled coordinates.
+  const pinchStart = useRef({ q: { x: 0, y: 0 } });
   const pinch = Gesture.Pinch()
     .runOnJS(true)
+    .onStart(e => {
+      const s0 = savedScale.value;
+      pinchStart.current.q = {
+        x: (e.focalX - W / 2 - translateX.value) / s0,
+        y: (e.focalY - H / 2 - translateY.value) / s0,
+      };
+    })
     .onUpdate(e => {
-      scale.value = Math.min(Math.max(savedScale.value * e.scale, 1), 5);
+      const s = Math.min(Math.max(savedScale.value * e.scale, 1), 5);
+      const { q } = pinchStart.current;
+      scale.value = s;
+      translateX.value = e.focalX - W / 2 - s * q.x;
+      translateY.value = e.focalY - H / 2 - s * q.y;
       onTouch();
     })
     .onEnd(() => {
@@ -104,14 +133,22 @@ function LightboxPage({
         resetZoom();
       } else {
         savedScale.value = scale.value;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
         setZoomed(true);
         onZoomChange(true);
       }
     });
 
+  // One finger only: two-finger moves belong to the pinch above.
   const pan = Gesture.Pan()
     .enabled(zoomed)
+    .maxPointers(1)
     .runOnJS(true)
+    .onStart(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    })
     .onUpdate(e => {
       translateX.value = savedTranslateX.value + e.translationX;
       translateY.value = savedTranslateY.value + e.translationY;
@@ -129,17 +166,25 @@ function LightboxPage({
   // to the pager FlatList untouched.
   const dismissPan = Gesture.Pan()
     .enabled(!zoomed)
+    .maxPointers(1)
     .activeOffsetY([-20, 20])
     .failOffsetX([-15, 15])
     .runOnJS(true)
+    .onStart(() => onDragChange(true))
     .onUpdate(e => {
       translateY.value = e.translationY;
+      drag.value = Math.min(1, Math.abs(e.translationY) / 400);
     })
     .onEnd(e => {
       if (Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 800) {
-        onRequestClose();
+        // Keep going the way it was thrown while everything else fades.
+        const dir = Math.sign(e.translationY || e.velocityY) || 1;
+        translateY.value = withTiming(dir * H * 0.6, { duration: CLOSE_MS, easing: REasing.out(REasing.quad) });
+        onRequestClose(dir);
       } else {
         translateY.value = withTiming(0);
+        drag.value = withTiming(0);
+        onDragChange(false);
       }
     });
 
@@ -245,6 +290,36 @@ export function ImageLightboxView({
   // so it reports the last-viewed image regardless of which handler fires.
   const handleClose = useCallback(() => onClose(idxRef.current), [onClose]);
 
+  // Opening: the backdrop fades in and the photo grows from 94%. Closing runs
+  // it backwards (or, after a swipe, the photo carries on off screen). The
+  // glass buttons only mount once it's fully open, and unmount while closing
+  // or dragging: glass under a fading parent renders no material.
+  const appear = useSharedValue(0);
+  const drag = useSharedValue(0);
+  const [opened, setOpened] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const closing = useRef(false);
+  useEffect(() => {
+    appear.value = withTiming(1, { duration: OPEN_MS, easing: REasing.out(REasing.cubic) });
+    const t = setTimeout(() => setOpened(true), OPEN_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const closeAnimated = useCallback((dir?: number) => {
+    if (closing.current) return;
+    closing.current = true;
+    setOpened(false);
+    appear.value = withTiming(0, { duration: CLOSE_MS, easing: dir ? REasing.linear : REasing.in(REasing.quad) });
+    setTimeout(handleClose, CLOSE_MS);
+  }, [appear, handleClose]);
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: appear.value * (1 - drag.value * 0.8) }));
+  const pagerStyle = useAnimatedStyle(() => ({
+    opacity: appear.value,
+    transform: [{ scale: 0.94 + 0.06 * appear.value }],
+  }));
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: appear.value * (1 - Math.min(1, drag.value * 2)) }));
+  const showGlass = opened && !dragging;
+
   // For wrap-around swiping, pad the real data with a clone of the last image
   // up front and a clone of the first image at the end. List index `k` maps
   // to real image index `k - 1`. Landing on a clone snaps silently (no
@@ -304,9 +379,21 @@ export function ImageLightboxView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx]);
 
+  // Keep the current photo's thumbnail in view, centered where it can be.
+  const thumbsRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (n < 2) return;
+    const contentW = THUMB_PAD * 2 + n * THUMB_W + (n - 1) * THUMB_GAP;
+    const center = THUMB_PAD + idx * (THUMB_W + THUMB_GAP) + THUMB_W / 2;
+    const x = Math.max(0, Math.min(center - W / 2, contentW - W));
+    thumbsRef.current?.scrollTo({ x, animated: true });
+  }, [idx, n]);
+
   return (
     <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
-      <View style={styles.bg}>
+      <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bg, backdropStyle]} />
+      <View style={{ flex: 1 }}>
+        <Reanimated.View style={[StyleSheet.absoluteFill, pagerStyle]}>
         {/* Fullscreen pager — swipe anywhere to change image, wraps at the ends.
             Disabled while zoomed in so a pan-to-inspect never also flips pages.
             Chrome wakes on swipes/pinches/pans, but NOT on every touch — a tap
@@ -342,91 +429,108 @@ export function ImageLightboxView({
             <LightboxPage
               image={item}
               active={wraps ? index === idx + 1 : index === idx}
-              onRequestClose={handleClose}
+              drag={drag}
+              onRequestClose={closeAnimated}
+              onDragChange={setDragging}
               onZoomChange={setZoomed}
               onTouch={showChromeBriefly}
               onToggleChrome={toggleChrome}
             />
           )}
         />
+        </Reanimated.View>
 
-        {/* Counter chip — top left, fades with the arrows */}
+        {/* The v2.1 redesign's lightbox chrome (Dan, Dec 5): "3 of 12" in plain
+            type top left and the glass close top right; glass arrows at the
+            sides; the caption and a strip of every photo (the current one
+            ringed, the rest dimmed) at the bottom. Text and thumbnails fade
+            with inactivity; the glass buttons mount and unmount instead,
+            since glass under a faded parent renders no material. */}
         {n > 1 && (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.counter, { top: insets.top + 12, opacity: chromeOpacity }]}
-          >
-            <Text style={styles.counterText}>{idx + 1} / {n}</Text>
-          </Animated.View>
+          <Reanimated.View pointerEvents="none" style={[styles.counter, { top: insets.top + 22 }, chromeStyle]}>
+            <Animated.View style={{ opacity: chromeOpacity }}>
+              <Text style={styles.counterText}>{idx + 1} of {n}</Text>
+            </Animated.View>
+          </Reanimated.View>
         )}
 
-        {/* Close — mounted/unmounted rather than opacity-faded: a GlassView
-            living inside an alpha < 1 ancestor renders no glass material. */}
-        {chromeVisible && (
-          <TouchableOpacity
+        {showGlass && chromeVisible && (
+          <GlassButton
             style={[styles.close, { top: insets.top + 12 }]}
-            onPress={handleClose}
-            hitSlop={16}
-          >
-            <GlassIconBg onMedia fallbackColor="rgba(0,0,0,0.35)" />
+            onPress={() => closeAnimated()}
+            hitSlop={16} onMedia fallbackColor="rgba(0,0,0,0.35)"
+            accessibilityLabel="Close">
             <Ionicons name="close" size={22} color="#FFFBF1" />
-          </TouchableOpacity>
+          </GlassButton>
         )}
 
-        {/* Prev / next arrows — fade after a few seconds of inactivity */}
-        {n > 1 && (!wraps ? idx > 0 : true) && (
-          <Animated.View
-            pointerEvents={chromeVisible ? 'auto' : 'none'}
-            style={[styles.nav, { left: 16, opacity: chromeOpacity }]}
-          >
-            <TouchableOpacity onPress={() => goTo(idx - 1)} style={styles.navBtn}>
-              <Ionicons name="chevron-back" size={28} color="#fff" style={styles.navIconShadow} />
-            </TouchableOpacity>
-          </Animated.View>
+        {showGlass && chromeVisible && n > 1 && (!wraps ? idx > 0 : true) && (
+          <GlassButton
+            style={[styles.navBtn, { left: 14 }]}
+            onPress={() => goTo(idx - 1)}
+            onMedia fallbackColor="rgba(0,0,0,0.35)"
+            accessibilityLabel="Previous photo">
+            <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
+          </GlassButton>
         )}
-        {n > 1 && (!wraps ? idx < n - 1 : true) && (
-          <Animated.View
-            pointerEvents={chromeVisible ? 'auto' : 'none'}
-            style={[styles.nav, { right: 16, opacity: chromeOpacity }]}
-          >
-            <TouchableOpacity onPress={() => goTo(idx + 1)} style={styles.navBtn}>
-              <Ionicons name="chevron-forward" size={28} color="#fff" style={styles.navIconShadow} />
-            </TouchableOpacity>
-          </Animated.View>
+        {showGlass && chromeVisible && n > 1 && (!wraps ? idx < n - 1 : true) && (
+          <GlassButton
+            style={[styles.navBtn, { right: 14 }]}
+            onPress={() => goTo(idx + 1)}
+            onMedia fallbackColor="rgba(0,0,0,0.35)"
+            accessibilityLabel="Next photo">
+            <Ionicons name="chevron-forward" size={22} color="#FFFBF1" />
+          </GlassButton>
         )}
 
-        {/* Caption */}
-        {images[idx]?.title ? (
-          <Animated.View
-            style={[styles.caption, { bottom: insets.bottom + 64, opacity: chromeOpacity }]}
-            pointerEvents="none"
-          >
+        <Reanimated.View
+          pointerEvents={chromeVisible ? 'box-none' : 'none'}
+          style={[styles.bottom, { paddingBottom: insets.bottom + 16 }, chromeStyle]}
+        >
+        <Animated.View pointerEvents="box-none" style={{ opacity: chromeOpacity }}>
+          {images[idx]?.title ? (
             <Text style={styles.captionText} numberOfLines={2}>{images[idx].title}</Text>
-          </Animated.View>
-        ) : null}
-
-        {/* Dot strip */}
-        {n > 1 && (
-          <Animated.View
-            pointerEvents={chromeVisible ? 'auto' : 'none'}
-            style={[styles.dots, { bottom: insets.bottom + 28, opacity: chromeOpacity }]}
-          >
-            {images.map((_, k) => (
-              <TouchableOpacity key={k} onPress={() => goTo(k)}>
-                <View style={[styles.dot, k === idx ? styles.dotActive : styles.dotInactive]} />
-              </TouchableOpacity>
-            ))}
-          </Animated.View>
-        )}
+          ) : null}
+          {n > 1 && (
+            <ScrollView
+              ref={thumbsRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.thumbs}
+            >
+              {images.map((img, k) => {
+                const on = k === idx;
+                return (
+                  <TouchableOpacity
+                    key={k}
+                    onPress={() => goTo(k)}
+                    activeOpacity={0.85}
+                    style={[styles.thumbRing, on && styles.thumbRingOn]}
+                    accessibilityLabel={`Photo ${k + 1} of ${n}`}
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Image
+                      source={{ uri: npsImage(img.url) }}
+                      style={[styles.thumb, !on && styles.thumbOff]}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </Animated.View>
+        </Reanimated.View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Solid near-black in the app's warm dark, so the page behind doesn't show.
   bg: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.93)',
+    backgroundColor: '#0C0B09',
   },
   page: {
     width: W,
@@ -440,15 +544,11 @@ const styles = StyleSheet.create({
   },
   counter: {
     position: 'absolute',
-    left: 16,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 100,
+    left: 20,
   },
   counterText: {
     color: '#FFFBF1',
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   close: {
@@ -462,45 +562,41 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 10,
   },
-  nav: {
+  navBtn: {
     position: 'absolute',
     top: '50%',
     marginTop: -22,
-  },
-  // Bare chevrons, no circle — a text shadow keeps them readable over
-  // bright photos instead of a fill.
-  navBtn: {
     width: 44,
     height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navIconShadow: {
-    textShadowColor: 'rgba(0,0,0,0.55)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
-  },
-  caption: {
-    position: 'absolute',
-    left: 24,
-    right: 24,
-    alignItems: 'center',
-  },
-  captionText: {
-    color: 'rgba(255,251,241,0.85)',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 17,
-  },
-  dots: {
+  bottom: {
     position: 'absolute',
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
+    bottom: 0,
+    gap: 12,
   },
-  dot: { height: 7, borderRadius: 4 },
-  dotActive: { width: 22, backgroundColor: '#fff' },
-  dotInactive: { width: 7, backgroundColor: 'rgba(255,255,255,0.35)' },
+  captionText: {
+    marginHorizontal: 20,
+    color: 'rgba(255,251,241,0.85)',
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
+  thumbs: { paddingHorizontal: THUMB_PAD, gap: THUMB_GAP },
+  // The park page strip's look: a cream ring round the current photo.
+  thumbRing: {
+    width: THUMB_W,
+    height: THUMB_H,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    padding: 2,
+  },
+  thumbRingOn: { borderColor: '#FFFBF1' },
+  thumb: { flex: 1, borderRadius: 6 },
+  thumbOff: { opacity: 0.45 },
 });

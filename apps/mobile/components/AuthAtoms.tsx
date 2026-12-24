@@ -2,18 +2,22 @@ import {
   ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View,
   type TextInputProps,
 } from 'react-native';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { GlassButton } from '@/components/GlassButton';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
+import {
+  isReservedUsername, sanitizeUsername, USERNAME_MIN, type UsernameCheck,
+} from '@parkquest/types';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
+const GOOD = C.visited;
+const BAD = '#C04040';
 
 // Shared form atoms for the auth flow (sign-in landing, login, sign-up).
 // One source of truth so fields, buttons, and error boxes look identical
 // on every auth screen.
-
-export const MONO = 'JetBrainsMono_600SemiBold';
 
 // Clerk errors carry an array of { message, longMessage } — surface the most
 // descriptive one, with a generic fallback.
@@ -22,138 +26,12 @@ export function clerkMsg(e: unknown): string {
   return ce?.errors?.[0]?.longMessage ?? ce?.errors?.[0]?.message ?? 'Something went wrong.';
 }
 
-export function FField({
-  label, value, onChange, secureText = false,
-  keyboard, trailing, onTrailing, autoFocus = false,
-  autoCapitalize = 'none', textContentType,
-}: {
-  label: string; value: string; onChange: (v: string) => void;
-  secureText?: boolean; keyboard?: 'email-address' | 'number-pad' | 'default';
-  trailing?: string; onTrailing?: () => void; autoFocus?: boolean;
-  autoCapitalize?: 'none' | 'words' | 'sentences' | 'characters';
-  // Without this, iOS Keychain falls back to "nearest text field above the
-  // password field" to guess the username — on the reset-password screen
-  // that's the verification-code field, so it got saved as the username.
-  // Explicit typing (username / oneTimeCode / password / newPassword) tells
-  // Keychain which field is actually which.
-  textContentType?: TextInputProps['textContentType'];
-}) {
-  const T = useColors();
-  const inputRef = useRef<TextInput>(null);
-  return (
-    // Pressable on the whole card, not just the TextInput itself — tapping
-    // the label or the surrounding padding used to do nothing, so only the
-    // TextInput's own tight bounds (just the typed text's line) actually
-    // opened the keyboard. No style feedback (no activeOpacity/pressed
-    // dimming) since this isn't really a button, just a bigger hit target
-    // for the input it wraps; the trailing Show/Hide TouchableOpacity below
-    // still claims its own taps first (RN's responder system resolves to
-    // the deepest touched view), so this doesn't fight it.
-    <Pressable style={st.fField} onPress={() => inputRef.current?.focus()}>
-      <View style={{ flex: 1 }}>
-        <Text style={st.fFieldLabel}>{label}</Text>
-        <TextInput
-          ref={inputRef}
-          style={st.fFieldInput}
-          value={value} onChangeText={onChange}
-          secureTextEntry={secureText}
-          keyboardType={keyboard ?? 'default'}
-          autoCapitalize={autoCapitalize} autoCorrect={false}
-          autoFocus={autoFocus}
-          textContentType={textContentType}
-        />
-      </View>
-      {trailing ? (
-        <TouchableOpacity onPress={onTrailing} style={{ paddingLeft: 8, paddingBottom: 4 }}>
-          <Text style={[st.trailingText, { color: T.primary }]}>{trailing}</Text>
-        </TouchableOpacity>
-      ) : null}
-    </Pressable>
-  );
-}
-
-// Collapsible FIRST/LAST NAME card — chevron flips open/closed, "Optional"
-// badge sits in the header (above the fields) instead of as helper text below.
-export function NameField({
-  open, onToggle, firstName, lastName, onFirstName, onLastName,
-}: {
-  open: boolean; onToggle: () => void;
-  firstName: string; lastName: string;
-  onFirstName: (v: string) => void; onLastName: (v: string) => void;
-}) {
-  const T = useColors();
-  return (
-    <View style={st.nameField}>
-      <TouchableOpacity onPress={onToggle} style={st.nameFieldHeader} activeOpacity={0.7}>
-        <View style={st.nameFieldHeaderLeft}>
-          <Text style={st.fFieldLabel}>FULL NAME</Text>
-          <Text style={st.nameFieldOptional}>Optional</Text>
-        </View>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={T.primary} />
-      </TouchableOpacity>
-      {open && (
-        <View style={st.nameFieldBody}>
-          <View style={st.nameFieldRow}>
-            <Text style={st.nameFieldRowLabel}>FIRST NAME</Text>
-            <TextInput
-              style={st.fFieldInput}
-              value={firstName} onChangeText={onFirstName}
-              autoCapitalize="words" autoCorrect={false}
-            />
-          </View>
-          <View style={st.nameFieldDivider} />
-          <View style={st.nameFieldRow}>
-            <Text style={st.nameFieldRowLabel}>LAST NAME</Text>
-            <TextInput
-              style={st.fFieldInput}
-              value={lastName} onChangeText={onLastName}
-              autoCapitalize="words" autoCorrect={false}
-            />
-          </View>
-        </View>
-      )}
-    </View>
-  );
-}
-
-export function PrimaryBtn({ label, onPress, loading = false, disabled = false }: {
-  label: string; onPress: () => void; loading?: boolean; disabled?: boolean;
-}) {
-  const T = useColors();
-  return (
-    <TouchableOpacity
-      onPress={onPress} disabled={loading || disabled}
-      style={[st.primaryBtn, { backgroundColor: T.primary }, (loading || disabled) && { opacity: 0.65 }]}
-      activeOpacity={0.85}
-    >
-      {loading
-        ? <ActivityIndicator color={C.onPrimary} size="small" />
-        : <Text style={st.primaryBtnText}>{label}</Text>}
-    </TouchableOpacity>
-  );
-}
-
-export function SecondaryBtn({ label, icon, onPress }: {
-  label?: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity onPress={onPress} style={st.secondaryBtn} activeOpacity={0.7} hitSlop={8}>
-      {icon != null && <Ionicons name={icon} size={18} color={C.inkMute} />}
-      {label != null && <Text style={st.secondaryBtnText}>{label}</Text>}
-    </TouchableOpacity>
-  );
-}
-
 export function ErrorBox({ msg }: { msg: string }) {
   return (
     <View style={st.errorBox}>
       <Text style={st.errorBoxText}>{msg}</Text>
     </View>
   );
-}
-
-export function InfoText({ children }: { children: React.ReactNode }) {
-  return <Text style={st.infoText}>{children}</Text>;
 }
 
 // Required acceptance gate shown right before an account is created — Apple
@@ -168,9 +46,10 @@ export function TermsCheckbox({ checked, onToggle }: { checked: boolean; onToggl
       </View>
       <Text style={st.termsText}>
         I agree to the{' '}
-        <Text style={{ color: T.primary, fontWeight: '600' }} onPress={() => Linking.openURL(`${WEB}/terms`)}>Terms of Use</Text>
+        <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/terms`)}>Terms</Text>
         {' '}and{' '}
-        <Text style={{ color: T.primary, fontWeight: '600' }} onPress={() => Linking.openURL(`${WEB}/privacy`)}>Privacy Policy</Text>
+        <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/privacy`)}>Privacy Policy</Text>
+        , and I&apos;m at least 13.
       </Text>
     </TouchableOpacity>
   );
@@ -187,55 +66,397 @@ export function GoogleG({ size = 16 }: { size?: number }) {
   );
 }
 
-export function AppleIcon({ size = 16 }: { size?: number }) {
+export function AppleIcon({ size = 16, color }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={C.ink}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color ?? C.ink}>
       <Path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
     </Svg>
   );
 }
 
+// ── v2.1 redesign auth atoms ────────────────────────────────────────────────────
+
+/** A field with its label above (sentence case), and an optional Show toggle. */
+export function AuthField({
+  label, value, onChange, secure = false, keyboard, autoFocus = false,
+  autoCapitalize = 'none', textContentType, placeholder, prefix, trailing, onSubmit, tone, inputRef: outerRef,
+}: {
+  label: string; value: string; onChange: (v: string) => void;
+  secure?: boolean; keyboard?: TextInputProps['keyboardType']; autoFocus?: boolean;
+  autoCapitalize?: TextInputProps['autoCapitalize']; textContentType?: TextInputProps['textContentType'];
+  placeholder?: string; prefix?: string; trailing?: React.ReactNode; onSubmit?: () => void;
+  /** Green or red border (the username check). */
+  tone?: 'good' | 'bad';
+  inputRef?: React.RefObject<TextInput | null>;
+}) {
+  const T = useColors();
+  const ownRef = useRef<TextInput>(null);
+  const inputRef = outerRef ?? ownRef;
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={st.authLabel}>{label}</Text>
+      <Pressable
+        style={[st.authBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? GOOD : BAD }]}
+        onPress={() => inputRef.current?.focus()}
+      >
+        {prefix ? <Text style={st.authPrefix}>{prefix}</Text> : null}
+        <TextInput
+          ref={inputRef}
+          style={st.authInput}
+          value={value}
+          onChangeText={onChange}
+          secureTextEntry={secure && !shown}
+          keyboardType={keyboard ?? 'default'}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={false}
+          autoFocus={autoFocus}
+          textContentType={textContentType}
+          placeholder={placeholder}
+          placeholderTextColor={C.inkMute}
+          returnKeyType={onSubmit ? 'go' : 'next'}
+          onSubmitEditing={onSubmit}
+        />
+        {trailing}
+        {secure && (
+          <TouchableOpacity onPress={() => setShown(v => !v)} hitSlop={8}>
+            <Text style={[st.authShow, { color: T.primary }]}>{shown ? 'Hide' : 'Show'}</Text>
+          </TouchableOpacity>
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
+/** The full-width pill button. */
+export function AuthButton({ label, onPress, loading = false, disabled = false, icon }: {
+  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; icon?: React.ReactNode;
+}) {
+  const T = useColors();
+  return (
+    <TouchableOpacity
+      onPress={onPress} disabled={loading || disabled}
+      style={[st.pill, { backgroundColor: disabled ? C.surfaceAlt : T.primary }]}
+      activeOpacity={0.85}
+    >
+      {loading ? <ActivityIndicator color={C.onPrimary} size="small" /> : (
+        <>
+          {icon}
+          <Text style={[st.pillText, { color: disabled ? C.inkMute : '#FFFBF1' }]}>{label}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** Continue with Apple (white) or Google. `compact` for the side-by-side pair. */
+export function OAuthButton({ provider, onPress, busy = false, disabled = false, compact = false }: {
+  provider: 'apple' | 'google'; onPress: () => void; busy?: boolean; disabled?: boolean; compact?: boolean;
+}) {
+  const apple = provider === 'apple';
+  const name = apple ? 'Apple' : 'Google';
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled || busy}
+      style={[st.pill, apple ? st.appleBtn : st.googleBtn, compact && { flex: 1 }, disabled && !busy && { opacity: 0.6 }]}
+      activeOpacity={0.85}
+      accessibilityLabel={`Continue with ${name}`}
+    >
+      {busy ? <ActivityIndicator size="small" color="#12110E" /> : (
+        <>
+          {/* The Apple button is white in both modes, so its logo is always dark. */}
+          {apple ? <AppleIcon size={18} color="#12110E" /> : <GoogleG size={17} />}
+          <Text style={[st.pillText, { color: apple ? '#12110E' : C.ink }]}>{compact ? name : `Continue with ${name}`}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+export function OrDivider({ label = 'or' }: { label?: string }) {
+  return (
+    <View style={st.orRow}>
+      <View style={st.orLine} />
+      <Text style={st.orText}>{label}</Text>
+      <View style={st.orLine} />
+    </View>
+  );
+}
+
+/** The glass back button on the form steps. */
+export function GlassBack({ onPress }: { onPress: () => void }) {
+  return (
+    <GlassButton onPress={onPress} style={st.glassBack} hitSlop={6} accessibilityLabel="Back">
+      <Ionicons name="chevron-back" size={22} color={C.ink} />
+    </GlassButton>
+  );
+}
+
+export function AuthHeader({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={st.authTitle}>{title}</Text>
+      {sub ? <Text style={st.authSub}>{sub}</Text> : null}
+    </View>
+  );
+}
+
+/** Six code boxes over one hidden field (so iOS can fill the code from Mail). */
+export function CodeBoxes({ value, onChange, length = 6, onComplete }: {
+  value: string; onChange: (v: string) => void; length?: number; onComplete?: (v: string) => void;
+}) {
+  const T = useColors();
+  const ref = useRef<TextInput>(null);
+  const digits = value.replace(/\D/g, '').slice(0, length);
+  return (
+    <Pressable onPress={() => ref.current?.focus()} style={st.codeRow} accessibilityLabel="Verification code">
+      {Array.from({ length }, (_, i) => {
+        const active = i === Math.min(digits.length, length - 1);
+        return (
+          <View key={i} style={[st.codeBox, active && { borderColor: T.primary, borderWidth: 1.5 }]}>
+            <Text style={st.codeDigit}>{digits[i] ?? ''}</Text>
+          </View>
+        );
+      })}
+      <TextInput
+        ref={ref}
+        value={digits}
+        onChangeText={v => {
+          const d = v.replace(/\D/g, '').slice(0, length);
+          onChange(d);
+          if (d.length === length) onComplete?.(d);
+        }}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        maxLength={length}
+        autoFocus
+        style={st.codeHidden}
+      />
+    </Pressable>
+  );
+}
+
+/** Password strength: four bars and a word. */
+export function passwordScore(pw: string): number {
+  if (!pw) return 0;
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  return Math.max(1, score);
+}
+export function PasswordMeter({ password }: { password: string }) {
+  if (!password) return null;
+  const score = passwordScore(password);
+  const label = ['', 'Weak', 'Fair', 'Good', 'Strong'][score];
+  const color = ['', '#C04040', '#E0A23A', '#6FA56F', '#2F7A4A'][score];
+  return (
+    <View style={st.meterRow}>
+      {[1, 2, 3, 4].map(i => (
+        <View key={i} style={[st.meterBar, { backgroundColor: i <= score ? color : C.hairline }]} />
+      ))}
+      <Text style={[st.meterText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+export type UsernameState = 'idle' | 'checking' | 'available' | 'taken' | 'reserved' | 'invalid' | 'error';
+
+export interface UsernameCheckState {
+  state: UsernameState;
+  /** The (cleaned) name the state is about. */
+  name: string;
+  /** Free names to offer when this one is taken, already checked by the server. */
+  suggestions: string[];
+  retry: () => void;
+  /** A save found the name gone after all: show Taken with these. */
+  markTaken: (suggestions?: string[]) => void;
+}
+
+/**
+ * The live username check (GET /api/username/check), 400ms after the last
+ * keystroke. Under 3 characters nothing is sent, and only the latest answer
+ * counts. `current` is the account's own username, which always counts as
+ * available. `first`/`last` shape the suggestions. Pass `getToken` when signed
+ * in (Settings): the server then never calls your own name taken.
+ */
+export function useUsernameCheck(username: string, opts: {
+  first?: string; last?: string; current?: string | null; getToken?: () => Promise<string | null>;
+} = {}): UsernameCheckState {
+  const [result, setResult] = useState<{ state: UsernameState; name: string; suggestions: string[] }>(
+    { state: 'idle', name: '', suggestions: [] },
+  );
+  const [attempt, setAttempt] = useState(0);
+  // Read when the request goes out: names typed meanwhile shouldn't re-run
+  // the check, and getToken must never be a dependency (CLAUDE.md).
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const latest = useRef(0);
+
+  useEffect(() => {
+    const u = sanitizeUsername(username);
+    const id = ++latest.current;
+    const done = (state: UsernameState, suggestions: string[] = []) => setResult({ state, name: u, suggestions });
+    if (u.length < USERNAME_MIN) { done('idle'); return; }
+    const current = optsRef.current.current?.toLowerCase();
+    if (current && u === current) { done('available'); return; }
+    if (isReservedUsername(u)) { done('reserved'); return; }
+    done('checking');
+    const t = setTimeout(async () => {
+      try {
+        const { first, last, getToken } = optsRef.current;
+        const qs = new URLSearchParams({ u });
+        if (first?.trim()) qs.set('first', first.trim());
+        if (last?.trim()) qs.set('last', last.trim());
+        const tok = getToken ? await getToken().catch(() => null) : null;
+        const res = await fetch(`${WEB}/api/username/check?${qs}`, tok ? { headers: { Authorization: `Bearer ${tok}` } } : undefined);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as UsernameCheck;
+        if (id !== latest.current) return;
+        if (body.available) done('available');
+        else done(body.reason === 'reserved' ? 'reserved' : body.reason === 'invalid' ? 'invalid' : 'taken', body.suggestions ?? []);
+      } catch {
+        if (id === latest.current) done('error');
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [username, attempt]);
+
+  return {
+    ...result,
+    retry: () => setAttempt(n => n + 1),
+    markTaken: (suggestions = []) => setResult(r => ({ state: 'taken', name: r.name, suggestions })),
+  };
+}
+
+export function usernameTone(state: UsernameState): 'good' | 'bad' | undefined {
+  if (state === 'available') return 'good';
+  if (state === 'taken' || state === 'reserved') return 'bad';
+  return undefined;
+}
+
+/** Spinner, green check or red ✕ at the end of the username field. */
+export function UsernameTrailing({ state }: { state: UsernameState }) {
+  if (state === 'checking') return <ActivityIndicator size="small" color={C.inkMute} />;
+  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessibilityLabel="Available" />;
+  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessibilityLabel="Not available" />;
+  return null;
+}
+
+export const USERNAME_RULE = 'Lowercase letters, numbers and underscores. At least 3 characters.';
+
+/** The line under the username field: the rule, or what the check found. */
+export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; onPick: (name: string) => void }) {
+  const T = useColors();
+  const { state, name, suggestions, retry } = check;
+  if (state === 'available') return <Text style={[st.unameMsg, { color: GOOD }]}>@{name} is available</Text>;
+  if (state === 'reserved') return <Text style={[st.unameMsg, { color: BAD }]}>That username is reserved.</Text>;
+  if (state === 'taken') {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={[st.unameMsg, { color: BAD }]}>@{name} is taken.</Text>
+        {suggestions.length > 0 && (
+          <View style={st.suggestRow}>
+            {suggestions.map(s => (
+              <TouchableOpacity key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
+                <Text style={[st.suggestionText, { color: T.primary }]}>@{s}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  }
+  if (state === 'error') {
+    return (
+      <View style={st.unameRow}>
+        <Text style={st.unameMsg}>Couldn&apos;t check right now</Text>
+        <TouchableOpacity onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
+          <Text style={[st.unameMsg, { color: T.primary, fontWeight: '700' }]}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  return <Text style={[st.unameMsg, state === 'invalid' && { color: BAD }]}>{USERNAME_RULE}</Text>;
+}
+
+/** The username field for the auth flow: muted "@", the live check, suggestions. */
+export function UsernameField({ value, onChange, check, autoFocus = false, onSubmit }: {
+  value: string; onChange: (v: string) => void; check: UsernameCheckState; autoFocus?: boolean; onSubmit?: () => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <AuthField
+        label="Username" prefix="@" value={value}
+        // A pasted "@Dan.Hikes" becomes "danhikes".
+        onChange={v => onChange(sanitizeUsername(v))}
+        tone={usernameTone(check.state)}
+        trailing={<UsernameTrailing state={check.state} />}
+        textContentType="username" autoFocus={autoFocus} onSubmit={onSubmit}
+      />
+      <UsernameMessage check={check} onPick={onChange} />
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
-  fField: {
+  unameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  unameMsg: { fontSize: 13, lineHeight: 18, color: C.inkMute },
+  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestion: {
+    height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-    borderRadius: 12, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10,
-    marginBottom: 10, flexDirection: 'row', alignItems: 'flex-end', gap: 10,
   },
-  fFieldLabel:  { fontFamily: MONO, fontSize: 13, letterSpacing: 1.4, color: C.inkMute, fontWeight: '600' },
-  fFieldInput:  { fontSize: 15, color: C.ink, paddingTop: 4 },
-  trailingText: { fontSize: 13, fontWeight: '600' },
-
-  nameField: {
+  suggestionText: { fontSize: 14, fontWeight: '700' },
+  authLabel: { fontSize: 13, fontWeight: '600', color: C.inkSoft },
+  authBox: {
+    height: 52, borderRadius: 14, paddingHorizontal: 14,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
-    borderRadius: 12, marginBottom: 14, overflow: 'hidden',
+    flexDirection: 'row', alignItems: 'center', gap: 8,
   },
-  nameFieldHeader: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingVertical: 12,
+  authPrefix: { fontSize: 16, color: C.inkMute },
+  authInput: { flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 },
+  authShow: { fontSize: 14, fontWeight: '700' },
+  pill: {
+    height: 52, borderRadius: 26, flexDirection: 'row', gap: 10,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
   },
-  nameFieldHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nameFieldOptional: {
-    fontSize: 11, fontWeight: '600', color: C.inkMute,
-    backgroundColor: C.hairline, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
-    overflow: 'hidden',
+  pillText: { fontSize: 16, fontWeight: '700' },
+  appleBtn: { backgroundColor: '#FFFFFF', borderWidth: 0.5, borderColor: 'rgba(27,26,22,0.14)' },
+  googleBtn: { backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  orLine: { flex: 1, height: 0.5, backgroundColor: C.hairline },
+  orText: { fontSize: 13, color: C.inkMute },
+  glassBack: {
+    width: 42, height: 42, borderRadius: 21, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center',
   },
-  nameFieldBody: { borderTopWidth: 0.5, borderTopColor: C.hairline },
-  nameFieldRow: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10 },
-  nameFieldRowLabel: { fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: C.inkMute, fontWeight: '600', marginBottom: 2 },
-  nameFieldDivider: { height: StyleSheet.hairlineWidth, backgroundColor: C.hairline, marginHorizontal: 14 },
+  authTitle: { fontSize: 28, fontWeight: '800', letterSpacing: -0.8, color: C.ink },
+  authSub: { fontSize: 15, lineHeight: 21, color: C.inkSoft },
+  codeRow: { flexDirection: 'row', gap: 8 },
+  codeBox: {
+    flex: 1, height: 56, borderRadius: 14,
+    backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  codeDigit: { fontSize: 24, fontWeight: '800', color: C.ink },
+  codeHidden: { position: 'absolute', opacity: 0, width: 1, height: 1 },
+  meterRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: -2 },
+  meterBar: { flex: 1, height: 4, borderRadius: 2 },
+  meterText: { fontSize: 12, fontWeight: '700', marginLeft: 6, minWidth: 44, textAlign: 'right' },
 
-  primaryBtn:       { borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginBottom: 10, minHeight: 50 },
-  primaryBtnText:   { fontSize: 15, fontWeight: '700', color: C.onPrimary },
-  secondaryBtn:     { paddingVertical: 12, alignItems: 'center' },
-  secondaryBtnText: { fontSize: 13, fontWeight: '600', color: C.inkMute },
+
+
 
   errorBox:     { backgroundColor: 'rgba(192,64,64,0.08)', borderRadius: 10, borderWidth: 0.5, borderColor: 'rgba(192,64,64,0.25)', padding: 12, marginBottom: 12 },
   errorBoxText: { fontSize: 13, color: '#C04040' },
-  infoText:     { fontSize: 13.5, color: C.inkMute, lineHeight: 20, marginBottom: 14 },
 
   termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 16 },
   checkbox: {
-    width: 20, height: 20, borderRadius: 5, marginTop: 1,
+    width: 22, height: 22, borderRadius: 7, marginTop: 0,
     borderWidth: 1.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },

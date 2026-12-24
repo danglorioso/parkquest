@@ -1,4 +1,4 @@
-# ParkQuest v3 redesign: web ↔ mobile sync spec and Claude Code handoff
+# ParkQuest v2.1 redesign: web ↔ mobile sync spec and Claude Code handoff
 
 Status: v4 · Nov 27, 2026. §9 is now the rollout plan (branch strategy, phases, build order). **Direction decided** (see the box below). §0 describes the live app (2.0.5), taken from real screenshots.
 
@@ -53,12 +53,12 @@ Design source: Claude Design canvas "National Parks Passport Redesign". Its page
   - **Offline data:** "323 parks downloaded · Update".
   - Sign out, Delete account, version string.
 
-**What this changes in the v3 redesign:**
-- **Dark mode comes first.** Every redesigned screen needs a dark version. The v3 redesign pages are light only so far.
+**What this changes in the v2.1 redesign:**
+- **Dark mode comes first.** Every redesigned screen needs a dark version. The v2.1 redesign pages are light only so far.
 - **Keep the feed post card**, with its stamp watermark, on both platforms. It's now the shared **PostCard** component (§5).
 - **The backfill picker reuses the existing month/year wheel** and the "I know the exact date" toggle. Don't invent a new date UI. The year chips in the mocks are a shortcut for the same field.
-- **Keep drafts, skippable steps, GPX, distance-from-you and offline data.** They already exist, so the v3 redesign must not drop them.
-- **"Showing: All ▾" and Default map view already exist.** The v3 redesign's Designation selector on Parks and Map should be the same control.
+- **Keep drafts, skippable steps, GPX, distance-from-you and offline data.** They already exist, so the v2.1 redesign must not drop them.
+- **"Showing: All ▾" and Default map view already exist.** The v2.1 redesign's Designation selector on Parks and Map should be the same control.
 
 ## 1. Principles for keeping web and mobile in sync
 
@@ -69,7 +69,7 @@ Design source: Claude Design canvas "National Parks Passport Redesign". Its page
 
 ## 2. Navigation map
 
-| Destination | Mobile today | Mobile (v3 redesign) | Web today | Web (v3 redesign) |
+| Destination | Mobile today | Mobile (v2.1 redesign) | Web today | Web (v2.1 redesign) |
 |---|---|---|---|---|
 | Discover (home) | — (Feed is home) | Tab 1 (bell + avatar in header) | — (Feed is home) | Sidebar: Discover |
 | Map | Map tab | Tab 2: status pills (All/Visited/Bucket/To go) + designation picker + glass zoom/home/locate; pin → half sheet → full park | Map | Sidebar: Map |
@@ -88,7 +88,7 @@ Design source: Claude Design canvas "National Parks Passport Redesign". Its page
 
 | Concept | Use | Don't use |
 |---|---|---|
-| Saved-for-later parks | **Bucket list** (already on both apps) | "Want to go" (v3 redesign draft; rename it) |
+| Saved-for-later parks | **Bucket list** (already on both apps) | "Want to go" (v2.1 redesign draft; rename it) |
 | Headline progress | **The 64**: "16 of 64 parks stamped" (mobile already says this) | "Quest 16 / 323" as the headline (web sidebar) |
 | Other NPS units | **Park Areas**: "+N Park Areas" | "NPS sites", or mixing 323 and 64 in the same widget |
 | A logged park | **Stamp** (passport), **Visit** (the record) | — |
@@ -138,7 +138,7 @@ type                system / SF Pro; display 800 with tight tracking (−0.6 to 
 
 - Themes swap `color.primary` (fills) and `color.primary-text` (text, links and icons) only. Status colors never change. Don't use the fill color as text on dark backgrounds.
 - Appearance is Light / Dark / System on both platforms.
-- **Keep the illustrated stamp artwork everywhere.** The circle stamps in the v3 redesign mocks are placeholders.
+- **Keep the illustrated stamp artwork everywhere.** The circle stamps in the v2.1 redesign mocks are placeholders.
 
 ## 5. Shared components (build once, use on both platforms)
 
@@ -146,7 +146,7 @@ type                system / SF Pro; display 800 with tight tracking (−0.6 to 
   - Content: avatar, name, handle · time · visibility icon, ⋯ menu, a green 📍 park link, an optional caption, a photo card with park name and state, a Date + Visited row on the left and ★ rating on the right, then like, comment and share (plus "Add to bucket list" on web).
   - **Stamp watermark** of that park's illustrated stamp in the top-right corner (see the `stamp.watermark` token).
   - Used in: the Friends feed, park Community (You / Everyone), Profile and Passport activity, and the web park right rail.
-  - Already applied in the v3 redesign mocks: the web Friends feed, the web park Community card and the mobile v1 Friends feed.
+  - Already applied in the v2.1 redesign mocks: the web Friends feed, the web park Community card and the mobile v1 Friends feed.
 - **ParkCard:** photo, status chip, match %, state kicker, name, hook, season tag. Variants: rail, grid, row.
 - **InterestChips:** six curated interests. They re-rank Discover and filter Parks. The raw NPS activity list stays on the park page.
 - **DesignationPicker:** "Showing: All ▾" with the existing designation list. Shared by Map and Parks, with its default set in Settings → Default map view.
@@ -167,12 +167,12 @@ type                system / SF Pro; display 800 with tight tracking (−0.6 to 
 
 ## 6. Feature checklist
 
-Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in v3 redesign
+Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in v2.1 redesign
 
-| Feature | Web today | Mobile today | v3 redesign (both) |
+| Feature | Web today | Mobile today | v2.1 redesign (both) |
 |---|---|---|---|
 | Landing + sign-in/up (Apple, Google, email) | ✅ | ✅ | Redesigned on all platforms (Nov 27): Welcome / Returning / Email / Create / Verify. See design-details |
-| Privacy, Terms, Support/Contact pages | ✅ | (links) | Restyled to the v3 redesign (Nov 27); same fields and legal text. See design-details → public web pages |
+| Privacy, Terms, Support/Contact pages | ✅ | (links) | Restyled to the v2.1 redesign (Nov 27); same fields and legal text. See design-details → public web pages |
 | Discover home | ❌ | ❌ | ➕ |
 | Feed with All / Friends / Visits / Badges | 🟡 (no Friends filter) | ✅ | Keep. Same four filters on both. **PostCard with watermark** |
 | People you may know, requests, friends list | ✅ | (unconfirmed) | Keep, under Friends |
@@ -238,7 +238,7 @@ Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in v3 red
 ## 9. Rollout plan and build order for Claude Code (decided Nov 27)
 
 **Ground rules:**
-- **Commit as you go, without being asked (Dan, Nov 27–28).** For the v3 redesign work, make one commit per finished feature or fix, on the working branch, as soon as it typechecks. Don't wait for Dan to say so, and don't save everything for one big commit at the end. The session-by-session checklist is `docs/redesign-v3-tasks.md` in the repo.
+- **Commit as you go, without being asked (Dan, Nov 27–28).** For the v2.1 redesign work, make one commit per finished feature or fix, on the working branch, as soon as it typechecks. Don't wait for Dan to say so, and don't save everything for one big commit at the end. The session-by-session checklist is `docs/redesign-v2.1-tasks.md` in the repo.
   - **One line only:** a lowercase prefix, then a short description of what changed, in present tense, with no period and no body.
   - **Prefixes:**
     - `feat:` new feature or screen
@@ -260,10 +260,10 @@ Key: ✅ exists · 🟡 partial or different · ❌ missing · ➕ new in v3 red
 - Typecheck after every edit: `cd apps/web && npx tsc --noEmit -p .` and `cd apps/mobile && npx tsc --noEmit -p .`
 
 ### Phase 0: Safety net (on `main`)
-**Release model (Dan, Nov 28): one launch day for web and iOS, everything tested first.** Nothing reaches `main`, which is production, until launch week. Claude never commits to `main`. Branches: `groundwork` (Phase 1), `redesign-v3` (Phases 2 and 3, branched from `groundwork`), and `chore/...` for maintenance. Full checklist: `docs/redesign-v3-tasks.md`.
+**Release model (Dan, Nov 28): one launch day for web and iOS, everything tested first.** Nothing reaches `main`, which is production, until launch week. Claude never commits to `main`. Branches: `groundwork` (Phase 1), `redesign-v3` (Phases 2 and 3, branched from `groundwork`), and `chore/...` for maintenance. Full checklist: `docs/redesign-v2.1-tasks.md`.
 
-1. Tag the current state: `git tag pre-redesign-v3` on `main` (push the tag only when Dan approves).
-2. Keep the current App Store / TestFlight build of the live app (2.0.5) available as the rollback for iOS. On web, the rollback is redeploying the `pre-redesign-v3` commit in Vercel.
+1. Tag the current state: `git tag pre-redesign-v2.1` on `main` (push the tag only when Dan approves).
+2. Keep the current App Store / TestFlight build of the live app (2.0.5) available as the rollback for iOS. On web, the rollback is redeploying the `pre-redesign-v2.1` commit in Vercel.
 
 ### Phase 1: Shared groundwork (on the `groundwork` branch, no visible UI change)
 Everything here is additive and invisible to current users. It stays on `groundwork` and is tested on its Vercel preview, then merges into `main` about a week before launch (Phase 4), so App Review can test the new app against the production API. Database scripts still run against production, but only add tables and nullable columns.
@@ -316,6 +316,6 @@ Everything here is additive and invisible to current users. It stays on `groundw
 2. About a week before launch, merge `groundwork` into `main` (backend only; the live web and app look the same).
 3. Submit the iOS build from `redesign-v3`, pointed at the production API, with **"Manually release this version"** selected.
 4. On launch day: merge `redesign-v3` into `main` with a merge commit, not a squash, so the history stays readable (web goes live), then press Release in App Store Connect.
-5. Keep `pre-redesign-v3` and the previous app build available for at least two weeks.
+5. Keep `pre-redesign-v2.1` and the previous app build available for at least two weeks.
 
 **Not chosen, and why:** a feature flag on `main` (a per-user Clerk metadata `redesign: true`) avoids one large merge at the end, but every screen would exist twice in the code until launch. For a mostly visual redesign that touches every screen, the integration branch is simpler. Flags are still the right tool for individual post-launch features.

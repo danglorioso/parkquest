@@ -28,7 +28,7 @@ export const STATIC = {
   inkMute:      dyn('#7A746A', '#948D7E'),
   hairline:     dyn('rgba(27,26,22,0.10)', 'rgba(240,234,217,0.14)'),
   hairlineSoft: dyn('rgba(27,26,22,0.06)', 'rgba(240,234,217,0.08)'),
-  visited:      dyn('#2F7A4A', '#4FA76C'),
+  visited:      dyn('#2F7A4A', '#5DB582'),
   bucket:       dyn('#C48A20', '#D9A63E'),
   liked:        dyn('#D45040', '#E2685A'),
   // Text/icon color on primary- or accent-filled surfaces (all palettes are dark enough).
@@ -99,7 +99,7 @@ const PaletteContext = createContext<PaletteContextValue>({
 // Resolved scheme for the app. Reflects both the system setting and any
 // in-app override applied through Appearance.setColorScheme. Android is
 // pinned to light until it gets a real dark pass (STATIC can't flip there).
-function useResolvedScheme(): 'light' | 'dark' {
+export function useResolvedScheme(): 'light' | 'dark' {
   const scheme = useColorScheme();
   if (Platform.OS !== 'ios') return 'light';
   return scheme === 'dark' ? 'dark' : 'light';

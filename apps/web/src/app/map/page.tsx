@@ -2,15 +2,17 @@
 
 import React from "react";
 import { useUser } from "@clerk/nextjs";
+import type { MapShow, MapView } from "@parkquest/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { type FilterStatus } from "@/components/desktop/MapLeftPanel";
-import { MapRightPanel } from "@/components/desktop/MapRightPanel";
-import { MapSpotlight } from "@/components/desktop/MapSpotlight";
-import { MapLabelsControl, LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
-import { MapParkTypesControl, PARK_TYPES, DEFAULT_PARK_TYPES } from "@/components/desktop/MapParkTypesControl";
+import { MapRightPanel, PANEL_SPACE } from "@/components/desktop/MapRightPanel";
+import { SearchPalette } from "@/components/SearchPalette";
+import { FindAParkButton, MapLegend, MapOptionsPopover, MapShowingMenu, MapStatusBar, type StatusChoice } from "@/components/desktop/MapControls";
+import { LABEL_FONT_DEFAULT } from "@/components/desktop/MapLabelsControl";
+import { PARK_TYPES, DEFAULT_PARK_TYPES, WEB_DEFAULT_MAP_VIEW } from "@/components/desktop/MapParkTypesControl";
 import { LogVisitModal } from "@/components/LogVisitModal";
 import type { VisitDraft } from "@/components/LogVisitModal";
 import type { NpsSummary } from "@/app/api/parks/nps-all/route";
@@ -61,6 +63,8 @@ interface ParkForMap {
 }
 
 
+const SHOW_TO_FILTER: Record<MapShow, FilterStatus> = { all: "all", visited: "visited", bucket_list: "bucketList", to_go: "notVisited" };
+
 function SignedInMap() {
   const { isSignedIn, isLoaded } = useUser();
   const router = useRouter();
@@ -71,9 +75,9 @@ function SignedInMap() {
   const [logVisitDraft, setLogVisitDraft] = useState<Partial<VisitDraft> | undefined>(undefined);
   const [logVisitEditMode, setLogVisitEditMode] = useState(false);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
-  // Map defaults to National Parks (the curated 64) — everything else (the
-  // new Historical Parks, and whatever gets added later) is opt-in.
-  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(DEFAULT_PARK_TYPES);
+  // Every park type until a saved Default map view says otherwise (the app
+  // opens on National Parks; a big screen has room for all the dots).
+  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(() => new Set(WEB_DEFAULT_MAP_VIEW.park_types));
   const [labelsEnabled, setLabelsEnabled] = useState(true);
   const [labelFontSize, setLabelFontSize] = useState(LABEL_FONT_DEFAULT);
   const [selectedParkCode, setSelectedParkCode] = useState<string | null>(null);
@@ -97,6 +101,24 @@ function SignedInMap() {
   const [spotOpen, setSpotOpen] = useState(false);
   const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+
+  // The map opens on your Default map view (Settings), the same saved
+  // setting the app uses: which parks to show and which park types.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    fetch("/api/preferences")
+      .then(r => (r.ok ? r.json() : null))
+      .then((p: { map_view?: MapView | null } | null) => {
+        const v = p?.map_view;
+        if (cancelled || !v) return;
+        setFilterStatus(SHOW_TO_FILTER[v.show] ?? "all");
+        const types = v.park_types.filter(k => PARK_TYPES.some(t => t.key === k));
+        if (types.length) setEnabledParkTypes(new Set(types));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isSignedIn]);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -217,7 +239,7 @@ function SignedInMap() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        e.stopImmediatePropagation(); // prevent GlobalSpotlight in DesktopShell from also opening
+        e.stopImmediatePropagation(); // prevent the shell's ⌘K palette (SearchPalette) from also opening
         setSpotOpen((s) => !s);
       } else if (e.key === 'Escape') {
         setSpotOpen(false);
@@ -234,7 +256,7 @@ function SignedInMap() {
     if (initialFlyDoneRef.current || parks.length === 0 || !initialParkCodeRef.current) return;
     const park = parks.find((p) => p.park_code === initialParkCodeRef.current);
     if (park) {
-      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: 376 });
+      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
       initialFlyDoneRef.current = true;
     }
   }, [parks]);
@@ -283,27 +305,15 @@ function SignedInMap() {
     }
   };
 
+  // The dialog finds the park's visit and loads all of it.
   const handleEditVisit = (park: ParkForMap) => {
-    setLogVisitDraft({
-      parkCode: park.park_code,
-      dates: {
-        start: park.visitedDate ? new Date(park.visitedDate) : null,
-        end: park.visitedEndDate ? new Date(park.visitedEndDate) : null,
-      },
-      title: park.title ?? "",
-      notes: park.notes ?? "",
-      photos: park.photos ?? [],
-      cover: park.photos?.[0] ?? null,
-      visibility: (park.visibility
-        ? park.visibility.charAt(0).toUpperCase() + park.visibility.slice(1)
-        : "Private") as "Private" | "Friends" | "Public",
-    });
+    setLogVisitDraft({ parkCode: park.park_code });
     setLogVisitEditMode(true);
     setLogVisitOpen(true);
   };
 
   // Map pins + status-filter counts respect the park-type filter; search
-  // (MapSpotlight, below) deliberately doesn't — you can still find and log
+  // (Find a park, below) deliberately doesn't — you can still find and log
   // a visit to any park regardless of what the map is currently showing.
   const visibleParks = parks.filter(p => PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p)));
   const parkTypeCounts: Record<string, number> = Object.fromEntries(
@@ -311,6 +321,17 @@ function SignedInMap() {
   );
 
   const bucketListCount = visibleParks.filter(p => p.status === 'bucketList').length;
+
+  // The status choices for the top-left bar and Map options' Show. To go is
+  // every park not yet visited, bucket list included, as the filter shows it
+  // (so the counts add up: 16 visited + 48 to go = 64).
+  const statusChoices: StatusChoice[] = [
+    { key: "all", label: "All", count: visibleParks.length, dot: "var(--ink)" },
+    { key: "visited", label: "Visited", count: visibleParks.filter(p => p.status === "visited").length, dot: "var(--visited)" },
+    { key: "bucketList", label: "Bucket list", count: bucketListCount, dot: "var(--bucket)" },
+    { key: "notVisited", label: "To go", count: visibleParks.filter(p => p.status !== "visited").length, dot: "#A8A29A" },
+  ];
+  const chooseStatus = (k: string) => { setFilterStatus(k as FilterStatus); deselectPark(); };
 
   const filteredParks = filterStatus === 'all'
     ? visibleParks
@@ -326,7 +347,6 @@ function SignedInMap() {
         {/* Full-bleed map area with absolute floating panels */}
         <div className="relative h-full w-full" style={{ background: "#E8E2D0" }}>
 
-          {/* SVG map */}
           <USAMap
             className="h-full w-full"
             parks={filteredParks}
@@ -336,94 +356,54 @@ function SignedInMap() {
             flyToTarget={flyToTarget}
             labelsEnabled={labelsEnabled}
             labelFontSize={labelFontSize}
+            showLocate
+            bottomLeft={<MapLegend />}
+            rightInset={selectedPark && !isMobile ? PANEL_SPACE + 12 : 16}
+            extraControls={
+              <MapOptionsPopover
+                statuses={statusChoices}
+                status={filterStatus}
+                onStatus={chooseStatus}
+                labelsEnabled={labelsEnabled}
+                onLabelsEnabled={setLabelsEnabled}
+                labelSize={labelFontSize}
+                onLabelSize={setLabelFontSize}
+              />
+            }
           />
 
-          {/* Top-left — Filter + counts pill, and label settings */}
-          <div style={{ position: "absolute", top: 16, left: 16, zIndex: 20, display: "flex", alignItems: "flex-start", gap: 8 }}>
-          <div
-            style={{
-              background: "rgba(255,251,241,0.92)",
-              backdropFilter: "blur(24px) saturate(160%)",
-              WebkitBackdropFilter: "blur(24px) saturate(160%)",
-              border: "0.5px solid var(--hairline)",
-              borderRadius: 100,
-              padding: "6px 8px",
-              display: "flex",
-              alignItems: "center",
-              gap: 2,
-              fontFamily: "var(--font-mono)",
-              fontSize: 10.5,
-              letterSpacing: "0.6px",
-              fontWeight: 600,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-            }}
-          >
-            {[
-              { key: "all" as FilterStatus,        dot: "var(--ink)",       label: "ALL",     count: visibleParks.length },
-              { key: "visited" as FilterStatus,    dot: "var(--visited)",   label: "VISITED", count: visibleParks.filter(p => p.status === "visited").length },
-              { key: "bucketList" as FilterStatus, dot: "var(--bucket)",    label: "BUCKET",  count: bucketListCount },
-              { key: "notVisited" as FilterStatus, dot: "var(--unvisited)", label: "TO GO",   count: visibleParks.filter(p => p.status === "notVisited").length },
-            ].map((f, i, arr) => (
-              <React.Fragment key={f.key}>
-                <button
-                  onClick={() => { setFilterStatus(f.key); deselectPark(); }}
-                  style={{
-                    background: filterStatus === f.key ? "rgba(31,61,46,0.08)" : "transparent",
-                    border: 0,
-                    cursor: "pointer",
-                    borderRadius: 100,
-                    padding: "4px 10px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    color: filterStatus === f.key ? "var(--ink)" : "var(--ink-soft)",
-                    transition: "background 120ms",
-                  }}
-                >
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: f.dot, display: "inline-block", flexShrink: 0 }} />
-                  <b style={{ color: "var(--ink)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{f.count}</b>
-                  {f.label}
-                </button>
-                {i < arr.length - 1 && (
-                  <span style={{ width: 1, height: 12, background: "var(--hairline)", display: "inline-block", flexShrink: 0 }} />
-                )}
-              </React.Fragment>
-            ))}
+          {/* Top left: the status filter, which designations are on the map,
+              then Find a park (the ⌘K palette, flying to the park it picks).
+              One row that wraps, so they never collide with each other or the
+              park panel. */}
+          <div style={{ position: "absolute", top: 16, left: 16, zIndex: 20, display: "flex", gap: 8, flexWrap: "wrap", maxWidth: selectedPark && !isMobile ? `calc(100% - ${PANEL_SPACE + 32}px)` : "calc(100% - 32px)" }}>
+            <MapStatusBar statuses={statusChoices} status={filterStatus} onStatus={chooseStatus} />
+            <MapShowingMenu
+              enabled={enabledParkTypes}
+              counts={parkTypeCounts}
+              onToggle={(key) => {
+                setEnabledParkTypes((prev) => {
+                  const next = new Set(prev);
+                  // At least one type always stays on, as in the app.
+                  if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
+                  return next;
+                });
+                deselectPark();
+              }}
+              onToggleAll={() => {
+                setEnabledParkTypes((prev) => (prev.size === PARK_TYPES.length ? new Set(DEFAULT_PARK_TYPES) : new Set(PARK_TYPES.map(t => t.key))));
+                deselectPark();
+              }}
+            />
+            <FindAParkButton onClick={() => setSpotOpen(true)} />
           </div>
-
-          <MapParkTypesControl
-            enabled={enabledParkTypes}
-            counts={parkTypeCounts}
-            onToggleType={(key) => {
-              setEnabledParkTypes((prev) => {
-                const next = new Set(prev);
-                if (next.has(key)) next.delete(key); else next.add(key);
-                return next;
-              });
-              deselectPark();
-            }}
-          />
-
-          <MapLabelsControl
-            labelsEnabled={labelsEnabled}
-            onLabelsEnabledChange={setLabelsEnabled}
-            labelFontSize={labelFontSize}
-            onLabelFontSizeChange={setLabelFontSize}
-          />
-          </div>
-
-          {/* Top-center — Spotlight search (pushed below filter pill on mobile) */}
-          <MapSpotlight
-            parks={parks}
+          <SearchPalette
             open={spotOpen}
-            topPx={isMobile ? 68 : 16}
-            onToggle={() => setSpotOpen((s) => !s)}
-            onClose={() => setSpotOpen(false)}
-            onPick={(code) => {
+            onOpenChange={setSpotOpen}
+            onPickPark={(code) => {
               const park = parks.find((p) => p.park_code === code);
-              if (park) setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: 376 });
+              if (park) setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
               selectPark(code);
-              setSpotOpen(false);
             }}
           />
 

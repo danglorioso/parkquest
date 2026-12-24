@@ -11,3 +11,8 @@ export function parkGradient(code: string): string {
   const [a, b, c] = GRADIENTS[idx];
   return `linear-gradient(160deg, ${a} 0%, ${b} 55%, ${c} 130%)`;
 }
+
+/** The gradient's first stop: the park's flat color (the app's parkColor). */
+export function parkColor(code: string): string {
+  return GRADIENTS[code.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % GRADIENTS.length][0];
+}

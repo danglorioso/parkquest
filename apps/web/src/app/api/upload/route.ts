@@ -10,10 +10,16 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "i
 // top of that, not the primary size control.
 const MAX_BYTES = 4 * 1024 * 1024;
 
+// Longest edge kept on R2. Full camera-size photos (4000px+) made older iPads
+// hang for seconds while the app shrank them on the main thread; the same cap
+// as NPS photos (lib/npsImage.ts in the app) keeps the lightbox crisp.
+const MAX_EDGE = 2400;
+
 // Server-mediated upload: the client sends image bytes here (not a presigned R2 PUT).
-// Photos keep their original dimensions — the only client-side shrinking happens when
-// a photo would exceed the request body cap. This pass normalizes everything
-// (including HEIC) to JPEG, auto-orients, and strips EXIF (GPS!) before writing to R2.
+// The app's crop step already caps photos at 2048px; this pass is the cap for every
+// other path (web, older app versions, a crop that fell back to the original). It also
+// normalizes everything (including HEIC) to JPEG, auto-orients, and strips EXIF (GPS!)
+// before writing to R2.
 export async function POST(req: Request) {
   if (!process.env.CLOUDFLARE_R2_ACCOUNT_ID || !process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || !process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY) {
     return NextResponse.json({ error: "R2 not configured — fill in CLOUDFLARE_R2_* env vars" }, { status: 503 });
@@ -39,6 +45,7 @@ export async function POST(req: Request) {
   try {
     output = await sharp(input)
       .rotate() // auto-orient from EXIF before it gets stripped, then strip it
+      .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 85 })
       .toBuffer();
   } catch (error) {

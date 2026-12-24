@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The enter/exit classes the shadcn dialogs, alert dialogs and popovers use
+   (animate-in, fade-in-0, zoom-in-95, slide-in-from-*). */
+@import "tw-animate-css";
 @import "react-day-picker/style.css";
 @import "./design-tokens.css";
 
@@ -119,7 +122,7 @@
   --ink-mute:      #948D7E;
   --hairline:      rgba(240,234,217,0.14);
   --hairline-soft: rgba(240,234,217,0.08);
-  --visited:       #4FA76C;
+  --visited:       #5DB582;
   --bucket:        #D9A63E;
   --liked:         #E2685A;
   --unvisited:     #5A554C;
@@ -269,4 +272,43 @@ button, [role="button"], a {
 .rdp-root {
   --rdp-accent-color: var(--primary);
   --rdp-background-color: var(--surface-alt);
+}
+
+/* Dropdown menus (v2.1 redesign, ui/dropdown-menu.tsx): a short fade and rise
+   from the side they open on. */
+.pq-menu[data-state="open"] { animation: pqMenuIn 150ms cubic-bezier(.2,.7,.3,1); }
+.pq-menu[data-side="top"] { --pq-menu-from: 4px; }
+.pq-menu[data-side="bottom"] { --pq-menu-from: -4px; }
+@keyframes pqMenuIn {
+  from { opacity: 0; transform: translateY(var(--pq-menu-from, 0)) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-menu[data-state="open"] { animation: none; }
+}
+
+/* Sheet-like open and close for web dialogs, standing in for the app's native
+   sheets (the web has no sheet physics): the dialog rises into place on
+   Apple's sheet curve and drops away faster on close, over a fading backdrop.
+   Add pq-sheet to a DialogContent and pq-sheet-overlay as its
+   overlayClassName. Radix keeps it mounted until the closing animation ends.
+   The keyframes animate transform, which stacks with Tailwind's centering
+   (the separate translate property). Reduced motion: a short fade only. */
+@keyframes pqSheetIn {
+  from { opacity: 0; transform: translateY(56px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pqSheetOut {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(40px) scale(0.98); }
+}
+@keyframes pqBackdropIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pqBackdropOut { from { opacity: 1; } to { opacity: 0; } }
+.pq-sheet[data-state="open"]           { animation: pqSheetIn 480ms cubic-bezier(0.32, 0.72, 0, 1); }
+.pq-sheet[data-state="closed"]         { animation: pqSheetOut 240ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.pq-sheet-overlay[data-state="open"]   { animation: pqBackdropIn 320ms ease-out; }
+.pq-sheet-overlay[data-state="closed"] { animation: pqBackdropOut 240ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pq-sheet[data-state="open"]   { animation: pqBackdropIn 150ms ease-out; }
+  .pq-sheet[data-state="closed"] { animation: pqBackdropOut 150ms ease-in forwards; }
 }

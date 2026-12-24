@@ -44,6 +44,10 @@
 	<false/>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>instagram-stories</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>

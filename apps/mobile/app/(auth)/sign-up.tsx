@@ -1,247 +1,193 @@
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSignUp } from '@clerk/clerk-expo';
+import { useRouter } from 'expo-router';
 import {
-  KeyboardAvoidingView, LayoutAnimation, Platform,
-  StyleSheet, Text, TouchableOpacity, View,
-} from 'react-native';
-import { useLayoutEffect, useState } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSignUp, useUser } from '@clerk/clerk-expo';
-import { useNavigation, useRouter } from 'expo-router';
-import {
-  clerkMsg, ErrorBox, FField, MONO, NameField, PrimaryBtn, SecondaryBtn, TermsCheckbox,
+  AuthButton, AuthField, AuthHeader, clerkMsg, CodeBoxes, ErrorBox, GlassBack, OAuthButton, OrDivider,
+  PasswordMeter, TermsCheckbox, useUsernameCheck,
 } from '@/components/AuthAtoms';
+import { dismissPendingSignUp, isUsernameTaken, OneLastThing } from '@/components/OneLastThing';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
+import { markOnboardingPending } from '@/lib/onboarding';
+import { showToast } from '@/lib/toast';
 
-type Step = 'email' | 'password' | 'verify' | 'username';
+// Create account (v2.1 redesign): Apple or Google side by side, or with email:
+// Email → Password → Verify → One last thing → onboarding. Create account asks
+// only for the email, a password with a strength meter and the Terms checkbox
+// (with "I'm at least 13"). Verify: six code boxes and Resend. Then One last
+// thing: optional names and the username with its live check. Apple and Google
+// go through the sign-in screen's flow, which ends on the same step.
 
-const animateReveal = () =>
-  LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
-
-// ── Screen ────────────────────────────────────────────────────────────────────
+type Step = 'create' | 'verify' | 'username';
 
 export default function SignUpScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const T = useColors();
+  const insets = useSafeAreaInsets();
   const { signUp, setActive, isLoaded } = useSignUp();
-  const { user } = useUser();
 
-  const [step,     setStep]     = useState<Step>('email');
-  const [email,    setEmail]    = useState('');
-  const [password, setPassword] = useState('');
-  const [showPw,   setShowPw]   = useState(false);
-  const [code,     setCode]     = useState('');
-  const [username, setUsername] = useState('');
-  const [showName, setShowName] = useState(true);
+  const [step, setStep] = useState<Step>('create');
   const [firstName, setFirstName] = useState('');
-  const [lastName,  setLastName]  = useState('');
-  const [busy,     setBusy]     = useState(false);
-  const [error,    setError]    = useState('');
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const check = useUsernameCheck(username, { first: firstName, last: lastName });
 
-  const toggleShowName = () => {
-    animateReveal();
-    setShowName(v => !v);
-  };
+  const canCreate = agreed && /\S+@\S+\.\S+/.test(email.trim()) && password.length >= 8;
 
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerLeft: step === 'email' ? undefined : () => null });
-  }, [navigation, step]);
+  const oauth = (provider: 'apple' | 'google') =>
+    router.replace({ pathname: '/(auth)/sign-in', params: { oauth: provider } } as never);
 
-  const handleEmailContinue = () => {
-    if (!email.trim()) return;
-    setError('');
-    setStep('password');
-  };
-
-  const handleCreateAccount = async () => {
-    if (!isLoaded) return;
+  const create = async () => {
+    if (!isLoaded || !canCreate) return;
     setError('');
     setBusy(true);
     try {
-      await signUp!.create({ emailAddress: email, password });
+      // The username comes after Verify (One last thing).
+      await signUp!.create({ emailAddress: email.trim(), password });
       await signUp!.prepareEmailAddressVerification({ strategy: 'email_code' });
       setStep('verify');
     } catch (e) {
       const ce = e as { errors?: { code?: string; message?: string; longMessage?: string }[] };
       const first = ce?.errors?.[0];
-      if (first?.code === 'form_identifier_exists') {
-        setError('Account already exists. Please sign in instead.');
+      setError(first?.code === 'form_identifier_exists'
+        ? 'That email already has an account. Sign in instead.'
+        : clerkMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finish = async (sessionId: string | null | undefined) => {
+    markLastAuthStrategy('password', email.trim());
+    // Pending before the session goes live, so AuthSync sends it there too.
+    markOnboardingPending();
+    if (sessionId) await setActive!({ session: sessionId });
+    router.replace('/onboarding' as never);
+  };
+
+  const verify = async (value = code) => {
+    if (!isLoaded || value.length < 6 || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      const result = await signUp!.attemptEmailAddressVerification({ code: value });
+      // Still needs the username: One last thing.
+      if (result.status === 'missing_requirements') { setStep('username'); return; }
+      if (result.status === 'complete') await finish(result.createdSessionId);
+      else setError('Verification incomplete. Please try again.');
+    } catch (e) {
+      const ce = e as { errors?: { code?: string }[] };
+      if (ce?.errors?.[0]?.code === 'verification_already_verified' && signUp?.status === 'complete') {
+        await finish(signUp.createdSessionId);
+      } else if (ce?.errors?.[0]?.code === 'verification_already_verified' && signUp?.status === 'missing_requirements') {
+        setStep('username');
       } else {
-        setError(first?.longMessage ?? first?.message ?? 'Something went wrong.');
+        setError(clerkMsg(e));
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const handleVerify = async () => {
-    if (!isLoaded) return;
+  const enter = async () => {
+    if (!isLoaded || check.state !== 'available' || busy) return;
     setError('');
     setBusy(true);
     try {
-      const result = await signUp!.attemptEmailAddressVerification({ code });
-      if (result.status === 'complete') {
-        markLastAuthStrategy('password', email);
-        await setActive!({ session: result.createdSessionId });
-        setStep('username');
-      } else if (result.status === 'missing_requirements') {
-        // Email verified, but the instance requires more fields (username).
-        // No session exists yet — the username step completes the sign-up.
-        setStep('username');
-      } else {
-        setError('Verification incomplete. Please try again.');
-      }
+      const result = await signUp!.update({
+        username: check.name,
+        firstName: firstName.trim() || undefined,
+        lastName: lastName.trim() || undefined,
+      });
+      if (result.status === 'complete') await finish(result.createdSessionId);
+      else setError('Could not finish creating your account. Please try again.');
     } catch (e) {
-      const ce = e as { errors?: { code?: string }[] };
-      if (ce?.errors?.[0]?.code === 'verification_already_verified') {
-        // A previous tap already verified the email — move on instead of erroring.
-        try {
-          if (signUp?.status === 'complete' && signUp.createdSessionId) {
-            markLastAuthStrategy('password', email);
-            await setActive!({ session: signUp.createdSessionId });
-          }
-        } catch { /* session activation retried implicitly on next step */ }
-        setStep('username');
-      } else {
-        setError(clerkMsg(e));
-      }
-    } finally { setBusy(false); }
+      // Taken since the check: show Taken with fresh suggestions.
+      if (isUsernameTaken(e)) check.retry();
+      else setError(clerkMsg(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleUsername = async () => {
-    const uname = username.toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (uname.length < 3) return;
-    setError('');
-    setBusy(true);
-    const nameFields = showName
-      ? { firstName: firstName.trim() || undefined, lastName: lastName.trim() || undefined }
-      : {};
+  const resend = async () => {
     try {
-      if (signUp && signUp.status === 'missing_requirements') {
-        // Sign-up not finished yet (no session) — username completes it.
-        const result = await signUp.update({ username: uname, ...nameFields });
-        if (result.status !== 'complete') {
-          setError('Could not finish sign-up. Please try again.');
-          return;
-        }
-        markLastAuthStrategy('password', email);
-        await setActive!({ session: result.createdSessionId });
-      } else if (user) {
-        await user.update({ username: uname, ...nameFields });
-      } else {
-        setError('Account not ready yet. Please try again.');
-        return;
-      }
-      router.replace('/(tabs)/feed' as never);
-    } catch (e) { setError(clerkMsg(e)); }
-    finally { setBusy(false); }
+      await signUp!.prepareEmailAddressVerification({ strategy: 'email_code' });
+      showToast('New code sent');
+    } catch (e) {
+      setError(clerkMsg(e));
+    }
   };
 
-  const headline =
-    step === 'email'    ? 'Start your quest.'  :
-    step === 'password' ? 'Create a password.' :
-    step === 'verify'   ? 'Check your email.'  :
-                          'One last thing.';
-
-  const sub =
-    step === 'email'    ? 'Free, ad-free, your data stays yours.'  :
-    step === 'password' ? `Creating account for ${email}`           :
-    step === 'verify'   ? `We sent a code to ${email}`             :
-                          'Choose a username for your profile.';
+  if (step === 'username') {
+    return (
+      <OneLastThing
+        firstName={firstName} lastName={lastName} onFirstName={setFirstName} onLastName={setLastName}
+        username={username} onUsername={setUsername} check={check}
+        error={error} busy={busy} onSubmit={enter}
+        // Leaving keeps the verified email: the next sign-in comes back here.
+        onBack={() => {
+          dismissPendingSignUp();
+          if (router.canGoBack()) router.back(); else router.replace('/(auth)/sign-in' as never);
+        }}
+      />
+    );
+  }
 
   return (
-    <SafeAreaView style={st.screen} edges={['bottom']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 36, paddingBottom: 44 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.screen}>
+      <ScrollView
+        contentContainerStyle={[st.form, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <GlassBack onPress={step === 'verify' ? () => { setStep('create'); setCode(''); setError(''); } : () => router.back()} />
 
-          <Text style={st.kicker}>CREATE ACCOUNT</Text>
-          <Text style={st.headline}>{headline}</Text>
-          <Text style={st.sub}>{sub}</Text>
-
-          <View style={{ marginTop: 28 }}>
-            {step === 'email' && <>
-              <FField label="EMAIL" value={email} onChange={setEmail} keyboard="email-address" autoFocus textContentType="username" />
-              {error ? <ErrorBox msg={error} /> : null}
-              <PrimaryBtn label="Continue" onPress={handleEmailContinue} disabled={!email.trim()} />
-            </>}
-
-            {step === 'password' && <>
-              <FField
-                label="PASSWORD" value={password} onChange={setPassword}
-                secureText={!showPw} trailing={showPw ? 'Hide' : 'Show'}
-                onTrailing={() => setShowPw(v => !v)} autoFocus
-                textContentType="newPassword"
-              />
-              {error ? <ErrorBox msg={error} /> : null}
-              <PrimaryBtn label="Create Account" onPress={handleCreateAccount} loading={busy} disabled={!password} />
-              <SecondaryBtn icon="chevron-back" onPress={() => { setStep('email'); setError(''); setPassword(''); }} />
-            </>}
-
-            {step === 'verify' && <>
-              <FField label="VERIFICATION CODE" value={code} onChange={setCode} keyboard="number-pad" autoFocus textContentType="oneTimeCode" />
-              {error ? <ErrorBox msg={error} /> : null}
-              <PrimaryBtn label="Verify Email" onPress={handleVerify} loading={busy} disabled={!code} />
-              <SecondaryBtn icon="chevron-back" onPress={() => { setStep('password'); setError(''); setCode(''); }} />
-            </>}
-
-            {step === 'username' && <>
-              <FField
-                label="USERNAME" value={username}
-                onChange={v => setUsername(v.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                autoFocus
-              />
-              <Text style={st.helperText}>Lowercase letters, numbers, underscores · min 3 chars</Text>
-
-              <NameField
-                open={showName} onToggle={toggleShowName}
-                firstName={firstName} lastName={lastName}
-                onFirstName={setFirstName} onLastName={setLastName}
-              />
-
-              <TermsCheckbox checked={agreedToTerms} onToggle={() => setAgreedToTerms(v => !v)} />
-
-              {error ? <ErrorBox msg={error} /> : null}
-              <PrimaryBtn
-                label="Enter ParkQuest"
-                onPress={handleUsername}
-                loading={busy}
-                disabled={username.length < 3 || !agreedToTerms}
-              />
-            </>}
+        {step === 'create' ? <>
+          <AuthHeader title="Create your account" sub="Free forever. No ads, and we never sell your data." />
+          <View style={st.row}>
+            <OAuthButton provider="apple" compact onPress={() => oauth('apple')} />
+            <OAuthButton provider="google" compact onPress={() => oauth('google')} />
           </View>
-
-          {step === 'email' && (
-            <View style={st.switchRow}>
-              <Text style={st.switchText}>Already have an account?</Text>
-              <TouchableOpacity onPress={() => router.replace('/(auth)/login' as never)}>
-                <Text style={[st.switchLink, { color: T.primary }]}> Sign in</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <OrDivider label="or with email" />
+          <AuthField label="Email" value={email} onChange={setEmail} keyboard="email-address" textContentType="emailAddress" />
+          <AuthField label="Password" value={password} onChange={setPassword} secure textContentType="newPassword" />
+          <PasswordMeter password={password} />
+          {password.length > 0 && password.length < 8 && <Text style={st.hint}>At least 8 characters.</Text>}
+          <TermsCheckbox checked={agreed} onToggle={() => setAgreed(v => !v)} />
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Create account" onPress={create} loading={busy} disabled={!canCreate} />
+          <Text style={st.switchLine}>
+            Already have an account?{' '}
+            <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => router.replace('/(auth)/login' as never)}>Sign in</Text>
+          </Text>
+        </> : <>
+          <AuthHeader title="Check your email" sub={`We sent a 6-digit code to ${email.trim()}.`} />
+          <CodeBoxes value={code} onChange={setCode} onComplete={v => verify(v)} />
+          <Text style={st.hint}>
+            Didn&apos;t get it?{' '}
+            <Text style={{ color: T.primary, fontWeight: '700' }} onPress={resend}>Resend code</Text>
+            {' '}· check your spam folder
+          </Text>
+          {error ? <ErrorBox msg={error} /> : null}
+          <AuthButton label="Verify and continue" onPress={() => verify()} loading={busy} disabled={code.length < 6} />
+        </>}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
-
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-
-  kicker:   { fontFamily: MONO, fontSize: 13, letterSpacing: 2, color: C.inkMute, fontWeight: '600' },
-  headline: { fontSize: 32, fontWeight: '800', color: C.ink, letterSpacing: -0.8, marginTop: 8, lineHeight: 34 },
-  sub:      { fontSize: 14, color: C.inkMute, marginTop: 6 },
-
-  helperText: { fontSize: 13, color: C.inkMute, marginBottom: 14 },
-
-
-  // 'auto' (not a fixed value) so it's pinned to the screen's bottom edge —
-  // the flexible gap that lets this no-longer-scrollable screen adapt to
-  // whatever vertical space the device actually has.
-  switchRow:  { flexDirection: 'row', justifyContent: 'center', marginTop: 'auto', paddingTop: 24 },
-  switchText: { fontSize: 13, color: C.inkMute },
-  switchLink: { fontSize: 13, fontWeight: '700' },
+  form: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  row: { flexDirection: 'row', gap: 10 },
+  hint: { fontSize: 13, lineHeight: 18, color: C.inkMute, marginTop: -6 },
+  switchLine: { textAlign: 'center', fontSize: 15, color: C.inkSoft },
 });

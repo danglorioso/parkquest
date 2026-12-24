@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Database, HardDrive } from 'lucide-react';
 
 interface Usage {
   database: { used_bytes: number; limit_bytes: number; approximate: boolean };
@@ -23,28 +22,25 @@ function gaugeColor(ratio: number) {
   return 'var(--primary)';
 }
 
-function Gauge({
-  icon: Icon, label, used, limit, detail,
-}: { icon: React.ElementType; label: string; used: number; limit: number; detail?: string }) {
+// Label and percent on one line, the meter, then the amounts: reads cleanly
+// even in the dashboard's narrow side column.
+function Gauge({ label, used, limit, detail }: { label: string; used: number; limit: number; detail?: string }) {
   const ratio = Math.min(used / limit, 1);
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-sm">
-          <Icon size={14} className="shrink-0 text-ink-mute" />
-          <span className="font-semibold text-ink">{label}</span>
-          {detail && <span className="text-xs text-ink-mute">· {detail}</span>}
-        </div>
-        <span className="text-xs text-ink-mute">
-          <span className="font-semibold text-ink">{formatBytes(used)}</span>
-          {' '}of {formatBytes(limit)} · {(ratio * 100).toFixed(ratio < 0.01 ? 2 : 1)}%
-        </span>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold text-ink">{label}</span>
+        <span className="text-xs font-semibold text-ink-mute">{(ratio * 100).toFixed(ratio < 0.01 ? 2 : 1)}%</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-surface-alt">
         <div
           className="h-full rounded-full"
           style={{ width: `${Math.max(ratio * 100, 0.5)}%`, background: gaugeColor(ratio) }}
         />
+      </div>
+      <div className="text-xs text-ink-mute">
+        <span className="font-semibold text-ink-soft">{formatBytes(used)}</span> of {formatBytes(limit)}
+        {detail && <> · {detail}</>}
       </div>
     </div>
   );
@@ -79,14 +75,12 @@ export function UsageGauges() {
   return (
     <div className="flex flex-col gap-5">
       <Gauge
-        icon={Database}
         label="Database"
-        detail={usage.database.approximate ? 'Neon free plan · live data only, set NEON_API_KEY for exact' : 'Neon free plan'}
+        detail={usage.database.approximate ? 'Neon · this database’s live size' : 'Neon free plan'}
         used={usage.database.used_bytes}
         limit={usage.database.limit_bytes}
       />
       <Gauge
-        icon={HardDrive}
         label="Photo storage"
         detail={`R2 · ${usage.storage.object_count.toLocaleString()} objects`}
         used={usage.storage.used_bytes}

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { GlassIconBg } from '@/components/GlassIconBg';
-import { useColors } from '@/lib/palette';
+import { useColors, usePalette } from '@/lib/palette';
+import { themeStrings } from '@/lib/theme';
 
 // Inset between the track's outer edge and the sliding indicator/labels —
 // matches the app's other thin glass pills (GlassIconBg callers).
@@ -28,9 +30,48 @@ const SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
 // the wrong side of the boundary. Reanimated shared values fix this at the
 // root: `slotIndex` below is read AND written on the UI thread inside the
 // gesture worklet itself, same frame, so there's nothing to race.
-export function GlassScrubTabs<T extends string | number>({
-  segments, active, onChange,
-}: { segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void }) {
+type TabsProps<T> = {
+  segments: { key: T; label: string }[]; active: T; onChange: (key: T) => void;
+  /** 'small': the shorter version, such as You / Everyone on a park's Community tab. */
+  size?: 'regular' | 'small';
+};
+
+// iOS (Dan, Dec 4): Apple's own segmented control, in its own colors. Its
+// drag-across-segments and Liquid Glass lens are built in. Custom track and
+// tint colors were tried and dropped (Dan, Dec 5): a backgroundColor paints
+// a square box behind the rounded track on iOS 26, and the tinted selected
+// segment was hard to see. The selected label takes the theme's text color
+// instead (Dan, Dec 11). The hand-built version below stays for other
+// platforms.
+export function GlassScrubTabs<T extends string | number>(props: TabsProps<T>) {
+  if (Platform.OS === 'ios') return <NativeSegments {...props} />;
+  return <ScrubTabs {...props} />;
+}
+
+function NativeSegments<T extends string | number>({ segments, active, onChange, size = 'regular' }: TabsProps<T>) {
+  const dark = useColorScheme() === 'dark';
+  const { paletteId } = usePalette();
+  const fontSize = size === 'small' ? 13 : 14;
+  const activeColor = themeStrings[dark ? 'dark' : 'light'].primaryText[paletteId];
+  return (
+    <SegmentedControl
+      values={segments.map(s => s.label)}
+      selectedIndex={Math.max(0, segments.findIndex(s => s.key === active))}
+      onChange={e => {
+        const seg = segments[e.nativeEvent.selectedSegmentIndex];
+        if (!seg || seg.key === active) return;
+        Haptics.selectionAsync();
+        onChange(seg.key);
+      }}
+      appearance={dark ? 'dark' : 'light'}
+      fontStyle={{ fontSize, fontWeight: '600' }}
+      activeFontStyle={{ fontSize, fontWeight: '700', color: activeColor }}
+      style={size === 'small' ? styles.nativeSmall : styles.native}
+    />
+  );
+}
+
+function ScrubTabs<T extends string | number>({ segments, active, onChange }: TabsProps<T>) {
   const C = useColors();
   const [innerWidth, setInnerWidth] = useState(0);
   const segWidth = innerWidth > 0 ? innerWidth / segments.length : 0;
@@ -143,6 +184,9 @@ export function GlassScrubTabs<T extends string | number>({
 }
 
 const styles = StyleSheet.create({
+  // The system control's height on iOS 26, and a compact one.
+  native: { height: 36 },
+  nativeSmall: { height: 32 },
   track: {
     height: 34,
     borderRadius: 17,

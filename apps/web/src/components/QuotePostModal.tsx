@@ -153,7 +153,7 @@ export function QuotePostModal({ post, onClose, onPost }: QuotePostModalProps) {
                 <Avatar url={post.avatar_url} name={originalName} size={20} />
                 <div style={{ fontWeight: 700, fontSize: 12, color: "var(--ink)" }}>{originalName}</div>
                 {post.username && (
-                  <div style={{ fontSize: 11, color: "var(--ink-mute)" }}>@{post.username}</div>
+                  <div style={{ fontSize: 11, color: "var(--ink-mute)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{post.username}</div>
                 )}
               </div>
               {post.park_name && (

@@ -1,5 +1,5 @@
 import {
-  Animated, Dimensions, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
+  Animated, DeviceEventEmitter, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
@@ -9,34 +9,38 @@ import {
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollToTop } from '@react-navigation/native';
-import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
-import { PARK_TYPES } from '@/lib/parkTypes';
-import { ParkTypeMenu } from '@/components/ParkTypeMenu';
-import { getDefaultParkTypes } from '@/lib/settings';
+import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
+import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
-import { fullStateName } from '@/lib/stateNames';
+import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
-import { useTabBarSpace } from '@/components/FloatingTabBar';
+import { ColumnWidthContext, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail } from '@/lib/responsive';
+import { TopFade } from '@/components/TopFade';
+import { ExploreTop } from '@/components/ExploreTop';
+import { ExploreSections } from '@/components/ExploreSections';
+import { ExploreFillPassport, ExploreMore } from '@/components/ExploreMore';
+import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
-import { hasSeenLocationPrompt, markLocationPromptSeen, distanceMiles } from '@/lib/location';
-import { LocationPermissionModal } from '@/components/LocationPermissionModal';
-import { GlassIconBg } from '@/components/GlassIconBg';
+import { distanceMiles } from '@/lib/location';
+import { useDistanceUnit } from '@/lib/distance';
+import { fmtMilesAway, type DistanceUnit } from '@parkquest/types';
+import { ensureLocationPermission } from '@/lib/locationPrimer';
+import { GlassButton } from '@/components/GlassButton';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const CARD_GAP = 14;
-const SCREEN_W = Dimensions.get('window').width;
 const H_PAD = 16;
-const CARD_W = (SCREEN_W - H_PAD * 2 - CARD_GAP) / 2;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -103,8 +107,8 @@ function parkDistance(park: Park, loc: { lat: number; lng: number } | null): num
   return distanceMiles(loc.lat, loc.lng, parseFloat(park.latitude), parseFloat(park.longitude));
 }
 
-function formatDistance(mi: number): string {
-  return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+function formatDistance(mi: number, unit: DistanceUnit): string {
+  return fmtMilesAway(mi, unit);
 }
 
 async function apiFetch<T>(path: string, token: string): Promise<T> {
@@ -118,9 +122,9 @@ async function apiFetch<T>(path: string, token: string): Promise<T> {
 function SkeletonCard() {
   const [g1, g2] = ['#1F3D2E', '#2F7A4A'];
   return (
-    <View style={[styles.card, { width: CARD_W }]}>
+    <View style={[styles.card, { flex: 1 }]}>
       <View style={[styles.cardImg, { backgroundColor: g1 }]} />
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 7 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 7 }}>
         <View style={{ width: 40, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
         <View style={{ width: '80%', height: 13, borderRadius: 5, backgroundColor: C.surfaceAlt }} />
         <View style={{ width: '100%', height: 10, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
@@ -163,10 +167,12 @@ function ParkCard({
 }: { park: Park; status: ParkStatus; descLines?: number; onTitleLayout?: (lines: number) => void; distance?: number | null; priority?: 'high' | 'low' }) {
   const router = useRouter();
   const { primary } = useColors();
+  const unit = useDistanceUnit();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
-  const stateCode = park.states.split(',')[0].trim();
-  const stateName = fullStateName(stateCode);
+  // Every state; codes when the line is tight, tighter still beside a
+  // distance (lib/stateNames.ts).
+  const stateText = statesLabel(park.states, distance != null ? 12 : 22);
 
   return (
     <TouchableOpacity
@@ -174,7 +180,7 @@ function ParkCard({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
       } as never)}
-      style={[styles.card, { width: CARD_W }]}
+      style={[styles.card, { flex: 1 }]}
       activeOpacity={0.85}
     >
       <View style={[styles.cardImg, { backgroundColor: g1 }]}>
@@ -192,17 +198,17 @@ function ParkCard({
         <View style={styles.cardImgOverlay} />
         <StatusBadge status={status} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
         {/* Long state names fall back to the two-letter code when the
             distance shares the line — "New Hampshire" + "2333 mi" can't
             both fit a half-width card. flex keeps them from ever
             overlapping regardless. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
           <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 1 }]} numberOfLines={1}>
-            {distance != null && stateName.length > 12 ? stateCode : stateName}
+            {stateText}
           </Text>
           {distance != null && (
-            <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 0 }]} numberOfLines={1}>{formatDistance(distance)}</Text>
+            <Text style={[styles.cardState, { marginBottom: 0, flexShrink: 0 }]} numberOfLines={1}>{formatDistance(distance, unit)}</Text>
           )}
         </View>
         <Text
@@ -216,18 +222,6 @@ function ParkCard({
           <Text style={styles.cardDesc} numberOfLines={descLines}>{park.description}</Text>
         ) : null}
       </View>
-      {park.is_national_park && (
-        // One of the curated 64 — a primary-accent border, not just the
-        // usual neutral hairline, so they read as distinct at a glance.
-        // Rendered as a separate non-clipping overlay on top of the card's
-        // own content, not merged onto styles.card's borderWidth — a border
-        // living on the SAME view that clips a full-bleed photo (overflow:
-        // hidden + borderRadius + borderWidth all together) is the iOS
-        // rendering seam that left a thin gap/white line along the image's
-        // edges. This frame has no overflow:hidden and no clipped children
-        // of its own, so it can't trigger that.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.cardAccentBorder, { borderColor: primary }]} />
-      )}
     </TouchableOpacity>
   );
 }
@@ -263,7 +257,7 @@ function ParkCardRow({
             priority={imagePriority(startIndex + 1)}
           />
         )
-        : <View style={{ width: CARD_W }} />
+        : <View style={{ flex: 1 }} />
       }
     </View>
   );
@@ -274,15 +268,13 @@ function ParkListRow({
 }: { park: Park; status: ParkStatus; visitCount: number; distance?: number | null; priority?: 'high' | 'low' }) {
   const router = useRouter();
   const { primary } = useColors();
+  const unit = useDistanceUnit();
   const [imgFailed, setImgFailed] = useState(false);
   const [g1] = gradientColors(park.park_code);
-  const stateCode = park.states.split(',')[0].trim();
-  const stateName = fullStateName(stateCode);
-
   const statusLine =
     status === 'visited'    ? `Visited · ${visitCount} ${visitCount === 1 ? 'trip' : 'trips'}` :
     status === 'bucketList' ? 'On bucket list' :
-    distance != null        ? formatDistance(distance) :
+    distance != null        ? formatDistance(distance, unit) :
     null;
   const statusColor =
     status === 'visited'    ? C.visited :
@@ -313,9 +305,9 @@ function ParkListRow({
         <View style={styles.cardImgOverlay} />
         <StatusBadge status={status} />
       </View>
-      <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 }}>
-          <Text style={styles.cardState} numberOfLines={1}>{stateName}</Text>
+          <Text style={[styles.cardState, { flexShrink: 1 }]} numberOfLines={1}>{statesLabel(park.states, statusLine ? 26 : 40)}</Text>
           {statusLine && (
             <Text style={[styles.cardState, { color: statusColor, fontWeight: '600' }]} numberOfLines={1}>
               {statusLine}
@@ -327,11 +319,6 @@ function ParkListRow({
           <Text style={styles.cardDesc} numberOfLines={4}>{park.description}</Text>
         ) : null}
       </View>
-      {park.is_national_park && (
-        // See ParkCard's identical overlay for why this isn't merged onto
-        // styles.listCard's own borderWidth.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.cardAccentBorder, { borderColor: primary }]} />
-      )}
     </TouchableOpacity>
   );
 }
@@ -342,20 +329,21 @@ function ParkListRow({
 // list — tapping a row pushes /parks/designation/[key], a scoped copy of
 // this same screen (see ParksScreen's onlyType prop) rather than just
 // toggling the filter in place.
+// v2.1 redesign (Dan, Dec 5): the Map options rows: an icon, the name, a quiet
+// count and a chevron, with the divider starting after the icon.
 function DesignationRow({
-  label, count, onPress, isLast,
-}: { label: string; count: number; onPress: () => void; isLast: boolean }) {
+  typeKey, label, count, onPress, isFirst,
+}: { typeKey: string; label: string; count: number; onPress: () => void; isFirst: boolean }) {
   const { primary } = useColors();
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.75}
-      style={[styles.designationRow, { borderLeftColor: primary }, !isLast && styles.designationRowDivider]}
-    >
-      <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={styles.designationRowCount}>{count} {count === 1 ? 'park' : 'parks'}</Text>
-        <Ionicons name="chevron-forward" size={15} color={C.inkMute} />
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.designationRow}>
+      <View style={styles.designationIcon}>
+        <Ionicons name={PARK_TYPE_ICONS[typeKey] ?? 'location-outline'} size={20} color={primary} />
+      </View>
+      <View style={[styles.designationBody, !isFirst && styles.designationRowDivider]}>
+        <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
+        <Text style={styles.designationRowCount}>{count}</Text>
+        <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
       </View>
     </TouchableOpacity>
   );
@@ -369,10 +357,11 @@ function DesignationCarousel({
       {PARK_TYPES.map((t, i) => (
         <DesignationRow
           key={t.key}
+          typeKey={t.key}
           label={t.label}
           count={parkTypeCounts[t.key] ?? 0}
           onPress={() => onSelect(t.key)}
-          isLast={i === PARK_TYPES.length - 1}
+          isFirst={i === 0}
         />
       ))}
     </View>
@@ -381,7 +370,6 @@ function DesignationCarousel({
 
 // ── Filter panel ──────────────────────────────────────────────────────────────
 
-type FilterSection = 'status' | 'location' | 'activities' | 'topics';
 
 function Chip({
   label, active, dot, onPress,
@@ -452,47 +440,38 @@ function Collapsible({ open, children }: { open: boolean; children: React.ReactN
 }
 
 const SORT_OPTIONS: Array<{ key: SortBy; label: string; icon: string }> = [
-  { key: 'closest', label: 'Closest',  icon: 'location.fill' },
+  { key: 'closest', label: 'Nearest',  icon: 'location.fill' },
   { key: 'az',      label: 'A to Z',   icon: 'arrow.up' },
   { key: 'za',      label: 'Z to A',   icon: 'arrow.down' },
 ];
 
-function FilterPanel({
-  statusFilter, onStatusFilter,
+function FilterBar({
+  statusFilter, onStatusFilter, statusCounts,
   regionFilters, onRegionToggle, onClearRegions,
-  activityFilters, onActivityToggle, onClearActivities,
-  topicFilters, onTopicToggle, onClearTopics,
+  activityFilters, onActivityToggle,
+  topicFilters, onTopicToggle,
   allActivities, allTopics, filtersLoading,
   hasFilter, onReset,
   sortBy, onSortChange,
-  enabledParkTypes, parkTypeCounts, onShowOnlyParkType, onShowAllParkTypes,
+  enabledParkTypes, parkTypeCounts, onToggleParkType, onToggleAllParkTypes,
   showParkTypeMenu = true,
 }: {
   statusFilter: StatusFilter; onStatusFilter: (s: StatusFilter) => void;
+  statusCounts: Record<StatusFilter, number>;
   regionFilters: string[]; onRegionToggle: (r: string) => void; onClearRegions: () => void;
-  activityFilters: string[]; onActivityToggle: (a: string) => void; onClearActivities: () => void;
-  topicFilters: string[]; onTopicToggle: (t: string) => void; onClearTopics: () => void;
+  activityFilters: string[]; onActivityToggle: (a: string) => void;
+  topicFilters: string[]; onTopicToggle: (t: string) => void;
   allActivities: string[]; allTopics: string[]; filtersLoading: boolean;
   hasFilter: boolean; onReset: () => void;
   sortBy: SortBy; onSortChange: (s: SortBy) => void;
-  enabledParkTypes: Set<string>; parkTypeCounts: Record<string, number>; onShowOnlyParkType: (key: string) => void;
-  onShowAllParkTypes: () => void;
+  enabledParkTypes: Set<string>; parkTypeCounts: Record<string, number>;
+  onToggleParkType: (key: string) => void; onToggleAllParkTypes: () => void;
   showParkTypeMenu?: boolean;
 }) {
+  // Everything but sorting lives in a Map options–style sheet (Dan, Dec 5;
+  // it was an inline accordion of chips).
   const [open, setOpen] = useState(false);
-  const [renderPanel, setRenderPanel] = useState(false);
-  // True once the open animation finishes — releases the maxHeight clamp so
-  // accordion sections inside can expand/collapse freely without being capped
-  // by whatever height was measured at panel-open time.
-  const [settled, setSettled] = useState(false);
-  // Real measured content height, kept current via onLayout — the animation
-  // grows toward this instead of an arbitrary constant, so the panel (and the
-  // park cards below it in the list) glide open instead of snapping to size.
-  const [panelHeight, setPanelHeight] = useState(0);
-  const [section, setSection] = useState<FilterSection | null>(null);
   const { primary, accent } = useColors();
-  const panelAnim = useRef(new Animated.Value(0)).current;
-  const animatingPanel = useRef(false);
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
 
   const activeCount =
@@ -501,91 +480,50 @@ function FilterPanel({
     activityFilters.length +
     topicFilters.length;
 
-  const togglePanel = () => {
-    animatingPanel.current = true;
-    if (open) {
-      setSettled(false);
-      setOpen(false);
-      setSection(null);
-      Animated.timing(panelAnim, {
-        toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: false,
-      }).start(({ finished }) => { animatingPanel.current = false; if (finished) setRenderPanel(false); });
-    } else {
-      setRenderPanel(true);
-      setOpen(true);
-      panelAnim.setValue(0);
-      Animated.timing(panelAnim, {
-        toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false,
-      }).start(({ finished }) => { animatingPanel.current = false; if (finished) setSettled(true); });
-    }
-  };
-
-  const toggleSection = (s: FilterSection) => {
-    setSection(prev => (prev === s ? null : s));
-  };
-
-  // Switching tabs away should collapse the filters dropdown — snapped shut
-  // instantly (no animation) since the screen isn't visible, so it never
-  // resumes mid-expanded next time this tab is focused.
-  useFocusEffect(useCallback(() => {
-    return () => {
-      setOpen(false);
-      setSection(null);
-      setSettled(false);
-      setRenderPanel(false);
-      panelAnim.setValue(0);
-    };
-  }, [panelAnim]));
-
-  const statusLabel = STATUS_FILTERS.find(f => f.key === statusFilter)?.label ?? 'All';
-
-  const sections: Array<{
-    key: FilterSection;
-    title: string;
-    summary: string;
-    hasSelection: boolean;
-  }> = [
-    { key: 'status',     title: 'Status',     summary: statusLabel, hasSelection: statusFilter !== 'all' },
-    { key: 'location',   title: 'Location',   summary: regionFilters.length > 0 ? `${regionFilters.length} selected` : 'All regions', hasSelection: regionFilters.length > 0 },
-    { key: 'activities', title: 'Activities', summary: activityFilters.length > 0 ? `${activityFilters.length} selected` : 'Any', hasSelection: activityFilters.length > 0 },
-    { key: 'topics',     title: 'Topics',     summary: topicFilters.length > 0 ? `${topicFilters.length} selected` : 'Any', hasSelection: topicFilters.length > 0 },
-  ];
+  // Which park types are showing, on its own pill so it's never hidden away.
+  const typeLabel = enabledParkTypes.size === PARK_TYPES.length
+    ? 'All Park Areas'
+    : enabledParkTypes.size === 1
+      ? (PARK_TYPES.find(t => enabledParkTypes.has(t.key))?.label ?? '1 park type')
+      : `${enabledParkTypes.size} park types`;
 
   return (
     <View style={styles.filterWrap}>
-      {/* Toggle row */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <TouchableOpacity
-          style={[styles.filterToggle, (open || activeCount > 0) && [styles.filterToggleActive, { backgroundColor: primary, borderColor: primary }]]}
-          onPress={togglePanel}
-          activeOpacity={0.75}
+        {/* Liquid Glass pills with 15pt labels (Dan, Dec 11: 13 was hard to
+            read). The Filters pill is just its icon, as tall as the others;
+            with filters on, it's tinted the primary color. */}
+        <GlassButton
+          style={[styles.filterToggle, styles.filterIconOnly, activeCount > 0 && { backgroundColor: primary, borderColor: primary }]}
+          radius={FILTER_PILL_H / 2}
+          tintColor={activeCount > 0 ? primary : undefined}
+          onPress={() => setOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={activeCount ? `Filters, ${activeCount} on` : 'Filters'}
         >
-          <Ionicons
-            name="options-outline" size={15}
-            color={open || activeCount > 0 ? C.onPrimary : C.inkSoft}
-          />
-          <Text style={[styles.filterToggleText, (open || activeCount > 0) && { color: C.onPrimary }]}>
-            Filters
-          </Text>
+          <View style={styles.filterIcon}>
+            <Ionicons name="options-outline" size={19} color={activeCount > 0 ? C.onPrimary : C.inkSoft} />
+          </View>
           {activeCount > 0 && (
             <View style={styles.filterBadge}>
               <Text style={[styles.filterBadgeText, { color: primary }]}>{activeCount}</Text>
             </View>
           )}
-          <Ionicons
-            name={open ? 'chevron-up' : 'chevron-down'} size={13}
-            color={open || activeCount > 0 ? C.onPrimary : C.inkMute}
-          />
-        </TouchableOpacity>
+        </GlassButton>
 
-        {hasFilter && (
-          <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
-            <Ionicons name="close-circle" size={14} color={accent} />
-            <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
-          </TouchableOpacity>
+        {showParkTypeMenu && (
+          <GlassButton
+            style={[styles.filterToggle, { flexShrink: 1 }]}
+            radius={FILTER_PILL_H / 2}
+            onPress={() => setOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Park types: ${typeLabel}`}
+          >
+            <Text style={styles.filterToggleText} numberOfLines={1}>{typeLabel}</Text>
+            <Ionicons name="chevron-down" size={15} color={C.inkMute} />
+          </GlassButton>
         )}
 
-        {/* Spacer pushes the sort control to the right edge */}
         <View style={{ flex: 1 }} />
 
         <MenuView
@@ -596,38 +534,22 @@ function FilterPanel({
             id: o.key, title: o.label, image: o.icon, imageColor: menuInk, state: sortBy === o.key ? 'on' : 'off',
           }))}
         >
-          <View style={styles.filterToggle}>
-            <Ionicons name="swap-vertical-outline" size={15} color={C.inkSoft} />
+          <GlassButton style={styles.filterToggle} radius={FILTER_PILL_H / 2}>
+            <Ionicons name="swap-vertical-outline" size={17} color={C.inkSoft} />
             <Text style={styles.filterToggleText}>
               {SORT_OPTIONS.find(o => o.key === sortBy)?.label}
             </Text>
-          </View>
+          </GlassButton>
         </MenuView>
       </View>
 
-      {/* Designation picker — same PARK_TYPES taxonomy as the map tab's (see
-          ParkTypeMenu for why this is a menu and not the chip row it used to
-          be). Hidden on a single-designation page (showParkTypeMenu=false) —
-          the carousel that led there already locked the type, so this would
-          just let the user unpick it. */}
-      {showParkTypeMenu && (
-        <View style={{ marginTop: 8 }}>
-          <ParkTypeMenu
-            enabled={enabledParkTypes}
-            counts={parkTypeCounts}
-            onSelectOnly={onShowOnlyParkType}
-            onSelectAll={onShowAllParkTypes}
-          />
-        </View>
-      )}
-
-      {/* Active filter chips — horizontally scrollable */}
+      {/* What's on, each removable here without opening the sheet. */}
       {activeCount > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginTop: 8 }}
-          contentContainerStyle={{ gap: 6, paddingHorizontal: 2 }}
+          contentContainerStyle={{ gap: 6, paddingHorizontal: 2, alignItems: 'center' }}
         >
           {statusFilter !== 'all' && (
             <ActiveChip
@@ -644,103 +566,39 @@ function FilterPanel({
           {topicFilters.map(t => (
             <ActiveChip key={t} label={t} onRemove={() => onTopicToggle(t)} />
           ))}
+          {hasFilter && (
+            <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
+              <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       )}
 
-      {/* Expanded panel — one accordion per filter category */}
-      {renderPanel && (
-        <Animated.View
-          style={[
-            styles.filterPanel,
-            {
-              opacity: panelAnim,
-              transform: [{ translateY: panelAnim.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
-              // panelHeight is 0 until the first onLayout pass — on the very first
-              // open there's nothing measured yet to animate toward, so skip the
-              // height clamp entirely rather than growing from a 1px sliver.
-              maxHeight: (settled || panelHeight === 0) ? undefined : panelAnim.interpolate({
-                inputRange: [0, 1], outputRange: [0, panelHeight],
-              }),
-            },
-          ]}
-        >
-        <View
-          onLayout={e => {
-            const h = e.nativeEvent.layout.height;
-            if (!animatingPanel.current && h > 0 && h !== panelHeight) setPanelHeight(h);
-          }}
-        >
-          {sections.map((s, i) => (
-            <View key={s.key} style={i > 0 ? { borderTopWidth: 0.5, borderTopColor: C.hairlineSoft } : null}>
-              <TouchableOpacity
-                style={styles.filterSectionHeader}
-                onPress={() => toggleSection(s.key)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.filterSectionTitle}>{s.title.toUpperCase()}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.filterSectionSummary, s.hasSelection && { color: primary, fontWeight: '700' }]}>
-                    {s.summary}
-                  </Text>
-                  <Ionicons
-                    name={section === s.key ? 'chevron-up' : 'chevron-down'}
-                    size={13} color={C.inkMute}
-                  />
-                </View>
-              </TouchableOpacity>
-
-              <Collapsible open={section === s.key}>
-                <View style={styles.filterChipsWrap}>
-                  {s.key === 'status' && STATUS_FILTERS.map(f => (
-                    <Chip
-                      key={f.key}
-                      label={f.label}
-                      dot={f.key !== 'all' ? f.color : undefined}
-                      active={statusFilter === f.key}
-                      onPress={() => onStatusFilter(f.key)}
-                    />
-                  ))}
-
-                  {s.key === 'location' && (
-                    <>
-                      <Chip label="All regions" active={regionFilters.length === 0} onPress={onClearRegions} />
-                      {REGIONS.map(r => (
-                        <Chip key={r.label} label={r.label} active={regionFilters.includes(r.label)} onPress={() => onRegionToggle(r.label)} />
-                      ))}
-                    </>
-                  )}
-
-                  {(s.key === 'activities' || s.key === 'topics') && (
-                    filtersLoading ? (
-                      <Text style={styles.filterLoadingText}>Loading…</Text>
-                    ) : (
-                      <>
-                        {(s.key === 'activities' ? allActivities : allTopics).map(item => (
-                          <Chip
-                            key={item}
-                            label={item}
-                            active={(s.key === 'activities' ? activityFilters : topicFilters).includes(item)}
-                            onPress={() => (s.key === 'activities' ? onActivityToggle : onTopicToggle)(item)}
-                          />
-                        ))}
-                        {(s.key === 'activities' ? activityFilters : topicFilters).length > 0 && (
-                          <TouchableOpacity
-                            onPress={s.key === 'activities' ? onClearActivities : onClearTopics}
-                            activeOpacity={0.7}
-                            style={styles.pillReset}
-                          >
-                            <Text style={[styles.pillResetText, { color: accent }]}>Clear</Text>
-                          </TouchableOpacity>
-                        )}
-                      </>
-                    )
-                  )}
-                </View>
-              </Collapsible>
-            </View>
-          ))}
-        </View>
-        </Animated.View>
+      {open && (
+        <ParkFiltersSheet
+          onClose={() => setOpen(false)}
+          statuses={STATUS_FILTERS.map(f => ({ key: f.key, label: f.key === 'all' ? 'All parks' : f.label, count: statusCounts[f.key] }))}
+          status={statusFilter}
+          onStatus={k => onStatusFilter(k as StatusFilter)}
+          showParkTypes={showParkTypeMenu}
+          enabledParkTypes={enabledParkTypes}
+          parkTypeCounts={parkTypeCounts}
+          onToggleParkType={onToggleParkType}
+          onToggleAllParkTypes={onToggleAllParkTypes}
+          regions={REGIONS.map(r => r.label)}
+          pickedRegions={regionFilters}
+          onToggleRegion={onRegionToggle}
+          onClearRegions={onClearRegions}
+          activities={allActivities}
+          pickedActivities={activityFilters}
+          onToggleActivity={onActivityToggle}
+          topics={allTopics}
+          pickedTopics={topicFilters}
+          onToggleTopic={onTopicToggle}
+          listsLoading={filtersLoading}
+          hasFilter={hasFilter}
+          onReset={onReset}
+        />
       )}
     </View>
   );
@@ -762,23 +620,30 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // from this component's very first render — fall back to it whenever the
   // live hook hasn't caught up yet, and use that (not a raw SafeAreaView) to
   // pad the screen so there's never a wrong-then-correct frame to see.
-  const insets = useSafeAreaInsets();
-  const topInset = insets.top || initialWindowMetrics?.insets.top || 0;
+  // useTopInset() does that fallback.
+  const topInset = useTopInset();
   // Menu icon tint — see the imageColor note on the view-toggle MenuView.
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
 
   const [parks,   setParks]   = useState<Park[]>([]);
   const [visits,  setVisits]  = useState<Visit[]>([]);
+  // The first load has finished, visits included. The offline cache can paint
+  // the parks (and clear loading) before visits arrive, and Explore's top
+  // card would say 0 of 64 until they did.
+  const [firstLoadDone, setFirstLoadDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState(false);
   const [query,   setQuery]   = useState('');
   const [statusFilter,  setStatusFilter]  = useState<StatusFilter>('all');
-  const [sortBy, setSortBy] = useState<SortBy>('closest');
-  // Starts as every type shown, then swaps to whatever the user's set in
-  // Profile → Appearance once that async read resolves (same setting the
-  // map tab reads — see lib/settings' getDefaultParkTypes).
+  // Nearest once location is allowed (checked on focus below); A to Z until
+  // then, so the menu never says Nearest over an alphabetical list.
+  const [sortBy, setSortBy] = useState<SortBy>('az');
+  const pickedSortRef = useRef(false);
+  // Starts as the default (National Parks), then swaps to whatever the
+  // user's set in Profile → Appearance once that async read resolves (same
+  // setting the map tab reads — see lib/settings' getDefaultParkTypes).
   const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(
-    () => new Set(onlyType ? [onlyType] : PARK_TYPES.map(t => t.key))
+    () => new Set(onlyType ? [onlyType] : DEFAULT_PARK_TYPES)
   );
   useEffect(() => {
     if (onlyType) return; // locked to one designation — ignore the saved default
@@ -795,13 +660,43 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const [showViewMenu, setShowViewMenu] = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [viewMode]);
+
+  // Coming back to Explore (from a collection, a park…) keeps your place
+  // (Dan, Dec 5: it came back at the top). Where you were is kept when you
+  // leave, and put back on return if the list came back anywhere else.
+  const scrollYRef = useRef(0);
+  const leftAtRef = useRef<number | null>(null);
+  const focusedAtRef = useRef(0);
+  // A second tap on the Explore tab scrolls to the top (iOS's own version is
+  // off; see the tab layout). One that arrives as Explore reappears isn't a
+  // tap, so it's ignored.
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('parksTabPress', () => {
+      if (Date.now() - focusedAtRef.current < 800) return;
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    });
+    return () => sub.remove();
+  }, []);
+  useFocusEffect(useCallback(() => {
+    focusedAtRef.current = Date.now();
+    const y = leftAtRef.current;
+    if (y != null && y > 0) {
+      const restore = () => {
+        if (Math.abs(scrollYRef.current - y) > 4) flatListRef.current?.scrollToOffset({ offset: y, animated: false });
+      };
+      requestAnimationFrame(restore);
+      // Once more after the focus reload settles.
+      const t = setTimeout(restore, 350);
+      return () => { clearTimeout(t); leftAtRef.current = scrollYRef.current; };
+    }
+    return () => { leftAtRef.current = scrollYRef.current; };
+  }, []));
 
   const loadData = useCallback(async () => {
     const tok = await getToken();
@@ -862,12 +757,21 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       }
     }
     setLoading(false);
+    setFirstLoadDone(true);
   }, [getToken, isOnline]);
 
   const loadDataRef = useRef(loadData);
   loadDataRef.current = loadData;
   const flatListRef = useRef<FlatList>(null);
+  // iPad, wide enough: Explore's right rail (lib/responsive.ts).
+  const contentW = useContentWidth();
+  const exploreRail = useExploreRail();
+  const mainColumnW = contentW - EXPLORE_RAIL_W;
+  const [railTop, setRailTop] = useState(0);
+  const railSide = exploreRail && !onlyType;
+  const railRef = useRef<ScrollView>(null);
   useScrollToTop(flatListRef);
+  useScrollToTop(railRef);
 
   const fetchLocation = useCallback(async () => {
     try {
@@ -876,29 +780,18 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     } catch { /* ignore — sort just falls back to alphabetical */ }
   }, []);
 
-  const handleAllowLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status === 'granted') fetchLocation();
-  }, [fetchLocation]);
-
-  const handleDismissLocation = useCallback(async () => {
-    setShowLocationPrompt(false);
-    await markLocationPromptSeen();
-  }, []);
-
-  // Picking "Closest" without a location fix yet — re-surface the explainer
-  // even if it was dismissed before, since the user is now explicitly asking
-  // for location-based sorting.
+  // Picking Nearest without location: the primer sheet first (v2.1 redesign).
+  // If location stays off, the sort goes back to what it was.
   const handleSortChange = useCallback((s: SortBy) => {
+    pickedSortRef.current = true;
+    const before = sortBy;
     setSortBy(s);
     if (s !== 'closest' || userLocation) return;
-    Location.getForegroundPermissionsAsync().then(({ status }) => {
-      if (status === 'granted') fetchLocation();
-      else setShowLocationPrompt(true);
+    ensureLocationPermission().then(granted => {
+      if (granted) fetchLocation();
+      else setSortBy(before === 'closest' ? 'az' : before);
     });
-  }, [userLocation, fetchLocation]);
+  }, [sortBy, userLocation, fetchLocation]);
 
   useFocusEffect(useCallback(() => {
     loadDataRef.current();
@@ -907,17 +800,13 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
     // Re-checked on every focus so a permission grant from Settings (or the
     // moderation screen's Location row) picks up without an app restart.
+    // Never asks: location is only asked for when a feature needs it (the
+    // Nearest sort, the map's locate button, Near you).
     (async () => {
       const { status } = await Location.getForegroundPermissionsAsync();
-      if (status === 'granted') {
-        fetchLocation();
-        return;
-      }
-      if (status === 'denied') {
-        await markLocationPromptSeen();
-        return;
-      }
-      if (!(await hasSeenLocationPrompt())) setShowLocationPrompt(true);
+      if (status !== 'granted') return;
+      fetchLocation();
+      if (!pickedSortRef.current) setSortBy('closest');
     })();
   }, [fetchLocation]));
 
@@ -988,6 +877,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     [parks]
   );
 
+  // Each status's count within the park types showing, for the filters sheet.
+  const statusCounts = useMemo(() => {
+    const shown = parks.filter(p => PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p)));
+    const counts: Record<StatusFilter, number> = { all: shown.length, visited: 0, bucketList: 0, notVisited: 0 };
+    shown.forEach(p => { counts[parkStatus(p.park_code, visits)]++; });
+    return counts;
+  }, [parks, visits, enabledParkTypes]);
+
   const hasFilter = statusFilter !== 'all' || regionFilters.length > 0
     || activityFilters.length > 0 || topicFilters.length > 0;
 
@@ -1044,8 +941,33 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const ListHeader = (
     <View>
+      {/* Explore (v2.1 redesign): the greeting and the top card, then the
+          interests check-in, Picked for you and Collections, above the park
+          list. The designation pages reuse this screen without them. */}
+      {!onlyType && (
+        <>
+          <ExploreTop
+            parks={parks}
+            visits={visits}
+            loaded={firstLoadDone}
+            userLocation={userLocation}
+            onHeaderHeight={exploreRail ? (h => { if (h !== railTop) setRailTop(h); }) : undefined}
+          />
+          <ExploreSections
+            parks={parks}
+            visits={visits}
+            userLocation={userLocation}
+            primary={primary}
+            onVisitsChanged={() => loadDataRef.current()}
+          />
+          {/* With the iPad rail, its sections are in the rail beside the
+              list (below) and only the passport nudge stays here. */}
+          {exploreRail ? <ExploreFillPassport visits={visits} /> : <ExploreMore parks={parks} visits={visits} />}
+        </>
+      )}
+
       {/* Page header */}
-      <View style={styles.header}>
+      <View style={[styles.header, !onlyType && styles.listHeader]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             {onlyType && (
@@ -1053,8 +975,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
               </TouchableOpacity>
             )}
-            <Text style={[styles.title, onlyType && { fontSize: 22 }]} numberOfLines={1}>
-              {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'Explore the Parks'}
+            <Text style={[styles.title, onlyType ? { fontSize: 22 } : styles.sectionTitle]} numberOfLines={1}>
+              {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'All parks'}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -1069,18 +991,15 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
                 { id: 'list', title: 'List', image: 'list.bullet', imageColor: menuInk, state: viewMode === 'list' ? 'on' : 'off' },
               ]}
             >
-              <TouchableOpacity
+              <GlassButton
                 hitSlop={8}
-                activeOpacity={0.7}
-                style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}
-              >
-                <GlassIconBg />
+                style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}>
                 <Ionicons
                   name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}
                   size={22}
                   color={showViewMenu ? primary : C.inkSoft}
                 />
-              </TouchableOpacity>
+              </GlassButton>
             </MenuView>
           </View>
         </View>
@@ -1111,8 +1030,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
             activeOpacity={0.7}
             style={styles.designationSubheaderRow}
           >
-            <Text style={styles.designationSubheader}>By Park Designation</Text>
-            <Ionicons name={designationOpen ? 'chevron-down' : 'chevron-up'} size={18} color={C.inkMute} />
+            <Text style={styles.designationSubheader}>Browse by designation</Text>
+            <Ionicons name={designationOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.inkMute} />
           </TouchableOpacity>
           <Collapsible open={designationOpen}>
             <DesignationCarousel
@@ -1124,31 +1043,36 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       )}
 
       {/* Filters */}
-      <FilterPanel
-        statusFilter={statusFilter} onStatusFilter={setStatusFilter}
+      <FilterBar
+        statusFilter={statusFilter} onStatusFilter={setStatusFilter} statusCounts={statusCounts}
         regionFilters={regionFilters}
         onRegionToggle={r => setRegionFilters(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r])}
         onClearRegions={() => setRegionFilters([])}
         activityFilters={activityFilters}
         onActivityToggle={a => setActivityFilters(prev => prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a])}
-        onClearActivities={() => setActivityFilters([])}
         topicFilters={topicFilters}
         onTopicToggle={t => setTopicFilters(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])}
-        onClearTopics={() => setTopicFilters([])}
         allActivities={allActivities} allTopics={allTopics}
         filtersLoading={filtersLoading}
         hasFilter={hasFilter} onReset={handleReset}
         sortBy={sortBy} onSortChange={handleSortChange}
         enabledParkTypes={enabledParkTypes}
         parkTypeCounts={parkTypeCounts}
-        onShowOnlyParkType={key => setEnabledParkTypes(new Set([key]))}
-        onShowAllParkTypes={() => setEnabledParkTypes(new Set(PARK_TYPES.map(t => t.key)))}
+        onToggleParkType={key => setEnabledParkTypes(prev => {
+          const next = new Set(prev);
+          // At least one type always stays on, as on the map.
+          if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
+          return next;
+        })}
+        onToggleAllParkTypes={() => setEnabledParkTypes(prev => (prev.size === PARK_TYPES.length
+          ? new Set(DEFAULT_PARK_TYPES)
+          : new Set(PARK_TYPES.map(t => t.key))))}
         showParkTypeMenu={!onlyType}
       />
 
       {/* Results count */}
       {(hasFilter || !!query) && !loading && (
-        <Text style={styles.resultsCount}>{filtered.length} RESULT{filtered.length !== 1 ? 'S' : ''}</Text>
+        <Text style={styles.resultsCount}>{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</Text>
       )}
 
       {/* Last thing in the header — sits directly above the park cards,
@@ -1198,15 +1122,12 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     );
   }
 
-  return (
-    <View style={[styles.screen, { paddingTop: topInset }]}>
-      <LocationPermissionModal
-        visible={showLocationPrompt}
-        onAllow={handleAllowLocation}
-        onDismiss={handleDismissLocation}
-      />
+  const list = (
       <FlatList
         ref={flatListRef}
+        style={railSide ? { width: mainColumnW + EXPLORE_RAIL_PAD.left } : undefined}
+        onScroll={e => { scrollYRef.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={32}
         data={rows}
         keyExtractor={item => item.id}
         renderItem={({ item, index }) => {
@@ -1229,14 +1150,51 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         ListHeaderComponent={ListHeader}
         ListEmptyComponent={ListEmpty}
         ListFooterComponent={ListFooter}
-        contentContainerStyle={{ paddingBottom: tabBarSpace + 8 }}
+        // Content scrolls under the status bar and dissolves into the top fade.
+        contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarSpace + 8 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        removeClippedSubviews
+        // NOT removeClippedSubviews (iOS's default is off). With it on, React
+        // Native 0.81's iOS view keeps a second list of the rows it has
+        // detached, and that list can fall out of step with the real rows.
+        // The next row insert then crashes the app: "NSRangeException
+        // -[__NSArrayM insertObject:atIndex:]: index 24 beyond bounds
+        // [0 .. 18]", Sentry REACT-NATIVE-E, Dec 19, 2026. It came moments
+        // after a visit was saved and the visits refetch changed these rows.
+        // React Native fixed crashes in this code after 0.81. windowSize
+        // still caps how many rows exist at once. See also the feed's note.
         windowSize={7}
         maxToRenderPerBatch={8}
       />
+  );
+
+  return (
+    <View style={styles.screen}>
+      {railSide ? (
+        // iPad, wide enough (lib/responsive.ts), as on the web: the list, All
+        // parks included, is the main column, and the rail beside it scrolls
+        // on its own, so a short column never leaves a gap above All parks.
+        <View style={styles.exploreRow}>
+          {/* Drawn EXPLORE_RAIL_PAD.left wider than it shows, so its cards end
+              20pt before the rail's and its sideways rows stop short of it. */}
+          <View style={{ width: mainColumnW, overflow: 'hidden' }}>
+            <ColumnWidthContext.Provider value={mainColumnW + EXPLORE_RAIL_PAD.left}>
+              {list}
+            </ColumnWidthContext.Provider>
+          </View>
+          {/* Starts level with the Sixty-Four card. */}
+          <ScrollView
+            ref={railRef}
+            style={{ width: EXPLORE_RAIL_W }}
+            contentContainerStyle={[styles.exploreRail, { paddingTop: topInset + railTop + 12, paddingBottom: tabBarSpace + 8 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            <ExploreMore parks={parks} visits={visits} rail />
+          </ScrollView>
+        </View>
+      ) : list}
+      <TopFade />
     </View>
   );
 }
@@ -1244,6 +1202,10 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 export default ParksScreen;
 
 // ── Styles ────────────────────────────────────────────────────────────────────
+
+const FILTER_LINE = 19;
+const FILTER_PILL_V = 9;
+const FILTER_PILL_H = FILTER_LINE + FILTER_PILL_V * 2;
 
 const styles = StyleSheet.create({
   screen: {
@@ -1255,6 +1217,11 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 14,
   },
+  // Under Explore's top card: a section header, not the page title.
+  listHeader: { paddingTop: 22, paddingBottom: 10 },
+  exploreRow: { flex: 1, flexDirection: 'row' },
+  exploreRail: { paddingLeft: EXPLORE_RAIL_PAD.left, paddingRight: EXPLORE_RAIL_PAD.right },
+  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
   title: {
     fontSize: 30,
     fontWeight: '900',
@@ -1302,16 +1269,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 100,
+    paddingHorizontal: 14,
+    paddingVertical: FILTER_PILL_V,
+    borderRadius: FILTER_PILL_H / 2,
     backgroundColor: C.surface,
     borderWidth: 0.5,
     borderColor: C.hairline,
   },
-  filterToggleActive: {},
+  filterIconOnly: { paddingHorizontal: 9 },
+  // The text pills' line height, so the icon-only pill is just as tall.
+  filterIcon: { height: FILTER_LINE, width: 19, alignItems: 'center', justifyContent: 'center' },
   filterToggleText: {
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: FILTER_LINE,
     fontWeight: '600',
     color: C.inkSoft,
   },
@@ -1336,81 +1306,40 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   designationSubheader: {
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: '800',
     color: C.ink,
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
   },
   designationList: {
     marginHorizontal: H_PAD,
     marginBottom: 16,
     backgroundColor: C.surface,
-    borderRadius: 14,
+    borderRadius: 18,
     borderCurve: 'continuous',
     borderWidth: 0.5,
     borderColor: C.hairline,
     overflow: 'hidden',
   },
-  designationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderLeftWidth: 3,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+  designationRow: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: 16 },
+  designationIcon: { width: 28, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  designationBody: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 14, paddingRight: 14, minHeight: 50,
   },
   designationRowDivider: {
-    borderBottomWidth: 0.5,
-    borderBottomColor: C.hairlineSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.hairline,
   },
   designationRowLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    flex: 1,
+    fontSize: 16,
     color: C.ink,
-    flexShrink: 1,
   },
   designationRowCount: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 14,
     color: C.inkMute,
-  },
-  filterPanel: {
-    marginTop: 8,
-    backgroundColor: C.surface,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  filterSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  filterSectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: C.inkMute,
-    letterSpacing: 1,
-  },
-  filterSectionSummary: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: C.inkMute,
-  },
-  filterChipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    alignItems: 'center',
-  },
-  filterLoadingText: {
-    fontSize: 13,
-    color: C.inkMute,
+    fontVariant: ['tabular-nums'],
   },
   pill: {
     flexDirection: 'row',
@@ -1471,7 +1400,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: C.inkMute,
-    letterSpacing: 1.2,
   },
 
   // View toggle button — 44pt, the app-wide round icon button size (matches
@@ -1520,14 +1448,6 @@ const styles = StyleSheet.create({
     borderColor: C.hairline,
     overflow: 'hidden',
   },
-  // National-park accent frame — a plain overlay, deliberately no
-  // overflow:hidden/clipped children of its own (see ParkCard/ParkListRow
-  // for why that combination left a seam along the photo's edges).
-  cardAccentBorder: {
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 1.5,
-  },
   cardImg: {
     height: 120,
     position: 'relative',
@@ -1536,12 +1456,11 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.14)',
   },
+  // Sentence case, as everywhere in the v2.1 redesign.
   cardState: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
     color: C.inkMute,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
     marginBottom: 4,
   },
   cardName: {

@@ -1,6 +1,48 @@
 "use client";
 
-import { getParkGlyph, glyphTransform, type CustomStampGlyph } from "@parkquest/types";
+import { stampImagePath } from "@parkquest/types";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useStampVersions } from "@/lib/stampVersions.client";
+
+const toHex = (rgb: string): string | null => {
+  const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(rgb);
+  return m ? "#" + [m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, "0")).join("") : null;
+};
+
+/**
+ * What a full stamp's image needs from the page, read before paint and again
+ * when the site theme flips. `theme`: whether the surface behind `ref` is
+ * light or dark (the first ancestor with a solid background, by luminance),
+ * so a stamp on cream paper keeps its light ink in dark mode and one on a
+ * dark card gets the dark ink. `ink`: an inkColor that isn't a hex color
+ * (currentColor, a CSS variable), resolved to the color it is right now.
+ */
+function useStampSurface(ref: React.RefObject<HTMLElement | null>, enabled: boolean, cssInk: boolean) {
+  const [found, setFound] = useState<{ theme: "light" | "dark"; ink: string | null } | null>(null);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const measure = () => {
+      const box = ref.current;
+      if (!box) return;
+      const ink = cssInk ? toHex(getComputedStyle(box).color) : null;
+      let theme: "light" | "dark" = document.documentElement.classList.contains("dark") ? "dark" : "light";
+      for (let el = box.parentElement; el; el = el.parentElement) {
+        const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el).backgroundColor);
+        if (m && (m[4] === undefined || Number(m[4]) > 0.5)) {
+          const [r, g, b] = [m[1], m[2], m[3]].map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+          theme = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "light" : "dark";
+          break;
+        }
+      }
+      setFound((f) => (f?.theme === theme && f.ink === ink ? f : { theme, ink }));
+    };
+    measure();
+    const mo = new MutationObserver(measure);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, [ref, enabled, cssInk]);
+  return found;
+}
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
 // Ported from apps/mobile/components/ParkStamp.tsx — same seeded ink-worn
@@ -104,7 +146,7 @@ export function stateCode(states: string): string {
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, customGlyph, dark = false,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark, blur = false,
 }: {
   parkCode: string;
   name: string;
@@ -116,14 +158,56 @@ export function ParkStamp({
   idSuffix?: string;
   /** Override the seeded park ink — e.g. gold foil on the dark passport cover. */
   inkColor?: string;
-  /** Admin-uploaded center icon (parks.stamp_glyph) — takes priority over the hand-authored PARK_GLYPHS. */
-  customGlyph?: CustomStampGlyph | null;
-  /** Renders against a dark page — picks the lightened ink variant instead of the paper-tuned default. Ignored when inkColor is set. */
+  /**
+   * Renders against a dark page — picks the lightened ink variant instead of
+   * the paper-tuned default. Ignored when inkColor is set. Left out, a full
+   * stamp reads the background it sits on and the drawn stamp uses the
+   * light ink.
+   */
   dark?: boolean;
+  /** A stamp not earned yet: a soft smudge of its shape, no art to read. */
+  blur?: boolean;
 }) {
-  const c = inkColor ?? stampColor(colorIdx, dark);
+  const versions = useStampVersions();
+  const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
+  const version = versions?.[parkCode];
+  const box = useRef<HTMLDivElement>(null);
+  const hexInk = !!inkColor && /^#[0-9a-f]{3,6}$/i.test(inkColor);
+  const cssInk = !!inkColor && !hexInk;
+  const surface = useStampSurface(box, !!version && (cssInk || (!inkColor && dark === undefined)), cssInk);
+
+  // Full stamp (v2.1 redesign): the park's uploaded stamp image, inked by the
+  // server for the surface it sits on. Until the list of stamps is known,
+  // hold the space empty rather than flash the drawn stamp first.
+  if (versions === null) return <div aria-hidden style={{ width: size, height: size }} />;
+  if (version) {
+    const ink = hexInk ? inkColor : cssInk ? surface?.ink : undefined;
+    const theme = dark !== undefined ? (dark ? "dark" : "light") : surface?.theme;
+    const ready = cssInk ? !!ink : hexInk || !!theme;
+    return (
+      <div ref={box} style={{ transform: `rotate(${rotate})`, width: size, height: size, color: cssInk ? inkColor : undefined }}>
+        {ready && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={stampImagePath(parkCode, version, {
+              ...(ink ? { ink } : { theme: theme ?? "light" }),
+              ...(blur && { blur: true, width: size * 2 }),
+            })}
+            alt=""
+            width={size}
+            height={size}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            style={{ display: "block", width: size, height: size }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  const c = inkColor ?? stampColor(colorIdx, dark ?? false);
   const sc = stateCode(states);
-  const hasCustomGlyph = !!customGlyph?.paths?.length;
   const raw = name.toUpperCase().replace(/NATIONAL PARK/g, "").replace(/\s+/g, " ").trim();
   const shortName = raw.length > 30 ? raw.slice(0, 28) + "…" : raw;
   const nameFontSize = shortName.length > 24 ? 6 : shortName.length > 16 ? 7 : shortName.length > 13 ? 7.5 : shortName.length > 10 ? 8 : 9;
@@ -131,7 +215,6 @@ export function ParkStamp({
   const nameNaturalLen = shortName.length * (nameFontSize * 0.62 + nameLetterSpacing);
   const nameTextLen = Math.min(nameNaturalLen, NAME_ARC_MAX_LEN);
   const nameStartOffset = centerOffset(nameTextLen);
-  const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
   const topId = `top-${parkCode}${idSuffix}`;
   const botId = `bot-${parkCode}${idSuffix}`;
   const bleedId = `bleed-${parkCode}${idSuffix}`;
@@ -143,7 +226,7 @@ export function ParkStamp({
   const ghostRotate = (seededRand(parkCode, 902) - 0.5) * 6;
 
   return (
-    <div style={{ transform: `rotate(${rotate})`, width: size, height: size }}>
+    <div style={{ transform: `rotate(${rotate})`, width: size, height: size, filter: blur ? `blur(${size * 0.04}px)` : undefined }}>
       <svg width={size} height={size} viewBox="0 0 100 100">
         <defs>
           <path id={topId} d="M 17 55 A 33 33 0 0 1 83 55" />
@@ -202,15 +285,9 @@ export function ParkStamp({
           <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeWidth="1.4" opacity={0.6 + seededRand(parkCode, 800 + i) * 0.35} />
         ))}
 
-        {/* Horizontal band dividers — skipped when a custom glyph fills the
-            center, since an uploaded icon isn't drawn with a matching white
-            gap and the lines would cut across it */}
-        {!hasCustomGlyph && (
-          <>
-            <line x1="17" y1="34" x2="83" y2="34" stroke={c} strokeWidth="0.9" opacity="0.8" />
-            <line x1="17" y1="66" x2="83" y2="66" stroke={c} strokeWidth="0.9" opacity="0.8" />
-          </>
-        )}
+        {/* Horizontal band dividers — create 3-section stamp layout */}
+        <line x1="17" y1="34" x2="83" y2="34" stroke={c} strokeWidth="0.9" opacity="0.8" />
+        <line x1="17" y1="66" x2="83" y2="66" stroke={c} strokeWidth="0.9" opacity="0.8" />
 
         {/* Park name on top arc — startOffset/textLength forced so a long
             name compresses to fit the arc instead of overflowing */}
@@ -237,46 +314,15 @@ export function ParkStamp({
           </textPath>
         </text>
 
-        {/* Center scene */}
-        {(() => {
-          if (hasCustomGlyph && customGlyph) {
-            return (
-              <g transform={glyphTransform(customGlyph.viewBox)}>
-                {customGlyph.paths.map((shape, i) => (
-                  <path
-                    key={i}
-                    d={shape.d}
-                    fill={shape.fill === "white" ? "white" : c}
-                    opacity={shape.opacity ?? 1}
-                  />
-                ))}
-              </g>
-            );
-          }
-          const glyph = getParkGlyph(parkCode);
-          if (glyph) {
-            return glyph.map((shape, i) => (
-              <path
-                key={i}
-                d={shape.d}
-                fill={shape.fill === "white" ? "white" : c}
-                opacity={shape.opacity ?? 1}
-              />
-            ));
-          }
-          return (
-            <>
-              <path d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
-              <path d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
-              <path d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
-              <path d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
-              <path d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
-              <path d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
-              <path d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
-              <circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
-            </>
-          );
-        })()}
+        {/* Center scene, the same for every park without a full stamp */}
+        <path d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
+        <path d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
+        <path d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
+        <path d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
+        <path d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
+        <path d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
+        <path d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
+        <circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
       </svg>
     </div>
   );

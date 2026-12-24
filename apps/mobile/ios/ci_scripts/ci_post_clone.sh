@@ -44,13 +44,70 @@ if [ -z "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" ]; then
   echo "error: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not set in the Xcode Cloud workflow environment" >&2
   exit 1
 fi
+case "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" in
+  pk_live_*) ;;
+  *)
+    echo "error: EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY must be the live Clerk key (pk_live_...)" >&2
+    exit 1
+    ;;
+esac
+
+# app/_layout.tsx skips Sentry.init when the DSN is blank, so a missing
+# variable ships a build that reports no crashes or sessions at all (2.0.5
+# never appeared in Sentry). Fail the build instead, same as the Clerk key.
+if [ -z "$EXPO_PUBLIC_SENTRY_DSN" ]; then
+  echo "error: EXPO_PUBLIC_SENTRY_DSN is not set in the Xcode Cloud workflow environment" >&2
+  exit 1
+fi
+case "$EXPO_PUBLIC_SENTRY_DSN" in
+  https://*) ;;
+  *)
+    echo "error: EXPO_PUBLIC_SENTRY_DSN must be a Sentry DSN (https://...)" >&2
+    exit 1
+    ;;
+esac
+
+# The debug-symbol and source-map uploads run with SENTRY_ALLOW_FAILURE, so a
+# bad setting only shows up as "organization not found" deep in the archive
+# log, and the build log never shows env values. Print what the build sees,
+# never the token itself: an organization token's middle part is a base64
+# JSON payload naming its organization, so print that name.
+SENTRY_TOKEN_KIND=missing
+case "${SENTRY_AUTH_TOKEN:-}" in
+  "") ;;
+  sntrys_*)
+    SENTRY_TOKEN_PAYLOAD=$(printf '%s' "$SENTRY_AUTH_TOKEN" | cut -d_ -f2)
+    while [ $(( ${#SENTRY_TOKEN_PAYLOAD} % 4 )) -ne 0 ]; do SENTRY_TOKEN_PAYLOAD="$SENTRY_TOKEN_PAYLOAD="; done
+    SENTRY_TOKEN_ORG=$(printf '%s' "$SENTRY_TOKEN_PAYLOAD" | base64 -D 2>/dev/null | sed -n 's/.*"org": *"\([^"]*\)".*/\1/p')
+    SENTRY_TOKEN_KIND="organization token for '${SENTRY_TOKEN_ORG:-unreadable}'"
+    unset SENTRY_TOKEN_PAYLOAD SENTRY_TOKEN_ORG
+    ;;
+  sntryu_*) SENTRY_TOKEN_KIND="personal token" ;;
+  *) SENTRY_TOKEN_KIND="older-style token" ;;
+esac
+echo "==> Sentry uploads: SENTRY_ORG='${SENTRY_ORG:-}' SENTRY_PROJECT='${SENTRY_PROJECT:-}' token: $SENTRY_TOKEN_KIND"
+unset SENTRY_TOKEN_KIND
+
+# Builds use the production API. The v2.1 redesign's TestFlight workflow sets
+# EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
+# branch may use it, so the variable can't end up in another workflow's builds.
+PRODUCTION_API_URL=https://www.parkquest.me
+V2_1_PREVIEW_API_URL=https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app
+API_URL="${EXPO_PUBLIC_API_URL:-$PRODUCTION_API_URL}"
+if [ "$API_URL" != "$PRODUCTION_API_URL" ]; then
+  if [ "$API_URL" != "$V2_1_PREVIEW_API_URL" ] || [ "$CI_BRANCH" != "redesign-v3" ]; then
+    echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL, or $V2_1_PREVIEW_API_URL in builds of the redesign-v3 branch" >&2
+    exit 1
+  fi
+fi
+echo "==> API: $API_URL (branch: ${CI_BRANCH:-none})"
 
 echo "==> writing .env.local"
 cat > "$CI_PRIMARY_REPOSITORY_PATH/apps/mobile/.env.local" <<EOF
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=${EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY}
-EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL:-https://www.parkquest.me}
+EXPO_PUBLIC_API_URL=${API_URL}
 EXPO_PUBLIC_PROJECT_ID=${EXPO_PUBLIC_PROJECT_ID:-2689b440-3af8-4807-9f93-e606c68556bb}
-EXPO_PUBLIC_SENTRY_DSN=${EXPO_PUBLIC_SENTRY_DSN:-}
+EXPO_PUBLIC_SENTRY_DSN=${EXPO_PUBLIC_SENTRY_DSN}
 EOF
 
 CMAKE_VERSION=3.31.5

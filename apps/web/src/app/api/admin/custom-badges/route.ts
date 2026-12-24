@@ -48,11 +48,14 @@ export async function POST(request: Request) {
       badge_id: badgeId,
       name: parsed.name,
       description: parsed.description,
-      emoji: parsed.emoji,
+      // Older clients still show the emoji; a badge made with only an icon gets a plain medal.
+      emoji: parsed.emoji ?? '🏅',
+      ...parsed.design,
       tier: parsed.tier,
       colors: parsed.colors,
       conditions: parsed.conditions,
       enabled: parsed.enabled,
+      ...(parsed.release_at !== undefined ? { release_at: parsed.release_at } : {}),
     })
     .returning();
 

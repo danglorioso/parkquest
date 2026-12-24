@@ -1,4 +1,5 @@
-import { after, NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
 import { auth } from '@clerk/nextjs/server';
@@ -6,6 +7,7 @@ import { eq, and, desc, inArray, or, sql } from 'drizzle-orm';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
+import { notifyTaggedCompanions } from '@/lib/visitTags';
 
 async function notifyFriendsOfVisit(userId: string, visitId: number, park_code: string) {
   const friends = await db
@@ -49,10 +51,13 @@ export async function GET() {
         latitude: parks.latitude,
         longitude: parks.longitude,
         stamp_glyph: parks.stamp_glyph,
+        // The v2.1 redesign's Stamps tab shows National Parks only.
+        is_national_park: parks.is_national_park,
         visited_date: visits.visited_date,
         end_date: visits.end_date,
         visited_date_exact: visits.visited_date_exact,
         end_date_exact: visits.end_date_exact,
+        visited_date_precision: visitDatePrecision,
         is_bucket_list: visits.is_bucket_list,
         rating: visits.rating,
         crowd: visits.crowd,
@@ -98,7 +103,7 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const {
-      park_code, is_bucket_list, visited_date, end_date, visited_date_exact, end_date_exact,
+      park_code, is_bucket_list, visited_date, end_date, visited_date_exact, end_date_exact, visited_date_precision,
       rating, crowd, difficulty, weather_conditions, activities,
       companions, would_return, highlight, title, notes, photos, cover_photo, visibility,
       distance_meters, duration_seconds, elevation_gain_meters,
@@ -112,7 +117,9 @@ export async function POST(request: Request) {
     const isBucketList = is_bucket_list === true;
     const visitDate = visited_date ? new Date(visited_date) : (isBucketList ? null : new Date());
     const endDate = end_date ? new Date(end_date) : null;
-    const visitDateExact = visited_date_exact !== false;
+    // 'year' = only the year is known (Add past trips): never an exact day.
+    const visitDatePrecisionValue = parseDatePrecision(visited_date_precision);
+    const visitDateExact = visitDatePrecisionValue ? false : visited_date_exact !== false;
     const endDateExact = end_date_exact !== false;
     const visitVisibility = visibility || 'private';
 
@@ -130,7 +137,7 @@ export async function POST(request: Request) {
           .set({
             is_bucket_list: true,
             visited_date: null as unknown as Date, end_date: null as unknown as Date,
-            visited_date_exact: true, end_date_exact: true,
+            visited_date_exact: true, end_date_exact: true, visited_date_precision: null,
           })
           .where(eq(visits.id, existing.id))
           .returning();
@@ -145,6 +152,7 @@ export async function POST(request: Request) {
             end_date: endDate as Date,
             visited_date_exact: visitDateExact,
             end_date_exact: endDateExact,
+            visited_date_precision: visitDatePrecisionValue,
             rating: rating !== undefined ? rating : existing.rating,
             crowd: crowd !== undefined ? crowd : existing.crowd,
             difficulty: difficulty !== undefined ? difficulty : existing.difficulty,
@@ -172,6 +180,9 @@ export async function POST(request: Request) {
         if (wasConverted && visitVisibility !== 'private') {
           notifyFriendsOfVisit(userId, existing.id, park_code).catch(() => {});
         }
+        // A bucket-list stamp had nobody tagged, and nobody could see it.
+        const before = existing.is_bucket_list ? null : { companions: existing.companions, visibility: existing.visibility };
+        after(() => notifyTaggedCompanions(updated[0], before).catch(err => console.error('[visit tags]', err)));
         return NextResponse.json({
           message: wasConverted ? 'Park marked as visited' : 'Visit updated',
           visit: updated[0],
@@ -189,6 +200,7 @@ export async function POST(request: Request) {
         end_date: endDate as Date | null,
         visited_date_exact: visitDateExact,
         end_date_exact: endDateExact,
+        visited_date_precision: visitDatePrecisionValue,
         is_bucket_list: isBucketList,
         rating: rating || null,
         crowd: crowd || null,
@@ -215,6 +227,7 @@ export async function POST(request: Request) {
     if (!isBucketList && visitVisibility !== 'private') {
       notifyFriendsOfVisit(userId, newVisit[0].id, park_code).catch(() => {});
     }
+    after(() => notifyTaggedCompanions(newVisit[0]).catch(err => console.error('[visit tags]', err)));
 
     return NextResponse.json({
       message: isBucketList ? 'Park added to bucket list' : 'Park marked as visited',

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, memo } from 'react';
+import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, FlatList, TextInput,
   Modal, Dimensions, Alert, ActivityIndicator, Share,
@@ -7,29 +7,35 @@ import {
 } from 'react-native';
 import { MenuView } from '@react-native-menu/menu';
 import { openImageLightbox } from '@/lib/imageLightbox';
+import { useDistanceUnit } from '@/lib/distance';
 import { PinchZoomPhoto } from '@/components/PinchZoomPhoto';
 import { Avatar } from '@/components/Avatar';
-import { AdminStar } from '@/components/AdminStar';
+import { AdminStar, TeamStar } from '@/components/AdminStar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { BADGE_MAP, badgeColors, ensureBadgeDefs } from '@/lib/badges';
-import { VisitStatsStrip, VisitFacts, hasVisitDetails } from '@/components/VisitStats';
+import { BADGE_MAP, ensureBadgeDefs } from '@/lib/badges';
+import {
+  VisitStatsStrip, VisitFacts, VisitChips, VisitMeters, VisitHike,
+  hasVisitDetails, hasVisitChips, hasVisitMeters, hasVisitHike,
+} from '@/components/VisitStats';
 import { blockUser, sendFriendRequest } from '@/lib/api';
 import { emitUserBlocked } from '@/lib/blocking';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { relTime } from '@/lib/dates';
-import { parkColor, parkGradientIndex } from '@/lib/parkColors';
+import { fmtDate, relTime } from '@/lib/dates';
+import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
-import { fullStateName } from '@/lib/stateNames';
-import { ParkStamp } from '@/components/ParkStamp';
-import { BadgePatch } from '@/components/BadgeDetailModal';
+import { statesLabel } from '@/lib/stateNames';
+import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { BadgePatch } from '@/components/BadgePatch';
+import { PostActionIcon } from '@/components/PostActionIcon';
 import { showToast } from '@/lib/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { postUrl, type ReportTargetType, type ReportReason, type CustomStampGlyph } from '@parkquest/types';
+import { postUrl, routeDrawing, routeStats, type ReportTargetType, type ReportReason, type DatePrecision } from '@parkquest/types';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -46,7 +52,6 @@ export interface FeedPost {
   park_name: string | null;
   park_image_url: string | null;
   park_states?: string | null;
-  park_stamp_glyph?: CustomStampGlyph | null;
   is_national_park?: boolean | null;
   // Viewer's own relationship to this post's park — not the author's.
   viewer_visited?: boolean | null;
@@ -63,6 +68,7 @@ export interface FeedPost {
   visibility?: string | null;
   // visit metadata
   visit_date: string | null;
+  visit_date_precision?: DatePrecision;
   visit_rating: number | null;
   visit_activities: string[] | null;
   visit_weather: string[] | null;
@@ -109,6 +115,13 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // items already render in, so the leading SF Symbol matches instead of
 // staying the same ink tone as the non-destructive rows.
 const MENU_DESTRUCTIVE = '#FF3B30';
+// Older than this when posted, a visit post shows its trip date (tripLine).
+const THROWBACK_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The action row's icons: the heart about 21.5pt wide, the comment and share
+// about 20.7pt tall, like Instagram's (Ionicons sizes 26 and 23).
+const HEART_SCALE = 26 / 512;
+const BUBBLE_SCALE = 23 / 512;
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -208,8 +221,11 @@ function LikersSheet({
                   >
                     <Avatar url={l.avatar_url} name={lname} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.likerName}>{lname}</Text>
-                      {l.username ? <Text style={styles.likerSub}>@{l.username}</Text> : null}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Text style={[styles.likerName, { flexShrink: 1 }]} numberOfLines={1}>{lname}</Text>
+                        <TeamStar id={l.user_id} username={l.username} size={13} />
+                      </View>
+                      {l.username ? <Text style={styles.likerSub} numberOfLines={1}>@{l.username}</Text> : null}
                     </View>
                     <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
                   </TouchableOpacity>
@@ -351,27 +367,29 @@ export function ReportSheet({
 
 // ── PhotoCarousel ─────────────────────────────────────────────────────────────
 
-const SCREEN_W = Dimensions.get('window').width;
 const SCREEN_H = Dimensions.get('window').height;
-// Fallback only, used for the first frame before onLayout reports the real
-// width — the actual paging math below always uses the measured width, since
-// this card-minus-margins guess drifts from the true value (border width,
-// different padding in different screens the carousel is embedded in) just
-// enough to leave a sliver of the next/prev photo visible after a swipe.
-const CARD_W_FALLBACK = SCREEN_W - 32;
 
 const CAROUSEL_CHROME_FADE_DELAY = 1200;
 
-function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: string | null }) {
+function PhotoCarousel({ photos, parkCode, route }: {
+  photos: string[]; parkCode: string | null;
+  /** A GPX hike's route, drawn as the last slide (see RouteSlide). */
+  route?: ((size: number) => ReactNode) | null;
+}) {
   const [activeIdx, setActiveIdx] = useState(0);
   // Measured from the carousel's own layout rather than assumed from screen
   // width — square, so this doubles as both the paging width and photo height.
-  const [boxW, setBoxW] = useState(CARD_W_FALLBACK);
+  // The box is square from its first frame (aspectRatio below), and the slides
+  // wait for this: a guessed first width (the screen minus 32) was wider than
+  // the card's inset, so every photo post drew too tall and then shrank as it
+  // loaded (Dan, Dec 22), and on iPad's two columns by nearly half.
+  const [boxW, setBoxW] = useState<number | null>(null);
+  const w = boxW ?? 0;
   // Disables the pager mid-pinch so a two-finger zoom can't also drag the
   // carousel to the next photo underneath it.
   const [zooming, setZooming] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const n = photos.length;
+  const n = photos.length + (route ? 1 : 0);
   const fallbackColor = parkColor(parkCode ?? 'xx');
 
   // Arrows + counter fade out after a few seconds of no interaction, and
@@ -396,12 +414,16 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
 
   const goTo = (k: number) => {
     const next = Math.max(0, Math.min(n - 1, k));
-    scrollRef.current?.scrollTo({ x: next * boxW, animated: true });
+    scrollRef.current?.scrollTo({ x: next * w, animated: true });
     setActiveIdx(next);
   };
 
   return (
-    <View onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
+    <View
+      style={{ aspectRatio: 1, backgroundColor: fallbackColor }}
+      onLayout={e => setBoxW(e.nativeEvent.layout.width)}
+    >
+      {boxW != null && (<>
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -411,20 +433,20 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
         onScrollBeginDrag={showChromeBriefly}
         onScroll={e => {
           const x = e.nativeEvent.contentOffset.x;
-          const next = Math.max(0, Math.min(n - 1, Math.round(x / boxW)));
+          const next = Math.max(0, Math.min(n - 1, Math.round(x / w)));
           setActiveIdx(prev => (prev === next ? prev : next));
         }}
         scrollEventThrottle={16}
         onMomentumScrollEnd={e => {
           const x = e.nativeEvent.contentOffset.x;
-          setActiveIdx(Math.round(x / boxW));
+          setActiveIdx(Math.round(x / w));
         }}
       >
         {photos.map((src, k) => (
           <PinchZoomPhoto
             key={k}
             uri={src || null}
-            size={boxW}
+            size={w}
             fallbackColor={fallbackColor}
             onPress={() => openImageLightbox({
               images: photos.filter(Boolean).map(url => ({ url })),
@@ -432,12 +454,13 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
               loop: false,
               onClose: finalIndex => {
                 setActiveIdx(finalIndex);
-                scrollRef.current?.scrollTo({ x: finalIndex * boxW, animated: false });
+                scrollRef.current?.scrollTo({ x: finalIndex * w, animated: false });
               },
             })}
             onZoomChange={setZooming}
           />
         ))}
+        {route && <View style={{ width: w, height: w }}>{route(w)}</View>}
       </ScrollView>
 
       {/* Counter badge — fades after a few seconds of inactivity */}
@@ -482,7 +505,7 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
       {/* Dot strip */}
       {n > 1 && (
         <View style={styles.carouselDots}>
-          {photos.map((_, k) => (
+          {Array.from({ length: n }, (_, k) => (
             <View
               key={k}
               style={[
@@ -493,7 +516,50 @@ function PhotoCarousel({ photos, parkCode }: { photos: string[]; parkCode: strin
           ))}
         </View>
       )}
+      </>)}
+    </View>
+  );
+}
 
+// ── RouteSlide ────────────────────────────────────────────────────────────────
+// A GPX hike as a slide after the photos, or on its own: the route's shape
+// on the park's color, with its distance, time, and elevation gain under it
+// (Dan, Dec 18). The web draws the same (packages/types/src/route.ts).
+
+const ROUTE_STATS_H = 96;
+const ROUTE_INK = '#FFFBF1';
+
+function RouteSlide({ post, size }: { post: FeedPost; size: number }) {
+  const drawing = routeDrawing(post.visit_route_polyline, size, size - ROUTE_STATS_H, 32);
+  const unit = useDistanceUnit();
+  const stats = routeStats({
+    distanceMeters: post.visit_distance_meters,
+    durationSeconds: post.visit_duration_seconds,
+    elevationGainMeters: post.visit_elevation_gain_meters,
+  }, unit);
+  const bg = parkColor(post.park_code ?? 'xx');
+  return (
+    <View
+      style={{ width: size, height: size, backgroundColor: bg }}
+      accessible
+      accessibilityLabel={`Route. ${stats.map(st => `${st.label} ${st.value}`).join(', ')}`}
+    >
+      {drawing && (
+        <Svg width={size} height={size - ROUTE_STATS_H}>
+          <Path d={drawing.d} stroke={ROUTE_INK} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Start filled, finish a ring. */}
+          <Circle cx={drawing.end.x} cy={drawing.end.y} r={6} fill={bg} stroke={ROUTE_INK} strokeWidth={3} />
+          <Circle cx={drawing.start.x} cy={drawing.start.y} r={6} fill={ROUTE_INK} />
+        </Svg>
+      )}
+      <View style={styles.routeStats}>
+        {stats.map(st => (
+          <View key={st.label}>
+            <Text style={styles.routeStatValue}>{st.value}</Text>
+            <Text style={styles.routeStatLabel}>{st.label}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -531,21 +597,17 @@ function BadgePostBody({ badgeId }: { badgeId: string }) {
   }
 
   // The same embroidered patch the passport and badge pages draw, at post
-  // size — the badge's own artwork carries the tier color, so the row
-  // around it stays plain: name, then "Gold · what it's for" in one muted
-  // line. (Was a tinted, glowing box with a tracked "GOLD BADGE" label.)
+  // size, so the row around it stays plain: the name, then what it's for in
+  // one muted line. No tier name: the v2.1 redesign never shows one.
   const tier = badge?.tier ?? 'bronze';
   return (
     <View style={styles.badgeRow}>
-      <BadgePatch emoji={badge?.emoji ?? '🏅'} tier={tier} colors={badge?.colors} size={56} earned />
+      <BadgePatch emoji={badge?.emoji ?? '🏅'} tier={tier} design={badge} size={56} earned />
       <View style={styles.badgeText}>
         <Text style={styles.badgeName} numberOfLines={2}>{badge?.name ?? badgeId}</Text>
-        <Text style={styles.badgeMeta} numberOfLines={3}>
-          <Text style={{ color: badgeColors(badge).fill, fontWeight: '700' }}>
-            {tier.charAt(0).toUpperCase() + tier.slice(1)}
-          </Text>
-          {badge?.description ? `  ·  ${badge.description}` : ''}
-        </Text>
+        {badge?.description ? (
+          <Text style={styles.badgeMeta} numberOfLines={3}>{badge.description}</Text>
+        ) : null}
       </View>
     </View>
   );
@@ -595,7 +657,7 @@ function ParkHeroBanner({ post, onPress }: { post: FeedPost; onPress?: () => voi
           </Text>
           {post.park_states ? (
             <Text style={styles.parkHeroStates} numberOfLines={1}>
-              {fullStateName(post.park_states)}
+              {statesLabel(post.park_states, 32)}
             </Text>
           ) : null}
         </View>
@@ -610,13 +672,15 @@ const COMMENT_LIMIT = 500;
 const COMMENT_PREVIEW_CHARS = 200;
 
 function CommentsSheet({
-  postId, myUserId, myAvatarUrl, myName, initialRows, onCountChange, onClose,
+  postId, myUserId, myAvatarUrl, myName, initialRows, focusInput = false, onCountChange, onClose,
 }: {
   postId: number;
   myUserId?: string | null;
   myAvatarUrl?: string | null;
   myName?: string | null;
   initialRows?: CommentRow[] | null;
+  /** Opened from the card's "Add a comment…" row: start in the input. */
+  focusInput?: boolean;
   onCountChange: (delta: number) => void;
   onClose: () => void;
 }) {
@@ -880,9 +944,10 @@ function CommentsSheet({
 
             <View style={{ height: 0.5, backgroundColor: C.hairline }} />
             <View style={styles.commentInput}>
-              <Avatar url={myAvatarUrl} name={myName} size={28} />
+              <Avatar url={myAvatarUrl} name={myName} size={34} />
               <View style={styles.commentInputInner}>
                 <TextInput
+                  autoFocus={focusInput}
                   value={draft}
                   onChangeText={v => setDraft(v.slice(0, COMMENT_LIMIT))}
                   onSubmitEditing={submit}
@@ -931,6 +996,11 @@ const VIS_ICONS: Record<string, React.ComponentProps<typeof Ionicons>['name']> =
   private: 'lock-closed-outline',
 };
 const VIS_ORDER = ['public', 'friends', 'private'] as const;
+// Said after the icon in the header; public posts show just the globe.
+const VIS_LABELS: Record<string, string> = { friends: 'Friends', private: 'Only you' };
+const VIS_TITLES: Record<(typeof VIS_ORDER)[number], string> = {
+  public: 'Public', friends: 'Friends', private: 'Only you',
+};
 
 // ── PostCard ──────────────────────────────────────────────────────────────────
 
@@ -974,6 +1044,7 @@ function PostCardImpl({
   const [liked, setLiked] = useState(post.liked_by_me);
   const [likeCount, setLikeCount] = useState(post.like_count);
   const [showComments, setShowComments] = useState(false);
+  const [commentFocus, setCommentFocus] = useState(false);
   const [showLikers, setShowLikers] = useState(false);
   const [commentDelta, setCommentDelta] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
@@ -983,7 +1054,8 @@ function PostCardImpl({
   // Full comment list, preloaded as the card scrolls into view so the sheet
   // opens instantly instead of showing a spinner.
   const [allComments, setAllComments] = useState<CommentRow[] | null>(null);
-  const previewComments = allComments?.slice(-2) ?? [];
+  // The newest comment shows under the actions; "View all N comments" opens the rest.
+  const previewComments = allComments?.slice(-1) ?? [];
 
   // Deferred past the screen's own push-transition (InteractionManager waits
   // for it to finish) — opening this Modal, with its native MenuView/context
@@ -1175,12 +1247,32 @@ function PostCardImpl({
     setEditingCaption(false);
   };
 
+  // From the ··· menu. Visit posts take the visit's visibility, so the
+  // change goes to the visit; other posts carry their own. Made public
+  // later, a post joins others' feeds at its original date, with no
+  // notifications (neither PATCH sends any).
+  const handleChangeVisibility = async (v: (typeof VIS_ORDER)[number]) => {
+    if (v === visibility) return;
+    const res = await apiReq(
+      post.visit_id != null ? `/api/visits/${post.visit_id}` : `/api/posts/${post.id}`,
+      freshToken,
+      { method: 'PATCH', body: JSON.stringify({ visibility: v }) },
+    ).catch(() => null);
+    if (res === null) {
+      Alert.alert('Error', 'Could not change who can see this post. Please try again.');
+      return;
+    }
+    setVisibility(v);
+    setVisDraft(v);
+  };
+
   const isFirstVisit = !isBadge && !!post.visit_id && Number(post.visit_ordinal) === 1;
   // First-visit callout is reserved for the classic 64 National Parks;
   // every other designation gets none.
   const isNationalParkFirstVisit = isFirstVisit && !!post.is_national_park;
 
   const showPark = !isBadge && !!post.park_name;
+  const showWatermark = !isBadge && !!post.park_code;
   const goPark = () => {
     if (!post.park_code) return;
     const seed = post.park_name
@@ -1197,35 +1289,126 @@ function PostCardImpl({
       router.push(`/park/${post.park_code}` as never);
     }
   };
-  // Already-visited parks can't be bucket-listed — POST /api/visits would
-  // wipe the dated visit's visited_date.
-  const canBookmark = !isBadge && !!post.park_code && !isOwnPost && !post.viewer_visited;
+  // The bucket-list action at the end of the actions row: "+ Bucket list",
+  // "On your list", or "✓ You've been" for a park you've visited (it can't be
+  // bucket-listed: POST /api/visits would wipe the dated visit's
+  // visited_date). Nothing on your own posts or badge posts.
+  // A past trip posted later (written up from a stamp, or logged late) says
+  // when it was, since the feed sorts by when it was posted.
+  const tripLine = post.visit_date
+    && new Date(post.created_at).getTime() - new Date(post.visit_date).getTime() > THROWBACK_MS
+    ? `Visited ${fmtDate(post.visit_date, post.visit_date_precision ?? 'day')}`
+    : null;
+  const bucketState: 'been' | 'bucket' | null =
+    isBadge || !post.park_code || isOwnPost ? null : post.viewer_visited ? 'been' : 'bucket';
 
-  // Layout, top to bottom: who (header: name, then where · when), the
-  // story (title, caption, highlight), the picture, the facts (stat strip,
-  // details line), then likes/comments. One left edge throughout, no
+  // The story: a headline (the visit's title), the caption as a
+  // paragraph, the highlight set off as a pull quote. No "Highlight:" /
+  // "Notes:" labels; the hierarchy does that work.
+  const hasStory = !!(post.visit_title || editingCaption || currentCaption || (!isBadge && post.visit_highlight));
+  const story = hasStory ? (
+    <View style={styles.storyInner}>
+      {post.visit_title ? <Text style={styles.title}>{post.visit_title}</Text> : null}
+      {editingCaption ? (
+        <View>
+          <TextInput
+            value={captionDraft}
+            onChangeText={setCaptionDraft}
+            multiline
+            placeholder="Add a caption…"
+            placeholderTextColor={C.inkMute}
+            style={styles.captionInput}
+          />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            <TouchableOpacity
+              onPress={handleSaveCaption}
+              style={[styles.captionBtn, { backgroundColor: C.primary }]}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>Save</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setEditingCaption(false)}
+              style={[styles.captionBtn, { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline }]}
+            >
+              <Text style={{ fontSize: 13, color: C.ink }}>Cancel</Text>
+            </TouchableOpacity>
+            <View style={styles.visPicker}>
+              {VIS_ORDER.map(v => {
+                const active = visDraft === v;
+                return (
+                  <TouchableOpacity
+                    key={v}
+                    onPress={() => setVisDraft(v)}
+                    hitSlop={4}
+                    style={[styles.visPickerBtn, active && [styles.visPickerBtnActive, { borderColor: C.primary + '40' }]]}
+                  >
+                    <Ionicons name={VIS_ICONS[v]} size={13} color={active ? C.primary : C.inkMute} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      ) : currentCaption ? (
+        <Text style={styles.caption}>{currentCaption}</Text>
+      ) : null}
+      {!isBadge && post.visit_highlight ? (
+        <View style={[styles.highlight, { borderLeftColor: C.primary + '66' }]}>
+          <Text style={styles.highlightText}>{post.visit_highlight}</Text>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+
+  // Visit posts, under the picture: the Visited date and ★ rating with a
+  // hairline under them, then the story, the details line and notes, the
+  // weather and activity chips, the crowd and trail meters, the hike card.
+  // Only what was logged shows (v2.1.1 §2.1.1.1).
+  const hasStrip = !isBadge && (!!post.visit_date || !!post.visit_rating);
+  const hasFacts = !isBadge && (hasVisitDetails(post, { chips: true }) || !!post.visit_notes);
+  const hasChips = !isBadge && hasVisitChips(post);
+  const hasMeters = !isBadge && hasVisitMeters(post);
+  // A hike with a route shows as a slide in the photos instead (RouteSlide);
+  // one without keeps its stats card in the body.
+  const hasRoute = !isBadge && hasVisitHike(post) && !!routeDrawing(post.visit_route_polyline, 100, 100, 0);
+  const hasHike = !isBadge && hasVisitHike(post) && !hasRoute;
+  const hasBody = !isBadge && (hasStory || hasFacts || hasChips || hasMeters || hasHike);
+  const hasPicture = !isBadge && (hasPhotos || !!post.visit_id);
+  // Nobody else sees a private post, so there's nothing to like, comment
+  // on or share (v2.1.1 §2.1.1.5).
+  const isPrivate = visibility === 'private';
+
+  // Layout, top to bottom: who (header: name, then @handle · when ·
+  // visibility), where (the park), the picture, then for visits the date
+  // and rating, the story, chips and meters, then likes/comments. One left edge throughout, no
   // banner strips or colored card borders — the park in the header line
   // and the badge artwork itself are what tell the post types apart.
   return (
     <View style={styles.card}>
-      {/* First visit — the park's passport stamp, big, faded and tilted,
-          bleeding off the card's top-right corner behind everything else
-          (first child = bottom of the stack; the card clips it), as if the
-          post itself had been stamped. No label: the impression is the
-          callout. `dark` picks the lightened inks so it still shows on
-          the dark card. */}
-      {isNationalParkFirstVisit && (
-        <View style={[styles.firstVisitStamp, { opacity: isDark ? 0.2 : 0.14 }]} pointerEvents="none">
+      {/* The park's stamp, big and faint, tilted and cropped by the card's
+          top-right corner, behind everything else (first child = bottom of
+          the stack). One ink, so it reads as an impression, not a sticker. */}
+      {showWatermark && (
+        <View style={[styles.watermark, { opacity: isDark ? 0.18 : 0.12 }]} pointerEvents="none">
           <ParkStamp
             parkCode={post.park_code ?? ''}
             name={post.park_name ?? ''}
             states={post.park_states ?? ''}
-            colorIdx={parkGradientIndex(post.park_code ?? 'xx')}
-            size={150}
-            dark={isDark}
-            customGlyph={post.park_stamp_glyph}
-            idSuffix={`-fv-${post.id}`}
+            colorIdx={stampSeed(post.park_code ?? 'xx')}
+            size={160}
+            rotated={false}
+            inkColor={isDark ? '#F2EBDB' : '#1F3D2E'}
+            idSuffix={`-wm-${post.id}`}
           />
+        </View>
+      )}
+
+      {/* First visit to one of the National Parks: a solid band across the
+          top. Opaque, so the watermark tucks under it cleanly. */}
+      {isNationalParkFirstVisit && (
+        <View style={[styles.firstBand, { backgroundColor: isDark ? '#2E231B' : '#F8E9DA' }]}>
+          <Ionicons name="star" size={12} color={isDark ? '#D9733F' : '#C56B3D'} />
+          <Text style={[styles.firstBandText, { color: isDark ? '#D9733F' : '#C56B3D' }]}>First visit</Text>
         </View>
       )}
 
@@ -1284,6 +1467,11 @@ function PostCardImpl({
                   setVisDraft(visibility ?? 'public');
                   setEditingCaption(true);
                   break;
+                case 'vis-public':
+                case 'vis-friends':
+                case 'vis-private':
+                  handleChangeVisibility(nativeEvent.event.slice(4) as (typeof VIS_ORDER)[number]);
+                  break;
                 case 'delete':
                   handleDelete();
                   break;
@@ -1292,9 +1480,6 @@ function PostCardImpl({
                   break;
                 case 'block':
                   handleBlock();
-                  break;
-                case 'bucket':
-                  handleToggleBucketList();
                   break;
                 case 'add-friend':
                   handleAddFriend();
@@ -1306,22 +1491,26 @@ function PostCardImpl({
               // A separate, NEW visit to this park — distinct from editing
               // the one above. Own posts can be about a park you'd happily
               // log again (e.g. a badge post, or a return trip).
-              ...(post.park_code ? [{ id: 'log-visit', title: 'Log a visit', image: 'calendar.badge.plus', imageColor: menuInk }] : []),
+              ...(post.park_code ? [{ id: 'log-visit', title: 'Log a visit here', image: 'calendar.badge.plus', imageColor: menuInk }] : []),
               { id: 'edit-caption', title: 'Edit caption', image: 'text.bubble', imageColor: menuInk },
+              {
+                id: 'visibility',
+                title: 'Change visibility',
+                subtitle: VIS_TITLES[(visibility ?? 'public') as (typeof VIS_ORDER)[number]] ?? 'Public',
+                image: visibility === 'private' ? 'lock' : visibility === 'friends' ? 'person.2' : 'globe',
+                imageColor: menuInk,
+                subactions: VIS_ORDER.map(v => ({
+                  id: `vis-${v}`,
+                  title: VIS_TITLES[v],
+                  image: v === 'private' ? 'lock' : v === 'friends' ? 'person.2' : 'globe',
+                  imageColor: menuInk,
+                  state: (visibility ?? 'public') === v ? 'on' as const : 'off' as const,
+                })),
+              },
               { id: 'delete', title: 'Delete post', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
             ] : [
-              // Bucket-listing is about the PARK, not the post — as a bare
-              // bookmark icon in the header it read as "save this post".
-              // Spelled out here instead. (Gated the same as before: not
-              // your own post, and a park you haven't already visited.)
-              ...(canBookmark ? [{
-                id: 'bucket',
-                title: bucketListed ? 'Remove park from bucket list' : 'Add park to bucket list',
-                image: bucketListed ? 'bookmark.slash' : 'bookmark',
-                imageColor: menuInk,
-                attributes: { disabled: bucketBusy },
-              }] : []),
-              ...(post.park_code ? [{ id: 'log-visit', title: 'Log a visit', image: 'calendar.badge.plus', imageColor: menuInk }] : []),
+              // Bucket-listing is the pill at the end of the actions row.
+              ...(post.park_code ? [{ id: 'log-visit', title: 'Log a visit here', image: 'calendar.badge.plus', imageColor: menuInk }] : []),
               ...(!post.is_friend_post ? [{
                 id: 'add-friend',
                 title: friendAdded ? 'Friend request sent' : 'Add friend',
@@ -1337,23 +1526,34 @@ function PostCardImpl({
               hitSlop={8}
               style={[styles.menuBtn, showMenu && [styles.menuBtnActive, { backgroundColor: C.primary + '14' }]]}
             >
-              <Ionicons name="ellipsis-horizontal" size={18} color={showMenu ? C.primary : C.inkMute} />
+              <Ionicons name="ellipsis-horizontal" size={18} color={showMenu ? C.primary : C.inkSoft} />
             </TouchableOpacity>
           </MenuView>
             </View>
           </View>
+          {/* "@dan · 2d · 🔒 Only you" — Friends posts say "Friends" after
+              their icon; public posts show just the globe. */}
           <View style={styles.handleRow}>
             <Text style={styles.handleText} numberOfLines={1}>
               {post.username ? `@${post.username} · ` : ''}
               {relTime(post.created_at)}
+              {tripLine ? ` · ${tripLine}` : ''}
+              {visibility != null ? ' ·' : ''}
             </Text>
             {visibility != null && (
-              <Ionicons
-                name={VIS_ICONS[visibility] ?? VIS_ICONS.public}
-                size={11}
-                color={C.inkMute}
-                style={{ opacity: 0.75 }}
-              />
+              <View
+                style={styles.handleVis}
+                accessible
+                accessibilityLabel={VIS_TITLES[visibility as (typeof VIS_ORDER)[number]] ?? 'Public'}
+              >
+                <Ionicons
+                  name={VIS_ICONS[visibility] ?? VIS_ICONS.public}
+                  size={11}
+                  color={C.inkMute}
+                  style={{ opacity: 0.75 }}
+                />
+                {VIS_LABELS[visibility] ? <Text style={styles.handleVisText}>{VIS_LABELS[visibility]}</Text> : null}
+              </View>
             )}
           </View>
         </View>
@@ -1379,64 +1579,8 @@ function PostCardImpl({
       )}
 
       <View>
-      {/* Story — a headline (the visit's title), the caption as a
-          paragraph, and the highlight set off as a pull quote. No
-          "Highlight:" / "Notes:" labels; the hierarchy does that work. */}
-      {(post.visit_title || editingCaption || currentCaption || (!isBadge && post.visit_highlight)) ? (
-        <View style={styles.story}>
-          {post.visit_title ? <Text style={styles.title}>{post.visit_title}</Text> : null}
-          {editingCaption ? (
-            <View>
-              <TextInput
-                value={captionDraft}
-                onChangeText={setCaptionDraft}
-                multiline
-                placeholder="Add a caption…"
-                placeholderTextColor={C.inkMute}
-                style={styles.captionInput}
-              />
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-                <TouchableOpacity
-                  onPress={handleSaveCaption}
-                  style={[styles.captionBtn, { backgroundColor: C.primary }]}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>Save</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setEditingCaption(false)}
-                  style={[styles.captionBtn, { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline }]}
-                >
-                  <Text style={{ fontSize: 13, color: C.ink }}>Cancel</Text>
-                </TouchableOpacity>
-                <View style={styles.visPicker}>
-                  {VIS_ORDER.map(v => {
-                    const active = visDraft === v;
-                    return (
-                      <TouchableOpacity
-                        key={v}
-                        onPress={() => setVisDraft(v)}
-                        hitSlop={4}
-                        style={[styles.visPickerBtn, active && [styles.visPickerBtnActive, { borderColor: C.primary + '40' }]]}
-                      >
-                        <Ionicons name={VIS_ICONS[v]} size={13} color={active ? C.primary : C.inkMute} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
-          ) : currentCaption ? (
-            <Text style={styles.caption}>{currentCaption}</Text>
-          ) : null}
-          {!isBadge && post.visit_highlight ? (
-            <View style={[styles.highlight, { borderLeftColor: C.primary + '66' }]}>
-              <Text style={styles.highlightText}>{post.visit_highlight}</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Badge */}
+      {/* Badge posts: the story, then the badge artwork */}
+      {isBadge && story ? <View style={styles.story}>{story}</View> : null}
       {isBadge && post.badge_id && (
         <View style={styles.padH}>
           <BadgePostBody badgeId={post.badge_id} />
@@ -1444,32 +1588,46 @@ function PostCardImpl({
       )}
 
       {/* Picture — the photos, or the park's own image for a photo-less visit */}
-      {!isBadge && !hasPhotos && !!post.visit_id && (
+      {!isBadge && !hasPhotos && !hasRoute && !!post.visit_id && (
         <View style={styles.padH}>
           <ParkHeroBanner post={post} onPress={post.park_code ? goPark : undefined} />
         </View>
       )}
-      {!isBadge && hasPhotos && <PhotoCarousel photos={photos} parkCode={post.park_code} />}
-
-      {/* Rating / crowd / difficulty — the first thing under the picture */}
-      {!isBadge && (
-        <View style={styles.statsStrip}>
-          <VisitStatsStrip visit={post} />
+      {/* Same 16pt inset as the text, so the photo, the rating and the
+          bucket-list pill all end on one right edge. */}
+      {!isBadge && (hasPhotos || hasRoute) && (
+        <View style={styles.photoInset}>
+          <PhotoCarousel
+            photos={hasPhotos ? photos : []}
+            parkCode={post.park_code}
+            route={hasRoute ? size => <RouteSlide post={post} size={size} /> : null}
+          />
         </View>
       )}
 
-      {/* Facts — the details line (weather, activities, company, would
-          return), notes, hike stats. Skip the wrapper entirely when there's
-          nothing to show — a padded empty View still takes up its own
-          padding-height even with no children. */}
-      {!isBadge && (hasVisitDetails(post) || !!post.visit_notes || (!!post.visit_external_source && post.visit_distance_meters != null)) && (
-        <View style={styles.facts}>
-          <VisitFacts visit={post} />
+      {/* Visited date and ★ rating — the first thing under the picture */}
+      {hasStrip && (
+        <View style={styles.statsStrip}>
+          <VisitStatsStrip visit={post} meters={false} />
+        </View>
+      )}
+      {hasStrip && hasBody && <View style={styles.stripDivider} />}
+
+      {/* Skip the wrapper entirely when there's nothing to show — a padded
+          empty View still takes up its own padding-height. */}
+      {hasBody && (
+        <View style={[styles.body, { paddingTop: hasStrip ? 14 : hasPicture ? 16 : 0 }]}>
+          {story}
+          {hasFacts && <VisitFacts visit={post} chips hike={false} />}
+          {hasChips && <VisitChips visit={post} inset={16} />}
+          {hasMeters && <VisitMeters visit={post} />}
+          {hasHike && <VisitHike visit={post} />}
         </View>
       )}
 
       {/* Action row — extra bottom padding when it's the last row in the card */}
-      <View style={[styles.actionRow, commentCount === 0 && { paddingBottom: 12 }]}>
+      {!isPrivate && (
+      <View style={styles.actionRow}>
         <TouchableOpacity
           onPress={handleLike}
           onLongPress={() => { if (likeCount > 0) setShowLikers(true); }}
@@ -1478,13 +1636,14 @@ function PostCardImpl({
           delayLongPress={300}
           activeOpacity={0.7}
           hitSlop={6}
-          style={liked && styles.actionBtnLiked}
+          style={likeCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: likeScale }] }]}>
-            <Ionicons
-              name={liked ? 'heart' : 'heart-outline'}
-              size={22}
+            <PostActionIcon
+              name="heart"
+              scale={HEART_SCALE}
               color={liked ? C.liked : C.inkSoft}
+              fill={liked ? C.liked : 'none'}
             />
             {likeCount > 0 && (
               <Text style={[styles.actionBtnText, liked && { color: C.liked }]}>
@@ -1500,9 +1659,10 @@ function PostCardImpl({
           onPressOut={() => growOut(commentScale)}
           activeOpacity={0.7}
           hitSlop={6}
+          style={commentCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: commentScale }] }]}>
-            <Ionicons name="chatbubble-outline" size={20} color={C.inkSoft} />
+            <PostActionIcon name="comment" scale={BUBBLE_SCALE} color={C.inkSoft} />
             {commentCount > 0 && (
               <Text style={styles.actionBtnText}>
                 {commentCount.toLocaleString()}
@@ -1510,8 +1670,6 @@ function PostCardImpl({
             )}
           </Animated.View>
         </TouchableOpacity>
-
-        <View style={{ flex: 1 }} />
 
         <TouchableOpacity
           onPress={async () => {
@@ -1529,57 +1687,84 @@ function PostCardImpl({
           accessibilityLabel="Share post"
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: shareScale }] }]}>
-            <Ionicons name="share-outline" size={20} color={C.inkSoft} />
+            <PostActionIcon name="share" scale={BUBBLE_SCALE} color={C.inkSoft} />
           </Animated.View>
         </TouchableOpacity>
+
+        <View style={{ flex: 1 }} />
+
+        {bucketState === 'been' ? (
+          <View style={styles.beenTag}>
+            <Ionicons name="checkmark" size={14} color={C.inkMute} />
+            <Text style={styles.beenText}>You've been</Text>
+          </View>
+        ) : bucketState === 'bucket' ? (
+          <TouchableOpacity
+            onPress={handleToggleBucketList}
+            disabled={bucketBusy}
+            activeOpacity={0.7}
+            style={[styles.bucketPill, { backgroundColor: bucketListed ? 'rgba(224,164,74,0.16)' : C.surfaceAlt }]}
+            accessibilityLabel={bucketListed ? 'On your bucket list. Remove' : 'Add park to bucket list'}
+          >
+            <Ionicons name={bucketListed ? 'bookmark' : 'add'} size={14} color={bucketListed ? C.bucket : C.ink} />
+            <Text style={[styles.bucketText, { color: bucketListed ? C.bucket : C.ink }]}>
+              {bucketListed ? 'On your list' : 'Bucket list'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
+      )}
 
       {/* Likers sheet */}
-      {showLikers && (
+      {showLikers && !isPrivate && (
         <LikersSheet
           postId={post.id}
           onClose={() => setShowLikers(false)}
         />
       )}
 
-      {/* Comment preview */}
-      {commentCount > 0 && (
-        <View style={styles.previewPanel}>
-          {previewComments.map(c => {
-            const cname = c.display_name ?? c.username ?? 'Explorer';
-            const isTruncated = c.content.length > 100;
-            return (
-              <TouchableOpacity
-                key={c.id}
-                onPress={() => setShowComments(true)}
-                activeOpacity={0.75}
-                style={styles.previewCommentRow}
-              >
-                <Text style={styles.previewCommentText} numberOfLines={2}>
-                  <Text
-                    style={styles.previewCommentAuthor}
-                    onPress={() => router.push(`/user/${c.user_id}` as never)}
-                    suppressHighlighting
-                  >
-                    {cname}{' '}
-                  </Text>
-                  {isTruncated ? `${c.content.slice(0, 100)}…` : c.content}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          {commentCount > previewComments.length && (
+      {/* The newest comment, "View all N comments" under it when there's
+          more than one, then "Add a comment…". */}
+      {!isPrivate && (
+      <View style={styles.previewPanel}>
+        {commentCount > 0 && previewComments.map(c => {
+          const cname = c.display_name ?? c.username ?? 'Explorer';
+          const isTruncated = c.content.length > 100;
+          return (
             <TouchableOpacity
+              key={c.id}
               onPress={() => setShowComments(true)}
-              style={styles.viewAllBtn}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Text style={styles.viewAllText}>
-                {`View all ${commentCount} comment${commentCount !== 1 ? 's' : ''}`}
+              <Text style={styles.previewCommentText} numberOfLines={2}>
+                <Text
+                  style={styles.previewCommentAuthor}
+                  onPress={() => router.push(`/user/${c.user_id}` as never)}
+                  suppressHighlighting
+                >
+                  {cname}{' '}
+                </Text>
+                {isTruncated ? `${c.content.slice(0, 100)}…` : c.content}
               </Text>
             </TouchableOpacity>
-          )}
-        </View>
+          );
+        })}
+        {commentCount > 1 && (
+          <TouchableOpacity onPress={() => setShowComments(true)} activeOpacity={0.7} style={styles.viewAllBtn}>
+            <Text style={styles.viewAllText}>{`View all ${commentCount} comments`}</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          style={styles.addComment}
+          activeOpacity={0.7}
+          onPress={() => { setCommentFocus(true); setShowComments(true); }}
+        >
+          <Avatar url={myAvatarUrl} name={myName} size={34} />
+          <View style={styles.addCommentField}>
+            <Text style={styles.addCommentText}>Add a comment…</Text>
+          </View>
+        </TouchableOpacity>
+      </View>
       )}
 
       {/* Comments sheet */}
@@ -1590,8 +1775,9 @@ function PostCardImpl({
           myAvatarUrl={myAvatarUrl}
           myName={myName}
           initialRows={allComments}
+          focusInput={commentFocus}
           onCountChange={delta => setCommentDelta(prev => prev + delta)}
-          onClose={() => setShowComments(false)}
+          onClose={() => { setShowComments(false); setCommentFocus(false); }}
         />
       )}
 
@@ -1725,9 +1911,10 @@ const styles = StyleSheet.create({
   },
 
   // Story
-  story: { paddingHorizontal: 18, paddingBottom: 12, gap: 6 },
+  story: { paddingHorizontal: 16, paddingBottom: 12 },
+  storyInner: { gap: 6 },
   title: {
-    fontSize: 17, fontWeight: '700', color: C.ink, letterSpacing: -0.2, lineHeight: 22,
+    fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, lineHeight: 22,
   },
   highlight: {
     borderLeftWidth: 2, paddingLeft: 10, marginTop: 2,
@@ -1736,17 +1923,18 @@ const styles = StyleSheet.create({
     fontSize: 14, color: C.inkSoft, lineHeight: 20, fontStyle: 'italic',
   },
 
-  // Facts
-  facts: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14, gap: 10 },
   // Natural-width stats spread edge to edge; each Stat aligns its own
   // label under its value (left / center / right, see VisitStatsStrip).
   statsStrip: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
-    // The hairline border below belongs to actionRow and sits right at this
-    // row's bottom edge with no padding of its own before it — so matching
-    // top/bottom here is what keeps the gap visually even on both sides.
-    paddingHorizontal: 18, paddingTop: 16, paddingBottom: 16,
+    // The hairline under this row (stripDivider, or actionRow's top border
+    // when nothing else was logged) sits right at its bottom edge, so
+    // matching top/bottom keeps the gap even on both sides.
+    paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14,
   },
+  stripDivider: { height: 0.5, marginHorizontal: 16, backgroundColor: C.hairlineSoft },
+  // Story, details, chips, meters, hike card: one left edge, 12 apart.
+  body: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   stat: { gap: 1 },
   statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 20 },
   statValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: C.ink },
@@ -1757,23 +1945,27 @@ const styles = StyleSheet.create({
 
   // Comments
   previewPanel: {
-    paddingBottom: 12,
+    paddingHorizontal: 16, paddingTop: 4, paddingBottom: 14, gap: 8,
   },
   viewAllBtn: {
-    paddingHorizontal: 18, paddingTop: 8, paddingBottom: 2,
+    alignSelf: 'flex-start', marginTop: -2,
   },
   viewAllText: {
-    fontSize: 13, fontWeight: '600', color: C.inkMute,
-  },
-  previewCommentRow: {
-    paddingHorizontal: 18, paddingTop: 10, paddingBottom: 0,
+    fontSize: 14, color: C.inkMute,
   },
   previewCommentText: {
-    fontSize: 13, color: C.ink, lineHeight: 18,
+    fontSize: 14, color: C.inkSoft, lineHeight: 19,
   },
   previewCommentAuthor: {
-    fontWeight: '700', fontSize: 13, color: C.ink,
+    fontWeight: '700', fontSize: 14, color: C.ink,
   },
+  // Your avatar and the field are both 34pt.
+  addComment: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 2 },
+  addCommentField: {
+    flex: 1, height: 34, borderRadius: 17, justifyContent: 'center',
+    paddingHorizontal: 14, backgroundColor: C.surfaceAlt,
+  },
+  addCommentText: { fontSize: 13, color: C.inkMute },
   commentsSheet: {
     backgroundColor: C.surface,
     borderTopLeftRadius: 20, borderTopRightRadius: 20,
@@ -1803,9 +1995,9 @@ const styles = StyleSheet.create({
     gap: 9, paddingHorizontal: 18, paddingVertical: 10,
   },
   commentInputInner: {
-    flex: 1, flexDirection: 'row', alignItems: 'center',
+    flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 34,
     backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
-    borderRadius: 20, paddingLeft: 13, paddingRight: 5,
+    borderRadius: 17, paddingLeft: 13, paddingRight: 3,
   },
   commentTextInput: {
     flex: 1, fontSize: 13, color: C.ink,
@@ -1826,13 +2018,13 @@ const styles = StyleSheet.create({
 
   // Card
   card: {
-    backgroundColor: C.surface, borderRadius: 16,
+    backgroundColor: C.surface, borderRadius: 22,
     borderWidth: 0.5, borderColor: C.hairline,
     overflow: 'hidden', marginBottom: 16,
   },
   cardHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12,
+    paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12,
   },
   cardHeaderMeta: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -1840,23 +2032,37 @@ const styles = StyleSheet.create({
   authorName: { fontWeight: '700', fontSize: 15, lineHeight: 20, color: C.ink, flexShrink: 1 },
   handleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   handleText: { fontSize: 13, lineHeight: 17, color: C.inkMute, flexShrink: 1 },
+  handleVis: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  handleVisText: { fontSize: 13, lineHeight: 17, color: C.inkMute },
   // Pulled up a touch toward the header it belongs to; the first-visit
   // row / story below keep their own spacing.
-  parkLine: { paddingHorizontal: 18, marginTop: -4, paddingBottom: 12 },
+  parkLine: { paddingHorizontal: 16, marginTop: -4, paddingBottom: 12 },
   parkLineTap: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   parkPin: { marginTop: 3 },
   parkText: { flex: 1, fontSize: 15, fontWeight: '600', lineHeight: 20, letterSpacing: -0.1 },
-  firstVisitStamp: {
-    position: 'absolute', top: -22, right: -26,
+  watermark: {
+    position: 'absolute', top: -30, right: -36,
     transform: [{ rotate: '-14deg' }],
   },
+  // Pulled out over the card's 0.5pt border: laid out inside it, the band
+  // left a thin rim of the card's surface (and the stamp) around its top
+  // edge that read like a glass edge.
+  firstBand: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    marginTop: -0.5, marginHorizontal: -0.5,
+    paddingHorizontal: 16.5, paddingTop: 8.5, paddingBottom: 8,
+    borderBottomWidth: 0.5, borderBottomColor: C.hairline,
+  },
+  firstBandText: { fontSize: 12.5, fontWeight: '700' },
   // Negative vertical margin cancels menuBtn's padding so the 30pt button
   // doesn't make the name row taller than its text.
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 2, marginVertical: -6 },
-  menuBtn: { padding: 6, borderRadius: 6 },
-  menuBtnActive: {
-    borderRadius: 6,
+  // 32pt round target; it sits over the watermark, so it keeps a solid icon.
+  menuBtn: {
+    width: 32, height: 32, borderRadius: 16, marginRight: -4,
+    alignItems: 'center', justifyContent: 'center',
   },
+  menuBtnActive: {},
   caption: {
     fontSize: 15, color: C.ink, lineHeight: 22,
   },
@@ -1882,19 +2088,34 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface,
     borderWidth: 0.5,
   },
-  padH: { paddingHorizontal: 18 },
+  padH: { paddingHorizontal: 16 },
+  photoInset: { marginHorizontal: 16, borderRadius: 16, overflow: 'hidden' },
+  // Clear of the carousel's dots, which sit 14 from the bottom.
+  routeStats: { position: 'absolute', left: 22, right: 22, bottom: 36, flexDirection: 'row', gap: 28 },
+  routeStatValue: { color: ROUTE_INK, fontSize: 20, fontWeight: '700' },
+  routeStatLabel: { color: 'rgba(255,251,241,0.72)', fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  // Instagram's spacing, measured from the ink: an icon sits 18 from the next
+  // one, a count 6 after its icon and 13 before the next, so the row only
+  // stretches by the count's own width.
   actionRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 28,
-    paddingHorizontal: 18, paddingVertical: 6,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 6,
     borderTopWidth: 0.5, borderTopColor: C.hairlineSoft,
   },
-  actionBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingVertical: 6, paddingHorizontal: 2,
+  bucketPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingVertical: 6, paddingLeft: 10, paddingRight: 12, borderRadius: 100,
   },
-  actionBtnLiked: {},
-  actionBtnActive: {},
+  bucketText: { fontSize: 13, fontWeight: '700' },
+  // No pill: its right edge lines up with the photo and the rating.
+  beenTag: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6 },
+  beenText: { fontSize: 13, fontWeight: '700', color: C.inkMute },
+  actionBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6,
+  },
+  actionAfterIcon: { marginRight: 18 },
+  actionAfterCount: { marginRight: 13 },
   actionBtnText: {
-    fontSize: 13, fontWeight: '700', color: C.inkSoft, letterSpacing: 0.3,
+    fontSize: 14, fontWeight: '600', color: C.inkSoft, fontVariant: ['tabular-nums'],
   },
 });

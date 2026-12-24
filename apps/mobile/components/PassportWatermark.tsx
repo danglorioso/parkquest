@@ -27,11 +27,13 @@ for (let y = 0; y <= VB_H; y += STEP) WAVE_YS.push(y);
 // not blank white. Rows above it drop their own opaque background so it
 // shows through. Sized taller than the screen (not "100%") so the parent's
 // scroll-linked translateY has real pattern to reveal instead of empty gap.
-export function PassportWatermark({ dark = false }: { dark?: boolean }) {
+// `width`: inside a parent with padding, this absolute Svg's 100% is the
+// width inside the padding, so the open passport's sheet passes the screen's.
+export function PassportWatermark({ dark = false, width = '100%' }: { dark?: boolean; width?: number | `${number}%` }) {
   const stroke = dark ? 'rgba(232,220,192,0.05)' : 'rgba(58,46,28,0.05)';
   return (
     <Svg
-      width="100%"
+      width={width}
       height={CONTENT_H}
       viewBox={`0 0 ${VB_W} ${VB_H}`}
       style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CONTENT_H }}

@@ -1,10 +1,30 @@
-import { View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { PixelRatio, View } from 'react-native';
+import { Image } from 'expo-image';
 import Svg, {
   Circle, Defs, Ellipse, G, Line, Path as SvgPath, RadialGradient, Stop, Text as SvgText, TextPath,
 } from 'react-native-svg';
-import { getParkGlyph, glyphTransform, type CustomStampGlyph } from '@parkquest/types';
+import { stampImagePath } from '@parkquest/types';
+import { useResolvedScheme } from '@/lib/palette';
+import { stampImageUri, useStampVersions } from '@/lib/stampVersions';
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
+
+/** The URL of a park's full stamp image as ParkStamp draws it, so it can be
+ *  fetched ahead (the Sixty-Four's stamp popups). */
+export function fullStampUri(parkCode: string, version: string, { size, dark, inkColor, blur = false }: {
+  size: number;
+  dark: boolean;
+  inkColor?: string;
+  blur?: boolean;
+}) {
+  return stampImageUri(stampImagePath(parkCode, version, {
+    ...(inkColor ? { ink: inkColor } : { theme: dark ? 'dark' : 'light' }),
+    format: 'png',
+    width: PixelRatio.getPixelSizeForLayoutSize(size),
+    blur,
+  }));
+}
 
 const STAMP_COLORS = ['#5A2418', '#1F3D2E', '#2D4F66', '#3A2E5C', '#7B3A1F'];
 // Same 5 hues, lightened for legibility against a dark page — the light-mode
@@ -60,6 +80,15 @@ function scallopedCirclePath(cx: number, cy: number, rBase: number, amplitude: n
 // park's stamp shares the same physical "die", same as a real perforation
 // machine punches an identical pattern regardless of what's printed inside.
 const OUTER_SCALLOP = scallopedCirclePath(50, 50, 44, 3, 30);
+
+// A park's own seed for its stamp's ink and tilt (pass it as colorIdx). Used
+// where many stamps sit together: parkGradientIndex sums the code's letters,
+// which puts many parks on the same ink and the same tilt.
+export function stampSeed(parkCode: string): number {
+  let h = 7;
+  for (const ch of parkCode) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  return h;
+}
 
 export function stampColor(idx: number, dark = false): string {
   return (dark ? STAMP_COLORS_DARK : STAMP_COLORS)[idx % STAMP_COLORS.length];
@@ -136,8 +165,13 @@ export function stateCode(states: string): string {
 
 // ── Stamp ─────────────────────────────────────────────────────────────────────
 
+/** The tilt a stamp gets in the passport grid, -8° to 7°, fixed per park. */
+export function stampAngle(colorIdx: number): number {
+  return ((colorIdx * 37) % 16) - 8;
+}
+
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, customGlyph, dark = false,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false, onReady,
 }: {
   parkCode: string;
   name: string;
@@ -150,19 +184,51 @@ export function ParkStamp({
   /** Override the seeded park ink — e.g. gold foil on the dark passport cover,
       where the default dark inks don't have enough contrast. */
   inkColor?: string;
-  /** Admin-uploaded center icon (parks.stamp_glyph) — takes priority over the hand-authored PARK_GLYPHS. */
-  customGlyph?: CustomStampGlyph | null;
-  /** Renders against a dark page — picks the lightened ink variant instead of the paper-tuned default. Ignored when inkColor is set. */
+  /**
+   * Renders against a dark page — picks the lightened ink variant instead of
+   * the paper-tuned default. Ignored when inkColor is set. Left out, a full
+   * stamp follows the app theme and the drawn stamp uses the light ink.
+   */
   dark?: boolean;
+  /** A stamp not earned yet: a soft smudge of its full stamp's shape, no art
+      to read. Drawn stamps (no full stamp) aren't blurred. */
+  blur?: boolean;
+  /** Called once the stamp is on screen: its image has loaded (or failed),
+      or it's a drawn stamp. The stamp popup waits for it to press it in. */
+  onReady?: () => void;
 }) {
-  const c         = inkColor ?? stampColor(colorIdx, dark);
+  const versions  = useStampVersions();
+  const scheme    = useResolvedScheme();
+  const rotate    = rotated ? `${stampAngle(colorIdx)}deg` : '0deg';
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  const drawn = versions !== null && !versions[parkCode];
+  useEffect(() => { if (drawn) onReadyRef.current?.(); }, [drawn]);
+
+  // Full stamp (v2.1 redesign): the park's uploaded stamp as a PNG the server
+  // inks for the theme; expo-image keeps it on disk. Until the list of
+  // stamps is known, hold the space empty rather than flash the drawn stamp.
+  if (versions === null) return <View style={{ width: size, height: size }} />;
+  const version = versions?.[parkCode];
+  if (version) {
+    const uri = fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur });
+    return (
+      <View style={{ transform: [{ rotate }], width: size, height: size }}>
+        <Image
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          transition={0}
+          onLoad={() => onReadyRef.current?.()}
+          onError={() => onReadyRef.current?.()}
+        />
+      </View>
+    );
+  }
+
+  const c         = inkColor ?? stampColor(colorIdx, dark ?? false);
   const sc        = stateCode(states);
-  // A truthy but malformed glyph (missing/empty `paths`, e.g. a partial
-  // admin upload) would otherwise crash `customGlyph.paths.map` below and
-  // take the WHOLE stamp down with it — RN shows nothing rather than a red
-  // screen for a render-time throw inside a list item like this. Treat it
-  // as absent instead, same as no custom glyph at all.
-  const hasCustomGlyph = !!customGlyph?.paths?.length;
   // "National Park" is implied by the stamp itself (ring text/compass motif) —
   // drop it so e.g. "Wrangell-St. Elias National Park & Preserve" leaves room
   // for the part that actually distinguishes the park, "& Preserve". Only the
@@ -177,7 +243,6 @@ export function ParkStamp({
   const nameNaturalLen = shortName.length * (nameFontSize * 0.62 + nameLetterSpacing);
   const nameTextLen    = Math.min(nameNaturalLen, NAME_ARC_MAX_LEN);
   const nameStartOffset = centerOffset(nameTextLen);
-  const rotate    = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : '0deg';
   const topId     = `top-${parkCode}${idSuffix}`;
   const botId     = `bot-${parkCode}${idSuffix}`;
   const bleedId   = `bleed-${parkCode}${idSuffix}`;
@@ -263,16 +328,9 @@ export function ParkStamp({
           <Line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeWidth="1.4" opacity={0.6 + seededRand(parkCode, 800 + i) * 0.35} />
         ))}
 
-        {/* Horizontal band dividers — create 3-section stamp layout. Skipped
-            when a custom glyph fills the center, since an uploaded icon
-            isn't drawn with a matching white gap and the lines would cut
-            across it */}
-        {!hasCustomGlyph && (
-          <>
-            <Line x1="17"   y1="34"   x2="83"   y2="34"   stroke={c} strokeWidth="0.9" opacity="0.8" />
-            <Line x1="17"   y1="66"   x2="83"   y2="66"   stroke={c} strokeWidth="0.9" opacity="0.8" />
-          </>
-        )}
+        {/* Horizontal band dividers — create 3-section stamp layout */}
+        <Line x1="17"   y1="34"   x2="83"   y2="34"   stroke={c} strokeWidth="0.9" opacity="0.8" />
+        <Line x1="17"   y1="66"   x2="83"   y2="66"   stroke={c} strokeWidth="0.9" opacity="0.8" />
 
         {/* Park name on top arc — startOffset/textLength forced (like the
             state code below) so a long name compresses to fit the arc
@@ -301,53 +359,21 @@ export function ParkStamp({
           </TextPath>
         </SvgText>
 
-        {/* Center scene ─────────────────────────────────────────── */}
-        {(() => {
-          if (hasCustomGlyph && customGlyph) {
-            return (
-              <G transform={glyphTransform(customGlyph.viewBox)}>
-                {customGlyph.paths.map((shape, i) => (
-                  <SvgPath
-                    key={i}
-                    d={shape.d}
-                    fill={shape.fill === 'white' ? 'white' : c}
-                    opacity={shape.opacity ?? 1}
-                  />
-                ))}
-              </G>
-            );
-          }
-          const glyph = getParkGlyph(parkCode);
-          if (glyph) {
-            return glyph.map((shape, i) => (
-              <SvgPath
-                key={i}
-                d={shape.d}
-                fill={shape.fill === 'white' ? 'white' : c}
-                opacity={shape.opacity ?? 1}
-              />
-            ));
-          }
-          // Default scene — used until a park gets a real illustrated glyph.
-          return (
-            <>
-              {/* Back mountain (left, lighter for depth) */}
-              <SvgPath d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
-              {/* Front mountain (center, taller) */}
-              <SvgPath d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
-              {/* Snow cap on front peak */}
-              <SvgPath d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
-              {/* Pine trees — left */}
-              <SvgPath d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
-              <SvgPath d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
-              {/* Pine trees — right */}
-              <SvgPath d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
-              <SvgPath d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
-              {/* Sun */}
-              <Circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
-            </>
-          );
-        })()}
+        {/* Center scene, the same for every park without a full stamp */}
+        {/* Back mountain (left, lighter for depth) */}
+        <SvgPath d="M 18 63 L 36 44 L 54 63 Z" fill={c} opacity="0.38" />
+        {/* Front mountain (center, taller) */}
+        <SvgPath d="M 33 63 L 53 37 L 73 63 Z" fill={c} opacity="0.88" />
+        {/* Snow cap on front peak */}
+        <SvgPath d="M 53 37 L 47 48 L 59 48 Z" fill="white" opacity="0.28" />
+        {/* Pine trees — left */}
+        <SvgPath d="M 18 63 L 21 56 L 24 63 Z" fill={c} opacity="0.9" />
+        <SvgPath d="M 23 63 L 27 55 L 31 63 Z" fill={c} opacity="0.9" />
+        {/* Pine trees — right */}
+        <SvgPath d="M 72 63 L 75 56 L 78 63 Z" fill={c} opacity="0.9" />
+        <SvgPath d="M 77 63 L 80 55 L 83 63 Z" fill={c} opacity="0.88" />
+        {/* Sun */}
+        <Circle cx="72" cy="43" r="2.8" fill={c} opacity="0.88" />
       </Svg>
     </View>
   );

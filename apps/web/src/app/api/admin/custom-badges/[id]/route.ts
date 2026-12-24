@@ -31,11 +31,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     .set({
       name: parsed.name,
       description: parsed.description,
-      emoji: parsed.emoji,
+      emoji: parsed.emoji ?? badge.emoji,
+      ...parsed.design,
       tier: parsed.tier,
       colors: parsed.colors,
       conditions: parsed.conditions,
       enabled: parsed.enabled,
+      ...(parsed.release_at !== undefined ? { release_at: parsed.release_at } : {}),
       updated_at: new Date(),
     })
     .where(eq(customBadges.id, badge.id))

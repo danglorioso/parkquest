@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       const name = actor?.display_name || actor?.username || "Someone";
       // Un-awaited work dies when the serverless response returns; after() keeps
       // the function alive until the push is actually handed to Expo.
-      after(() => sendPushToUser(targetPost.clerk_user_id, { title: "New like", body: `${name} liked your post.`, url: "/map" }, "likes").catch(() => {}));
+      after(() => sendPushToUser(targetPost.clerk_user_id, { title: "New like", body: `${name} liked your post.`, url: `/p/${Number(postId)}` }, "likes").catch(() => {}));
     }
 
     return NextResponse.json({ message: 'Liked' });

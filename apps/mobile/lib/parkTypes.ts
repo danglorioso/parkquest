@@ -1,3 +1,4 @@
+import type { Ionicons } from '@expo/vector-icons';
 import { PARK_TYPE_DEFS, matchesParkType } from '@parkquest/types';
 
 // One entry per park designation the app tracks — a park matches exactly one.
@@ -16,3 +17,10 @@ export const PARK_TYPES: ParkTypeOption[] = PARK_TYPE_DEFS.map(d => ({
   label: d.label,
   match: p => matchesParkType(d, p),
 }));
+
+/** Each park type's icon (Map options, Explore's designation list). */
+export const PARK_TYPE_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  national_park: 'star', historical_park: 'business-outline', monument: 'flag-outline',
+  historic_site: 'home-outline', preserve: 'leaf-outline', recreation_area: 'boat-outline',
+  seashore: 'water-outline',
+};

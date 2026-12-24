@@ -1,8 +1,10 @@
 # ParkQuest: later / someday backlog
 
-Ideas the owner wants remembered, outside the current v3 redesign scope. Add to this list over time.
+Ideas the owner wants remembered, outside the current v2.1 redesign scope. Add to this list over time.
 
-## Recent decisions folded into the v3 redesign
+Items picked for 2.2, the first release after the v2.1 redesign is live, move to [`../v2.2-plan.md`](../v2.2-plan.md).
+
+## Recent decisions folded into the v2.1 redesign
 
 - **Easy access to past trips / journal** (Nov 26, 2026):
   - Web: **Journal** is its own sidebar item under YOU, next to Passport, with the entry count shown. It opens Passport → Journal. Discover's right rail has a **"Your recent trips"** card (the last 3 visits plus "Open journal →").
@@ -14,7 +16,7 @@ Ideas the owner wants remembered, outside the current v3 redesign scope. Add to 
 
 ## ⏰ REMINDER: "Best time to visit" algorithm  (owner request, Nov 26, 2026)
 
-The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
+The v2.1 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "Peak in Nov" tags, the Winter-ready collection and Plans' "Go now / Book soon / Plan ahead" all depend on a **per-park, per-month score**. The mocks use made-up numbers. This needs a real method.
 
 **Inputs to combine (per park, per month):**
 1. **Climate normals:** average high and low temperature, precipitation and snowfall. Sources: NOAA climate normals for the nearest station, and the NPS "weather" narrative already shown on park Info.
@@ -40,6 +42,19 @@ The v3 redesign's **BestTimeBar** (12 monthly scores from 0–3), "Good now" / "
 
 **Where it's used:** park page BestTimeBar and "now" line, map panel, Discover "Great in {month}", collections, Plans sorting and readiness labels, and trip-idea generation.
 
+**Partly started (Dec 4, 2026):** the park page's guide card shows real NPS crowd data now. `/api/parks/:code/visitation` averages IRMA recreation visits over the last three full years, and the card's "When people visit" chart shows busy / shoulder / quiet by month. This covers input 3 only. The scored BestTimeBar still waits for this algorithm.
+
+**Interim "Great in {month}" (Dec 5, 2026; owner approved as a stand-in):** Explore's "Great in early December" list ranks the 64 from two real inputs only: this week's National Weather Service forecast (comfort band 58–80°F, rain over 50% counts against, snow counts against unless the user picked Snow days) and this month's usual NPS crowds (a busy month means in season; Fewer crowds flips it). Labels say "Busy / Shoulder / Quiet season", never "Peak". Server: `/api/parks/great-now` (cached 3h); ranking: `rankGreatNow` in `apps/mobile/components/ExploreMore.tsx`. Replace both with the real `park_month_scores` once the curated table exists.
+
+## Park guide card: "Top things to do" and "3-day starter plan"  (owner request, Dec 4, 2026)
+
+The design's guide card has two more parts after the match line and the monthly chart. They're left out for now because they need data per park:
+
+- **Top things to do:** a short list of the park's best activities (hikes, drives, viewpoints). Possible source: NPS `/thingstodo?parkCode=` (titles, short descriptions, images, durations; quality varies by park). Pick the top 3–5 per park by hand for the 64, or rank NPS items by type and duration, and show them only where there's enough.
+- **3-day starter plan:** Day 1 / Day 2 / Day 3 with stops. No source covers this. It needs hand-written plans (the 64 first, editable in Admin → Parks), or plans drafted from the things-to-do list and reviewed before they ship. Fits with Plans and trip ideas.
+
+Both should fall back gracefully: parks without curated content show just the match line and the chart.
+
 ## ⏰ REMINDER: check the collections that state facts, every spring
 
 Nothing in the app updates these, so they can become wrong. NPS published its 2025 visit numbers in March 2026. Change the parks in the admin collections editor (session 43) or the admin API.
@@ -47,6 +62,9 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Under the radar** ("Fewer than 1M visits"):
   - Check each park's yearly total in NPS's statistics service, and make sure all 12 months are there: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=THRO&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`
   - In 2025, all 12 were under 1M. The highest was Theodore Roosevelt, at 729,893.
+- **Most visited** ("The 10 busiest parks"):
+  - The top 10 national parks by recreation visits in the latest full year. 2025, published March 2026: Great Smoky Mountains, Zion, Yellowstone, Grand Canyon, Yosemite, Rocky Mountain, Acadia, Grand Teton, Olympic, Glacier.
+  - Pull every park's yearly total in one request: `https://irmaservices.nps.gov/v3/rest/stats/visitation?unitCodes=GRSM,ZION,...&startMonth=1&startYear=2025&endMonth=12&endYear=2025&format=json`. Your stats' "10 busiest" fun fact (`MOST_VISITED` in `app/(tabs)/profile/stats.tsx`) and Search's "Popular parks" use the same list.
 - **Dark Sky Parks** ("Certified dark skies"):
   - Compare it with NPS's list, where * means certified (last updated July 2025 when we checked), and its newer announcements: https://www.nps.gov/subjects/nightskies/stargaze.htm
   - Badlands was certified after that update, in July 2026. Dan confirmed that Chiricahua is still certified.
@@ -102,7 +120,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 
 - **Goal:** hand-made illustrated stamp art for each park, built around one signature feature (Acadia's lighthouse, Arches' Delicate Arch, Yellowstone's bison, Zion's Angels Landing, Pinnacles' condor…).
 - **What exists today:**
-  - Per-park glyphs in a scalloped badge, managed in Admin → Parks → **Stamp glyphs** (`StampGlyphManager.tsx`, `api/admin/parks/[park_code]/stamp-glyph`).
+  - Full stamps for all 64 National Parks (Dec 17, 2026), uploaded in Admin → Parks (`FullStamps.tsx`, `park_stamps`). They replaced the per-park center glyphs. Park Areas still use the standard drawn stamp.
   - Rendering lives in `ParkStamp.tsx`.
   - Stamps are also used as the PostCard watermark (`PassportWatermark.tsx`).
 - **The art must work at every size and use:** hero stamp, grid (about 84pt), faint cropped watermark (about 12%), single color and full color, light and dark mode, and the holographic foil.
@@ -110,7 +128,7 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **Order:** the 64 first, then Park Areas (designation-template stamps until then).
 - **Extras:** an unlock "press" animation; a stamp detail story (`StampDetailModal.tsx` exists).
 
-## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v3 redesign)
+## Private visits in profile totals  (owner idea, Nov 29, 2026; "way later", after the v2.1 redesign)
 
 - **Idea:** other people can see how many parks you've visited, or how many visits you've logged, including visits only you can see. It's like private contributions on GitHub's graph: the number shows, but not which parks or when.
 - **Today:** the parks, areas and states totals already count every visit. Profiles don't show a total number of visits, so that would be new.
@@ -119,12 +137,43 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
   - Whether a private profile shows the same totals.
 - **Keep in mind:** totals higher than the stamps someone can see show that some visits are hidden, and a total that goes up shows there's a new one.
 
-## Decide: private accounts, or just private by default?  (owner question, Nov 29, 2026)
+## Decide: private accounts, or just private by default?  (owner question, Nov 29, 2026; decided Dec 4: keep Private profile, built in session 27)
 
-- **What the v3 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
+- **What the v2.1 design has:** a **Private profile** switch. It hides someone's stamps, journal, badges and posts from anyone who isn't a friend, **including their Public posts** (owner decision, Nov 29). Everyone else only sees their passport card. The server already follows it, but nothing in the app turns it on yet.
 - **The other option:** no private accounts. People choose who sees new visits and posts by default (Public, Friends or Private) and can change it on any one. That default already exists in Settings.
 - **What to compare:**
   - With a private profile, a post set to Public only reaches friends, so the labels and captions have to say so. With just a default, Public always means public.
   - A private profile covers everything already logged at once. A new default only covers new visits and posts, so older ones would need a "change all past posts" option.
   - With just a default, stamps and badges need their own rule. Today stamps follow each visit's setting, and badges show to everyone.
 - **When:** before the Private profile switch is built (session 27).
+
+## Hide the tab bar on the map's full park sheet  (owner decision, Dec 3, 2026: "leave it for now")
+
+- **The design:** the tab bar hides on the full park page, and Log a visit + bookmark sit at the bottom of the screen.
+- **Today:** the pushed park page (from Explore, Feed and You) has no tab bar. The map's park sheet is drawn inside the Map tab, so at full height Apple's tab bar stays, and the action bar sits above it.
+- **Why:** `NativeTabs` (expo-router 6.0, react-native-screens 4.16) has no way to hide the tab bar, only single tabs.
+- **To consider later:** check newer expo-router releases for a tab-bar-hidden option, then hide it while the sheet is full. Don't rebuild the half sheet → full park animation to get there.
+
+## Notification switches waiting for their features  (owner decision, Dec 4, 2026)
+
+- **Today:** Settings › Notifications lists only Push, Friend requests, Likes, Comments and Badges, the kinds that send a push.
+- **Waiting:** Friends' visits (they make in-app notifications but no push; `notifyFriendsOfVisit` in `api/visits/route.ts`), Seasonal picks, Fee-free days, Monthly recap email and ParkQuest news. Their saved settings already exist (`NotificationPreferences` in `packages/types`, with defaults), so each one only needs its sender plus a row in `app/settings/notifications.tsx`.
+
+## iPad sidebar  (owner decision, Dec 4, 2026: "top bar now, sidebar later"; Dec 10: Apple's sidebar; Dec 11: the design's)
+
+- **The design:** at ≥700pt a floating 244pt Liquid Glass sidebar (272pt in the app since Dec 11, Dan: a bit wider) replaces the tab bar: logo + bell, Search, Log a visit, Explore / Map / Feed / You, a Your passport group (Journal, Badges, Plans with counts), and the avatar + settings.
+- **Dec 10 (PR #24):** Apple's own sidebar, with the tabs only. Dan, Dec 11: it left out most of the design's parts.
+- **Done (Dec 11, branch `redesign-v3-ipad-design-sidebar`):** the design's sidebar, `components/PadSidebar.tsx`. iPad uses the JavaScript tab navigator (expo-router `Tabs`) with the sidebar as its tab bar, because Apple's sidebar can't hold Search, Log a visit, Your passport or you, and NativeTabs can't hide its bar. iPhone keeps NativeTabs. Below 700pt (Split View, Slide Over) the sidebar is an icon rail. Counts come from `lib/sidebarCounts.ts` (the You page updates them too). The bell and avatar leave the page headers on iPad, and the floating + is gone there.
+- **Plans** isn't in the sidebar yet: the Plans tab has no screen (session 44 decision). The web sidebar leaves it out too.
+- **Layout:** `components/TabInsets.tsx` gives each tab page the sidebar's space on the left; `useContentWidth()` is what's left. The map runs full-bleed under the glass sidebar (Dec 11, `TabInsets fullBleed`): its `mapPadding` makes MapKit set, report and center regions in the part right of the sidebar (and keeps Apple's logo and Legal link clear of it), and the search bar, controls and park panel sit in a layer starting at the sidebar's edge. The map's park sheet is the left column only when the map has 760pt beside the sidebar (landscape, 13" portrait); otherwise it's the iPhone half sheet.
+- **Explore's right rail (Dec 11):** when the page beside the sidebar is at least 860pt (11" and 13" in landscape), Your recent trips (four, two across), Great in {month} and Trending (three, stacked) move into a 330pt rail on the right, as on the web, starting level with the Sixty-Four card. The main column gets the rest (`ColumnWidthContext` in `lib/tabBar.ts` makes `useContentWidth()` return it), and Fill in your passport stays there. Narrower keeps one column.
+- **You and profiles in two columns (Dec 11):** You, when the page beside the sidebar is at least 860pt: the passport card (460pt, wider than the design's 380 so it's at least a phone's width; `usePassportCardRect` in `PassportBackdrop.tsx`, which the hole and the cover both read) with See your stats, Support, Account and Admin on the left, and Stamps · Journal · Badges on the right with three to five stamps a row, as the width allows. Someone's profile, when the window is at least 1052pt: a centered 1020pt column, the back / Joined / ··· bar across it, the passport, friend button, mutual friends and You and {name} on the left (460pt), the tabs (or the private note) on the right, five across. Narrower keeps the single column. Checked on the 13" in landscape only.
+- **Gone:** iOS's own glass lens and magnification on the selected tab (the sidebar is glass, the selection is a plain capsule), and iPadOS's sidebar toggle. `patches/expo-router@6.0.24.patch` (`sidebarAdaptable`) and the sidebar tint in `patches/react-native-screens@4.17.1.patch` are now unused; react-native-screens stays at 4.17.1.
+- **Not tested here:** landscape and real Split View resizing (the simulator can't be rotated or resized from Claude's tools; the rail was checked by raising the breakpoint). Check both on a real iPad.
+
+## Scan photos for past trips  (owner decision, Dec 5, 2026: "wait on that", needs doing later)
+
+- **The design:** Explore's "Fill in your passport" card has a second button, **Scan photos**, next to "+ Add past trips". It's left off the card until this exists.
+- **The idea:** pick photos (or allow photo-library access), read each photo's location and date from its metadata, match the locations to parks (the 64 first, then Park Areas with boundaries or a radius), and open Add past trips with those parks ticked and their dates filled in, for the user to confirm.
+- **Needs:** photo-library permission and its Info.plist string (hand-applied, since app.json plugins don't reach the committed `ios/`), a way to match coordinates to parks (park boundaries, or a distance check like ExploreTop's "in a park" test), and handling for photos with no location.
+
