@@ -1651,10 +1651,8 @@ export function ParkProfileScreen({
   // 2 columns at iPad width — flexWrap lays children out left-to-right,
   // top-to-bottom in array order on its own (communityParkPosts is already
   // feed/recency order, no sort applied), so no manual row-chunking is
-  // needed. A lone trailing post in an odd-count grid naturally lands at
-  // the row's start (flexbox justify-content on a wrapped line applies
-  // per-line, and "space between" one item has nothing to space against) —
-  // column-width, not stretched full-row.
+  // needed. A lone trailing post in an odd-count grid lands at the row's
+  // start, column-width, not stretched full-row.
   const renderJournalCommunity = () => (
     <View style={columns === 2 ? styles.postsGrid : undefined}>
       {communityParkPosts.map(post => (
@@ -3501,13 +3499,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   // iPad 2-column posts grid — see renderJournalYou/renderJournalCommunity.
+  // Half-width cells padded by 8 in a row pulled out by 8, so the gap
+  // between the columns is 16, the same as the page's side padding.
   postsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    marginHorizontal: -8,
   },
   postsGridItem: {
-    width: '48%',
+    width: '50%',
+    paddingHorizontal: 8,
   },
   sectionHeader: {
     flexDirection: 'row',

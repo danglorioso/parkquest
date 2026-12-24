@@ -299,11 +299,12 @@ export default function FeedScreen() {
   // changed, which is exactly what defeats PostCard's memoization below.
   const renderPost = useCallback(({ item }: { item: FeedPost }) =>
     token ? (
-      // Fixed '48%' (not flex:1) so a trailing lone post in an odd-count,
-      // 2-column grid stays column-width instead of stretching full-row —
-      // columnWrapperStyle's justifyContent:'space-between' below is what
-      // actually produces the gap between the two columns from that.
-      <View style={columns === 2 ? { width: '48%' } : undefined}>
+      // Fixed '50%' (not flex:1) so a trailing lone post in an odd-count,
+      // 2-column grid stays column-width instead of stretching full-row.
+      // Each cell's own side padding makes the gap between the columns, and
+      // gridRow pulls the row out by the same amount, so the middle gap
+      // matches the list's outer padding.
+      <View style={columns === 2 ? styles.gridCell : undefined}>
         <PostCard
           post={item}
           myUserId={user?.id ?? ''}
@@ -418,13 +419,13 @@ export default function FeedScreen() {
 
   // ── Empty / loading state ─────────────────────────────────────────────────
 
-  // Laid out like the posts: two columns on iPad (useFeedColumns), at the
-  // same 48% width and 16pt row gap, so the cards don't stretch across.
+  // Laid out like the posts: two columns on iPad (useFeedColumns), in the
+  // same half-width cells and 16pt row gap, so the cards don't stretch across.
   const ListEmpty = loading ? (
     columns === 2 ? (
       <View style={styles.loadingGrid}>
         {[0, 1, 2, 3].map(i => (
-          <View key={i} style={{ width: '48%' }}><SkeletonCard /></View>
+          <View key={i} style={styles.gridCell}><SkeletonCard /></View>
         ))}
       </View>
     ) : (
@@ -521,19 +522,28 @@ export default function FeedScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
+// The list's side padding, and the gap between the two iPad columns.
+const GRID_GAP = 16;
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: C.bg,
   },
   listContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: GRID_GAP,
     paddingBottom: 32,
   },
-  // iPad 2-column grid row — '48%'-wide cards (see renderPost) plus
-  // space-between is what actually produces the gap between them.
+  // iPad 2-column grid: half-width cells, each padded by half the gap, in a
+  // row pulled out by that same half. Every gap (sidebar to the first column,
+  // between the columns, the last column to the screen edge) then equals
+  // listContent's 16pt side padding.
   gridRow: {
-    justifyContent: 'space-between',
+    marginHorizontal: -GRID_GAP / 2,
+  },
+  gridCell: {
+    width: '50%',
+    paddingHorizontal: GRID_GAP / 2,
   },
 
   iconBtn: {
@@ -602,7 +612,7 @@ const styles = StyleSheet.create({
 
   // Empty state
   loadingContainer: { gap: 12 },
-  loadingGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
+  loadingGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -GRID_GAP / 2, rowGap: 16 },
   emptyContainer: {
     alignItems: 'center', paddingTop: 60, paddingHorizontal: 32, gap: 8,
   },
