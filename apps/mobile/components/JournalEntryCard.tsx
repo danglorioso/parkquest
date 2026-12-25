@@ -211,7 +211,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <TouchableOpacity hitSlop={8} style={styles.postMenuBtn} accessibilityLabel="Entry options">
+          <TouchableOpacity hitSlop={8} style={styles.postMenuBtn} accessibilityRole="button" accessibilityLabel="Entry options">
             <Ionicons name="ellipsis-horizontal" size={18} color={C.inkSoft} />
           </TouchableOpacity>
         </MenuView>
