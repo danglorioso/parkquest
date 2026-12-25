@@ -64,7 +64,7 @@ export default function LocationPrimer() {
   };
 
   return (
-    <View style={styles.sheet}>
+    <View style={styles.sheet} collapsable={false} onAccessibilityEscape={() => router.back()}>
       <PinOverPeaks />
       <Text accessibilityRole="header" style={styles.title}>{denied ? 'Location is off' : 'See what’s close'}</Text>
       <Text style={styles.body}>

@@ -2602,6 +2602,8 @@ export default function LogVisitModal() {
     <>
       <ScrollView
         ref={scrollRef}
+        // VoiceOver's escape (two-finger scrub) closes like the X button.
+        onAccessibilityEscape={handleCancel}
         style={{ flex: 1, backgroundColor: C.bg }}
         contentContainerStyle={{ paddingTop: headerH + 6, paddingHorizontal: 20, paddingBottom: footerH + 24 }}
         keyboardShouldPersistTaps="handled"
@@ -2665,7 +2667,7 @@ export default function LogVisitModal() {
         </>)}
       </ScrollView>
 
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false} onAccessibilityEscape={handleCancel}>
         <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>

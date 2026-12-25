@@ -787,6 +787,8 @@ export function NotificationsSheet() {
       <FlatList
         data={loading ? [] : shown}
         keyExtractor={n => String(n.id)}
+        // VoiceOver's escape (two-finger scrub) closes the sheet.
+        onAccessibilityEscape={() => router.back()}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         contentContainerStyle={{ paddingTop: headerH + 2, paddingBottom: footerH + 12 }}
         ListEmptyComponent={loading ? (
@@ -823,7 +825,7 @@ export function NotificationsSheet() {
       {/* Watches the sheet's size for the footer fade. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={e => onRootLayout(e.nativeEvent.layout.height)} />
 
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false} onAccessibilityEscape={() => router.back()}>
         <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={styles.sheetTitleRow}>
             <Text style={styles.sheetTitle} accessibilityRole="header">Notifications</Text>

@@ -25,7 +25,7 @@ export default function WhatsNewSheet() {
   return (
     // A plain view, not a scroll view: the sheet sizes itself to it
     // (SHEET.fit), like the location primer.
-    <View style={styles.sheet}>
+    <View style={styles.sheet} collapsable={false} onAccessibilityEscape={() => router.back()}>
       <View style={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 18 }]}>
         <Text style={styles.version}>Version {version}</Text>
         <Text accessibilityRole="header" style={styles.title}>{release.title}</Text>

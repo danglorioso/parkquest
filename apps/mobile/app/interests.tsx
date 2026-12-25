@@ -69,7 +69,7 @@ export default function InterestsSheet() {
   // out without a fixed height, so a flex column with a pinned footer ends up
   // drawn on top of itself. Done follows the tiles instead.
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} onAccessibilityEscape={() => router.back()}>
       <View style={styles.header}>
         {/* No "Settings" kicker: the sheet opens from Explore's Edit as
             well as Settings, so it stands on its own (Dan, Dec 23). */}

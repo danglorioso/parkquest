@@ -326,7 +326,7 @@ function PassportShareInner() {
   const destGap = Math.min(26, Math.max(10, (winW - 32 - destCount * 60) / (destCount - 1)));
 
   return (
-    <View style={[st.screen, { backgroundColor: BOTTOM_BG }]}>
+    <View style={[st.screen, { backgroundColor: BOTTOM_BG }]} onAccessibilityEscape={() => router.back()}>
       <StatusBar style="light" />
 
       {/* The top: the passport's olive, with rounded bottom corners over the

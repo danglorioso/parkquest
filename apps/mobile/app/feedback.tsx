@@ -69,6 +69,7 @@ export default function FeedbackScreen() {
   // fields above the keyboard itself.
   return (
     <ScrollView
+      onAccessibilityEscape={() => router.back()}
       style={settingsStyles.screen}
       contentContainerStyle={settingsStyles.content}
       keyboardShouldPersistTaps="handled"

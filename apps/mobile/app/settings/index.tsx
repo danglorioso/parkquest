@@ -87,6 +87,7 @@ export default function SettingsHub() {
 
   return (
       <ScrollView
+        onAccessibilityEscape={() => router.back()}
         style={settingsStyles.screen}
         contentContainerStyle={settingsStyles.content}
         showsVerticalScrollIndicator={false}
