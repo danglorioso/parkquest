@@ -1545,6 +1545,7 @@ export function ParkProfileScreen({
         style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
         onPress={() => inSheet ? dismissSheet() : onDismiss?.()}
         hitSlop={8}
+        accessibilityLabel={inSheet ? 'Close' : 'Back'}
       >
         <Ionicons name="chevron-back" size={20} color={C.ink} />
       </GlassButton>
@@ -2601,6 +2602,9 @@ export function ParkProfileScreen({
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
               disabled={!nps?.images?.length}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={`${park.name} photos`}
+              accessibilityHint="Opens them full screen"
               onPress={() => {
                 // At half, a tap on the cover expands to full instead of
                 // opening the lightbox straight away — matches every other
@@ -2783,6 +2787,7 @@ export function ParkProfileScreen({
           onPress={() => inSheet
             ? (sheetFull ? dismissSheet() : snapSheetTo(0))
             : onDismiss?.()}
+          accessibilityLabel={inSheet ? (sheetFull ? 'Close' : 'Expand') : 'Back'}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
           {/* chevron-back (rotated up) for pushed-page-back and half-expand;
               a genuinely different glyph (close/X) once full — a rotated
@@ -2847,6 +2852,7 @@ export function ParkProfileScreen({
             <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
+              accessibilityLabel={parkStatus === 'visited' ? 'Log another visit' : 'Log a visit'}
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {/* Green once you've logged a visit here: dark green over a light
                   photo, mint over a dark one. */}
@@ -2861,6 +2867,7 @@ export function ParkProfileScreen({
             <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={handleEditVisitPress}
+              accessibilityLabel="Edit visit"
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               <Ionicons name="pencil-outline" size={19} color={slot2Ink} />
             </GlassButton>
@@ -2870,6 +2877,8 @@ export function ParkProfileScreen({
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={toggleBucketList}
               disabled={bucketBusy}
+              accessibilityLabel="Bucket list"
+              accessibilityState={{ selected: onBucket, disabled: bucketBusy, busy: bucketBusy }}
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot1Ink} />
@@ -2886,6 +2895,7 @@ export function ParkProfileScreen({
                 <GlassButton
                   style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
                   onPress={handleShare}
+                  accessibilityLabel="Share"
                   hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
                   <Ionicons name="share-outline" size={22} color={slot3Ink} />
                 </GlassButton>
@@ -2956,7 +2966,7 @@ export function ParkProfileScreen({
           >
             {/* Open-menu dim lives on the trigger, not the glass wrapper —
                 alpha < 1 on a GlassView ancestor disables the material. */}
-            <TouchableOpacity hitSlop={8} disabled={bucketBusy} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: showHeaderMenu ? 0.6 : 1 }}>
+            <TouchableOpacity hitSlop={8} disabled={bucketBusy} accessibilityRole="button" accessibilityLabel="More" accessibilityHint="Log, share, and bucket list" style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: showHeaderMenu ? 0.6 : 1 }}>
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot3Ink} />
               ) : (
@@ -3037,6 +3047,8 @@ export function ParkProfileScreen({
                 style={styles.bucketCircle}
                 onPress={toggleBucketList}
                 disabled={bucketBusy}
+                accessibilityLabel="Bucket list"
+                accessibilityState={{ selected: onBucket, disabled: bucketBusy, busy: bucketBusy }}
                 hitSlop={4} radius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined}>
                 {bucketBusy ? (
                   <ActivityIndicator size="small" color={onBucket ? C.onPrimary : C.bucket} />
@@ -3081,12 +3093,12 @@ function StatCell({ label, value, valueColor, onPress }: {
   );
   if (onPress) {
     return (
-      <TouchableOpacity style={styles.statCell} onPress={onPress} activeOpacity={0.6}>
+      <TouchableOpacity style={styles.statCell} onPress={onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={`${label}, ${value ?? 'loading'}`}>
         {body}
       </TouchableOpacity>
     );
   }
-  return <View style={styles.statCell}>{body}</View>;
+  return <View style={styles.statCell} accessible accessibilityLabel={`${label}, ${value ?? 'loading'}`}>{body}</View>;
 }
 
 // ── Friends who've visited (mutuals) ─────────────────────────────────────────
