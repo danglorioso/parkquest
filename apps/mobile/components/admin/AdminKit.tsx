@@ -247,7 +247,7 @@ export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: Dashboar
       {ranges.map(r => {
         const on = r.key === value;
         return (
-          <Pressable key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
+          <Pressable accessibilityRole="button" key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
             <Text style={[st.segText, on && st.segTextOn]}>{r.label}</Text>
           </Pressable>
         );
@@ -329,7 +329,7 @@ export function Panel({ title, sub, aside, link, onLink, children, flush }: {
           <View style={{ flex: 1 }} />
           {aside}
           {link && onLink && (
-            <Pressable onPress={onLink} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={onLink} hitSlop={8}>
               <Text style={[st.panelLink, { color: T.primary }]}>{link}</Text>
             </Pressable>
           )}
@@ -364,7 +364,7 @@ export function Chips<K extends string>({ items, value, onChange }: {
       {items.map(it => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} style={[st.chip, on && st.chipOn]}>
+          <Pressable accessibilityRole="button" key={it.key} onPress={() => onChange(it.key)} style={[st.chip, on && st.chipOn]}>
             <Text style={[st.chipText, on && st.chipTextOn]}>
               {it.label}
               {it.count != null && <Text style={[st.chipCount, on && st.chipTextOn]}>  {fmt(it.count)}</Text>}
@@ -459,7 +459,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
 export function ShowMore({ hasMore, loading, onPress }: { hasMore: boolean; loading: boolean; onPress: () => void }) {
   if (!hasMore) return null;
   return (
-    <Pressable onPress={onPress} disabled={loading} style={st.more}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={loading} style={st.more}>
       {loading ? <ActivityIndicator color={C.inkMute} /> : <Text style={st.moreText}>Show more</Text>}
     </Pressable>
   );

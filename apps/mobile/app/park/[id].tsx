@@ -327,7 +327,7 @@ function Section({ title, children, defaultOpen = true, collapsedTag }: {
 
   return (
     <View style={styles.section}>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={toggle}
         activeOpacity={0.6}
         style={styles.sectionHeader}
@@ -379,12 +379,12 @@ function ChipGrid({
         </View>
       ))}
       {items.length > limit && !expanded && (
-        <TouchableOpacity onPress={() => setExpanded(true)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded(true)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
           <Text style={[styles.chipExpandText, { color: C.primary }]}>+{hidden} more</Text>
         </TouchableOpacity>
       )}
       {expanded && items.length > limit && (
-        <TouchableOpacity onPress={() => setExpanded(false)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded(false)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
           <Text style={[styles.chipExpandText, { color: C.primary }]}>Show less</Text>
         </TouchableOpacity>
       )}
@@ -1574,7 +1574,7 @@ export function ParkProfileScreen({
         <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600', marginBottom: 14 }}>
           Failed to load park
         </Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => loadData()}
           style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: C.primary, borderRadius: 12 }}
         >
@@ -1601,7 +1601,7 @@ export function ParkProfileScreen({
       <Text style={{ color: C.inkMute, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 22 }}>
         Log your first adventure at {park.name}.
       </Text>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.journalEmptyBtn, { backgroundColor: C.primary }]}
         onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
         activeOpacity={0.8}
@@ -1643,7 +1643,7 @@ export function ParkProfileScreen({
             </View>
           ))
       }
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.actionBtnOutline, { borderColor: C.primary, marginTop: 4 }]}
         onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
         activeOpacity={0.8}
@@ -2310,7 +2310,7 @@ export function ParkProfileScreen({
                 />
               </MapView>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}
               // In the sheet the full map is already right underneath —
               // collapse to half (snapSheetTo, same as the top-left chevron
@@ -2370,7 +2370,7 @@ export function ParkProfileScreen({
           <Section title="Directions" defaultOpen={false}>
             <Text style={styles.bodyText}>{nps.directionsInfo}</Text>
             {nps.directionsUrl ? (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => Linking.openURL(nps.directionsUrl)}
                 style={styles.linkBtn}
               >
@@ -2386,7 +2386,7 @@ export function ParkProfileScreen({
           <Section title="Contact" defaultOpen={false}>
             <View style={{ gap: 10 }}>
               {nps.phone ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(`tel:${nps.phone.replace(/\D/g, '')}`)}
                 >
@@ -2395,7 +2395,7 @@ export function ParkProfileScreen({
                 </TouchableOpacity>
               ) : null}
               {nps.email ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(`mailto:${nps.email}`)}
                 >
@@ -2404,7 +2404,7 @@ export function ParkProfileScreen({
                 </TouchableOpacity>
               ) : null}
               {nps.url ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(nps.url)}
                 >
@@ -3135,7 +3135,7 @@ function FriendsVisitedRow({ friends, others, onPress }: {
   const faces = people.slice(0, 3);
   const more = people.length - faces.length;
   return (
-    <TouchableOpacity style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
+    <TouchableOpacity accessibilityRole="button" style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
       <View style={styles.mutualsAvatars}>
         {faces.map((f, i) => (
           <Avatar

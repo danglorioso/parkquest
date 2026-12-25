@@ -66,15 +66,15 @@ function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
           </Text>
           <Text style={styles.checkInSub}>These shape your suggestions. Look right?</Text>
         </View>
-        <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel="Dismiss">
+        <TouchableOpacity accessibilityRole="button" onPress={onClose} hitSlop={10} accessibilityLabel="Dismiss">
           <LineIcon name="x" size={20} color={C.inkMute} />
         </TouchableOpacity>
       </View>
       <View style={styles.checkInBtns}>
-        <TouchableOpacity style={[styles.checkInBtn, { backgroundColor: primary }]} onPress={onLooksGood} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.checkInBtn, { backgroundColor: primary }]} onPress={onLooksGood} activeOpacity={0.85}>
           <Text style={[styles.checkInBtnText, { color: CREAM }]}>Looks good</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.checkInBtn, styles.checkInEdit]} onPress={onEdit} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.checkInBtn, styles.checkInEdit]} onPress={onEdit} activeOpacity={0.85}>
           <Text style={styles.checkInBtnText}>Edit</Text>
         </TouchableOpacity>
       </View>
@@ -168,7 +168,7 @@ function CollectionTile({ collection, codes, visited, onOpen }: {
   const total = codes?.length ?? 0;
   const stamped = codes ? codes.filter(c => visited.has(c)).length : 0;
   return (
-    <TouchableOpacity onPress={onOpen} activeOpacity={0.88} accessibilityLabel={`${collection.name}, ${stamped} of ${total} stamped`}>
+    <TouchableOpacity accessibilityRole="button" onPress={onOpen} activeOpacity={0.88} accessibilityLabel={`${collection.name}, ${stamped} of ${total} stamped`}>
       <LinearGradient
         colors={[collection.color_start, collection.color_end]}
         start={{ x: 0.3, y: 0 }}

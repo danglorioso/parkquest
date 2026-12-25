@@ -272,7 +272,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
         {loaded && areasLogged > 0
           ? <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
           : <View />}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           hitSlop={8}
           onPress={() => Alert.alert(
             'What counts toward the 64?',
@@ -353,7 +353,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
           <Text style={styles.inParkName}>{park.name}</Text>
         </View>
         <View style={styles.inParkBtns}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[styles.stampBtn, { backgroundColor: stampedToday ? '#2F7A4A' : ACCENT }]}
             onPress={stampedToday ? openPark : logVisit}
             activeOpacity={0.85}
@@ -361,7 +361,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
             <Ionicons name="checkmark" size={19} color="#FFFBF1" />
             <Text style={styles.stampText}>{stampedToday ? 'Stamped today' : `Stamp ${shortPark(park.name)}`}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.parkBtn} onPress={openPark} activeOpacity={0.8} accessibilityLabel={`${park.name} guide`}>
+          <TouchableOpacity accessibilityRole="button" style={styles.parkBtn} onPress={openPark} activeOpacity={0.8} accessibilityLabel={`${park.name} guide`}>
             <Ionicons name="compass-outline" size={22} color="#FFFBF1" />
           </TouchableOpacity>
         </View>

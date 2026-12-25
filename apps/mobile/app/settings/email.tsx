@@ -179,13 +179,13 @@ export default function EmailSettings() {
                   </Text>
                   <CodeBoxes value={code} onChange={v => { setCode(v); setError(''); }} onComplete={confirm} />
                   <View style={styles.codeLinks}>
-                    <TouchableOpacity onPress={differentEmail} hitSlop={6}>
+                    <TouchableOpacity accessibilityRole="button" onPress={differentEmail} hitSlop={6}>
                       <Text style={styles.link}>Use a different email</Text>
                     </TouchableOpacity>
                     {resendIn > 0
                       ? <Text style={styles.wait}>Resend in {mmss}</Text>
                       : (
-                        <TouchableOpacity onPress={resend} hitSlop={6}>
+                        <TouchableOpacity accessibilityRole="button" onPress={resend} hitSlop={6}>
                           <Text style={styles.link}>Resend code</Text>
                         </TouchableOpacity>
                       )}

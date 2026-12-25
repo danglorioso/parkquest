@@ -224,14 +224,14 @@ export default function OnboardingScreen() {
     <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
       <Bars step={step} />
       <View style={styles.navRow}>
-        <TouchableOpacity onPress={back} hitSlop={8}><Text style={styles.nav}>Back</Text></TouchableOpacity>
-        <TouchableOpacity onPress={done} hitSlop={8}><Text style={styles.nav}>Skip</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={back} hitSlop={8}><Text style={styles.nav}>Back</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={done} hitSlop={8}><Text style={styles.nav}>Skip</Text></TouchableOpacity>
       </View>
     </View>
   );
 
   const button = (label: string, onPress: () => void, enabled = true, busy = false) => (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       disabled={!enabled || busy}
       style={[styles.button, { backgroundColor: enabled ? T.primary : C.surfaceAlt }]}
@@ -349,7 +349,7 @@ export default function OnboardingScreen() {
                     {YEARS.map(y => {
                       const on = years[code] === y;
                       return (
-                        <TouchableOpacity
+                        <TouchableOpacity accessibilityRole="button"
                           key={y}
                           onPress={() => setYears(prev => ({ ...prev, [code]: y }))}
                           style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]}
@@ -416,7 +416,7 @@ export default function OnboardingScreen() {
           contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
         >
           {stamped.filter(p => p.visitId != null).map(p => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={p.park_code}
               onPress={() => writeUp(p)}
               style={styles.chip}

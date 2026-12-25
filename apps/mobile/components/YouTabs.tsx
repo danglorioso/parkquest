@@ -84,7 +84,7 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
   return (
     <View style={[styles.activeChip, { borderColor: primary }]}>
       <Text style={[styles.activeChipText, { color: primary }]} numberOfLines={1}>{label}</Text>
-      <TouchableOpacity onPress={onRemove} hitSlop={6} accessibilityLabel={`Remove ${label}`}>
+      <TouchableOpacity accessibilityRole="button" onPress={onRemove} hitSlop={6} accessibilityLabel={`Remove ${label}`}>
         <Ionicons name="close" size={11} color={primary} />
       </TouchableOpacity>
     </View>
@@ -283,7 +283,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
           </View>
           <View style={styles.stampGrid}>
             {list.map(s => (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={s.park_code}
                 style={[styles.stampCell, { width: cellW }]}
                 onPress={() => onOpen(s)}
@@ -457,7 +457,7 @@ export function YouTabs({
                 </TouchableOpacity>
               )}
               {/* The full journal has sort, the grid view and every visit. */}
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.seeAll}
                 onPress={() => router.push('/profile/journal' as never)}
                 activeOpacity={0.6}

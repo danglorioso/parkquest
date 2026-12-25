@@ -173,7 +173,7 @@ function ReportCard({ r, first, busy, done, onAct }: {
       ) : null}
       {r.details ? <Text style={[st.rowText, { marginTop: 8, fontSize: 13.5 }]}>“{r.details}”</Text> : null}
       {r.target_type === 'post' && (
-        <Pressable onPress={() => router.push(`/p/${r.target_id}` as never)} style={{ marginTop: 8 }}>
+        <Pressable accessibilityRole="button" onPress={() => router.push(`/p/${r.target_id}` as never)} style={{ marginTop: 8 }}>
           <Text style={{ fontSize: 14, fontWeight: '600', color: C.visited }}>Open post</Text>
         </Pressable>
       )}
@@ -199,7 +199,7 @@ function ActionButton({ label, icon, bad, disabled, onPress }: {
 }) {
   const color = colorStr(bad ? BAD : C.inkSoft);
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress} disabled={disabled}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, borderWidth: 0.5, borderColor: bad ? BAD : C.hairline, backgroundColor: C.surface, opacity: disabled ? 0.5 : 1 }}
     >

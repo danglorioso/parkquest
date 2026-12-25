@@ -40,7 +40,7 @@ export function ErrorBox({ msg }: { msg: string }) {
 export function TermsCheckbox({ checked, onToggle }: { checked: boolean; onToggle: () => void }) {
   const T = useColors();
   return (
-    <TouchableOpacity onPress={onToggle} style={st.termsRow} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" onPress={onToggle} style={st.termsRow} activeOpacity={0.7}>
       <View style={[st.checkbox, checked && { backgroundColor: T.primary, borderColor: T.primary }]}>
         {checked && <Ionicons name="checkmark" size={13} color={C.onPrimary} />}
       </View>
@@ -163,7 +163,7 @@ export function OAuthButton({ provider, onPress, busy = false, disabled = false,
   const apple = provider === 'apple';
   const name = apple ? 'Apple' : 'Google';
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || busy}
       style={[st.pill, apple ? st.appleBtn : st.googleBtn, compact && { flex: 1 }, disabled && !busy && { opacity: 0.6 }]}
@@ -217,7 +217,7 @@ export function CodeBoxes({ value, onChange, length = 6, onComplete }: {
   const ref = useRef<TextInput>(null);
   const digits = value.replace(/\D/g, '').slice(0, length);
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={() => ref.current?.focus()}
       style={st.codeRow}
       accessibilityLabel="Verification code"
@@ -373,7 +373,7 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
         {suggestions.length > 0 && (
           <View style={st.suggestRow}>
             {suggestions.map(s => (
-              <TouchableOpacity key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
+              <TouchableOpacity accessibilityRole="button" key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
                 <Text style={[st.suggestionText, { color: T.primary }]}>@{s}</Text>
               </TouchableOpacity>
             ))}
@@ -386,7 +386,7 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
     return (
       <View style={st.unameRow}>
         <Text style={st.unameMsg}>Couldn&apos;t check right now</Text>
-        <TouchableOpacity onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
+        <TouchableOpacity accessibilityRole="button" onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
           <Text style={[st.unameMsg, { color: T.primary, fontWeight: '700' }]}>Retry</Text>
         </TouchableOpacity>
       </View>

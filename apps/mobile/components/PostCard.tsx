@@ -214,7 +214,7 @@ function LikersSheet({
               {rows.map(l => {
                 const lname = l.display_name ?? l.username ?? 'Explorer';
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={l.user_id}
                     style={styles.likerRow}
                     activeOpacity={0.7}
@@ -327,7 +327,7 @@ export function ReportSheet({
           </Text>
 
           {reasons.map(r => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={r.key}
               style={styles.reportReasonRow}
               activeOpacity={0.7}
@@ -351,7 +351,7 @@ export function ReportSheet({
             multiline
           />
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[styles.reportSubmitBtn, { backgroundColor: reason ? C.primary : C.hairline }]}
             disabled={!reason || submitting}
             onPress={submit}
@@ -497,7 +497,7 @@ function PhotoCarousel({ photos, parkCode, route }: {
           pointerEvents={chromeVisible ? 'auto' : 'none'}
           style={[styles.carouselNav, { left: 10, opacity: chromeOpacity }]}
         >
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={styles.carouselNavBtn}
             onPress={() => { goTo(activeIdx - 1); showChromeBriefly(); }}
             hitSlop={8}
@@ -513,7 +513,7 @@ function PhotoCarousel({ photos, parkCode, route }: {
           pointerEvents={chromeVisible ? 'auto' : 'none'}
           style={[styles.carouselNav, { right: 10, opacity: chromeOpacity }]}
         >
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={styles.carouselNavBtn}
             onPress={() => { goTo(activeIdx + 1); showChromeBriefly(); }}
             hitSlop={8}
@@ -653,7 +653,7 @@ function ParkHeroBanner({ post, onPress }: { post: FeedPost; onPress?: () => voi
   }, [post.park_code, post.park_image_url]);
 
   return (
-    <TouchableOpacity activeOpacity={0.92} onPress={onPress} disabled={!onPress}>
+    <TouchableOpacity accessibilityRole="button" activeOpacity={0.92} onPress={onPress} disabled={!onPress}>
       <View style={styles.parkHero}>
         {imageUrl ? (
           <Image
@@ -889,7 +889,7 @@ function CommentsSheet({
                 };
                 return (
                   <View style={styles.commentRow} {...a11y}>
-                    <TouchableOpacity onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}>
                       <Avatar url={c.avatar_url} name={cname} size={36} />
                     </TouchableOpacity>
                     <View style={{ flex: 1 }}>
@@ -906,10 +906,10 @@ function CommentsSheet({
                             onSubmitEditing={() => editComment(c.id, editingComment.text)}
                           />
                           <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                            <TouchableOpacity onPress={() => editComment(c.id, editingComment.text)}>
+                            <TouchableOpacity accessibilityRole="button" onPress={() => editComment(c.id, editingComment.text)}>
                               <Text style={{ fontSize: 13, fontWeight: '700', color: C.primary }}>Save</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={() => setEditingComment(null)}>
+                            <TouchableOpacity accessibilityRole="button" onPress={() => setEditingComment(null)}>
                               <Text style={{ fontSize: 13, color: C.inkMute }}>Cancel</Text>
                             </TouchableOpacity>
                           </View>
@@ -1362,13 +1362,13 @@ function PostCardImpl({
             style={styles.captionInput}
           />
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center' }}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={handleSaveCaption}
               style={[styles.captionBtn, { backgroundColor: C.primary }]}
             >
               <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary }}>Save</Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => setEditingCaption(false)}
               style={[styles.captionBtn, { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline }]}
             >

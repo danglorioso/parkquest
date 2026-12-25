@@ -21,7 +21,7 @@ export function EmptyState({ icon, title, subtitle, action }: EmptyStateProps) {
       <Text style={s.title}>{title}</Text>
       {subtitle ? <Text style={s.sub}>{subtitle}</Text> : null}
       {action && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[s.btn, { backgroundColor: T.primary }]}
           onPress={action.onPress}
           activeOpacity={0.8}

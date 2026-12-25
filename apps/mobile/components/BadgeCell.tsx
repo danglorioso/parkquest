@@ -38,7 +38,7 @@ export function BadgeCell({ badge, width, onPress }: { badge: BadgeCellData; wid
       : 'Earned'
     : p ? `${p.have} / ${p.goal}` : null;
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       activeOpacity={0.7}
       style={[styles.cell, { width }]}
@@ -87,7 +87,7 @@ export function BadgesPanel({ badges, width, onOpen }: {
       </View>
 
       {next && np && (
-        <TouchableOpacity style={styles.next} onPress={() => onOpen(next)} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.next} onPress={() => onOpen(next)} activeOpacity={0.8}>
           {/* In full color, as a preview of what it'll look like. */}
           <BadgePatch emoji={next.emoji} tier={next.tier} design={next} size={62} earned />
           <View style={styles.nextBody}>

@@ -227,13 +227,13 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
         <>
           {/* VoiceOver gets these as actions on the row instead (NotificationRow). */}
           <Reanimated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
-            <TouchableOpacity style={styles.swipeAction} onPress={toggleRead} activeOpacity={0.8} accessibilityLabel={read ? 'Mark unread' : 'Mark read'}>
+            <TouchableOpacity accessibilityRole="button" style={styles.swipeAction} onPress={toggleRead} activeOpacity={0.8} accessibilityLabel={read ? 'Mark unread' : 'Mark read'}>
               <Ionicons name={read ? 'mail-unread' : 'mail-open'} size={20} color="#fff" />
               <Text style={styles.swipeActionText}>{read ? 'Unread' : 'Read'}</Text>
             </TouchableOpacity>
           </Reanimated.View>
           <Reanimated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
-            <TouchableOpacity style={styles.swipeAction} onPress={remove} activeOpacity={0.8} accessibilityLabel="Delete">
+            <TouchableOpacity accessibilityRole="button" style={styles.swipeAction} onPress={remove} activeOpacity={0.8} accessibilityLabel="Delete">
               <Ionicons name="trash" size={20} color="#fff" />
               <Text style={styles.swipeActionText}>Delete</Text>
             </TouchableOpacity>
@@ -357,7 +357,7 @@ function NotificationRow({
       {/* Avatar / type icon */}
       <View style={{ flexShrink: 0, alignSelf: 'flex-start', position: 'relative' }}>
         {n.actor_id ? (
-          <TouchableOpacity onPress={goToActor} activeOpacity={0.7} hitSlop={4}>
+          <TouchableOpacity accessibilityRole="button" onPress={goToActor} activeOpacity={0.7} hitSlop={4}>
             <Avatar url={n.actor_avatar_url} name={actorName ?? undefined} size={AVATAR} />
           </TouchableOpacity>
         ) : (
@@ -449,7 +449,7 @@ function NotificationRow({
 
         {canLogTrip ? (
           <View style={styles.actionRow}>
-            <TouchableOpacity onPress={tap(() => onLogTrip(n))} style={styles.acceptBtn} activeOpacity={0.8}>
+            <TouchableOpacity accessibilityRole="button" onPress={tap(() => onLogTrip(n))} style={styles.acceptBtn} activeOpacity={0.8}>
               <Text style={styles.acceptText}>Log this trip</Text>
             </TouchableOpacity>
           </View>
@@ -458,7 +458,7 @@ function NotificationRow({
         {n.type === 'friend_request' && n.metadata?.friendship_id ? (
           status === 'pending' ? (
             <View style={styles.actionRow}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => handleRespond('accept')}
                 disabled={busy}
                 style={[styles.acceptBtn, busy && { opacity: 0.6 }]}
@@ -466,7 +466,7 @@ function NotificationRow({
               >
                 <Text style={styles.acceptText}>Accept</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => handleRespond('reject')}
                 disabled={busy}
                 style={[styles.declineBtn, busy && { opacity: 0.6 }]}
@@ -831,7 +831,7 @@ export function NotificationsSheet() {
               <Ionicons name="close" size={22} color={C.inkSoft} />
             </GlassButton>
           </View>
-          <TouchableOpacity onPress={markAllRead} disabled={!unread} style={styles.markAll} hitSlop={6}>
+          <TouchableOpacity accessibilityRole="button" onPress={markAllRead} disabled={!unread} style={styles.markAll} hitSlop={6}>
             <Ionicons name="checkmark" size={17} color={unread ? T.primary : C.inkMute} />
             <Text style={[styles.markAllText, { color: unread ? T.primary : C.inkMute }]}>Mark all read</Text>
           </TouchableOpacity>
@@ -850,7 +850,7 @@ export function NotificationsSheet() {
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         <Animated.View style={{ opacity: footerFade }}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[styles.permFooter, { paddingBottom: 14 + insets.bottom }]}
           onPress={() => Linking.openURL('app-settings:')}
           activeOpacity={0.8}

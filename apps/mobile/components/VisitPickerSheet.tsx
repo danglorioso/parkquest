@@ -56,7 +56,7 @@ export function VisitPickerSheet({
                 month: 'short', day: 'numeric', year: 'numeric',
               });
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={v.id}
                   style={styles.row}
                   activeOpacity={0.7}

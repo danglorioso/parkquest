@@ -163,7 +163,7 @@ function ParkCard({
   const stateText = statesLabel(park.states, distance != null ? 12 : 22);
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => router.push({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
@@ -270,7 +270,7 @@ function ParkListRow({
     C.inkMute;
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => router.push({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
@@ -324,7 +324,7 @@ function DesignationRow({
 }: { typeKey: string; label: string; count: number; onPress: () => void; isFirst: boolean }) {
   const { primary } = useColors();
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.designationRow}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.7} style={styles.designationRow}>
       <View style={styles.designationIcon}>
         <Ionicons name={PARK_TYPE_ICONS[typeKey] ?? 'location-outline'} size={20} color={primary} />
       </View>
@@ -364,7 +364,7 @@ function Chip({
 }: { label: string; active: boolean; dot?: ColorValue; onPress: () => void }) {
   const { primary } = useColors();
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress} activeOpacity={0.7}
       style={[styles.pill, active && [styles.pillActive, { backgroundColor: primary, borderColor: primary }]]}
     >
@@ -555,7 +555,7 @@ function FilterBar({
             <ActiveChip key={t} label={t} onRemove={() => onTopicToggle(t)} />
           ))}
           {hasFilter && (
-            <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
+            <TouchableOpacity accessibilityRole="button" onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
               <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
             </TouchableOpacity>
           )}
@@ -1016,7 +1016,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           shown on that scoped screen itself (onlyType already set). */}
       {!onlyType && (
         <>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => setDesignationOpen(o => !o)}
             activeOpacity={0.7}
             style={styles.designationSubheaderRow}
@@ -1102,7 +1102,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load parks</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => loadData()}
             style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: primary, borderRadius: 12 }}
           >

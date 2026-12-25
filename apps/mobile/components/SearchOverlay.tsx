@@ -91,7 +91,7 @@ function resolveParkStatus(code: string, visits: Visit[]): ParkStatus {
 
 function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={onPress} activeOpacity={0.7}>
       <View style={[styles.statusDot, { backgroundColor: STATUS_DOT[park.status] }]} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>{park.name}</Text>
@@ -114,7 +114,7 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
 
 function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={onPress} activeOpacity={0.7}>
       {u.avatar_url ? (
         <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
       ) : (
@@ -501,12 +501,12 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 returnKeyType="search"
               />
               {query.length > 0 && (
-                <TouchableOpacity onPress={() => handleChange('')} hitSlop={8} accessibilityLabel="Clear">
+                <TouchableOpacity accessibilityRole="button" onPress={() => handleChange('')} hitSlop={8} accessibilityLabel="Clear">
                   <Ionicons name="close-circle" size={16} color={C.inkMute} />
                 </TouchableOpacity>
               )}
             </View>
-            <TouchableOpacity onPress={close} hitSlop={8}>
+            <TouchableOpacity accessibilityRole="button" onPress={close} hitSlop={8}>
               <Text style={styles.cancel}>Cancel</Text>
             </TouchableOpacity>
           </View>
@@ -548,7 +548,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                   <>
                     <View style={styles.sectionHead}>
                       <Text style={[styles.sectionTitle, styles.sectionTitleInHead]} accessibilityRole="header">Recent searches</Text>
-                      <TouchableOpacity onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
+                      <TouchableOpacity accessibilityRole="button" onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
                         <Text style={[styles.sectionAction, { color: T.primary }]}>Clear</Text>
                       </TouchableOpacity>
                     </View>

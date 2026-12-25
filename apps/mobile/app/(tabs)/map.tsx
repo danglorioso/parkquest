@@ -706,7 +706,7 @@ function MapSearchBar({
             <>
               <Text style={styles.searchSectionTitle} accessibilityRole="header" accessibilityLabel="Parks">PARKS</Text>
               {parkResults.map(p => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={p.park_code}
                   style={styles.searchRow}
                   onPress={() => { clear(); onSelectPark(p); }}
@@ -1518,11 +1518,11 @@ function MapScreen() {
           {glassControls && GlassView
             ? <GlassView style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} glassEffectStyle="regular" />
             : <View style={[StyleSheet.absoluteFill, styles.controlFallback]} />}
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
+          <TouchableOpacity accessibilityRole="button" style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
             <Ionicons name="add" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
           <View style={styles.zoomDivider} />
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
+          <TouchableOpacity accessibilityRole="button" style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
             <Ionicons name="remove" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
         </View>

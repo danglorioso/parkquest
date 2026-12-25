@@ -48,7 +48,7 @@ function FilterChip({
   label, active, primary, onPress,
 }: { label: string; active: boolean; primary: string; onPress: () => void }) {
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       activeOpacity={0.75}
       style={[styles.chip, active && [styles.chipActive, { backgroundColor: primary, borderColor: primary }]]}
@@ -439,7 +439,7 @@ export default function FeedScreen() {
     <View style={styles.emptyContainer}>
       <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
       <Text style={[styles.emptyTitle, { marginTop: 8 }]}>Failed to load</Text>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={() => loadFeed()}
         style={{ marginTop: 4, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: palette.primary, borderRadius: 12 }}
       >

@@ -143,7 +143,7 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
       rightThreshold={40}
       overshootRight={false}
       renderRightActions={() => (
-        <TouchableOpacity style={styles.unfriendAction} onPress={() => onUnfriend(close)} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.unfriendAction} onPress={() => onUnfriend(close)} activeOpacity={0.8}>
           <Ionicons name="person-remove-outline" size={18} color="#FFFFFF" />
           <Text style={styles.unfriendText}>Unfriend</Text>
         </TouchableOpacity>
@@ -362,7 +362,7 @@ export default function FriendsScreen() {
   const pill = (userId: string) => {
     const requested = sent.has(userId) || outgoingIds.has(userId);
     return (
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.addPill, requested ? styles.addPillDone : { backgroundColor: T.primary }]}
         onPress={() => !requested && addFriend(userId)}
         disabled={requested || busy.has(userId)}
@@ -435,7 +435,7 @@ export default function FriendsScreen() {
                 </View>
                 {requests.map(r => (
                   <View key={r.friendship_id} style={styles.requestCard}>
-                    <TouchableOpacity style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
                       <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -447,7 +447,7 @@ export default function FriendsScreen() {
                       </View>
                     </TouchableOpacity>
                     <View style={styles.requestBtns}>
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={[styles.requestBtn, styles.neutralBtn]}
                         onPress={() => respond(r, 'reject')}
                         disabled={busy.has(`req-${r.friendship_id}`)}
@@ -455,7 +455,7 @@ export default function FriendsScreen() {
                       >
                         <Text style={styles.requestBtnText}>Decline</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={[styles.requestBtn, { backgroundColor: T.primary }]}
                         onPress={() => respond(r, 'accept')}
                         disabled={busy.has(`req-${r.friendship_id}`)}
@@ -489,7 +489,7 @@ export default function FriendsScreen() {
                       activeOpacity={0.8}
                       {...personA11y(u, `${nameOf(u)}, ${suggestionReason(u)}`, () => setHidden(s => new Set(s).add(u.clerk_user_id)))}
                     >
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={styles.suggestHide}
                         onPress={() => setHidden(s => new Set(s).add(u.clerk_user_id))}
                         hitSlop={8}

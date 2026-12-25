@@ -156,7 +156,7 @@ export function PinchZoomPhoto({
   return (
     <GestureDetector gesture={manual}>
       <View ref={viewRef} collapsable={false} style={{ width: size, height: size, opacity: hidden ? 0 : 1 }}>
-        <TouchableOpacity activeOpacity={0.92} onPress={onPress} disabled={hidden} style={{ width: size, height: size }}>
+        <TouchableOpacity accessibilityRole="button" activeOpacity={0.92} onPress={onPress} disabled={hidden} style={{ width: size, height: size }}>
           {uri ? (
             <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" cachePolicy="memory-disk" />
           ) : (

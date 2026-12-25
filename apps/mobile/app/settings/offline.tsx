@@ -118,7 +118,7 @@ export default function OfflineSettings() {
               <View style={[styles.bar, { width: `${Math.round(fraction * 100)}%`, backgroundColor: T.primary }]} />
             </View>
           ) : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={update}
               disabled={!isOnline}
               style={[styles.button, !isOnline && { opacity: 0.5 }]}

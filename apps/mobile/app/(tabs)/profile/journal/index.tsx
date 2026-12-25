@@ -135,7 +135,7 @@ export default function JournalScreen() {
       {/* Park filter chip — deep-linked from a stamp's "view your visits" */}
       {parkFilter && (
         <View style={{ paddingHorizontal: 16, marginBottom: 12 }}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => setParkFilter(null)}
             style={[styles.yearPill, { alignSelf: 'flex-start', backgroundColor: T.primary, borderColor: T.primary, flexDirection: 'row', alignItems: 'center', gap: 6 }]}
           >
@@ -177,7 +177,7 @@ export default function JournalScreen() {
       {years.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.yearRow}>
           {[null, ...years].map(y => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={y ?? 'all'} onPress={() => setYearFilter(y)}
               style={[styles.yearPill, yearFilter === y && { backgroundColor: T.primary, borderColor: T.primary }]}
             >

@@ -314,7 +314,7 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
         </View>
 
         <View style={{ padding: 10, gap: 3 }}>
-          <TouchableOpacity onPress={() => router.push(`/park/${entry.park_code}` as never)} activeOpacity={0.6}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push(`/park/${entry.park_code}` as never)} activeOpacity={0.6}>
             <Text style={[styles.parkKicker, { color: T.primary, fontSize: 12 }]} numberOfLines={1}>
               {(entry.park_name ?? entry.park_code).toUpperCase()}
             </Text>

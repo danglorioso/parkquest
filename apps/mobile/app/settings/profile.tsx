@@ -199,7 +199,7 @@ export default function ProfileSettings() {
   }), [navigation, hasChanges, firstName, lastName, username, bio, avatarFile, removeAvatar]);
 
   const saveButton = hasChanges ? (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => save()}
       disabled={saving}
       style={[styles.save, { backgroundColor: T.primary }]}
@@ -223,7 +223,7 @@ export default function ProfileSettings() {
         {loading ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : (
           <View style={[settingsStyles.body, { gap: 18 }]}>
             <View style={styles.top}>
-              <TouchableOpacity onPress={onAvatar} activeOpacity={0.8} style={{ alignItems: 'center', gap: 8 }} accessibilityLabel="Profile photo">
+              <TouchableOpacity accessibilityRole="button" onPress={onAvatar} activeOpacity={0.8} style={{ alignItems: 'center', gap: 8 }} accessibilityLabel="Profile photo">
                 <View>
                   <Avatar url={avatarPreview && !removeAvatar ? avatarPreview : null} name={name} size={88} />
                   <View style={[styles.camera, { backgroundColor: T.primary }]}>

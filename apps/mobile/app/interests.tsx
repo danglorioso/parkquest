@@ -90,7 +90,7 @@ export default function InterestsSheet() {
 
       <InterestTiles picked={picked} onToggle={toggle} style={styles.grid} />
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.done, { backgroundColor: primary }]}
         onPress={() => router.back()}
         activeOpacity={0.85}

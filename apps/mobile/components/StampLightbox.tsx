@@ -371,7 +371,7 @@ export function StampLightbox({
                       <Text style={[styles.summaryText, { color: C.visited }]}>You've been here too</Text>
                     </View>
                   ) : (
-                    <TouchableOpacity style={styles.bucketBtn} onPress={owner.onToggleBucket} activeOpacity={0.7}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.bucketBtn} onPress={owner.onToggleBucket} activeOpacity={0.7}>
                       <Ionicons name={owner.bucketListed ? 'checkmark' : 'add'} size={17} color={owner.bucketListed ? C.visited : C.ink} />
                       <Text style={[styles.bucketBtnText, owner.bucketListed && { color: C.visited }]}>
                         {owner.bucketListed ? 'On your bucket list' : 'Add to bucket list'}
@@ -398,7 +398,7 @@ export function StampLightbox({
               )}
               <View style={styles.actions}>
                 {unearned && onLogVisit && (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     style={[styles.primaryBtn, { backgroundColor: T.primary }]}
                     onPress={() => leave(onLogVisit)}
                     activeOpacity={0.85}
@@ -408,11 +408,11 @@ export function StampLightbox({
                   </TouchableOpacity>
                 )}
                 {unearned ? (
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
                     <Text style={styles.secondaryText}>View park page</Text>
                   </TouchableOpacity>
                 ) : (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     style={[styles.primaryBtn, { backgroundColor: T.primary }]}
                     onPress={() => leave(onViewPark)}
                     activeOpacity={0.85}
@@ -422,7 +422,7 @@ export function StampLightbox({
                   </TouchableOpacity>
                 )}
                 {!owner && !unearned && onLogVisit && (
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
                     <Text style={styles.secondaryText}>Log another visit</Text>
                   </TouchableOpacity>
                 )}

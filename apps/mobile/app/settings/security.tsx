@@ -235,7 +235,7 @@ export default function SecuritySettings() {
               );
             })}
             {others > 0 && (
-              <TouchableOpacity onPress={signOutOthers} disabled={signingOutOthers} style={styles.row} activeOpacity={0.6}>
+              <TouchableOpacity accessibilityRole="button" onPress={signOutOthers} disabled={signingOutOthers} style={styles.row} activeOpacity={0.6}>
                 {signingOutOthers
                   ? <ActivityIndicator color={DANGER} />
                   : <Text style={styles.dangerText}>Sign out of other devices</Text>}
@@ -247,10 +247,10 @@ export default function SecuritySettings() {
             title="Account"
             note="Deleting removes your passport, visits, photos and posts. You'll confirm by typing DELETE."
           >
-            <TouchableOpacity onPress={signOut} style={styles.row} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={signOut} style={styles.row} activeOpacity={0.6}>
               <Text style={styles.name}>Sign out</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setDeleting(true)} style={styles.row} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setDeleting(true)} style={styles.row} activeOpacity={0.6}>
               <Text style={styles.dangerText}>Delete account…</Text>
             </TouchableOpacity>
           </SettingsGroup>
@@ -290,10 +290,10 @@ export default function SecuritySettings() {
               />
               {pwError ? <Text style={styles.error}>{pwError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <TouchableOpacity onPress={closePw} disabled={pwBusy} style={styles.cancel}>
+                <TouchableOpacity accessibilityRole="button" onPress={closePw} disabled={pwBusy} style={styles.cancel}>
                   <Text style={styles.cancelText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={savePw}
                   disabled={pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)}
                   style={[styles.ok, { backgroundColor: T.primary }, (pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)) && { opacity: 0.5 }]}

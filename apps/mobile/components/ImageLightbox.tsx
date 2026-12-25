@@ -517,7 +517,7 @@ export function ImageLightboxView({
               {images.map((img, k) => {
                 const on = k === idx;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={k}
                     onPress={() => goTo(k)}
                     activeOpacity={0.85}

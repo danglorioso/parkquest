@@ -122,11 +122,11 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
         <View style={{ flex: 1 }} />
 
         <Animated.View style={[styles.buttons, up(buttons)]}>
-          <TouchableOpacity style={styles.shareBtn} onPress={onShare} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityRole="button" style={styles.shareBtn} onPress={onShare} activeOpacity={0.8}>
             <Ionicons name="share-outline" size={19} color={CREAM} />
             <Text style={styles.shareText}>Share</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
+          <TouchableOpacity accessibilityRole="button" style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
             <Text style={styles.doneText}>{more > 0 ? 'Next badge' : 'Keep exploring'}</Text>
           </TouchableOpacity>
         </Animated.View>

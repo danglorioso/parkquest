@@ -276,10 +276,10 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
             style={[st.dialogInput, input === 'DELETE' && { borderColor: DANGER }]}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <TouchableOpacity onPress={close} disabled={busy} style={st.dialogCancel}>
+            <TouchableOpacity accessibilityRole="button" onPress={close} disabled={busy} style={st.dialogCancel}>
               <Text style={st.dialogCancelText}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={confirm}
               disabled={input !== 'DELETE' || busy}
               style={[st.dialogDelete, (input !== 'DELETE' || busy) && { opacity: 0.4 }]}

@@ -653,7 +653,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
       {VIS_OPTS.map(o => {
         const on = value === o.v;
         return (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             key={o.v} onPress={() => { Keyboard.dismiss(); onChange(o.v); }} activeOpacity={0.7}
             style={[styles.visRow, { borderColor: on ? C.primary : 'transparent', backgroundColor: on ? C.surface : C.surfaceAlt }]}
           >
@@ -876,7 +876,7 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
             {RATIO_OPTIONS.map(opt => {
               const on = ratioId === opt.id;
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={opt.id} onPress={() => changeRatio(opt.id)} activeOpacity={0.8}
                   style={[styles.ratioChip, on && { backgroundColor: C.primary, borderColor: C.primary }]}
                 >
@@ -994,10 +994,10 @@ function DraggablePhotoThumb({
           }
         }}
       >
-        <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={StyleSheet.absoluteFill}>
+        <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={onPress} style={StyleSheet.absoluteFill}>
           <Image source={{ uri: url }} style={StyleSheet.absoluteFill as any} resizeMode="cover" />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.photoRemoveBtn} onPress={onRemove} hitSlop={6}>
+        <TouchableOpacity accessibilityRole="button" style={styles.photoRemoveBtn} onPress={onRemove} hitSlop={6}>
           <Ionicons name="close" size={13} color="#FFFBF1" />
         </TouchableOpacity>
         {isCover && (
@@ -1152,7 +1152,7 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
           />
         ))}
         {photos.length < 10 && (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={pickAndUpload} disabled={uploading} activeOpacity={0.7}
             style={[styles.photoAdd, { width: cellSize, height: cellSize }]}
           >
@@ -1271,7 +1271,7 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
         <View style={styles.dateSheetHeader}>
           <View style={{ width: 48 }} />
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{title}</Text>
-          <TouchableOpacity onPress={confirm} style={{ width: 48, alignItems: 'flex-end' }}>
+          <TouchableOpacity accessibilityRole="button" onPress={confirm} style={{ width: 48, alignItems: 'flex-end' }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.primary }}>Done</Text>
           </TouchableOpacity>
         </View>
@@ -1319,7 +1319,7 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
           )}
         </View>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => {
             Haptics.selectionAsync();
             setUnknownDay(u => {
@@ -1592,7 +1592,7 @@ function StepWhere({
                 </Text>
               </View>
               {draft.endDate
-                ? <TouchableOpacity onPress={() => set('endDate', null)} hitSlop={8}><Ionicons name="close-circle" size={16} color={C.inkMute} /></TouchableOpacity>
+                ? <TouchableOpacity accessibilityRole="button" onPress={() => set('endDate', null)} hitSlop={8}><Ionicons name="close-circle" size={16} color={C.inkMute} /></TouchableOpacity>
                 : <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
               }
             </PressableScale>
@@ -1685,12 +1685,12 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
                 {draft.elevationGainMeters != null ? ` · ${fmtElevation(draft.elevationGainMeters, distanceUnit)} gain` : ''}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClearHike} hitSlop={8}>
+            <TouchableOpacity accessibilityRole="button" onPress={onClearHike} hitSlop={8}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>Change</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={onPickGpx}
             disabled={gpxLoading}
             style={[styles.card, { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12, opacity: gpxLoading ? 0.5 : 1 }]}
@@ -2623,10 +2623,10 @@ export default function LogVisitModal() {
                   </Text>
                   <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
                 </View>
-                <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
+                <TouchableOpacity accessibilityRole="button" onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
                   <Ionicons name="trash-outline" size={16} color={C.inkMute} />
                 </TouchableOpacity>
               </View>
@@ -2699,7 +2699,7 @@ export default function LogVisitModal() {
           />
           <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
             {mode === 'past' ? past.footer : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={handleSubmit}
               disabled={!canSave || submitting}
               style={[styles.nextBtn, { width: undefined, alignSelf: 'stretch', backgroundColor: canSave ? C.primary : C.surfaceAlt, opacity: canSave ? 1 : 0.6 }]}

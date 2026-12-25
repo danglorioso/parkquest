@@ -107,7 +107,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
             style={st.input}
           />
           {emailFactor && (
-            <TouchableOpacity onPress={() => sendCode()} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => sendCode()} hitSlop={6}>
               <Text style={st.link}>Email me a code instead</Text>
             </TouchableOpacity>
           )}
@@ -123,7 +123,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
           </Text>
           <CodeBoxes value={code} onChange={v => { setCode(v); setError(''); }} onComplete={v => submit(v)} />
           {hasPassword && (
-            <TouchableOpacity onPress={() => setMode('password')} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setMode('password')} hitSlop={6}>
               <Text style={st.link}>Use your password instead</Text>
             </TouchableOpacity>
           )}
@@ -136,7 +136,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
         loading={busy || mode === null}
         disabled={mode === 'password' ? !password : code.length < 6}
       />
-      <TouchableOpacity onPress={onCancel} style={{ alignItems: 'center', paddingVertical: 6 }} hitSlop={6}>
+      <TouchableOpacity accessibilityRole="button" onPress={onCancel} style={{ alignItems: 'center', paddingVertical: 6 }} hitSlop={6}>
         <Text style={st.cancel}>Cancel</Text>
       </TouchableOpacity>
     </View>

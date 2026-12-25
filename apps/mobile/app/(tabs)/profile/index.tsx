@@ -169,7 +169,7 @@ function NavRow({
 }) {
   const T = useColors();
   return (
-    <TouchableOpacity onPress={onPress} style={styles.navRow} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} style={styles.navRow} activeOpacity={0.7}>
       <View style={[styles.navIcon, { backgroundColor: T.primary + '12' }, danger && { backgroundColor: `${T.accent}1F` }]}>
         <Ionicons name={icon as any} size={18} color={danger ? T.accent : T.primary} />
       </View>
@@ -679,7 +679,7 @@ export default function ProfileScreen() {
         <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => loadData()}
             style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: C.primary, borderRadius: 12 }}
           >
@@ -900,7 +900,7 @@ export default function ProfileScreen() {
           })}
           {/* Share passport: a target over the face's own share button,
               which can't take touches through the hole. */}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={{
               position: 'absolute',
               top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
@@ -932,7 +932,7 @@ export default function ProfileScreen() {
                     in the frame's gap just under it (negative marginTop pulls it up
                     into that gap; the frame is cream too, so there's no seam). Taps
                     open the passport like the card does. */}
-                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
                   <View style={styles.expandHintRule} />
                   <Text style={styles.expandHintText}>See your stats</Text>
                   <View style={styles.expandHintRule} />
@@ -1041,7 +1041,7 @@ export default function ProfileScreen() {
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
           <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />

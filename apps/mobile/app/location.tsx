@@ -73,10 +73,10 @@ export default function LocationPrimer() {
           : 'ParkQuest uses your location to sort parks by distance and show where you are on the map. It’s never shared with anyone.'}
       </Text>
       <View style={styles.buttons}>
-        <TouchableOpacity style={[styles.primary, { backgroundColor: primary }]} onPress={allow} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.primary, { backgroundColor: primary }]} onPress={allow} activeOpacity={0.85}>
           <Text style={styles.primaryText}>{denied ? 'Open Settings' : 'Allow location'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.secondary} onPress={notNow} activeOpacity={0.6}>
+        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={notNow} activeOpacity={0.6}>
           <Text style={styles.secondaryText}>Not now</Text>
         </TouchableOpacity>
       </View>

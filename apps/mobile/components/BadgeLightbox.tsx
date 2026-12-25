@@ -192,7 +192,7 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
               )}
 
               {!owner && badge.earned && onShare && (
-                <TouchableOpacity style={styles.share} onPress={() => leave(onShare)} activeOpacity={0.7}>
+                <TouchableOpacity accessibilityRole="button" style={styles.share} onPress={() => leave(onShare)} activeOpacity={0.7}>
                   <Ionicons name="share-outline" size={18} color={C.ink} />
                   <Text style={styles.shareText}>Share badge</Text>
                 </TouchableOpacity>

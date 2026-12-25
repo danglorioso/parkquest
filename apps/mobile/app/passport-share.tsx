@@ -378,7 +378,7 @@ function PassportShareInner() {
             <View style={{ alignItems: 'center', gap: 12 }}>
               <Ionicons name="cloud-offline-outline" size={32} color={INK_SOFT} />
               <Text style={{ color: INK_SOFT, fontSize: 14, fontWeight: '600' }}>Failed to load</Text>
-              <TouchableOpacity onPress={load} style={st.retryBtn}>
+              <TouchableOpacity accessibilityRole="button" onPress={load} style={st.retryBtn}>
                 <Text style={{ color: INK, fontWeight: '700', fontSize: 13 }}>Retry</Text>
               </TouchableOpacity>
             </View>

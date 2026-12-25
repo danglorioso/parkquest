@@ -59,7 +59,7 @@ export function FriendsVisitedSheet({
   const renderRow = (f: ParkVisitorsSummary['friends'][number]) => {
     const name = f.display_name ?? f.username ?? 'Explorer';
     return (
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         key={f.clerk_user_id}
         style={styles.row}
         activeOpacity={0.7}

@@ -57,7 +57,7 @@ export function ParkCard({ park, status = 'notVisited', showStatus = true, onPre
   const state = stateName(abbr);
 
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.82} style={s.card}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.82} style={s.card}>
       {/* Cover */}
       <View style={[s.cover, { backgroundColor: bg }]}>
         {park.image_url && !imgFailed && (

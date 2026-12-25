@@ -42,7 +42,7 @@ export function Chip({ children, variant = 'default', size = 'md', selected, onP
 
   if (onPress) {
     return (
-      <TouchableOpacity style={chipStyle} onPress={onPress} activeOpacity={0.75}>
+      <TouchableOpacity accessibilityRole="button" style={chipStyle} onPress={onPress} activeOpacity={0.75}>
         {typeof children === 'string'
           ? <Text style={textStyle}>{children}</Text>
           : children}

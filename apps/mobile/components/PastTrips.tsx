@@ -265,10 +265,10 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
                 </Text>
                 <Text style={styles.draftAge}>{draftAge(d.savedAt)}</Text>
               </View>
-              <TouchableOpacity onPress={() => restore(d)} style={[styles.restoreBtn, { backgroundColor: T.primary }]} activeOpacity={0.8}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => restore(d)} style={[styles.restoreBtn, { backgroundColor: T.primary }]} activeOpacity={0.8}>
                 <Text style={styles.restoreText}>Restore</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => removeDraft(d)} hitSlop={8} accessibilityLabel="Delete draft">
+              <TouchableOpacity accessibilityRole="button" onPress={() => removeDraft(d)} hitSlop={8} accessibilityLabel="Delete draft">
                 <Ionicons name="trash-outline" size={17} color={C.inkMute} />
               </TouchableOpacity>
             </View>
@@ -326,7 +326,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
             <View style={styles.whenHead}>
               <View style={[styles.whenDot, { backgroundColor: parkColor(code) }]} />
               <Text style={styles.whenName} numberOfLines={1}>{shortPark(p.name)}</Text>
-              <TouchableOpacity onPress={pickDate} style={styles.exactBtn} activeOpacity={0.7}>
+              <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={styles.exactBtn} activeOpacity={0.7}>
                 <Ionicons name="calendar-outline" size={14} color={T.primary} />
                 <Text style={[styles.exactText, { color: T.primary }]}>Exact date</Text>
               </TouchableOpacity>
@@ -335,7 +335,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
               {years.map(y => {
                 const on = d?.kind === 'year' && d.year === y;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={y}
                     onPress={() => setDates(prev => ({ ...prev, [code]: { kind: 'year', year: y } }))}
                     style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]}
@@ -346,13 +346,13 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
                 );
               })}
               {d?.kind === 'date' || (d?.kind === 'year' && !years.includes(d.year)) ? (
-                <TouchableOpacity onPress={pickDate} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
                   <Text style={[styles.chipText, { color: '#FFFBF1' }]}>
                     {d.kind === 'date' ? fmtDate(d.date, d.exact ? 'day' : 'month') : String(d.year)}
                   </Text>
                 </TouchableOpacity>
               ) : (
-                <TouchableOpacity onPress={pickDate} style={styles.chip} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={styles.chip} activeOpacity={0.8}>
                   <Text style={styles.chipText}>Earlier</Text>
                 </TouchableOpacity>
               )}
@@ -368,7 +368,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   };
 
   const footer = step === 1 ? (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => picked.length && setStep(2)}
       disabled={!picked.length}
       style={[styles.primary, { backgroundColor: picked.length ? T.primary : C.surfaceAlt }]}
@@ -381,10 +381,10 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
     </TouchableOpacity>
   ) : (
     <View style={{ flexDirection: 'row', gap: 10 }}>
-      <TouchableOpacity onPress={confirmDiscardStep} style={styles.back} activeOpacity={0.8}>
+      <TouchableOpacity accessibilityRole="button" onPress={confirmDiscardStep} style={styles.back} activeOpacity={0.8}>
         <Text style={styles.backText}>Back</Text>
       </TouchableOpacity>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={stamp}
         disabled={!allDated || saving}
         style={[styles.primary, { flex: 1, backgroundColor: allDated ? T.primary : C.surfaceAlt }]}

@@ -164,7 +164,7 @@ export function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
       {/* A modal is its own native root, so gestures need their own root view here. */}
       <GestureHandlerRootView style={[styles.container, { backgroundColor: C.surface, paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
         <View style={[styles.header, { borderBottomColor: C.hairline }]}>
-          <TouchableOpacity onPress={close} hitSlop={8}>
+          <TouchableOpacity accessibilityRole="button" onPress={close} hitSlop={8}>
             <Text style={{ fontSize: 17, color: C.inkMute }}>Cancel</Text>
           </TouchableOpacity>
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.ink }}>Which park?</Text>
@@ -179,7 +179,7 @@ export function ParkPickerSheet({ visible, parks, selected, onClose, onPick }: {
             autoCorrect={false} returnKeyType="search" clearButtonMode="never"
           />
           {q.length > 0 && (
-            <TouchableOpacity onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Clear search">
+            <TouchableOpacity accessibilityRole="button" onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Clear search">
               <Ionicons name="close-circle" size={17} color={C.inkMute} />
             </TouchableOpacity>
           )}

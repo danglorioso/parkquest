@@ -70,7 +70,7 @@ export default function Posts() {
 function PostTile({ post, onPress, onPerson }: { post: AdminPost; onPress: () => void; onPerson: (u: string) => void }) {
   return (
     <View>
-      <Pressable onPress={onPress} style={{ aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
+      <Pressable accessibilityRole="button" onPress={onPress} style={{ aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
         {post.photo ? (
           <Image source={{ uri: post.photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" recyclingKey={String(post.id)} />
         ) : (

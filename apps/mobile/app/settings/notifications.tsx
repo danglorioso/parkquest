@@ -85,7 +85,7 @@ export default function NotificationSettings() {
       {prefs === null ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : (
         <View style={settingsStyles.body}>
           <SettingsGroup>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.pushRow}
               onPress={() => (ios === 'denied' ? Linking.openSettings() : set('push', !pushOn))}
               activeOpacity={0.7}

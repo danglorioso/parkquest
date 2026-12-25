@@ -105,7 +105,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
           {(suggestions.length > 0 || showAddNew) && (
             <View style={styles.activitySuggestBox}>
               {suggestions.map((name, i) => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={name}
                   onPress={() => addActivity(name)}
                   activeOpacity={0.7}
@@ -119,7 +119,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
                 </TouchableOpacity>
               ))}
               {showAddNew && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={() => addActivity(customQ)}
                   activeOpacity={0.7}
                   style={styles.activitySuggestRow}

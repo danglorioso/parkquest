@@ -251,7 +251,7 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
 
         {badge && (
           <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
-            <TouchableOpacity style={styles.badgeRow} onPress={onBadge} activeOpacity={0.8}>
+            <TouchableOpacity accessibilityRole="button" style={styles.badgeRow} onPress={onBadge} activeOpacity={0.8}>
               <BadgePatch emoji={badge.emoji} tier={badge.tier} size={46} earned design={badge} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.badgeKicker}>{data.badges.length > 1 ? `${data.badges.length} new badges` : 'New badge'}</Text>
@@ -265,11 +265,11 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
         <View style={{ flex: 1 }} />
 
         <FadeUp delay={after + 400} style={[styles.buttons, { width: pageW }]}>
-          <TouchableOpacity style={styles.shareBtn} onPress={share} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityRole="button" style={styles.shareBtn} onPress={share} activeOpacity={0.8}>
             <Ionicons name="share-outline" size={19} color={CREAM} />
             <Text style={styles.shareText}>Share</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
+          <TouchableOpacity accessibilityRole="button" style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
             <Text style={styles.doneText}>Done</Text>
           </TouchableOpacity>
         </FadeUp>

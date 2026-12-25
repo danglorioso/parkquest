@@ -114,7 +114,7 @@ function SectionHead({ title, link, onLink, rail }: { title: string; link?: stri
     <View style={[styles.head, rail && styles.railPad0]}>
       <Text style={styles.title}>{title}</Text>
       {link && (
-        <TouchableOpacity onPress={onLink} hitSlop={10} activeOpacity={0.6}>
+        <TouchableOpacity accessibilityRole="button" onPress={onLink} hitSlop={10} activeOpacity={0.6}>
           <Text style={[styles.headLink, { color: primary }]}>{link}</Text>
         </TouchableOpacity>
       )}

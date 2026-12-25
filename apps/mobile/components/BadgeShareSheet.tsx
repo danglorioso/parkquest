@@ -171,7 +171,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           {caption.length > 400 && <Text style={styles.count}>{caption.length} / 500</Text>}
 
           {/* Shared once only; after that, this edits the post instead. */}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={alreadyShared ? handleSave : handleShare}
             disabled={submitting || (alreadyShared && existingId == null)}
             activeOpacity={0.85}

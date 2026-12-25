@@ -390,7 +390,7 @@ export default function JournalEntryScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="journal-outline" size={40} color={C.inkMute} />
           <Text style={{ fontSize: 16, color: C.inkMute }}>Visit not found</Text>
-          <TouchableOpacity onPress={() => router.back()} style={s.ctaBtn}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={s.ctaBtn}>
             <Text style={s.ctaBtnText}>Go back</Text>
           </TouchableOpacity>
         </View>
@@ -583,7 +583,7 @@ export default function JournalEntryScreen() {
               </LinkRow>
             </View>
           ) : post === null ? (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id), share: '1' } } as never)}
               style={[s.sharePill, { backgroundColor: T.primary }]}
               activeOpacity={0.85}
@@ -612,10 +612,10 @@ export default function JournalEntryScreen() {
           </View>
 
           <View style={s.footer}>
-            <TouchableOpacity onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
               <Text style={[s.footerText, { color: T.primary }]}>Edit visit</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
               <Text style={[s.footerText, { color: DANGER }]}>Delete visit</Text>
             </TouchableOpacity>
           </View>

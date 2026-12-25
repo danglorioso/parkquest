@@ -415,7 +415,7 @@ export default function UserProfileScreen() {
         {!isOwnProfile && (
           status === 'pending_received' ? (
             <View style={styles.friendRow}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.friendBtn, { flex: 1, backgroundColor: T.primary }]}
                 onPress={() => runFriend('POST', 'accepted', `You and ${first} are now friends`)}
                 disabled={friendBusy}
@@ -424,7 +424,7 @@ export default function UserProfileScreen() {
                 <Ionicons name="checkmark" size={18} color="#FFFFFF" />
                 <Text style={[styles.friendText, { color: '#FFFFFF' }]}>Accept</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.friendBtn, styles.friendNeutral, { flex: 1 }]}
                 onPress={() => runFriend('DELETE', 'none')}
                 disabled={friendBusy}
@@ -434,7 +434,7 @@ export default function UserProfileScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.friendBtn, status === 'none' ? { backgroundColor: T.primary } : styles.friendNeutral]}
               onPress={onFriendButton}
               disabled={friendBusy}
@@ -545,7 +545,7 @@ export default function UserProfileScreen() {
                               locations={[0, 0.45, 1]}
                               style={StyleSheet.absoluteFill}
                             />
-                            <TouchableOpacity
+                            <TouchableOpacity accessibilityRole="button"
                               style={[styles.ideaBtn, { backgroundColor: added ? '#2F7A4A' : 'rgba(18,17,14,0.55)' }]}
                               onPress={() => toggleBucket(s)}
                               hitSlop={6}
@@ -606,7 +606,7 @@ export default function UserProfileScreen() {
               {stamps.map(s => {
                 const been = mineVisited.has(s.park_code);
                 return (
-                  <TouchableOpacity key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
                     <ParkStamp
                       parkCode={s.park_code} name={s.name} states={s.states}
                       colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
@@ -656,7 +656,7 @@ export default function UserProfileScreen() {
               {person.badges.map(b => {
                 const mine = myBadges.get(b.badge_id);
                 return (
-                  <TouchableOpacity key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
                     <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={Math.min(86, cellW - 8)} earned />
                     <Text style={[styles.cellName, { fontSize: 13 }]} numberOfLines={2}>{b.name}</Text>
                     {!isOwnProfile && mine && (

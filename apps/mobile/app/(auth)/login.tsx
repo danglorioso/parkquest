@@ -155,7 +155,7 @@ export default function LoginScreen() {
             label="Password" value={password} onChange={setPassword} secure
             autoFocus={!!prefillEmail} textContentType="password" onSubmit={handleSignIn}
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => { setFgEmail(email); setStep('forgot_email'); setError(''); }}
             style={{ alignSelf: 'flex-start' }}
             hitSlop={6}

@@ -138,7 +138,7 @@ function Today({ t, go }: { t: TodayStats; go: (href: string) => void }) {
     <Panel title="So far today" sub="Compared with yesterday up to this time">
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
         {TODAY_METRICS.map(m => (
-          <Pressable key={m.key} onPress={() => go(m.href)} style={{ width: '50%', paddingRight: 10 }}>
+          <Pressable accessibilityRole="button" key={m.key} onPress={() => go(m.href)} style={{ width: '50%', paddingRight: 10 }}>
             <Text style={st.tileLabel} numberOfLines={1}>{m.label}</Text>
             <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink, letterSpacing: -0.4, fontVariant: ['tabular-nums'] }}>{fmt(t.counts[m.key].cur)}</Text>
             <Comparison cur={t.counts[m.key].cur} prev={t.counts[m.key].prev} priorLabel="yesterday by now" />

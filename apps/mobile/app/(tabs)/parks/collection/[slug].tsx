@@ -261,7 +261,7 @@ export default function CollectionScreen() {
                   ? 'Location is off for ParkQuest. Turn it on in Settings to see parks within a day\'s drive.'
                   : 'ParkQuest uses your location to find parks within a day\'s drive. It stays on your phone.'}
               </Text>
-              <TouchableOpacity style={[styles.cardBtn, { backgroundColor: primary }]} onPress={askLocation} activeOpacity={0.85}>
+              <TouchableOpacity accessibilityRole="button" style={[styles.cardBtn, { backgroundColor: primary }]} onPress={askLocation} activeOpacity={0.85}>
                 <Text style={styles.cardBtnText}>Use my location</Text>
               </TouchableOpacity>
             </View>
@@ -284,7 +284,7 @@ export default function CollectionScreen() {
               {filters.map(f => {
                 const on = filter === f.key;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={f.key}
                     style={[styles.pill, on && { backgroundColor: primary, borderColor: primary }]}
                     onPress={() => setFilter(f.key)}
@@ -330,7 +330,7 @@ export default function CollectionScreen() {
                     <Text style={[styles.rowStatus, { color: status.color }]} numberOfLines={1}>{status.text}</Text>
                   </View>
                   {isSignedIn && (
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityRole="button"
                       style={[styles.rowBtn, v ? styles.rowBtnDone : bk ? styles.rowBtnBucket : null]}
                       onPress={() => { if (!v) toggleBucket(p); }}
                       disabled={v}

@@ -228,7 +228,7 @@ export default function PrivacySettings() {
         </SettingsGroup>
 
         <SettingsGroup title="Location" note="Your location is never shown to anyone else.">
-          <TouchableOpacity onPress={onLocation} style={styles.row} activeOpacity={0.6}>
+          <TouchableOpacity accessibilityRole="button" onPress={onLocation} style={styles.row} activeOpacity={0.6}>
             <View style={styles.tile}><Ionicons name="location-outline" size={17} color={C.inkSoft} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.name}>{location === null ? ' ' : loc.title}</Text>
@@ -248,7 +248,7 @@ export default function PrivacySettings() {
               const name = u.display_name ?? u.username ?? 'Explorer';
               return (
                 <View key={u.clerk_user_id} style={styles.row}>
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     style={styles.person}
                     onPress={() => router.push(`/user/${u.clerk_user_id}` as never)}
                     activeOpacity={0.6}
