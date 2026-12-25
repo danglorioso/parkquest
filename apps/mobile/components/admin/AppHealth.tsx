@@ -35,8 +35,8 @@ function since(iso: string) {
   return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-const SWITCHES: { key: keyof AdminAlertSettings; label: string; sub: string }[] = [
-  { key: 'push_signups', label: 'New sign-ups', sub: 'When someone creates an account' },
+const SWITCHES: { key: 'push_signups' | 'push_health'; label: string; sub: string }[] = [
+  // Sign-up alerts are under Users now (SignupAlerts.tsx).
   { key: 'push_health', label: 'App health problems', sub: 'When a check fails twice in a row, and when it’s back' },
 ];
 

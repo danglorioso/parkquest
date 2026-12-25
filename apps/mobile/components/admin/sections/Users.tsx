@@ -12,6 +12,7 @@ import {
   ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
+import { SignupAlertsPanel } from '@/components/admin/SignupAlerts';
 
 const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'email' } as const;
 
@@ -137,6 +138,8 @@ export default function Users() {
               ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
             ]} />
           </Panel>
+
+          <SignupAlertsPanel />
 
           <Panel
             title="Where people signed up"

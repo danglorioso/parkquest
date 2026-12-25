@@ -143,7 +143,9 @@ export interface InstallLinkRow {
 export type HealthStatus = 'ok' | 'warn' | 'bad';
 export interface HealthCheck { id: string; status: HealthStatus; label: string; detail?: string; since: string; checkedAt: string }
 export interface AppHealth { checks: HealthCheck[]; lastRunAt: string | null }
-export interface AdminAlertSettings { push_signups: boolean; push_health: boolean }
+// push_* are this admin's own; email_signups is shared by every admin (the
+// sign-up email goes to the one support inbox). Servers before Dec 25 don't send it.
+export interface AdminAlertSettings { push_signups: boolean; push_health: boolean; email_signups?: boolean }
 
 // ── Activity ─────────────────────────────────────────────────────────────────
 
