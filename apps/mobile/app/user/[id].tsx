@@ -23,6 +23,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
+import { rowActions } from '@/lib/a11y';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP } from '@/lib/responsive';
 import { ColumnWidthContext } from '@/lib/tabBar';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -526,6 +527,13 @@ export default function UserProfileScreen() {
                             key={s.park_code}
                             style={[styles.idea, { backgroundColor: parkColor(s.park_code) }]}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${shortPark(s.name)}, ${statesLabel(s.states)}${added ? ', on your bucket list' : ''}`}
+                            {...rowActions([{
+                              name: 'bucket',
+                              label: added ? 'Remove from your bucket list' : 'Add to your bucket list',
+                              run: () => toggleBucket(s),
+                            }])}
                             onPress={() => router.push({
                               pathname: '/park/[id]',
                               params: { id: s.park_code, name: s.name, states: s.states, imageUrl: s.image_url ?? '' },

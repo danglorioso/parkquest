@@ -95,12 +95,15 @@ export function AuthField({
   const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={st.authLabel}>{label}</Text>
+      {/* VoiceOver: the label goes on the field itself, and the box isn't an
+          element of its own, so the field and Show are reached one by one. */}
+      <Text style={st.authLabel} accessible={false}>{label}</Text>
       <Pressable
         style={[st.authBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? GOOD : BAD }]}
         onPress={() => inputRef.current?.focus()}
+        accessible={false}
       >
-        {prefix ? <Text style={st.authPrefix}>{prefix}</Text> : null}
+        {prefix ? <Text style={st.authPrefix} accessible={false}>{prefix}</Text> : null}
         <TextInput
           ref={inputRef}
           style={st.authInput}
@@ -114,12 +117,13 @@ export function AuthField({
           textContentType={textContentType}
           placeholder={placeholder}
           placeholderTextColor={C.inkMute}
+          accessibilityLabel={label}
           returnKeyType={onSubmit ? 'go' : 'next'}
           onSubmitEditing={onSubmit}
         />
         {trailing}
         {secure && (
-          <TouchableOpacity onPress={() => setShown(v => !v)} hitSlop={8}>
+          <TouchableOpacity onPress={() => setShown(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'}>
             <Text style={[st.authShow, { color: T.primary }]}>{shown ? 'Hide' : 'Show'}</Text>
           </TouchableOpacity>
         )}
@@ -138,6 +142,9 @@ export function AuthButton({ label, onPress, loading = false, disabled = false, 
       onPress={onPress} disabled={loading || disabled}
       style={[st.pill, { backgroundColor: disabled ? C.surfaceAlt : T.primary }]}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={label.replace(/\s*[→›]\s*$/, '')}
+      accessibilityState={{ disabled: loading || disabled, busy: loading }}
     >
       {loading ? <ActivityIndicator color={C.onPrimary} size="small" /> : (
         <>
@@ -196,7 +203,7 @@ export function GlassBack({ onPress }: { onPress: () => void }) {
 export function AuthHeader({ title, sub }: { title: string; sub?: string }) {
   return (
     <View style={{ gap: 4 }}>
-      <Text style={st.authTitle}>{title}</Text>
+      <Text style={st.authTitle} accessibilityRole="header">{title}</Text>
       {sub ? <Text style={st.authSub}>{sub}</Text> : null}
     </View>
   );
@@ -210,7 +217,12 @@ export function CodeBoxes({ value, onChange, length = 6, onComplete }: {
   const ref = useRef<TextInput>(null);
   const digits = value.replace(/\D/g, '').slice(0, length);
   return (
-    <Pressable onPress={() => ref.current?.focus()} style={st.codeRow} accessibilityLabel="Verification code">
+    <Pressable
+      onPress={() => ref.current?.focus()}
+      style={st.codeRow}
+      accessibilityLabel="Verification code"
+      accessibilityValue={{ text: digits ? digits.split('').join(' ') : 'Empty' }}
+    >
       {Array.from({ length }, (_, i) => {
         const active = i === Math.min(digits.length, length - 1);
         return (
@@ -254,7 +266,7 @@ export function PasswordMeter({ password }: { password: string }) {
   const label = ['', 'Weak', 'Fair', 'Good', 'Strong'][score];
   const color = ['', '#C04040', '#E0A23A', '#6FA56F', '#2F7A4A'][score];
   return (
-    <View style={st.meterRow}>
+    <View style={st.meterRow} accessible accessibilityLabel={`Password strength, ${label}`}>
       {[1, 2, 3, 4].map(i => (
         <View key={i} style={[st.meterBar, { backgroundColor: i <= score ? color : C.hairline }]} />
       ))}
@@ -341,8 +353,8 @@ export function usernameTone(state: UsernameState): 'good' | 'bad' | undefined {
 /** Spinner, green check or red ✕ at the end of the username field. */
 export function UsernameTrailing({ state }: { state: UsernameState }) {
   if (state === 'checking') return <ActivityIndicator size="small" color={C.inkMute} />;
-  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessibilityLabel="Available" />;
-  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessibilityLabel="Not available" />;
+  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessible accessibilityLabel="Available" />;
+  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessible accessibilityLabel="Not available" />;
   return null;
 }
 

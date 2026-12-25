@@ -10,6 +10,7 @@ import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
+import { rowActions } from '@/lib/a11y';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
 import { showToast } from '@/lib/toast';
@@ -94,7 +95,19 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
   const { primary } = useColors();
   const img = npsImage(park.image_url);
   return (
-    <TouchableOpacity style={styles.pick} onPress={onOpen} activeOpacity={0.9}>
+    <TouchableOpacity
+      style={styles.pick}
+      onPress={onOpen}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        `${shortPark(park.name)}, ${statesLabel(park.states)}${bucketed ? ', on your bucket list' : ''}`,
+        parkHook(park.description),
+        why.length ? why.join(', ') : null,
+        season?.label,
+      ].filter(Boolean).join('. ')}
+      {...rowActions([{ name: 'bucket', label: bucketed ? 'Remove from bucket list' : 'Add to bucket list', run: onBucket }])}
+    >
       <View style={[styles.pickPhoto, { backgroundColor: parkColor(park.park_code) }]}>
         {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
         <LinearGradient
