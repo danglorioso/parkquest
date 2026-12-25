@@ -156,6 +156,10 @@ export const posts = pgTable('posts', {
   // 'public' | 'friends' | 'private' — for visit posts the linked visit's
   // visibility takes precedence (the visit is the source of truth)
   visibility: varchar('visibility', { length: 20 }).default('public'),
+  // A random ID the iPhone app makes for a visit it queued offline (its
+  // outbox, 2.1.1). A repeat POST with the same ID returns this post instead
+  // of making a second one. See scripts/add-posts-client-id.mjs.
+  client_id: varchar('client_id', { length: 64 }),
   created_at: timestamp('created_at').defaultNow(),
   updated_at: timestamp('updated_at').defaultNow(),
 });
