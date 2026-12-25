@@ -3,9 +3,10 @@ import {
   View, Text, TouchableOpacity, ScrollView, FlatList, TextInput,
   Modal, Dimensions, Alert, ActivityIndicator, Share,
   StyleSheet, Pressable, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
-  InteractionManager,
+  InteractionManager, type AccessibilityActionEvent,
 } from 'react-native';
 import { MenuView } from '@react-native-menu/menu';
+import { rowActions } from '@/lib/a11y';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { useDistanceUnit } from '@/lib/distance';
 import { PinchZoomPhoto } from '@/components/PinchZoomPhoto';
@@ -418,10 +419,38 @@ function PhotoCarousel({ photos, parkCode, route }: {
     setActiveIdx(next);
   };
 
+  // One adjustable element for VoiceOver, as in Photos: swipe up or down to
+  // change photo, double-tap to open it full screen.
+  const openAt = (k: number) => openImageLightbox({
+    images: photos.filter(Boolean).map(url => ({ url })),
+    initialIndex: k,
+    loop: false,
+    onClose: finalIndex => {
+      setActiveIdx(finalIndex);
+      scrollRef.current?.scrollTo({ x: finalIndex * w, animated: false });
+    },
+  });
+  const onRoute = !!route && activeIdx >= photos.length;
+  const a11yAction = (e: AccessibilityActionEvent) => {
+    const name = e.nativeEvent.actionName;
+    if (name === 'increment' && activeIdx < n - 1) goTo(activeIdx + 1);
+    else if (name === 'decrement' && activeIdx > 0) goTo(activeIdx - 1);
+    else if (name === 'activate' && !onRoute && photos.length) openAt(activeIdx);
+  };
+
   return (
     <View
       style={{ aspectRatio: 1, backgroundColor: fallbackColor }}
       onLayout={e => setBoxW(e.nativeEvent.layout.width)}
+      accessible
+      accessibilityRole={n > 1 ? 'adjustable' : 'image'}
+      accessibilityLabel={onRoute ? 'Hike route' : photos.length > 1 ? 'Photos' : 'Photo'}
+      accessibilityValue={n > 1 ? { text: `${activeIdx + 1} of ${n}` } : undefined}
+      accessibilityActions={[
+        ...(n > 1 ? [{ name: 'increment' }, { name: 'decrement' }] : []),
+        ...(!onRoute && photos.length ? [{ name: 'activate' }] : []),
+      ]}
+      onAccessibilityAction={a11yAction}
     >
       {boxW != null && (<>
       <ScrollView
@@ -448,15 +477,7 @@ function PhotoCarousel({ photos, parkCode, route }: {
             uri={src || null}
             size={w}
             fallbackColor={fallbackColor}
-            onPress={() => openImageLightbox({
-              images: photos.filter(Boolean).map(url => ({ url })),
-              initialIndex: k,
-              loop: false,
-              onClose: finalIndex => {
-                setActiveIdx(finalIndex);
-                scrollRef.current?.scrollTo({ x: finalIndex * w, animated: false });
-              },
-            })}
+            onPress={() => openAt(k)}
             onZoomChange={setZooming}
           />
         ))}
@@ -819,7 +840,7 @@ function CommentsSheet({
             <View>
               <View style={styles.sheetHandle} />
               <View style={[styles.commentsSheetHeader, { justifyContent: 'flex-end' }]}>
-                <TouchableOpacity onPress={dismiss} hitSlop={12}>
+                <TouchableOpacity onPress={dismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
                   <Ionicons name="close" size={20} color={C.inkMute} />
                 </TouchableOpacity>
               </View>
@@ -848,8 +869,26 @@ function CommentsSheet({
                 const isOwn = myUserId && c.user_id === myUserId;
                 const isExpanded = expandedComments.has(c.id);
                 const isEditing = editingComment?.id === c.id;
+                const truncated = !isExpanded && c.content.length > COMMENT_PREVIEW_CHARS;
+                const openAuthor = () => { dismiss(); router.push(`/user/${c.user_id}` as never); };
+                // One VoiceOver element per comment, with its menu's items
+                // as actions; while editing, its field and buttons instead.
+                const a11y = isEditing ? {} : {
+                  accessible: true,
+                  accessibilityLabel: `${cname}, ${truncated ? `${c.content.slice(0, COMMENT_PREVIEW_CHARS)}…` : c.content}, ${relTime(c.created_at)}`,
+                  ...rowActions([
+                    truncated && { name: 'more', label: 'Show the whole comment', run: () => setExpandedComments(prev => new Set(prev).add(c.id)) },
+                    { name: 'profile', label: `View ${cname}'s profile`, run: openAuthor },
+                    !!isOwn && { name: 'edit', label: 'Edit', run: () => {
+                      setEditingComment({ id: c.id, text: c.content });
+                      InteractionManager.runAfterInteractions(() => editInputRef.current?.focus());
+                    } },
+                    !!isOwn && { name: 'delete', label: 'Delete', run: () => deleteComment(c.id) },
+                    !isOwn && { name: 'report', label: 'Report', run: () => setReportingCommentId(c.id) },
+                  ]),
+                };
                 return (
-                  <View style={styles.commentRow}>
+                  <View style={styles.commentRow} {...a11y}>
                     <TouchableOpacity onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}>
                       <Avatar url={c.avatar_url} name={cname} size={36} />
                     </TouchableOpacity>
@@ -965,6 +1004,9 @@ function CommentsSheet({
                   onPress={submit}
                   disabled={!draft.trim() || submitting}
                   style={[styles.commentSend, { backgroundColor: draft.trim() ? C.primary : 'transparent' }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send comment"
+                  accessibilityState={{ disabled: !draft.trim() || submitting, busy: submitting }}
                 >
                   {submitting
                     ? <ActivityIndicator size="small" color={draft.trim() ? C.onPrimary : C.inkMute} />
@@ -1340,6 +1382,9 @@ function PostCardImpl({
                     key={v}
                     onPress={() => setVisDraft(v)}
                     hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={VIS_TITLES[v]}
+                    accessibilityState={{ selected: active }}
                     style={[styles.visPickerBtn, active && [styles.visPickerBtnActive, { borderColor: C.primary + '40' }]]}
                   >
                     <Ionicons name={VIS_ICONS[v]} size={13} color={active ? C.primary : C.inkMute} />
@@ -1420,9 +1465,12 @@ function PostCardImpl({
           line down. Where (the park) is its own full-width line under the
           whole header, below. Avatar and name link to the author. */}
       <View style={styles.cardHeader}>
+        {/* VoiceOver gets the name button beside it instead (same place). */}
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={() => router.push(`/user/${post.clerk_user_id}` as never)}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
         >
           <Avatar url={post.avatar_url} name={name} size={40} />
         </TouchableOpacity>
@@ -1432,6 +1480,9 @@ function PostCardImpl({
               style={styles.nameTap}
               activeOpacity={0.7}
               onPress={() => router.push(`/user/${post.clerk_user_id}` as never)}
+              accessibilityRole="button"
+              accessibilityLabel={name}
+              accessibilityHint="Opens their profile"
             >
               <Text style={styles.authorName} numberOfLines={1}>{name}</Text>
               {post.author_is_admin ? <AdminStar /> : null}
@@ -1525,6 +1576,8 @@ function PostCardImpl({
             <TouchableOpacity
               hitSlop={8}
               style={[styles.menuBtn, showMenu && [styles.menuBtnActive, { backgroundColor: C.primary + '14' }]]}
+              accessibilityRole="button"
+              accessibilityLabel="Post options"
             >
               <Ionicons name="ellipsis-horizontal" size={18} color={showMenu ? C.primary : C.inkSoft} />
             </TouchableOpacity>
@@ -1565,7 +1618,7 @@ function PostCardImpl({
           wraps to a second line before it ever truncates. */}
       {showPark && (
         <View style={styles.parkLine}>
-          <TouchableOpacity style={styles.parkLineTap} activeOpacity={0.7} onPress={goPark}>
+          <TouchableOpacity style={styles.parkLineTap} activeOpacity={0.7} onPress={goPark} accessibilityRole="button" accessibilityHint="Opens the park's page">
             {/* flex-start, not center — with a wrapped 2-line name, centering
                 the icon against the whole block floats it at mid-height;
                 flex-start plus a small nudge sits it beside the first line's
@@ -1637,6 +1690,12 @@ function PostCardImpl({
           activeOpacity={0.7}
           hitSlop={6}
           style={likeCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
+          accessibilityRole="button"
+          accessibilityLabel="Like"
+          accessibilityState={{ selected: liked }}
+          accessibilityValue={likeCount > 0 ? { text: likeCount === 1 ? '1 like' : `${likeCount.toLocaleString()} likes` } : undefined}
+          accessibilityActions={likeCount > 0 ? [{ name: 'likers', label: 'See who liked it' }] : undefined}
+          onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'likers') setShowLikers(true); }}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: likeScale }] }]}>
             <PostActionIcon
@@ -1660,6 +1719,9 @@ function PostCardImpl({
           activeOpacity={0.7}
           hitSlop={6}
           style={commentCount > 0 ? styles.actionAfterCount : styles.actionAfterIcon}
+          accessibilityRole="button"
+          accessibilityLabel="Comments"
+          accessibilityValue={commentCount > 0 ? { text: commentCount === 1 ? '1 comment' : `${commentCount.toLocaleString()} comments` } : undefined}
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: commentScale }] }]}>
             <PostActionIcon name="comment" scale={BUBBLE_SCALE} color={C.inkSoft} />
@@ -1684,6 +1746,7 @@ function PostCardImpl({
           onPressOut={() => growOut(shareScale)}
           activeOpacity={0.7}
           hitSlop={6}
+          accessibilityRole="button"
           accessibilityLabel="Share post"
         >
           <Animated.View style={[styles.actionBtn, { transform: [{ scale: shareScale }] }]}>
@@ -1694,7 +1757,7 @@ function PostCardImpl({
         <View style={{ flex: 1 }} />
 
         {bucketState === 'been' ? (
-          <View style={styles.beenTag}>
+          <View style={styles.beenTag} accessible accessibilityLabel="You've been to this park">
             <Ionicons name="checkmark" size={14} color={C.inkMute} />
             <Text style={styles.beenText}>You've been</Text>
           </View>
@@ -1704,6 +1767,7 @@ function PostCardImpl({
             disabled={bucketBusy}
             activeOpacity={0.7}
             style={[styles.bucketPill, { backgroundColor: bucketListed ? 'rgba(224,164,74,0.16)' : C.surfaceAlt }]}
+            accessibilityRole="button"
             accessibilityLabel={bucketListed ? 'On your bucket list. Remove' : 'Add park to bucket list'}
           >
             <Ionicons name={bucketListed ? 'bookmark' : 'add'} size={14} color={bucketListed ? C.bucket : C.ink} />
@@ -1735,6 +1799,8 @@ function PostCardImpl({
               key={c.id}
               onPress={() => setShowComments(true)}
               activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityHint="Opens the comments"
             >
               <Text style={styles.previewCommentText} numberOfLines={2}>
                 <Text
@@ -1750,7 +1816,7 @@ function PostCardImpl({
           );
         })}
         {commentCount > 1 && (
-          <TouchableOpacity onPress={() => setShowComments(true)} activeOpacity={0.7} style={styles.viewAllBtn}>
+          <TouchableOpacity onPress={() => setShowComments(true)} activeOpacity={0.7} style={styles.viewAllBtn} accessibilityRole="button">
             <Text style={styles.viewAllText}>{`View all ${commentCount} comments`}</Text>
           </TouchableOpacity>
         )}
@@ -1758,6 +1824,8 @@ function PostCardImpl({
           style={styles.addComment}
           activeOpacity={0.7}
           onPress={() => { setCommentFocus(true); setShowComments(true); }}
+          accessibilityRole="button"
+          accessibilityLabel="Add a comment"
         >
           <Avatar url={myAvatarUrl} name={myName} size={34} />
           <View style={styles.addCommentField}>
