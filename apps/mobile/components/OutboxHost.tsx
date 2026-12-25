@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import { getDrafts, onDraftsChanged } from '@/lib/drafts';
 import { showMoment } from '@/lib/moments';
-import { onOutboxResult, sweepOfflinePhotos } from '@/lib/outbox';
+import { onOutboxChanged, onOutboxResult, sweepOfflinePhotos } from '@/lib/outbox';
 import { showToast } from '@/lib/toast';
 
 // Says what happened to visits that waited in the outbox (lib/outbox.ts):
@@ -27,8 +27,12 @@ export function OutboxHost() {
         return Array.isArray(photos) ? photos.filter((p): p is string => typeof p === 'string') : [];
       }));
     };
+    // Each time drafts or the queue change. The sweep itself waits for an
+    // account's queue to load and skips anything recent.
     sweep();
-    return onDraftsChanged(sweep);
+    const offDrafts = onDraftsChanged(sweep);
+    const offOutbox = onOutboxChanged(sweep);
+    return () => { offDrafts(); offOutbox(); };
   }, []);
 
   return null;

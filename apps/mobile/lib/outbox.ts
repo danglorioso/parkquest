@@ -33,6 +33,9 @@ const RESULT_EVENT = 'pq-outbox-result';
 const JSON_TIMEOUT_MS = 25_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 const BACKOFF_MS = [15_000, 30_000, 60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000];
+// Unused offline photos are deleted only once they're this old: a form still
+// open, or a draft another account on this phone left, may still need one.
+const SWEEP_MIN_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const OFFLINE_PHOTO_DIR = 'offline-photos';
 
@@ -144,17 +147,29 @@ function deleteLocal(uris: string[]) {
 }
 
 /**
- * Deletes offline photos that no draft or queued visit uses any more (a
- * removed photo, a discarded draft). `inUse` is every photo a draft keeps.
+ * Deletes offline photos nothing uses any more (a removed photo, a discarded
+ * draft), once they're a month old. `inUse` is every photo the signed-in
+ * account's drafts keep. Only runs once an account's queue has loaded, and
+ * keeps every photo any account on this phone has queued.
  */
 export async function sweepOfflinePhotos(inUse: string[]) {
   await ready;
-  const keep = new Set([...inUse, ...items.flatMap(i => i.photos)].filter(isLocal));
+  if (!session) return;
+  let queued: string[] = [];
+  try {
+    const keys = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith(KEY_PREFIX));
+    queued = (await AsyncStorage.multiGet(keys)).flatMap(([, raw]) => parse(raw).flatMap(i => i.photos));
+  } catch { return; }
+  const keep = new Set(
+    [...inUse, ...queued, ...items.flatMap(i => i.photos)].map(offlineName).filter((n): n is string => !!n),
+  );
   try {
     const dir = new Directory(Paths.document, OFFLINE_PHOTO_DIR);
     if (!dir.exists) return;
     for (const entry of dir.list()) {
-      if (entry instanceof File && !keep.has(entry.uri)) entry.delete();
+      if (!(entry instanceof File) || keep.has(entry.name)) continue;
+      const t = entry.modificationTime;
+      if (typeof t === 'number' && Date.now() - t > SWEEP_MIN_AGE_MS) entry.delete();
     }
   } catch { /* try again next time */ }
 }
