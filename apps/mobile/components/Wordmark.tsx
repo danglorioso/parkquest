@@ -9,7 +9,7 @@ export function Wordmark({ size = 26, onPress }: { size?: number; onPress?: () =
   // Text tracks the icon size so callers can scale the whole lockup with one prop.
   const fontSize = Math.round(size * 0.82);
   const inner = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessible accessibilityRole="header" accessibilityLabel="ParkQuest">
       <Svg
         width={size}
         height={size}
@@ -30,7 +30,7 @@ export function Wordmark({ size = 26, onPress }: { size?: number; onPress?: () =
     </View>
   );
   if (onPress) {
-    return <TouchableOpacity onPress={onPress} activeOpacity={0.7}>{inner}</TouchableOpacity>;
+    return <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="ParkQuest">{inner}</TouchableOpacity>;
   }
   return inner;
 }

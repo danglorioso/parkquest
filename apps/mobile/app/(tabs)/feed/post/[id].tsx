@@ -92,7 +92,7 @@ export default function PostDetailScreen() {
       {/* Floating glass top bar — matches the feed tab's header */}
       <View style={[styles.topBar, { paddingTop: topInset - 8, height: TOP_BAR_H }]}>
         <View style={styles.topBarInner}>
-          <TouchableOpacity onPress={goBack} hitSlop={8} style={styles.backBtn} activeOpacity={0.7}>
+          <TouchableOpacity onPress={goBack} hitSlop={8} style={styles.backBtn} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back">
             <Ionicons name="chevron-back" size={24} color={T.primary} />
           </TouchableOpacity>
           <Wordmark />

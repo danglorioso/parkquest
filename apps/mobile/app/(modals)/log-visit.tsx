@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as DocumentPicker from 'expo-document-picker';
+import { rowActions } from '@/lib/a11y';
 import { fitUnderUploadCap } from '@/lib/uploadImage';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -596,6 +597,8 @@ function WeatherGrid({ value, onChange }: { value: string[]; onChange: (v: strin
         return (
           <PressableScale
             key={w.id} onPress={() => toggle(w.id)}
+            accessibilityLabel={w.label}
+            accessibilityState={{ selected: on }}
             containerStyle={{ width: '47%' }}
             style={[styles.weatherChip, { backgroundColor: on ? C.primary : C.surfaceAlt, borderColor: on ? C.primary : C.hairline }]}
           >
@@ -620,6 +623,8 @@ function ReturnRow({ value, onChange }: { value: Draft['wouldReturn']; onChange:
           <PressableScale
             key={o.id}
             onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); onChange(on ? null : o.id as Draft['wouldReturn']); }}
+            accessibilityLabel={o.label}
+            accessibilityState={{ selected: on }}
             style={[styles.returnBtn, { backgroundColor: on ? o.color : C.surface, borderColor: on ? o.color : C.hairline }]}
           >
             <View style={[styles.returnBadge, { backgroundColor: on ? 'rgba(255,255,255,0.25)' : C.surfaceAlt }]}>
@@ -839,11 +844,11 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
     <Modal visible={!!uri} animationType="fade" transparent onRequestClose={onCancel}>
       <View style={styles.cropBg}>
         <View style={[styles.cropHeader, { paddingTop: insets.top + 14 }]}>
-          <TouchableOpacity onPress={onCancel} hitSlop={8} style={styles.cropIconBtn}>
+          <TouchableOpacity onPress={onCancel} hitSlop={8} style={styles.cropIconBtn} accessibilityRole="button" accessibilityLabel="Cancel">
             <Ionicons name="close" size={20} color="#FFFBF1" />
           </TouchableOpacity>
-          <Text style={styles.cropHeaderTitle}>{total > 1 ? `PHOTO ${index + 1} OF ${total}` : 'CROP PHOTO'}</Text>
-          <TouchableOpacity onPress={handleDone} disabled={busy} hitSlop={8} style={[styles.cropIconBtn, { backgroundColor: C.primary }]}>
+          <Text style={styles.cropHeaderTitle} accessibilityRole="header" accessibilityLabel={total > 1 ? `Crop photo ${index + 1} of ${total}` : 'Crop photo'}>{total > 1 ? `PHOTO ${index + 1} OF ${total}` : 'CROP PHOTO'}</Text>
+          <TouchableOpacity onPress={handleDone} disabled={busy} hitSlop={8} style={[styles.cropIconBtn, { backgroundColor: C.primary }]} accessibilityRole="button" accessibilityLabel="Done" accessibilityState={{ disabled: busy, busy }}>
             {busy ? <ActivityIndicator size="small" color={C.onPrimary} /> : <Ionicons name="checkmark" size={20} color={C.onPrimary} />}
           </TouchableOpacity>
         </View>
@@ -966,7 +971,29 @@ function DraggablePhotoThumb({
 
   return (
     <GestureDetector gesture={pan}>
-      <Reanimated.View style={[styles.photoThumb, { width: cellSize, height: cellSize }, animStyle]}>
+      <Reanimated.View
+        style={[styles.photoThumb, { width: cellSize, height: cellSize }, animStyle]}
+        // VoiceOver: one element per photo; dragging to reorder becomes
+        // Move earlier and Move later.
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`Photo ${index + 1} of ${count}${isCover ? ', cover photo' : ''}`}
+        accessibilityHint="Opens it full screen"
+        accessibilityActions={[
+          { name: 'activate' },
+          { name: 'remove', label: 'Remove photo' },
+          ...(index > 0 ? [{ name: 'earlier', label: index === 1 ? 'Make cover photo' : 'Move earlier' }] : []),
+          ...(index < count - 1 ? [{ name: 'later', label: 'Move later' }] : []),
+        ]}
+        onAccessibilityAction={e => {
+          switch (e.nativeEvent.actionName) {
+            case 'activate': onPress(); break;
+            case 'remove': onRemove(); break;
+            case 'earlier': onDragEnd(index, index - 1); break;
+            case 'later': onDragEnd(index, index + 1); break;
+          }
+        }}
+      >
         <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={StyleSheet.absoluteFill}>
           <Image source={{ uri: url }} style={StyleSheet.absoluteFill as any} resizeMode="cover" />
         </TouchableOpacity>
@@ -1337,7 +1364,7 @@ function Section({ kicker, title, hint, tag, children, mb = 24 }: {
           {(kicker || title) && (
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
               {kicker && <Text style={styles.kicker}>{kicker}</Text>}
-              {title  && <Text style={[styles.sectionTitle, kicker ? { marginTop: 0 } : null]}>{title}{tag && <RequirementTag kind={tag} />}</Text>}
+              {title  && <Text style={[styles.sectionTitle, kicker ? { marginTop: 0 } : null]} accessibilityRole="header">{title}{tag && <RequirementTag kind={tag} />}</Text>}
             </View>
           )}
           {hint && <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 3, lineHeight: 17 }}>{hint}</Text>}
@@ -1394,9 +1421,10 @@ function HeroSlide({ title, subtitle, children }: {
 // which Reanimated rejects ("Invalid color value") in animated styles.
 // `containerStyle` lands on the outer touchable — use it for flex-row sizing
 // (e.g. percentage widths in a wrapping grid), which must live on the flex child.
-function PressableScale({ onPress, disabled, style, containerStyle, children }: {
+function PressableScale({ onPress, disabled, style, containerStyle, children, ...a11y }: {
   onPress?: () => void; disabled?: boolean; style?: any; containerStyle?: any; children: React.ReactNode;
-}) {
+} & Pick<React.ComponentProps<typeof TouchableOpacity>,
+  'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState' | 'accessibilityValue' | 'accessibilityActions' | 'onAccessibilityAction'>) {
   const scale = useRef(new Animated.Value(1)).current;
   const springTo = (v: number) =>
     Animated.spring(scale, { toValue: v, speed: 40, bounciness: 5, useNativeDriver: true }).start();
@@ -1408,6 +1436,9 @@ function PressableScale({ onPress, disabled, style, containerStyle, children }: 
       style={containerStyle}
       onPressIn={() => springTo(0.97)}
       onPressOut={() => springTo(1)}
+      accessibilityRole="button"
+      {...a11y}
+      accessibilityState={{ disabled: !!disabled, ...a11y.accessibilityState }}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
     </TouchableOpacity>
@@ -1517,11 +1548,17 @@ function StepWhere({
       <Reanimated.View
         style={unlockedStyle}
         pointerEvents={park ? 'auto' : 'none'}
+        // Locked until a park is picked: VoiceOver skips it too.
+        accessibilityElementsHidden={!park}
+        importantForAccessibility={park ? 'auto' : 'no-hide-descendants'}
       >
         <Section title="Dates" tag="required" mb={28}>
           <View style={[styles.card, { paddingVertical: 4 }]}>
             <PressableScale
               onPress={() => onOpenPicker('start')}
+              accessibilityLabel={`Start date, required, ${draft.startDate
+                ? (draft.startYearOnly ? String(draft.startDate.getFullYear()) : fmtDate(draft.startDate, draft.startDateExact))
+                : 'not set'}`}
               style={[styles.dateRow, { borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft }]}
             >
               <View style={styles.dateIcon}>
@@ -1541,6 +1578,8 @@ function StepWhere({
             <PressableScale
               onPress={() => onOpenPicker('end')}
               disabled={!draft.startDate}
+              accessibilityLabel={`End date, ${draft.endDate ? fmtDate(draft.endDate, draft.endDateExact) : 'optional'}`}
+              {...rowActions([!!draft.endDate && { name: 'clear', label: 'Clear end date', run: () => set('endDate', null) }])}
               style={[styles.dateRow, { opacity: draft.startDate ? 1 : 0.4 }]}
             >
               <View style={styles.dateIcon}>

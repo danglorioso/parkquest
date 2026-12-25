@@ -379,7 +379,7 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
   return (
     <View style={[styles.activeChip, { borderColor: primary }]}>
       <Text style={[styles.activeChipText, { color: primary }]} numberOfLines={1}>{label}</Text>
-      <TouchableOpacity onPress={onRemove} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+      <TouchableOpacity onPress={onRemove} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} accessibilityRole="button" accessibilityLabel={`Remove ${label} filter`}>
         <Ionicons name="close" size={11} color={primary} />
       </TouchableOpacity>
     </View>
@@ -959,11 +959,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             {onlyType && (
-              <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={styles.backBtn} activeOpacity={0.7}>
+              <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={styles.backBtn} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back">
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
               </TouchableOpacity>
             )}
-            <Text style={[styles.title, onlyType ? { fontSize: 22 } : styles.sectionTitle]} numberOfLines={1}>
+            <Text style={[styles.title, onlyType ? { fontSize: 22 } : styles.sectionTitle]} numberOfLines={1} accessibilityRole="header">
               {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'All parks'}
             </Text>
           </View>
@@ -981,6 +981,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
             >
               <GlassButton
                 hitSlop={8}
+                accessibilityLabel={`View, ${viewMode === 'grid' ? 'grid' : 'list'}`}
+                accessibilityHint="Choose grid or list"
                 style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}>
                 <Ionicons
                   name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}
@@ -999,11 +1001,12 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         <TextInput
           value={query} onChangeText={setQuery}
           placeholder="Search parks…" placeholderTextColor={C.inkMute}
+          accessibilityRole="search" accessibilityLabel="Search parks"
           style={styles.searchInput} autoCorrect={false} autoCapitalize="none" spellCheck={false}
           returnKeyType="search" onSubmitEditing={Keyboard.dismiss}
         />
         {query.length > 0 && (
-          <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+          <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={16} color={C.inkMute} />
           </TouchableOpacity>
         )}
