@@ -115,15 +115,31 @@ export function keepPhotoOffline(uri: string): string {
   return dest.uri;
 }
 
+const offlineName = (uri: string) => {
+  const m = uri.match(new RegExp(`/${OFFLINE_PHOTO_DIR}/([^/?#]+)$`));
+  return m ? m[1] : null;
+};
+
+/**
+ * An offline photo's path as of this launch. iOS can move the app's folder
+ * when the app updates, so a saved file:// path is rebuilt from the file's
+ * name; any other URI comes back as it was.
+ */
+export function resolveOfflinePhoto(uri: string): string {
+  const name = isLocal(uri) ? offlineName(uri) : null;
+  if (!name) return uri;
+  try { return new File(Paths.document, OFFLINE_PHOTO_DIR, name).uri; } catch { return uri; }
+}
+
 /** True when a draft or queued photo is a file on this phone that's still there. */
 export function localPhotoExists(uri: string): boolean {
   if (!isLocal(uri)) return true;
-  try { return new File(uri).exists; } catch { return false; }
+  try { return new File(resolveOfflinePhoto(uri)).exists; } catch { return false; }
 }
 
 function deleteLocal(uris: string[]) {
   for (const uri of uris.filter(isLocal)) {
-    try { const f = new File(uri); if (f.exists) f.delete(); } catch { /* gone */ }
+    try { const f = new File(resolveOfflinePhoto(uri)); if (f.exists) f.delete(); } catch { /* gone */ }
   }
 }
 
@@ -378,7 +394,7 @@ async function sendItem(s: Session, item: OutboxItem): Promise<Badge[]> {
   if (!token) throw new SignedOut();
 
   // 1. Photos still on the phone. Each one's URL is saved as soon as it's up.
-  let photos = [...item.photos];
+  let photos = item.photos.map(resolveOfflinePhoto);
   for (let i = 0; i < photos.length; i++) {
     if (!isLocal(photos[i])) continue;
     if (!localPhotoExists(photos[i])) { photos.splice(i--, 1); continue; }

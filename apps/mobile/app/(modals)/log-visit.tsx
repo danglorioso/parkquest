@@ -45,7 +45,7 @@ import { usePastTrips, type PastDate } from '@/components/PastTrips';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { failedForNoSignal } from '@/lib/network';
 import NetInfo from '@react-native-community/netinfo';
-import { OFFLINE_PHOTO_DIR, keepPhotoOffline, localPhotoExists, queueVisit } from '@/lib/outbox';
+import { OFFLINE_PHOTO_DIR, keepPhotoOffline, localPhotoExists, queueVisit, resolveOfflinePhoto } from '@/lib/outbox';
 import { loadPassportCache } from '@/lib/passportCache';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
@@ -201,7 +201,7 @@ function draftFromData(data: VisitDraftData): Draft {
     companionObjs: (data.companionObjs as CompanionUser[] | undefined) ?? [],
     // Photos picked with no signal are files on the phone that picked them
     // (lib/outbox.ts). On another phone, or once deleted, they're dropped.
-    photos: ((data.photos as string[] | undefined) ?? []).filter(localPhotoExists),
+    photos: ((data.photos as string[] | undefined) ?? []).map(resolveOfflinePhoto).filter(localPhotoExists),
   };
 }
 
