@@ -31,6 +31,13 @@ export function useScreenReader() {
 }
 
 /** A star rating as words: "4 stars", "3 and a half stars". */
+/** "National Parks, 12 of 64" for a stat cell, "loading" while its value is
+    the "–" placeholder. */
+export function statLabel(label: string, value: string | number | null | undefined, of?: string | number) {
+  const v = value == null || value === '–' || value === '' ? 'loading' : String(value);
+  return `${label}, ${v}${of != null && v !== 'loading' ? ` of ${of}` : ''}`;
+}
+
 export function starsLabel(rating: number) {
   const whole = Math.floor(rating);
   const half = rating % 1 ? ' and a half' : '';

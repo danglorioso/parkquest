@@ -9,6 +9,7 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
+import { statLabel } from '@/lib/a11y';
 
 // The passport card's face (v2.1 redesign): a static microprint band, the
 // share button in the corner under it, the holder row (foil-ringed avatar,
@@ -406,7 +407,10 @@ export function PassportFace({
         reportAll();
       }}
     >
-      {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
+      {/* Decoration: VoiceOver skips the band's microprint. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
+      </View>
 
       {/* Top-right corner, just under the band, clear of the name's line
           (PASSPORT_SHARE_TARGET). Hidden, not moved, on the open passport. */}
@@ -428,6 +432,8 @@ export function PassportFace({
             activeOpacity={avatarViewer.canExpand ? 0.85 : 1}
             disabled={!avatarViewer.canExpand}
             onPress={avatarViewer.onPress}
+            accessibilityRole={avatarViewer.canExpand ? 'imagebutton' : 'image'}
+            accessibilityLabel="Profile photo"
           >
             {/* Foil ring around the photo. Ring and photo hide separately
                 while the photo is lifted into the viewer (see useAvatarLift). */}
@@ -458,7 +464,12 @@ export function PassportFace({
             </LinearGradient>
           </TouchableOpacity>
 
-          <View style={st.holderText}>
+          <View
+            style={st.holderText}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`ParkQuest passport, ${name || username || ''}${username && name ? `, @${username}` : ''}`}
+          >
             <Text style={st.label} numberOfLines={1} ellipsizeMode="clip">
               PARKQUEST PASSPORT
             </Text>
@@ -476,7 +487,14 @@ export function PassportFace({
 
         </View>
 
-        <Animated.View style={partsStyle} pointerEvents={partsTouch}>
+        {/* With partsOpacity the open passport has its own copies of the
+            stats, so VoiceOver reads those, not these. */}
+        <Animated.View
+          style={partsStyle}
+          pointerEvents={partsTouch}
+          accessibilityElementsHidden={!!partsOpacity}
+          importantForAccessibility={partsOpacity ? 'no-hide-descendants' : 'auto'}
+        >
         <View
           ref={statsRef}
           collapsable={false}
@@ -510,24 +528,24 @@ export function PassportFace({
               </>
             );
             return s.onPress ? (
-              <TouchableOpacity key={s.label} style={[st.stat, { flex }]} onPress={s.onPress} activeOpacity={0.6}>
+              <TouchableOpacity key={s.label} style={[st.stat, { flex }]} onPress={s.onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={statLabel(s.label, s.value, s.of)}>
                 {body}
               </TouchableOpacity>
             ) : (
-              <View key={s.label} style={[st.stat, { flex }]}>{body}</View>
+              <View key={s.label} style={[st.stat, { flex }]} accessible accessibilityLabel={statLabel(s.label, s.value, s.of)}>{body}</View>
             );
           })}
         </View>
         </Animated.View>
 
-        <Animated.View ref={ticksRef} collapsable={false} style={partsStyle}>
+        <Animated.View ref={ticksRef} collapsable={false} style={partsStyle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <PassportTicks filled={ticksFilled} />
         </Animated.View>
       </View>
 
       {extra ? <View style={[st.extra, fill && { flex: 1 }]}>{extra}</View> : null}
 
-      <Animated.View ref={mrzRef} collapsable={false} style={partsStyle}>
+      <Animated.View ref={mrzRef} collapsable={false} style={partsStyle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <PassportMrz line1={mrzLine1} line2={mrzLine2} />
       </Animated.View>
     </View>

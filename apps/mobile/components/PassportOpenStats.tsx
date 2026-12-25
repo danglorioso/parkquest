@@ -4,6 +4,7 @@ import {
   FoilText, PASSPORT_INK, PassportMrz, PassportTicks,
   type PassportFaceParts, type PassportFaceStat, type PassportStatsRect,
 } from '@/components/PassportFace';
+import { statLabel } from '@/lib/a11y';
 
 // The open passport's first screen (Dan, Dec 11, after Flighty's): as the
 // You page zooms away, the card's three stats, its ticks and its MRZ move out
@@ -124,10 +125,11 @@ function Arrive({ progress, style, children }: {
   return <Animated.View style={[style, anim]} pointerEvents="box-none">{children}</Animated.View>;
 }
 
-function Tap({ onPress, style, children }: { onPress?: () => void; style?: object; children: ReactNode }) {
+function Tap({ onPress, style, label, children }: { onPress?: () => void; style?: object; label: string; children: ReactNode }) {
+  // One element per stat, read as "Badges, 12".
   return onPress ? (
-    <TouchableOpacity style={style} onPress={onPress} activeOpacity={0.6}>{children}</TouchableOpacity>
-  ) : <View style={style}>{children}</View>;
+    <TouchableOpacity style={style} onPress={onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={label}>{children}</TouchableOpacity>
+  ) : <View style={style} accessible accessibilityLabel={label}>{children}</View>;
 }
 
 const sameRects = (a: Record<string, Rect>, b: Record<string, Rect>) => {
@@ -221,7 +223,7 @@ export function PassportOpenStats({
 
       <View style={st.body} pointerEvents="box-none">
         {np ? (
-          <Tap onPress={np.onPress}>
+          <Tap onPress={np.onPress} label={statLabel(np.label, np.value, np.of)}>
             <Mover progress={progress} from={label(0)} to={open.label0} nodeRef={refs.label0}>
               <Text style={[st.label, st.labelBig]} numberOfLines={1}>{np.label}</Text>
             </Mover>
@@ -239,7 +241,7 @@ export function PassportOpenStats({
           </Tap>
         ) : null}
 
-        <View style={st.ticks} pointerEvents="none">
+        <View style={st.ticks} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Mover progress={progress} from={closed?.ticks} to={open.ticks} stretch nodeRef={refs.ticks}>
             <PassportTicks filled={ticksFilled} height={8} />
           </Mover>
@@ -247,7 +249,7 @@ export function PassportOpenStats({
 
         <View style={[st.row, st.rowMid]} pointerEvents="box-none">
           {[1, 2, 3].map(i => stats[i] ? (
-            <Tap key={stats[i].label} onPress={stats[i].onPress} style={st.cell}>
+            <Tap key={stats[i].label} onPress={stats[i].onPress} style={st.cell} label={statLabel(stats[i].label, stats[i].value)}>
               <Mover progress={progress} from={label(i)} to={open[`label${i}`]} nodeRef={[refs.label1, refs.label1, refs.label2, refs.label3][i]}>
                 <Text style={[st.label, st.labelMid]} numberOfLines={1}>{stats[i].label}</Text>
               </Mover>
@@ -265,7 +267,7 @@ export function PassportOpenStats({
             without it, Days takes the left half and the others share the right. */}
         <Arrive progress={progress} style={[st.row, st.rowSmall]}>
           {small.map((f, i) => (
-            <Tap key={f.label} onPress={f.onPress} style={i === 0 || stats.length >= 4 ? st.cell : st.quarter}>
+            <Tap key={f.label} onPress={f.onPress} style={i === 0 || stats.length >= 4 ? st.cell : st.quarter} label={statLabel(f.label, f.value)}>
               <Text style={[st.label, st.labelSmall]} numberOfLines={1}>{f.label}</Text>
               <View style={st.valueRow}>
                 <FoilText style={st.valueSmall}>{f.value}</FoilText>
@@ -277,7 +279,7 @@ export function PassportOpenStats({
         {stamps.length > 0 ? (
           <Arrive progress={progress} style={[st.row, st.rowStamps]}>
             {stamps.map(s => (
-              <View key={s.label} style={st.cell}>
+              <View key={s.label} style={st.cell} accessible accessibilityLabel={`${s.label}, ${s.park}, ${s.date}`}>
                 <Text style={[st.label, st.labelSmall]} numberOfLines={1}>{s.label}</Text>
                 <Text style={st.stampPark} numberOfLines={2}>{s.park}</Text>
                 <Text style={st.stampDate} numberOfLines={1}>{s.date}</Text>
@@ -290,7 +292,7 @@ export function PassportOpenStats({
       <View style={st.spacer} pointerEvents="none" />
 
       <Mover progress={progress} from={closed?.mrz} to={open.mrz} dip={MRZ_DIP} nodeRef={refs.mrz}>
-        <View pointerEvents="none"><PassportMrz line1={mrzLine1} line2={mrzLine2} /></View>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><PassportMrz line1={mrzLine1} line2={mrzLine2} /></View>
       </Mover>
       {/* No arrow under the MRZ: Your stats peeks up below it as a sheet,
           with its own grabber (Dan, Dec 18). */}

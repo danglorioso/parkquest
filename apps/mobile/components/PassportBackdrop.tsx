@@ -25,6 +25,7 @@ import { PassportWatermark } from '@/components/PassportWatermark';
 import { getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
 import type { StatsRanks } from '@parkquest/types';
+import { statLabel } from '@/lib/a11y';
 
 // The full passport — cover + Your stats (components/YourStats.tsx; Dan,
 // Dec 11: where the stamp and badge grids were before the v2.1 redesign, now
@@ -255,10 +256,10 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
         );
         const cell = [st.compactStatTap, i > 0 && st.compactStatSep];
         return it.href ? (
-          <TouchableOpacity key={it.label} style={cell} onPress={() => onPress(it.href!)} hitSlop={4} activeOpacity={0.6}>
+          <TouchableOpacity key={it.label} style={cell} onPress={() => onPress(it.href!)} hitSlop={4} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={statLabel(it.label, it.value, it.of)}>
             {body}
           </TouchableOpacity>
-        ) : <View key={it.label} style={cell}>{body}</View>;
+        ) : <View key={it.label} style={cell} accessible accessibilityLabel={statLabel(it.label, it.value, it.of)}>{body}</View>;
       })}
     </View>
   );
@@ -586,6 +587,12 @@ export function PassportBackdrop({
     <Animated.View
       style={[StyleSheet.absoluteFillObject, { transform: [{ translateY: shiftY }] }]}
       pointerEvents={active ? 'auto' : 'none'}
+      // VoiceOver: closed, the profile screen's own targets over the hole
+      // stand in for the card; open, the passport is the whole screen.
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+      accessibilityViewIsModal={active}
+      onAccessibilityEscape={active ? requestClose : undefined}
     >
       {/* Paper backdrop, with a strip of the hero's own color bled across
           its top — an overscroll bounce at the top reveals whatever's back
@@ -799,9 +806,11 @@ export function PassportBackdrop({
       <Animated.View
         style={[st.compactBar, { paddingTop: insets.top, backgroundColor: PASSPORT_COVER, opacity: compactAnim }]}
         pointerEvents={compactVisible ? 'auto' : 'none'}
+        accessibilityElementsHidden={!compactVisible}
+        importantForAccessibility={compactVisible ? 'auto' : 'no-hide-descendants'}
         onLayout={e => setCompactH(e.nativeEvent.layout.height)}
       >
-        <View style={st.compactIdRow}>
+        <View style={st.compactIdRow} accessible accessibilityRole="header" accessibilityLabel={`${profile.name || profile.username}${profile.username && profile.name ? `, @${profile.username}` : ''}`}>
           <Avatar url={profile.avatarUrl} name={profile.name || profile.username || ''} size={30} />
           <Text style={st.compactName} numberOfLines={1}>{profile.name || profile.username}</Text>
           <TeamStar username={profile.username} size={16} bg={CREAM} fg={PASSPORT_COVER} />
@@ -813,7 +822,7 @@ export function PassportBackdrop({
       </Animated.View>
 
       <View style={[st.topBar, { top: insets.top + 4 }]} pointerEvents="box-none">
-        <GlassButton onPress={requestClose} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
+        <GlassButton onPress={requestClose} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close passport">
           <Ionicons name="close" size={22} color={GOLD} />
         </GlassButton>
         {/* Open, the share button is up here across from the close button,
@@ -822,7 +831,7 @@ export function PassportBackdrop({
             a time (Dan, Dec 11). Mounted, not faded: glass under a fading
             parent loses its material. */}
         {active && (
-          <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)">
+          <GlassButton onPress={() => router.push('/passport-share' as never)} hitSlop={8} style={st.topBarBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Share passport">
             <Ionicons name="share-outline" size={20} color={GOLD} />
           </GlassButton>
         )}

@@ -34,6 +34,7 @@ import { loadPassportCache, savePassportCache, type PassportCache, type Passport
 import { countPassportParks, type PassportParkCounts } from '@/lib/passport';
 import { getParks, type ParkDetail } from '@/lib/api';
 import { loadOfflineParks } from '@/lib/offlineParks';
+import { statLabel } from '@/lib/a11y';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -768,7 +769,12 @@ export default function ProfileScreen() {
           through to the (by then fully visible) backdrop. No background of
           its own anywhere above the hole — that's what lets the backdrop
           show through it. */}
-      <Animated.View style={{ flex: 1 }} pointerEvents={passportOpen ? 'none' : 'auto'}>
+      <Animated.View
+        style={{ flex: 1 }}
+        pointerEvents={passportOpen ? 'none' : 'auto'}
+        accessibilityElementsHidden={passportOpen}
+        importantForAccessibility={passportOpen ? 'no-hide-descendants' : 'auto'}
+      >
       <Animated.ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
@@ -829,6 +835,11 @@ export default function ProfileScreen() {
             style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}
             onPress={openPassport}
             activeOpacity={1}
+            // VoiceOver: the card itself is behind this page (hidden while
+            // closed), so this target says what's on it.
+            accessibilityRole="button"
+            accessibilityLabel={`ParkQuest passport, ${realName || username || ''}${username && realName ? `, @${username}` : ''}`}
+            accessibilityHint="Opens your passport and stats"
           />
           {/* Avatar target — a later sibling of the hole catch-all above, so
               it wins there specifically: tapping the avatar opens the
@@ -855,6 +866,8 @@ export default function ProfileScreen() {
                 style={{ width: avatarRect.width, height: avatarRect.height, borderRadius: avatarRect.width / 2 }}
                 onPress={closedAvatarViewer.onPress}
                 activeOpacity={1}
+                accessibilityRole="imagebutton"
+                accessibilityLabel="Profile photo"
               />
             </View>
           )}
@@ -875,6 +888,13 @@ export default function ProfileScreen() {
                 onPress={() => router.push(href as never)}
                 activeOpacity={1}
                 hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  statLabel('National Parks', parkCounts != null ? parksVisited : null, parksTotal || 64),
+                  statLabel('Park Areas', parkCounts != null ? areasVisited : null),
+                  statLabel('Badges', badgesLoaded ? badgesEarned : null),
+                  statLabel(friendCount === 1 ? 'Friend' : 'Friends', friendsLoaded ? friendCount : null),
+                ][i]}
               />
             );
           })}
