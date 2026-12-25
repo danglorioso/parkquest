@@ -300,6 +300,8 @@ export function isSending(id: string) {
 // ── Sending ─────────────────────────────────────────────────────────────────
 
 let sendingId: string | null = null;
+// Set when a step of the current send goes through (a photo, the visit).
+let progressed = false;
 
 /** Starts a send now (`force` ignores the backoff), or schedules the next one. */
 export function kick(force = false) {
@@ -333,6 +335,7 @@ async function sendAll() {
     if (state && (state.isConnected === false || state.isInternetReachable === false)) return;
 
     sendingId = item.id;
+    progressed = false;
     emit();
     let outcome: Outcome;
     let badges: Badge[] = [];
@@ -368,7 +371,8 @@ async function sendAll() {
     }
     if (outcome === 'signed-out') { emit(); return; }
     // No signal, a timeout, or the server having a bad moment: try again later.
-    const tries = current.tries + 1;
+    // If part of it went through, there's signal again: back to the shortest wait.
+    const tries = progressed ? 1 : current.tries + 1;
     items = items.map(i => (i.id === item.id ? { ...i, tries, next_at: Date.now() + BACKOFF_MS[Math.min(tries - 1, BACKOFF_MS.length - 1)] } : i));
     await persist();
     emit();
@@ -399,6 +403,7 @@ async function call(token: string, path: string, init: RequestInit, timeoutMs = 
 
 /** Updates a queued item in place and saves it, so a later try picks up where this one stopped. */
 async function update(id: string, patch: Partial<OutboxItem>) {
+  progressed = true;
   items = items.map(i => (i.id === id ? { ...i, ...patch } : i));
   await persist();
 }
