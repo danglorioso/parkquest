@@ -278,7 +278,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
       {years.map(({ year, stamps: list }) => (
         <View key={year} style={styles.yearRow}>
           <View style={styles.yearCol}>
-            <Text style={styles.year}>{year}</Text>
+            <Text style={styles.year} accessibilityRole="header">{year}</Text>
             <Text style={styles.yearCount}>{list.length === 1 ? '1 park' : `${list.length} parks`}</Text>
           </View>
           <View style={styles.stampGrid}>
@@ -288,7 +288,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
                 style={[styles.stampCell, { width: cellW }]}
                 onPress={() => onOpen(s)}
                 activeOpacity={0.7}
-                accessibilityLabel={`${s.name} stamp`}
+                accessibilityLabel={`${s.name} stamp, ${new Date(s.visited_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`}
               >
                 <ParkStamp
                   parkCode={s.park_code}

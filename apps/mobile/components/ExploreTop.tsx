@@ -141,6 +141,13 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   const count = nationalParks.filter(p => visited.has(p.park_code)).length;
   const inner = width - H_PAD * 2 - 36;
   const dot = Math.floor((inner - 15 * 5) / 16);
+  // VoiceOver: the 64 dots are one adjustable element. Swiping up or down
+  // steps through the parks; a double-tap opens the one it's on.
+  const [a11yIdx, setA11yIdx] = useState(0);
+  const dotParks = nationalParks.slice(0, 64);
+  const a11yPark = dotParks[Math.min(a11yIdx, dotParks.length - 1)];
+  const parkStatus = (p: ExplorePark) => visited.has(p.park_code) ? 'stamped' : bucket.has(p.park_code) ? 'on your bucket list' : 'not stamped yet';
+  const bucketCount = dotParks.filter(p => !visited.has(p.park_code) && bucket.has(p.park_code)).length;
   useEffect(() => {
     const digits = String(count).length;
     if (!loaded || digits === countDigits) return;
@@ -217,7 +224,25 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
           )}
         <Text style={styles.bigOf}>of {total} National Parks</Text>
       </TouchableOpacity>
-      <View style={styles.dots}>
+      <View
+        style={styles.dots}
+        accessible
+        accessibilityRole={loaded && a11yPark ? 'adjustable' : undefined}
+        accessibilityLabel={loaded
+          ? `National Parks, ${count} stamped${bucketCount ? `, ${bucketCount} on your bucket list` : ''}`
+          : 'Loading your National Parks'}
+        accessibilityValue={loaded && a11yPark ? { text: `${shortPark(a11yPark.name)}, ${parkStatus(a11yPark)}` } : undefined}
+        accessibilityHint={loaded && a11yPark ? 'Swipe up or down to go through the parks. Double-tap to open its stamp.' : undefined}
+        accessibilityActions={loaded && a11yPark ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }] : undefined}
+        onAccessibilityAction={e => {
+          if (!a11yPark) return;
+          switch (e.nativeEvent.actionName) {
+            case 'increment': setA11yIdx(i => Math.min(i + 1, dotParks.length - 1)); break;
+            case 'decrement': setA11yIdx(i => Math.max(i - 1, 0)); break;
+            case 'activate': onOpenStamp(a11yPark); break;
+          }
+        }}
+      >
         {!loaded && (
           <Animated.View style={[styles.dots, styles.dotsSkeleton, { opacity: pulse }]} pointerEvents="none">
             {Array.from({ length: 64 }, (_, i) => (
@@ -242,8 +267,6 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
               onPressIn={() => showRing(i, v ? C.visited : bk ? GOLD : C.inkSoft)}
               onPressOut={hideRing}
               hitSlop={2}
-              accessibilityRole="button"
-              accessibilityLabel={`${shortPark(p.name)}${v ? ' stamp' : ', not stamped yet'}`}
             >
               <View style={dotStyle} />
             </Pressable>

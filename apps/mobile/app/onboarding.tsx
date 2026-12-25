@@ -349,7 +349,7 @@ export default function OnboardingScreen() {
                     {YEARS.map(y => {
                       const on = years[code] === y;
                       return (
-                        <TouchableOpacity accessibilityRole="button"
+                        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: on }}
                           key={y}
                           onPress={() => setYears(prev => ({ ...prev, [code]: y }))}
                           style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]}
