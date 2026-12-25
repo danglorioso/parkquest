@@ -294,7 +294,7 @@ export default function ProfileSettings() {
       </ScrollView>
 
       <Modal visible={viewing} transparent animationType="fade" onRequestClose={() => setViewing(false)}>
-        <Pressable style={styles.viewer} onPress={() => setViewing(false)}>
+        <Pressable style={styles.viewer} onPress={() => setViewing(false)} accessibilityRole="imagebutton" accessibilityLabel="Profile photo" accessibilityHint="Closes it" onAccessibilityEscape={() => setViewing(false)}>
           {avatarPreview && (
             <Image source={{ uri: avatarPreview }} style={{ width: '86%', aspectRatio: 1, borderRadius: 16 }} resizeMode="cover" />
           )}

@@ -289,8 +289,8 @@ export function Tile({ label, value, compare, onPress, children }: {
     </>
   );
   return onPress
-    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={st.tile}>{body}</TouchableOpacity>
-    : <View style={st.tile}>{body}</View>;
+    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={st.tile} accessibilityRole="button">{body}</TouchableOpacity>
+    : <View style={st.tile} accessible>{body}</View>;
 }
 
 /** Tiles two across on a phone, more on an iPad. */
@@ -347,7 +347,7 @@ export function Row({ first, onPress, children, style }: {
 }) {
   const s = [st.row, !first && st.rowRule, style];
   return onPress
-    ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s}>{children}</TouchableOpacity>
+    ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s} accessibilityRole="button">{children}</TouchableOpacity>
     : <View style={s}>{children}</View>;
 }
 

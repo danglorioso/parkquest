@@ -111,6 +111,8 @@ export default function JournalScreen() {
           >
             <GlassButton
               hitSlop={8}
+              accessibilityLabel={`View, ${viewMode === 'grid' ? 'grid' : 'list'}`}
+              accessibilityHint="Choose grid or list"
               style={[styles.viewToggle, showViewMenu && { backgroundColor: T.primary + '14', borderColor: T.primary }]}>
               <Ionicons
                 name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}

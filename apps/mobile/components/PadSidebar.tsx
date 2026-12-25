@@ -258,7 +258,8 @@ function Row({ label, icon, count, selected = false, big = false, rail, onPress 
   return (
     <Press
       onPress={onPress}
-      accessibilityRole="tab"
+      // "tab" maps to no iOS trait, so VoiceOver wouldn't say it's a button.
+      accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={count ? `${label}, ${count}` : label}
       style={[

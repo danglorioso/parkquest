@@ -75,7 +75,7 @@ export function CompanionSearch({ companions, companionObjs, onChange, token }: 
                   : <View style={styles.companionInitial}><Text style={{ color: C.onPrimary, fontSize: 13, fontWeight: '700' }}>{name[0]}</Text></View>
                 }
                 <Text style={{ fontSize: 13, fontWeight: '600', color: C.onPrimary, maxWidth: 140 }} numberOfLines={1}>{name}</Text>
-                <TouchableOpacity onPress={() => toggle(u)} hitSlop={6}>
+                <TouchableOpacity onPress={() => toggle(u)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Remove ${u.display_name ?? u.username}`}>
                   <Ionicons name="close" size={13} color="rgba(255,251,241,0.8)" />
                 </TouchableOpacity>
               </View>
@@ -88,11 +88,12 @@ export function CompanionSearch({ companions, companionObjs, onChange, token }: 
         <Ionicons name="search" size={14} color={C.inkMute} />
         <TextInput
           value={q} onChangeText={setQ} placeholder="Search by name or username…"
+          accessibilityRole="search" accessibilityLabel="Search friends to add"
           placeholderTextColor={C.inkMute} style={styles.searchInput}
           autoCorrect={false} autoCapitalize="none"
         />
         {q.length > 0 && (
-          <TouchableOpacity onPress={() => { setQ(''); setResults([]); }}>
+          <TouchableOpacity onPress={() => { setQ(''); setResults([]); }} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={16} color={C.inkMute} />
           </TouchableOpacity>
         )}
@@ -106,6 +107,7 @@ export function CompanionSearch({ companions, companionObjs, onChange, token }: 
             return (
               <TouchableOpacity
                 key={u.clerk_user_id} onPress={() => { toggle(u); setQ(''); setResults([]); }} activeOpacity={0.7}
+                accessibilityRole="button" accessibilityState={{ selected: on }}
                 style={[styles.resultRow, { backgroundColor: on ? 'rgba(31,61,46,0.06)' : 'transparent',
                   borderBottomWidth: idx < results.length - 1 ? 0.5 : 0, borderBottomColor: C.hairlineSoft }]}
               >

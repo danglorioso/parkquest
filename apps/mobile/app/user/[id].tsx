@@ -497,7 +497,7 @@ export default function UserProfileScreen() {
                 {shared.length > 0 && (
                   <View style={styles.sharedStamps}>
                     {shared.slice(0, 4).map(s => (
-                      <TouchableOpacity key={s.park_code} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
+                      <TouchableOpacity key={s.park_code} onPress={() => setStampOpen(s)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${s.name} stamp`}>
                         <ParkStamp
                           parkCode={s.park_code} name={s.name} states={s.states}
                           colorIdx={stampSeed(s.park_code)} size={64} idSuffix="-shared"

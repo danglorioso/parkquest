@@ -26,6 +26,7 @@ export function AdminMenu({ value, onChange }: { value: AdminSection; onChange: 
       }))}
     >
       <TouchableOpacity
+        accessibilityRole="button" accessibilityLabel="Admin sections"
         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
       >

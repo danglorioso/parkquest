@@ -370,6 +370,9 @@ function DayHourHeatmap({ cells }: { cells: AdminDashboard['heatmap'] }) {
               <Pressable
                 key={h}
                 onPress={() => setPick(on ? null : { d, h })}
+                accessibilityRole="button"
+                accessibilityLabel={`${DOW_LONG[d]}, ${hourSpan(h)}, ${fmt(v)}`}
+                accessibilityState={{ selected: on }}
                 style={{ flex: 1, aspectRatio: 1, borderRadius: 2, backgroundColor: on ? C.ink : lv ? GOOD : C.hairlineSoft, opacity: on ? 1 : lv ? HEAT_OPACITY[lv] : 1 }}
               />
             );
@@ -437,6 +440,9 @@ function Calendar({ d }: { d: AdminDashboard }) {
                 <Pressable
                   key={r}
                   onPress={() => setPick(on ? null : c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${dayLabel(c.day, true)}, ${fmt(c.count)} active`}
+                  accessibilityState={{ selected: on }}
                   style={{ aspectRatio: 1, borderRadius: 2, backgroundColor: on ? C.ink : lv ? GOOD : C.hairlineSoft, opacity: on ? 1 : lv ? HEAT_OPACITY[lv] : 1 }}
                 />
               );
