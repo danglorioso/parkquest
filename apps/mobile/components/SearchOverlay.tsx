@@ -16,6 +16,7 @@ import Reanimated, {
   Easing, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { TeamStar } from '@/components/AdminStar';
+import { announce } from '@/lib/a11y';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
@@ -454,6 +455,15 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const showAreas = trimmedQuery && (scope === 'all' || scope === 'areas') && areaResults.length > 0;
   const showPeople = trimmedQuery && (scope === 'all' || scope === 'people') && userResults.length > 0;
 
+  // VoiceOver hears how many results there are once typing pauses, rather
+  // than having to go looking under the field.
+  const resultCount = trimmedQuery && !searching ? filteredParks.length + userResults.length : null;
+  useEffect(() => {
+    if (resultCount == null) return;
+    const t = setTimeout(() => announce(resultCount === 0 ? 'No results' : resultCount === 1 ? '1 result' : `${resultCount} results`), 700);
+    return () => clearTimeout(t);
+  }, [resultCount, trimmedQuery]);
+
   return (
     <Modal
       visible={visible}
@@ -469,7 +479,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
         {/* Moves and fades only: the page color is on the plain View inside
             (dynamic colors crash in Reanimated styles). */}
         <Reanimated.View style={[{ height: windowH }, sheetStyle]}>
-        <View style={[styles.sheet, { height: windowH, paddingTop: insets.top + 6 }]}>
+        <View style={[styles.sheet, { height: windowH, paddingTop: insets.top + 6 }]} onAccessibilityEscape={close}>
           {/* Search field with Cancel (v2.1 redesign) */}
           <View style={styles.searchWrap}>
             <View style={styles.searchBar}>
@@ -484,6 +494,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 value={query}
                 onChangeText={handleChange}
                 placeholder="Parks, states, or people…"
+                accessibilityRole="search"
                 placeholderTextColor={C.inkMute}
                 autoCorrect={false}
                 autoCapitalize="none"
@@ -505,7 +516,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               {SCOPES.map(sc => {
                 const on = scope === sc.key;
                 return (
-                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: on }}>
                     <Text style={[styles.scopeText, on && styles.scopeTextOn]}>{sc.label}</Text>
                   </TouchableOpacity>
                 );
@@ -536,7 +547,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 {recents.length > 0 && (
                   <>
                     <View style={styles.sectionHead}>
-                      <Text style={[styles.sectionTitle, styles.sectionTitleInHead]}>Recent searches</Text>
+                      <Text style={[styles.sectionTitle, styles.sectionTitleInHead]} accessibilityRole="header">Recent searches</Text>
                       <TouchableOpacity onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
                         <Text style={[styles.sectionAction, { color: T.primary }]}>Clear</Text>
                       </TouchableOpacity>
@@ -555,7 +566,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.recent.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>Recently visited</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Recently visited</Text>
                     {suggestions.recent.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -563,7 +574,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.bucket.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>On your bucket list</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">On your bucket list</Text>
                     {suggestions.bucket.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -571,7 +582,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.popular.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>Popular parks</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Popular parks</Text>
                     {suggestions.popular.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -579,7 +590,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {friends.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>People</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                     {friends.slice(0, 3).map(u => (
                       <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}
@@ -595,7 +606,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               <>
                 {showNp && (
                   <>
-                    <Text style={styles.sectionTitle}>National Parks ({npResults.length})</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">National Parks ({npResults.length})</Text>
                     {npResults.slice(0, cap(npResults.length)).map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -603,7 +614,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {showAreas && (
                   <>
-                    <Text style={styles.sectionTitle}>Park Areas ({areaResults.length})</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Park Areas ({areaResults.length})</Text>
                     {areaResults.slice(0, cap(areaResults.length)).map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -611,7 +622,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {showPeople && (
                   <>
-                    <Text style={styles.sectionTitle}>People</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                     {userResults.map(u => (
                       <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}

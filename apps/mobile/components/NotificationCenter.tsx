@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  type AccessibilityActionEvent,
 } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -78,6 +79,25 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
 
 // "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
 const shortPark = shortParkName;
+
+/** The row's sentence as plain text, for VoiceOver (matches what NotificationRow draws). */
+function rowSentence(n: NotificationItem, status: FriendReqStatus, actorName: string | null, rest: string, canLogTrip: boolean) {
+  const who = actorName ?? '';
+  if (n.type === 'friend_request' && status !== 'pending') {
+    return status === 'accepted'
+      ? `You are now friends${actorName ? ` with ${actorName}` : ''}`
+      : `You declined the friend request${actorName ? ` from ${actorName}` : ''}`;
+  }
+  if (n.type === 'badge_earned') return `You earned the badge ${n.metadata?.badge_name ?? 'badge'}`;
+  if ((n.type === 'like' || n.type === 'comment') && n.park_name) {
+    return n.type === 'like'
+      ? `${who} liked your post about ${shortPark(n.park_name)}`
+      : `${who} commented on your ${shortPark(n.park_name)} visit`;
+  }
+  if (n.type === 'visit_tag' && n.park_name) return `${who} tagged you at ${n.park_name}${canLogTrip ? '. Log it on your passport too?' : ''}`;
+  if ((n.type === 'post' || n.type === 'visit_logged') && n.park_name) return `${who}${n.type === 'post' ? ' posted at ' : ' visited '}${n.park_name}`;
+  return `${who}${rest}`.trim();
+}
 
 // Log a visit, filled in from a friend's trip you were tagged on: the park,
 // their dates and them as who came along (log-visit reads these params).
@@ -205,13 +225,14 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
     >
       {rowW > 0 && (
         <>
-          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
+          {/* VoiceOver gets these as actions on the row instead (NotificationRow). */}
+          <Reanimated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.swipePanel, { width: rowW, backgroundColor: UNREAD_BLUE, alignItems: 'flex-end' }, leftStyle]}>
             <TouchableOpacity style={styles.swipeAction} onPress={toggleRead} activeOpacity={0.8} accessibilityLabel={read ? 'Mark unread' : 'Mark read'}>
               <Ionicons name={read ? 'mail-unread' : 'mail-open'} size={20} color="#fff" />
               <Text style={styles.swipeActionText}>{read ? 'Unread' : 'Read'}</Text>
             </TouchableOpacity>
           </Reanimated.View>
-          <Reanimated.View style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
+          <Reanimated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.swipePanel, { width: rowW, backgroundColor: DELETE_RED, alignItems: 'flex-start' }, rightStyle]}>
             <TouchableOpacity style={styles.swipeAction} onPress={remove} activeOpacity={0.8} accessibilityLabel="Delete">
               <Ionicons name="trash" size={20} color="#fff" />
               <Text style={styles.swipeActionText}>Delete</Text>
@@ -224,7 +245,7 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
           <SwipeGuard.Provider value={swiping}>{children}</SwipeGuard.Provider>
           {open && (
             // While a button shows, a tap on the row closes it, as in Mail.
-            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} />
+            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={close} accessible={false} />
           )}
         </Reanimated.View>
       </GestureDetector>
@@ -240,7 +261,7 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
 type FriendReqStatus = 'pending' | 'accepted' | 'declined';
 
 function NotificationRow({
-  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onLogTrip,
+  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onLogTrip, onToggleRead, onDismiss,
 }: {
   n: NotificationItem;
   status: FriendReqStatus;
@@ -251,6 +272,9 @@ function NotificationRow({
   onNavigateToPark: (parkCode: string) => void;
   /** A friend's trip you were on: log it yourself, with its park and dates filled in. */
   onLogTrip: (n: NotificationItem) => void;
+  /** The swipe actions, offered to VoiceOver as actions on the row. */
+  onToggleRead: () => void;
+  onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system;
@@ -293,11 +317,41 @@ function NotificationRow({
   const isTeam = useIsTeam({ id: n.actor_id != null ? String(n.actor_id) : null, username: n.actor_username });
   const star = isTeam ? <>{' '}<AdminStar size={13} /></> : null;
 
+  // VoiceOver reads the row as one sentence; its buttons and swipe actions
+  // are actions on it (swipe up or down to pick one), as in Mail.
+  const pending = n.type === 'friend_request' && status === 'pending' && !!n.metadata?.friendship_id;
+  const a11yActions = [
+    ...(pending ? [{ name: 'accept', label: 'Accept' }, { name: 'decline', label: 'Decline' }] : []),
+    ...(n.actor_id && actorName && handlePress && n.type !== 'friend_request' && n.type !== 'friend_accepted'
+      ? [{ name: 'profile', label: `View ${actorName}'s profile` }] : []),
+    { name: 'read', label: n.read ? 'Mark unread' : 'Mark read' },
+    { name: 'delete', label: 'Delete' },
+  ];
+  const onA11yAction = (e: AccessibilityActionEvent) => {
+    switch (e.nativeEvent.actionName) {
+      case 'accept': handleRespond('accept'); break;
+      case 'decline': handleRespond('reject'); break;
+      case 'profile': goToActor?.(); break;
+      case 'read': onToggleRead(); break;
+      case 'delete': onDismiss(); break;
+    }
+  };
+  const a11yLabel = [
+    rowSentence(n, status, actorName, rest, canLogTrip),
+    n.type === 'comment' && n.metadata?.excerpt ? `“${n.metadata.excerpt}”` : null,
+    timeAgo(n.created_at),
+    n.read ? null : 'Unread',
+  ].filter(Boolean).join(', ');
+
   return (
     <TouchableOpacity
       activeOpacity={handlePress ? 0.7 : 1}
       onPress={tap(handlePress)}
       style={[styles.row, !n.read && styles.rowUnread]}
+      accessibilityRole={handlePress ? 'button' : undefined}
+      accessibilityLabel={a11yLabel}
+      accessibilityActions={a11yActions}
+      onAccessibilityAction={onA11yAction}
     >
 
       {/* Avatar / type icon */}
@@ -440,7 +494,7 @@ function NotificationRow({
         <Text style={styles.rowTime}>{timeAgo(n.created_at)}</Text>
       </View>
       {/* Unread until it's opened or Mark all read is tapped (v2.1 redesign). */}
-      {!n.read && <View style={styles.unreadDot} accessibilityLabel="Unread" />}
+      {!n.read && <View style={styles.unreadDot} />}
     </TouchableOpacity>
   );
 }
@@ -758,6 +812,8 @@ export function NotificationsSheet() {
               onNavigateToPost={(postId, openMode) => go(item.id, `/(tabs)/feed/post/${postId}${openMode ? `?open=${openMode}` : ''}`)}
               onNavigateToPark={parkCode => go(item.id, `/park/${parkCode}`)}
               onLogTrip={n => go(item.id, logTripPath(n))}
+              onToggleRead={() => handleSetRead(item.id, !item.read)}
+              onDismiss={() => handleDismiss(item.id)}
             />
           </SwipeableRow>
         )}
@@ -770,7 +826,7 @@ export function NotificationsSheet() {
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
         <View style={styles.sheetTop} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={styles.sheetTitleRow}>
-            <Text style={styles.sheetTitle}>Notifications</Text>
+            <Text style={styles.sheetTitle} accessibilityRole="header">Notifications</Text>
             <GlassButton onPress={() => router.back()} style={styles.closeBtn} hitSlop={8} accessibilityLabel="Close">
               <Ionicons name="close" size={22} color={C.inkSoft} />
             </GlassButton>
@@ -783,7 +839,7 @@ export function NotificationsSheet() {
             {FILTERS.map(f => {
               const on = filter === f.key;
               return (
-                <TouchableOpacity key={f.key} onPress={() => setFilter(f.key)} style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity key={f.key} onPress={() => setFilter(f.key)} style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: on }}>
                   <Text style={[styles.chipText, on && { color: '#FFFBF1' }]} numberOfLines={1}>{f.label}</Text>
                 </TouchableOpacity>
               );
