@@ -6,7 +6,7 @@ import type { LineIconName } from '@/components/LineIcon';
 // shows that version's new features once, then never again. A version with
 // nothing listed here shows nothing. New accounts get onboarding instead.
 // To announce a version, add its features under its exact version number
-// (app.json "version").
+// (MARKETING_VERSION in ios/ParkQuest.xcodeproj, kept equal to app.json "version").
 
 export interface WhatsNewItem {
   icon: LineIconName;
@@ -60,11 +60,24 @@ const NEW_ACCOUNT_MS = 2 * 24 * 60 * 60 * 1000;
 
 let checkedThisLaunch = false;
 
+/** Compares "2.1.0"-style versions: negative when a is older than b. */
+function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(n => parseInt(n, 10) || 0);
+  const pb = b.split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
 /**
- * The version whose What's new should show now, or null. Call once the
- * signed-in person is on the tabs. Asks at most once a launch; anything that
- * means "don't show" (no notes, a new account, onboarding) marks the version
- * seen so it never comes back.
+ * The release notes to show now (a WHATS_NEW key), or null. Call once the
+ * signed-in person is on the tabs. Asks at most once a launch. Shows the
+ * newest notes up to this version that this device hasn't seen, so someone
+ * who skips an update (2.0.4 straight to 2.1.1) still sees the redesign's.
+ * Anything that means "don't show" (nothing new, a new account, onboarding)
+ * marks this version seen so it never comes back.
  */
 export async function whatsNewToShow(opts: { accountCreatedAt: Date | null | undefined; onboarding: boolean }): Promise<string | null> {
   if (checkedThisLaunch) return null;
@@ -76,17 +89,22 @@ export async function whatsNewToShow(opts: { accountCreatedAt: Date | null | und
     if (seen === version) return null;
     const created = opts.accountCreatedAt ? new Date(opts.accountCreatedAt).getTime() : 0;
     const newAccount = created > 0 && Date.now() - created < NEW_ACCOUNT_MS;
-    if (!WHATS_NEW[version] || opts.onboarding || newAccount) {
+    const release = Object.keys(WHATS_NEW)
+      .filter(k => compareVersions(k, version) <= 0 && (!seen || compareVersions(k, seen) > 0))
+      .sort(compareVersions)
+      .pop();
+    if (!release || opts.onboarding || newAccount) {
       await AsyncStorage.setItem(SEEN_KEY, version);
       return null;
     }
-    return version;
+    return release;
   } catch {
     return null;
   }
 }
 
-/** Never show this version's notes again on this device. */
-export async function markWhatsNewSeen(version: string) {
+/** Never show notes up to the running version again on this device. */
+export async function markWhatsNewSeen(release: string) {
+  const version = Application.nativeApplicationVersion ?? release;
   try { await AsyncStorage.setItem(SEEN_KEY, version); } catch { /* shows again next launch */ }
 }
