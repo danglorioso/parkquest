@@ -17,6 +17,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
+import { npsImage } from '@/lib/npsImage';
 import { HikeStatsCard } from '@/components/HikeStatsCard';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
@@ -52,6 +53,7 @@ interface JournalEntry {
   notes: string | null;
   photos: string[] | null;
   cover_photo: string | null;
+  park_image_url?: string | null;
   visibility: string | null;
   created_at: string | null;
   distance_meters: number | null;
@@ -87,13 +89,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Like the park page, the photo changes on its own every 5 seconds, and the
 // strip under it shows every photo with the current one ringed: a tap on
 // another shows it up top, a tap on the ringed one opens the photo viewer.
-// No photos shows the park's color.
+// No photos shows the park's own photo, as the journal list's card does,
+// or the park's color when there's none.
 const HERO_CYCLE_MS = 5000;
 const THUMB_W = 110;
 const THUMB_GAP = 8;
 
-function JournalHero({ photos, cover, color, park, title, height, width, onPark }: {
-  photos: string[]; cover: string | null; color: string; park: string; title: string;
+function JournalHero({ photos, cover, parkPhoto, color, park, title, height, width, onPark }: {
+  photos: string[]; cover: string | null; parkPhoto: string | null; color: string; park: string; title: string;
   height: number; width: number; onPark: () => void;
 }) {
   const s = useThemedStyles(makeStyles);
@@ -132,6 +135,16 @@ function JournalHero({ photos, cover, color, park, title, height, width, onPark 
   return (
     <View>
       <View style={{ height, backgroundColor: color }}>
+        {n === 0 && parkPhoto && (
+          <Image
+            source={{ uri: parkPhoto }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+            accessible={false}
+          />
+        )}
         {n > 0 && (
           <ScrollView
             ref={heroRef}
@@ -471,6 +484,7 @@ export default function JournalEntryScreen() {
           key={winW}
           photos={photos}
           cover={entry.cover_photo}
+          parkPhoto={npsImage(entry.park_image_url) ?? null}
           color={parkColor(entry.park_code)}
           park={parkName}
           title={title}
