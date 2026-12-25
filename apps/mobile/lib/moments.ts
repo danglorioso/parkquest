@@ -30,6 +30,8 @@ export interface StampedMoment {
   /** How many of npVisited are new with this log (their ticks pop in amber). */
   newNp: number;
   badges: Badge[];
+  /** Stamped with no signal: it's in the outbox (lib/outbox.ts) and posts on its own. */
+  waiting?: boolean;
 }
 
 export interface BadgeMoment {

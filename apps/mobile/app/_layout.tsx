@@ -24,6 +24,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import LoadingScreen, { LAUNCH_FADE_MS } from '../components/LoadingScreen';
 import { ToastHost } from '../lib/toast';
 import { MomentsHost } from '../components/MomentsHost';
+import { OutboxHost } from '../components/OutboxHost';
 import { PinchZoomHost } from '../lib/pinchZoom';
 import { ImageLightboxHost } from '../lib/imageLightbox';
 import { AvatarViewerHost } from '../lib/avatarViewer';
@@ -31,6 +32,7 @@ import { useAuthBootstrapReady } from '../lib/network';
 import { useLandingReady } from '../lib/landingReady';
 import { getLastAccount, syncLastAccountProfile, type AuthStrategy } from '../lib/lastAccount';
 import { endDraftsSession, startDraftsSession } from '../lib/drafts';
+import { endOutboxSession, startOutboxSession } from '../lib/outbox';
 import { clearPassportCaches } from '../lib/passportCache';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
@@ -95,9 +97,10 @@ function AuthSync() {
 
   // Log drafts and the You tab's saved passport are the signed-in account's
   // own (lib/drafts.ts, lib/passportCache.ts). Signing out forgets them on
-  // this device.
+  // this device. Visits waiting in the outbox stay on the phone (lib/outbox.ts)
+  // and send when that account signs back in.
   useEffect(() => {
-    if (isLoaded && !isSignedIn) { endDraftsSession(); clearPassportCaches(); }
+    if (isLoaded && !isSignedIn) { endDraftsSession(); endOutboxSession(); clearPassportCaches(); }
   }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
@@ -127,6 +130,7 @@ function AuthSync() {
     (async () => {
       const last = await getLastAccount();
       await startDraftsSession(userId, () => getTokenRef.current(), last?.userId ?? null);
+      startOutboxSession(userId, () => getTokenRef.current());
       syncLastAccountProfile({
         userId: user.id,
         name: [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.username || null,
@@ -327,6 +331,7 @@ function RootLayout() {
             <WhatsNewGate appReady={appReady} />
             <LoadingScreen visible={!appReady} />
             <MomentsHost />
+            <OutboxHost />
             <ToastHost />
             <PinchZoomHost />
             <ImageLightboxHost />

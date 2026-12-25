@@ -44,6 +44,9 @@ import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { usePastTrips, type PastDate } from '@/components/PastTrips';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { failedForNoSignal } from '@/lib/network';
+import NetInfo from '@react-native-community/netinfo';
+import { OFFLINE_PHOTO_DIR, keepPhotoOffline, localPhotoExists, queueVisit } from '@/lib/outbox';
+import { loadPassportCache } from '@/lib/passportCache';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -196,6 +199,9 @@ function draftFromData(data: VisitDraftData): Draft {
     // Drafts from the web have no names and pictures for companions: the
     // resume fetches them (see resumeDraft).
     companionObjs: (data.companionObjs as CompanionUser[] | undefined) ?? [],
+    // Photos picked with no signal are files on the phone that picked them
+    // (lib/outbox.ts). On another phone, or once deleted, they're dropped.
+    photos: ((data.photos as string[] | undefined) ?? []).filter(localPhotoExists),
   };
 }
 
@@ -212,6 +218,37 @@ async function loadDrafts(): Promise<SavedDraft[]> {
     draft: draftFromData(sd.draft as VisitDraftData),
   }));
 }
+
+/** POST/PATCH /api/visits' fields for a draft, without its photos (photoFields). */
+function visitFields(d: Draft): Record<string, unknown> {
+  return {
+    park_code:          d.parkCode,
+    visited_date:       d.startDate?.toISOString() ?? null,
+    end_date:           d.endDate?.toISOString() ?? null,
+    visited_date_exact: d.startDateExact,
+    visited_date_precision: d.startYearOnly ? 'year' : null,
+    end_date_exact:     d.endDate ? d.endDateExact : true,
+    rating:             d.rating  > 0 ? d.rating  : null,
+    crowd:              d.crowd   > 0 ? d.crowd   : null,
+    difficulty:         d.difficulty > 0 ? d.difficulty : null,
+    weather_conditions: d.weather.length > 0 ? d.weather : null,
+    activities:         d.activities.length > 0 ? d.activities : null,
+    companions:         d.companions.length > 0 ? d.companions : null,
+    would_return:       d.wouldReturn ?? null,
+    highlight:          d.highlight || null,
+    title:              d.title || null,
+    notes:              d.notes || null,
+    visibility:         d.visibility.toLowerCase(),
+    distance_meters:       d.distanceMeters,
+    duration_seconds:      d.durationSeconds,
+    elevation_gain_meters: d.elevationGainMeters,
+    route_polyline:        d.routePolyline,
+    external_source:       d.hikeSource,
+    external_activity_id:  null,
+  };
+}
+
+const photoFields = (photos: string[]) => ({ photos: photos.length > 0 ? photos : null, cover_photo: photos[0] ?? null });
 
 async function upsertDraft(
   d: Draft, parkName: string | undefined, id: string,
@@ -680,7 +717,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
 // vertical room a single scrolling strip left empty — thumb size is computed per
 // device width in PhotoStrip so `cols` fixed columns always fill the row exactly.
 const PHOTO_GRID_COLS = 3;
-const NO_SIGNAL_PHOTOS = "No signal, so your photos weren't added. Try again with service.";
+const NO_SIGNAL_PHOTOS = "No signal, so your photos are saved on your phone. They upload when you post.";
 const PHOTO_GAP = 10;
 const CROP_MAX_ZOOM = 4;
 // Long-edge cap applied at crop time — the happy medium between a crisp full-screen
@@ -1058,15 +1095,21 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
     let tokenError: unknown = null;
     try { tok = await getToken(); } catch (e) { tokenError = e; }
     if (!tok) {
-      showToast(await failedForNoSignal(tokenError)
-        ? NO_SIGNAL_PHOTOS
-        : "Couldn't add your photos. Try again.", 'error');
+      if (await failedForNoSignal(tokenError)) {
+        // No signal (2.1.1): keep them on the phone; Stamp or the outbox uploads them.
+        const kept = keepOffline(items);
+        if (kept.length) onAdd(kept);
+        showToast(NO_SIGNAL_PHOTOS);
+      } else {
+        showToast("Couldn't add your photos. Try again.", 'error');
+      }
       setUploadProgress({ done: 0, total: 0 });
       return;
     }
     const urls: string[] = [];
     let noSignal = false;
-    for (const item of items) {
+    let stoppedAt = items.length;
+    for (const [i, item] of items.entries()) {
       try {
         // Crop step already sized this down to CROP_TARGET_MAX_DIMENSION; this is
         // just the request-body-cap safety net. Server normalizes to JPEG + strips
@@ -1081,23 +1124,31 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
       } catch (e) {
         console.warn('Photo upload failed:', e);
         // The rest would fail the same way, so stop rather than wait on each.
-        if (await failedForNoSignal(e)) { noSignal = true; break; }
+        if (await failedForNoSignal(e)) { noSignal = true; stoppedAt = i; break; }
       } finally {
         setUploadProgress(p => ({ done: p.done + 1, total: p.total }));
       }
     }
-    if (urls.length) onAdd(urls);
+    // No signal partway: the rest stay on the phone and upload later.
+    const kept = noSignal ? keepOffline(items.slice(stoppedAt)) : [];
+    if (urls.length || kept.length) onAdd([...urls, ...kept]);
     setUploadProgress({ done: 0, total: 0 });
     // Failed photos used to vanish without a word, which read as a broken
     // picker. Say what happened, and say "No signal" when that's why.
-    const missed = items.length - urls.length;
-    if (noSignal) showToast(NO_SIGNAL_PHOTOS, 'error');
+    const missed = items.length - urls.length - kept.length;
+    if (noSignal) showToast(NO_SIGNAL_PHOTOS);
     else if (missed > 0) {
       showToast(missed === items.length
         ? "Couldn't add your photos. Try again."
         : `Couldn't add ${missed} of ${items.length} photos. Try again.`, 'error');
     }
   };
+
+  // Copies cropped photos (in the cache, which iOS can clear) into the app's
+  // documents folder, for a form with no signal. Any that fail are skipped.
+  const keepOffline = (list: { uri: string }[]) => list.flatMap(it => {
+    try { return [keepPhotoOffline(it.uri)]; } catch { return []; }
+  });
 
   const advanceCrop = (finalUri: string, mimeType?: string) => {
     const asset = cropQueue[0];
@@ -2413,52 +2464,105 @@ export default function LogVisitModal() {
     });
   };
 
+  // The outbox (lib/outbox.ts): queue a new visit stamped with no signal, then
+  // show the Stamped moment from what the phone already knows. Badges wait
+  // until it posts. False if it couldn't be queued (then it's a draft).
+  const queueOffline = async (visitId: number | undefined, photos: string[]): Promise<boolean> => {
+    if (!draft.parkCode || !draft.startDate) return false;
+    const park = parks.find(p => p.park_code === draft.parkCode);
+    // Photos still in the cache move to the documents folder, which iOS keeps.
+    const kept = photos.flatMap(p => {
+      if (!p.startsWith('file:') || p.includes(`/${OFFLINE_PHOTO_DIR}/`)) return [p];
+      try { return [keepPhotoOffline(p)]; } catch { return []; }
+    });
+    const date = {
+      iso: draft.startDate.toISOString(),
+      precision: (draft.startYearOnly ? 'year' : draft.startDateExact ? 'day' : 'month') as 'day' | 'month' | 'year',
+    };
+    const stampedPark = {
+      park_code: draft.parkCode,
+      name: park?.name ?? parkNameParam ?? '',
+      states: park?.states ?? parkStatesParam ?? '',
+      is_national_park: park?.is_national_park,
+    };
+    const item = await queueVisit({
+      park: stampedPark,
+      date,
+      visit: visitFields(draft),
+      caption: draft.caption || null,
+      photos: kept,
+      draft: { ...draftToData(draft), photos: kept } as Record<string, unknown>,
+      draft_id: draftId.current,
+      ...(visitId ? { visit_id: visitId } : {}),
+    });
+    if (!item) return false;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    deleteDraft(draftId.current);
+    // First visit or not, and the National Parks count, from the You tab's saved copy.
+    const cache = user?.id ? await loadPassportCache(user.id) : null;
+    const been = !!cache?.visits?.some((v: { park_code?: string; is_bucket_list?: boolean }) =>
+      v.park_code === draft.parkCode && !v.is_bucket_list);
+    const newNp = !been && park?.is_national_park ? 1 : 0;
+    const np = cache?.parkScopes?.national_park;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    leavingViaAction.current = true;
+    router.back();
+    showMoment({
+      kind: 'stamped',
+      parks: [stampedPark],
+      date,
+      npVisited: (np?.visited ?? 0) + newNp,
+      npTotal: np?.total ?? 64,
+      newNp,
+      badges: [],
+      waiting: true,
+    });
+    return true;
+  };
+
   const handleSubmit = async () => {
     if (!draft.parkCode || !draft.startDate) return;
     setSubmitting(true);
+    // How far a new visit got, for the outbox if the signal drops partway.
+    let photosNow = [...draft.photos];
+    let visitIdSoFar: number | undefined;
     try {
+      // No signal at all: a new visit goes straight to the outbox (2.1.1)
+      // rather than waiting on requests that can't finish.
+      if (!isEditing) {
+        const net = await NetInfo.fetch().catch(() => null);
+        if (net && (net.isConnected === false || net.isInternetReachable === false)
+          && await queueOffline(undefined, photosNow)) return;
+      }
+
       // Fetch a fresh token right here rather than reusing the one from mount —
       // this flow can easily run past a Clerk session token's ~60s lifetime.
       const tok = await getFreshToken();
       if (!tok) throw new Error('No auth token');
 
+      // Photos picked with no signal are still files on the phone: upload them
+      // first, so the visit and post only ever get real URLs.
+      for (let i = 0; i < photosNow.length; i++) {
+        if (!photosNow[i].startsWith('file:')) continue;
+        if (!localPhotoExists(photosNow[i])) { photosNow.splice(i--, 1); continue; }
+        const { blob, mimeType } = await fitUnderUploadCap(photosNow[i], 'image/jpeg');
+        const { publicUrl } = await apiFetch<{ publicUrl: string }>('/api/upload', tok, {
+          method: 'POST', headers: { 'Content-Type': mimeType }, body: blob,
+        });
+        photosNow = photosNow.map((p, j) => (j === i ? publicUrl : p));
+      }
+
       if (isEditing) {
         await apiFetch(`/api/visits/${activeEditVisitId}`, tok, {
           method: 'PATCH',
-          body: JSON.stringify({
-            park_code:          draft.parkCode,
-            visited_date:       draft.startDate.toISOString(),
-            end_date:           draft.endDate?.toISOString() ?? null,
-            visited_date_exact: draft.startDateExact,
-            visited_date_precision: draft.startYearOnly ? 'year' : null,
-            end_date_exact:     draft.endDate ? draft.endDateExact : true,
-            rating:             draft.rating  > 0 ? draft.rating  : null,
-            crowd:              draft.crowd   > 0 ? draft.crowd   : null,
-            difficulty:         draft.difficulty > 0 ? draft.difficulty : null,
-            weather_conditions: draft.weather.length > 0 ? draft.weather : null,
-            activities:         draft.activities.length > 0 ? draft.activities : null,
-            companions:         draft.companions.length > 0 ? draft.companions : null,
-            would_return:       draft.wouldReturn ?? null,
-            highlight:          draft.highlight || null,
-            title:              draft.title || null,
-            notes:              draft.notes || null,
-            photos:             draft.photos.length > 0 ? draft.photos : null,
-            cover_photo:        draft.photos[0] ?? null,
-            visibility:         draft.visibility.toLowerCase(),
-            distance_meters:       draft.distanceMeters,
-            duration_seconds:      draft.durationSeconds,
-            elevation_gain_meters: draft.elevationGainMeters,
-            route_polyline:        draft.routePolyline,
-            external_source:       draft.hikeSource,
-            external_activity_id:  null,
-          }),
+          body: JSON.stringify({ ...visitFields(draft), ...photoFields(photosNow) }),
         });
         if (activeEditPostId != null) {
           await apiFetch(`/api/posts/${activeEditPostId}`, tok, {
             method: 'PATCH',
             body: JSON.stringify({
               caption:   draft.caption || null,
-              photos:    draft.photos.length > 0 ? draft.photos : null,
+              photos:    photosNow.length > 0 ? photosNow : null,
               park_code: draft.parkCode,
             }),
           });
@@ -2469,14 +2573,14 @@ export default function LogVisitModal() {
             method: 'POST',
             body: JSON.stringify({
               caption:   draft.caption || null,
-              photos:    draft.photos.length > 0 ? draft.photos : null,
+              photos:    photosNow.length > 0 ? photosNow : null,
               park_code: draft.parkCode,
               visit_id:  activeEditVisitId,
             }),
           });
         }
         // Original photos dropped during this edit are no longer referenced anywhere — clean them up.
-        deletePhotos([...originalPhotos.current].filter(p => !draft.photos.includes(p)), tok);
+        deletePhotos([...originalPhotos.current].filter(p => !photosNow.includes(p)), tok);
         // A resumed edit-draft (route-driven edits never have one) is now applied — remove it.
         if (!isEdit) {
           if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -2494,35 +2598,10 @@ export default function LogVisitModal() {
 
       const visitRes = await apiFetch<{ visit: { id: number }; message?: string }>('/api/visits', tok, {
         method: 'POST',
-        body: JSON.stringify({
-          park_code:          draft.parkCode,
-          visited_date:       draft.startDate.toISOString(),
-          end_date:           draft.endDate?.toISOString() ?? null,
-          visited_date_exact: draft.startDateExact,
-            visited_date_precision: draft.startYearOnly ? 'year' : null,
-          end_date_exact:     draft.endDate ? draft.endDateExact : true,
-          rating:             draft.rating  > 0 ? draft.rating  : null,
-          crowd:              draft.crowd   > 0 ? draft.crowd   : null,
-          difficulty:         draft.difficulty > 0 ? draft.difficulty : null,
-          weather_conditions: draft.weather.length > 0 ? draft.weather : null,
-          activities:         draft.activities.length > 0 ? draft.activities : null,
-          companions:         draft.companions.length > 0 ? draft.companions : null,
-          would_return:       draft.wouldReturn ?? null,
-          highlight:          draft.highlight || null,
-          title:              draft.title || null,
-          notes:              draft.notes || null,
-          photos:             draft.photos.length > 0 ? draft.photos : null,
-          cover_photo:        draft.photos[0] ?? null,
-          visibility:         draft.visibility.toLowerCase(),
-          distance_meters:       draft.distanceMeters,
-          duration_seconds:      draft.durationSeconds,
-          elevation_gain_meters: draft.elevationGainMeters,
-          route_polyline:        draft.routePolyline,
-          external_source:       draft.hikeSource,
-          external_activity_id:  null,
-        }),
+        body: JSON.stringify({ ...visitFields(draft), ...photoFields(photosNow) }),
       });
 
+      visitIdSoFar = visitRes.visit?.id;
       // Private visits get a post too: it inherits the visit's visibility, so
       // it shows only in your own feed, Journal and park page (v2.1.1 §2.1.1.5).
       if (visitRes.visit?.id) {
@@ -2530,7 +2609,7 @@ export default function LogVisitModal() {
           method: 'POST',
           body: JSON.stringify({
             caption:   draft.caption || null,
-            photos:    draft.photos.length > 0 ? draft.photos : null,
+            photos:    photosNow.length > 0 ? photosNow : null,
             park_code: draft.parkCode,
             visit_id:  visitRes.visit.id,
           }),
@@ -2565,7 +2644,11 @@ export default function LogVisitModal() {
         badges: outcome.badges,
       });
     } catch (e) {
-      if (e instanceof Error && e.message.includes('409')) {
+      const conflict = e instanceof Error && e.message.includes('409');
+      const noSignal = !conflict && await failedForNoSignal(e);
+      // A new visit with no signal waits in the outbox and posts itself (2.1.1).
+      if (noSignal && !isEditing && await queueOffline(visitIdSoFar, photosNow)) return;
+      if (conflict) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         Alert.alert('Park already logged', 'You already have a visit for that park. Edit that visit instead.');
       } else {
@@ -2576,9 +2659,9 @@ export default function LogVisitModal() {
         const parkName = parks.find(p => p.park_code === draft.parkCode)?.name;
         upsertDraft(draft, parkName, draftId.current, activeEditVisitId ?? undefined, activeEditPostId);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        // Many parks have little or no service. Nothing retries on its own
-        // yet (an outbox is planned for 2.1.1), so tell them where the draft is.
-        if (await failedForNoSignal(e)) {
+        // An edit (or a visit the outbox couldn't take) with no signal is a
+        // draft: tell them where it is.
+        if (noSignal) {
           Alert.alert(
             'No signal',
             'Your visit is saved as a draft. Once you have service, open Log a visit and post it from Saved drafts.',

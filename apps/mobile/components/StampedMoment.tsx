@@ -249,6 +249,14 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
           </View>
         </FadeUp>
 
+        {data.waiting && (
+          <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
+            <Text style={[styles.countText, { opacity: 0.85 }]}>
+              No signal here, so it’s saved on your phone. It posts on its own once you have service.
+            </Text>
+          </FadeUp>
+        )}
+
         {badge && (
           <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
             <TouchableOpacity accessibilityRole="button" style={styles.badgeRow} onPress={onBadge} activeOpacity={0.8}>
