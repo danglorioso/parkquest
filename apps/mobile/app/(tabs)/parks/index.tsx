@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
@@ -30,6 +30,7 @@ import { ExploreSections } from '@/components/ExploreSections';
 import { ExploreFillPassport, ExploreMore } from '@/components/ExploreMore';
 import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
+import { loadPassportCache, savePassportCache } from '@/lib/passportCache';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
@@ -596,6 +597,11 @@ function FilterBar({
 
 export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const { getToken } = useAuth();
+  // Visits are saved for this account too, so a visit stamped with no signal
+  // can say which number it is (lib/outbox.ts, Log a visit's queueOffline).
+  const { user } = useUser();
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
   const router = useRouter();
   const { primary, accent } = useColors();
   const tabBarSpace = useTabBarSpace();
@@ -739,9 +745,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     }
     if (tok) {
       try {
-        setVisits(await apiFetch<Visit[]>('/api/visits', tok));
+        const vs = await apiFetch<Visit[]>('/api/visits', tok);
+        setVisits(vs);
+        if (userIdRef.current) savePassportCache(userIdRef.current, { visits: vs });
       } catch (e) {
         console.error('Visits load failed:', e);
+        // No signal: the visits saved last time, so the Sixty-Four isn't 0.
+        const saved = userIdRef.current ? await loadPassportCache(userIdRef.current) : null;
+        if (saved?.visits) setVisits(saved.visits as Visit[]);
       }
     }
     setLoading(false);

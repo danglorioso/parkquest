@@ -2516,12 +2516,17 @@ export default function LogVisitModal() {
     if (!item) return false;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     deleteDraft(draftId.current);
-    // First visit or not, and the National Parks count, from the You tab's saved copy.
+    // First visit or not, and the National Parks count, from the visits Explore
+    // and the You tab saved for this account, and the parks list.
     const cache = user?.id ? await loadPassportCache(user.id) : null;
-    const been = !!cache?.visits?.some((v: { park_code?: string; is_bucket_list?: boolean }) =>
-      v.park_code === draft.parkCode && !v.is_bucket_list);
-    const newNp = !been && park?.is_national_park ? 1 : 0;
-    const np = cache?.parkScopes?.national_park;
+    const stamped = (cache?.visits ?? []).filter((v: { is_bucket_list?: boolean }) => !v.is_bucket_list) as { park_code?: string }[];
+    const isNp = (code?: string) => !!parks.find(p => p.park_code === code)?.is_national_park;
+    const been = stamped.some(v => v.park_code === draft.parkCode);
+    const newNp = !been && isNp(draft.parkCode) ? 1 : 0;
+    const npTotal = parks.filter(p => p.is_national_park).length;
+    const np = cache?.visits && npTotal
+      ? { visited: new Set(stamped.filter(v => isNp(v.park_code)).map(v => v.park_code)).size, total: npTotal }
+      : cache?.parkScopes?.national_park;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     leavingViaAction.current = true;
     router.back();
