@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { GlassButton } from '@/components/GlassButton';
 import { npsImage } from '@/lib/npsImage';
+import { useScreenReader } from '@/lib/a11y';
 import Reanimated, {
   Easing as REasing, useSharedValue, useAnimatedStyle, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -237,7 +238,7 @@ function LightboxPage({
 
   return (
     <GestureDetector gesture={composed}>
-      <View style={styles.page}>
+      <View style={styles.page} accessible accessibilityRole="image" accessibilityLabel={image.title || 'Photo'}>
         <Reanimated.View style={[styles.img, animatedStyle]}>
           <Image
             source={{ uri: npsImage(image.url) }}
@@ -348,10 +349,16 @@ export function ImageLightboxView({
   const [chromeVisible, setChromeVisible] = useState(true);
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // With VoiceOver on, the chrome never hides: the close button and arrows
+  // would vanish while someone is still finding them.
+  const screenReader = useScreenReader();
+  const screenReaderRef = useRef(screenReader);
+  screenReaderRef.current = screenReader;
   const showChromeBriefly = useCallback(() => {
     if (fadeTimer.current) clearTimeout(fadeTimer.current);
     setChromeVisible(true);
     chromeOpacity.setValue(1);
+    if (screenReaderRef.current) return;
     fadeTimer.current = setTimeout(() => {
       Animated.timing(chromeOpacity, { toValue: 0, duration: 400, useNativeDriver: true })
         .start(() => setChromeVisible(false));
@@ -361,6 +368,7 @@ export function ImageLightboxView({
   // Tap-to-hide: chromeVisible flips immediately (the close button unmounts
   // and taps fall through right away) while the rest fades out fast.
   const hideChrome = useCallback(() => {
+    if (screenReaderRef.current) return;
     if (fadeTimer.current) clearTimeout(fadeTimer.current);
     setChromeVisible(false);
     Animated.timing(chromeOpacity, { toValue: 0, duration: 200, useNativeDriver: true }).start();
@@ -389,8 +397,16 @@ export function ImageLightboxView({
     thumbsRef.current?.scrollTo({ x, animated: true });
   }, [idx, n]);
 
+  useEffect(() => { if (screenReader) showChromeBriefly(); }, [screenReader, showChromeBriefly]);
+
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
+    // Drawn over the screen rather than in a Modal, so VoiceOver is kept
+    // inside it here; escape (two-finger Z) closes it.
+    <View
+      style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}
+      accessibilityViewIsModal
+      onAccessibilityEscape={() => closeAnimated()}
+    >
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bg, backdropStyle]} />
       <View style={{ flex: 1 }}>
         <Reanimated.View style={[StyleSheet.absoluteFill, pagerStyle]}>

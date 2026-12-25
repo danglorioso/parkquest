@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
+import { useFocusOnMount } from '@/lib/a11y';
 import { MONTHS_ABB } from '@/lib/dates';
 import type { StampedMoment as StampedData } from '@/lib/moments';
 
@@ -188,12 +189,20 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
     Share.share({ message: msg }).catch(() => {});
   };
 
+  // VoiceOver starts on the title once it has faded in.
+  const titleRef = useRef<Text>(null);
+  useFocusOnMount(titleRef, after + 250);
+
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
       <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,8,6,0.82)' }]} />
       <View style={[styles.column, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12 }]}>
+        {/* The passport page reads as one picture; its print is decoration. */}
         <Animated.View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`Passport page with the ${shown.map(p => p.name).join(', ')} ${shown.length > 1 ? 'stamps' : 'stamp'}`}
           style={[styles.page, { width: pageW }, {
             opacity: page,
             transform: [{ translateY: page.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
@@ -224,8 +233,8 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
         </Animated.View>
 
         <FadeUp delay={after} style={{ alignItems: 'center', marginTop: 20 }}>
-          <Text style={styles.kicker}>Stamped</Text>
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+          <Text style={styles.kicker} accessible={false}>Stamped</Text>
+          <Text ref={titleRef} style={styles.title} numberOfLines={2} accessibilityRole="header" accessibilityLabel={one ? `Stamped ${title}` : title}>{title}</Text>
         </FadeUp>
 
         <FadeUp delay={after + 200} style={{ width: pageW, marginTop: 16 }}>

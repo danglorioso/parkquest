@@ -118,9 +118,11 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
         <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.55)' }]} />
       </Animated.View>
-      <Pressable style={styles.center} onPress={() => leave(onClose)} accessibilityLabel="Close">
+      {/* The backdrop and the card's tap-catcher aren't VoiceOver elements,
+          or the whole card would read as one; escape (two-finger Z) closes. */}
+      <Pressable style={styles.center} onPress={() => leave(onClose)} accessible={false} onAccessibilityEscape={() => leave(onClose)}>
         <Animated.View style={[{ width: cardW }, cardStyle]}>
-          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}}>
+          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}} accessible={false}>
             {/* Soft glow in the badge's color behind the patch. */}
             <Svg pointerEvents="none" width={420} height={360} style={[styles.glow, { left: cardW / 2 - 210 }]}>
               <Defs>
@@ -132,10 +134,10 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
               <Ellipse cx={210} cy={180} rx={210} ry={180} fill="url(#badgeGlow)" />
             </Svg>
             <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={styles.content}>
-              <Animated.View style={[styles.patch, floatStyle]}>
+              <Animated.View style={[styles.patch, floatStyle]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={PATCH} earned={earned} />
               </Animated.View>
-              <Text style={styles.name}>{badge.name}</Text>
+              <Text style={styles.name} accessibilityRole="header">{badge.name}</Text>
               {badge.description ? <Text style={styles.desc}>{badge.description}</Text> : null}
 
               {owner ? (
@@ -160,7 +162,13 @@ export function BadgeLightbox({ badge, owner, onClose, onShare }: {
               ) : null}
 
               {showProgress && (
-                <View style={styles.progress}>
+                <View
+                  style={styles.progress}
+                  accessible
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Progress"
+                  accessibilityValue={{ min: 0, max: goal, now: have, text: `${have} of ${goal}, ${goal - have} more to go` }}
+                >
                   <View style={styles.progressRow}>
                     <Text style={styles.progressCount}>{have} of {goal}</Text>
                     <Text style={styles.progressLeft}>{goal - have} more to go</Text>

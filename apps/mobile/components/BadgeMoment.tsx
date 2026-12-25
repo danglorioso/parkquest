@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { useFocusOnMount } from '@/lib/a11y';
 import { badgeRarity, type Badge } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 
@@ -52,6 +53,10 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
     return () => clearTimeout(t);
   }, [badge.id, fade, glow, stitch, patch, text, buttons, reduceMotion]);
 
+  // VoiceOver starts on the badge's name once it has faded in.
+  const textRef = useRef<View>(null);
+  useFocusOnMount(textRef, reduceMotion ? 500 : 1300, badge.id);
+
   const up = (v: Animated.Value) => ({
     opacity: v,
     transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
@@ -79,7 +84,7 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
       </Animated.View>
 
       <View style={[styles.column, { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 12 }]}>
-        <View style={{ width: PATCH, height: PATCH }}>
+        <View style={{ width: PATCH, height: PATCH }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Animated.View
             style={[StyleSheet.absoluteFill, !reduceMotion && {
               transform: [{ rotate: stitch.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }],
@@ -107,7 +112,7 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
           </Animated.View>
         </View>
 
-        <Animated.View style={[styles.textBlock, up(text)]}>
+        <Animated.View ref={textRef} style={[styles.textBlock, up(text)]} accessible>
           <Text style={styles.kicker}>Badge earned</Text>
           <Text style={styles.name}>{badge.name}</Text>
           {!!badge.description && <Text style={styles.desc}>{badge.description}</Text>}

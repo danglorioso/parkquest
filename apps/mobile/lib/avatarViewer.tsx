@@ -195,8 +195,9 @@ function AvatarViewer({ request, onDismissed }: { request: AvatarViewerRequest; 
   return (
     // Keeps swallowing touches until it unmounts: the page mustn't scroll
     // out from under the photo while it's flying back to where it came from.
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Pressable style={StyleSheet.absoluteFill} onPress={close}>
+    // VoiceOver stays inside the viewer; escape (two-finger Z) closes it.
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal onAccessibilityEscape={close}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false}>
         <Reanimated.View style={[StyleSheet.absoluteFill, styles.backdrop, fadeStyle]} />
       </Pressable>
       <Reanimated.View
@@ -206,6 +207,9 @@ function AvatarViewer({ request, onDismissed }: { request: AvatarViewerRequest; 
           circleStyle,
         ]}
         pointerEvents="none"
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="Profile photo"
       >
         <Image
           source={{ uri }}
@@ -217,7 +221,7 @@ function AvatarViewer({ request, onDismissed }: { request: AvatarViewerRequest; 
         />
       </Reanimated.View>
       <Reanimated.View style={[styles.closeBtn, fadeStyle]}>
-        <Pressable onPress={close} style={styles.closeHit} hitSlop={8}>
+        <Pressable onPress={close} style={styles.closeHit} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
           <Ionicons name="close" size={20} color="#fff" />
         </Pressable>
       </Reanimated.View>

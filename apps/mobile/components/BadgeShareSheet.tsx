@@ -128,11 +128,13 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
+        collapsable={false}
+        onAccessibilityEscape={onClose}
       >
         {/* The badge popup's backdrop: blurred and dimmed. */}
         <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} accessible={false} />
 
         <View style={styles.card}>
           <GlassButton style={styles.close} onPress={onClose} accessibilityLabel="Close">
@@ -140,12 +142,12 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           </GlassButton>
 
           {/* The patch with a soft glow in its own color, as in the badge popup. */}
-          <View style={styles.patchWrap}>
+          <View style={styles.patchWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.glow, { backgroundColor: color, shadowColor: color }]} />
             <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={112} earned />
           </View>
           <Text style={styles.kicker}>{alreadyShared ? 'Your post' : 'Share to your feed'}</Text>
-          <Text style={styles.name}>{badge.name}</Text>
+          <Text style={styles.name} accessibilityRole="header">{badge.name}</Text>
           {badge.description ? (
             <Text style={styles.desc} numberOfLines={3}>{badge.description}</Text>
           ) : null}

@@ -1,4 +1,5 @@
 import '../global.css';
+import '../lib/a11y';
 
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';

@@ -53,7 +53,14 @@ export function MomentsHost() {
   if (!stamped && !badge && !sharing) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    // VoiceOver stays inside the moment; escape (two-finger Z) closes it
+    // (the share sheet, when open, handles its own).
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="box-none"
+      accessibilityViewIsModal
+      onAccessibilityEscape={sharing ? undefined : closeAll}
+    >
       {/* Both moments are dark, in light mode too. */}
       <StatusBar style="light" />
       {stamped && !badge && (

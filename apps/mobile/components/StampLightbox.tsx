@@ -18,6 +18,7 @@ import { fmtRange } from '@/lib/dates';
 import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
+import { starsLabel } from '@/lib/a11y';
 
 // The v2.1 redesign's stamp lightbox: tapping one of your stamps opens this
 // centered card over a blurred page instead of jumping to the park. The stamp
@@ -73,8 +74,18 @@ function photoCount(n: number) {
 function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
   const cover = visit.cover_photo ?? visit.photos?.[0] ?? npsImage(visit.park_image_url) ?? null;
   const note = visit.notes?.trim() || visit.highlight?.trim() || visit.title?.trim() || null;
+  const date = fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision);
+  const label = [date, visit.rating ? starsLabel(visit.rating) : null, note ?? 'No journal notes', photoCount(visit.photos?.length ?? 0)]
+    .filter(Boolean).join(', ');
   return (
-    <TouchableOpacity style={styles.visit} onPress={onPress} disabled={!onPress} activeOpacity={0.75}>
+    <TouchableOpacity
+      style={styles.visit}
+      onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={label}
+    >
       <View style={[styles.visitPhoto, { backgroundColor: parkColor(visit.park_code) }]}>
         {cover && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
       </View>
@@ -280,16 +291,18 @@ export function StampLightbox({
         <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.55)' }]} />
       </Animated.View>
-      <Pressable style={styles.center} onPress={() => leave(onClose)} accessibilityLabel="Close">
+      {/* The backdrop and the card's tap-catcher aren't VoiceOver elements,
+          or the whole card would read as one; escape (two-finger Z) closes. */}
+      <Pressable style={styles.center} onPress={() => leave(onClose)} accessible={false} onAccessibilityEscape={() => leave(onClose)}>
         <Animated.View style={[{ width: cardW }, cardStyle]}>
-          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}}>
+          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}} accessible={false}>
             <ScrollView
               style={{ flexShrink: 1 }}
               showsVerticalScrollIndicator={false}
               bounces={false}
               contentContainerStyle={styles.content}
             >
-              <Pressable onPress={onStampPress} accessibilityRole="button" accessibilityLabel={`${stamp.name} stamp`}>
+              <Pressable onPress={onStampPress} accessibilityRole="image" accessibilityLabel={unearned ? `${stamp.name} stamp, not earned yet` : `${stamp.name} stamp`}>
               {/* Behind the stamp (first child), so the ink spatters out from
                   under it. Always mounted and see-through at rest: a
                   native-driver animation doesn't attach to views mounted
