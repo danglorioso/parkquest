@@ -21,6 +21,7 @@ import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
+import { rowActions } from '@/lib/a11y';
 import { showToast } from '@/lib/toast';
 import { setBucketListed } from '@/lib/bucketList';
 import { getParks } from '@/lib/api';
@@ -307,7 +308,17 @@ export default function CollectionScreen() {
               const status = statusLine(p);
               const img = npsImage(p.image_url);
               return (
-                <TouchableOpacity key={p.park_code} style={styles.row} onPress={() => openPark(p)} activeOpacity={0.7}>
+                <TouchableOpacity
+                  key={p.park_code}
+                  style={styles.row}
+                  onPress={() => openPark(p)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${shortPark(p.name)}, ${statesLabel(p.states)}, ${status.text}`}
+                  {...rowActions([isSignedIn && !v && {
+                    name: 'bucket', label: bk ? 'Remove from bucket list' : 'Add to bucket list', run: () => toggleBucket(p),
+                  }])}
+                >
                   <View style={[styles.rowPhoto, { backgroundColor: parkColor(p.park_code) }]}>
                     {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
                   </View>

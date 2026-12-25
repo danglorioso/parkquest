@@ -11,6 +11,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { dayCount, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
+import { rowActions, starsLabel } from '@/lib/a11y';
 
 // Journal entry cards, shared by the full journal screen
 // (app/(tabs)/profile/journal) and the You page's Journal tab.
@@ -148,9 +149,30 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   const hasStrip = !!(entry.rating || entry.crowd || entry.difficulty);
   const hasChips = hasVisitChips(chips);
   const story = entry.notes?.trim() || entry.highlight?.trim() || null;
+  // VoiceOver reads the card as one entry; the menu's items are actions on it.
+  const a11yLabel = [
+    entry.park_name ?? entry.park_code.toUpperCase(),
+    when ?? 'No date',
+    days > 1 ? `${days} days` : null,
+    visLabel,
+    entry.title,
+    story,
+    entry.rating ? starsLabel(entry.rating) : null,
+    photos.length ? (photos.length === 1 ? '1 photo' : `${photos.length} photos`) : null,
+  ].filter(Boolean).join(', ');
 
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.postCard}>
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={styles.postCard}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      {...rowActions([
+        { name: 'edit', label: 'Edit visit', run: onEdit },
+        { name: 'delete', label: 'Delete visit', run: onDelete },
+      ])}
+    >
       {/* The park's stamp, big and faint in the top-right corner, as on posts. */}
       <View style={[styles.watermark, { opacity: isDark ? 0.18 : 0.12 }]} pointerEvents="none">
         <ParkStamp
@@ -244,9 +266,30 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
     ? 'globe-outline' : visKey === 'friends'
     ? 'people-outline' : 'lock-closed-outline';
 
+  const date = fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision);
+  const n = entry.photos?.length ?? 0;
+  const a11yLabel = [
+    entry.park_name ?? entry.park_code.toUpperCase(),
+    entry.title || null,
+    date,
+    visKey === 'public' ? 'Public' : visKey === 'friends' ? 'Friends' : 'Only you',
+    n ? (n === 1 ? '1 photo' : `${n} photos`) : null,
+  ].filter(Boolean).join(', ');
+
   return (
     <View style={{ flex: 1 }}>
-      <TouchableOpacity onPress={onPress} style={styles.gridCard} activeOpacity={0.85}>
+      <TouchableOpacity
+        onPress={onPress}
+        style={styles.gridCard}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}
+        {...rowActions([
+          { name: 'park', label: 'View park page', run: () => router.push(`/park/${entry.park_code}` as never) },
+          { name: 'edit', label: 'Edit visit', run: onEdit },
+          { name: 'delete', label: 'Delete visit', run: onDelete },
+        ])}
+      >
         <View style={[styles.gridPhoto, { backgroundColor: parkColor(entry.park_code) }]}>
           {cover ? (
             <Image
@@ -297,7 +340,7 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)">
+          <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)" accessibilityLabel="Entry options">
             <Ionicons name="ellipsis-horizontal" size={13} color="#FFFBF1" />
           </GlassButton>
         </MenuView>

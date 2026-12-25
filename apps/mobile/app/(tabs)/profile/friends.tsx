@@ -11,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
+import { rowActions } from '@/lib/a11y';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { TopFade } from '@/components/TopFade';
@@ -158,7 +159,8 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
         delayLongPress={450}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityHint="Opens their profile. Long-press to unfriend."
+        accessibilityHint="Opens their profile"
+        {...rowActions([{ name: 'unfriend', label: 'Unfriend', run: () => onUnfriend(close) }])}
       >
         <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -343,6 +345,20 @@ export default function FriendsScreen() {
     requests.length ? plural(requests.length, 'request') : null,
   ].filter(Boolean).join(' · ');
 
+  // VoiceOver: a person's row or card opens their profile; Add friend (and
+  // Hide, on a suggestion) are actions on it.
+  const personA11y = (u: { clerk_user_id: string }, label: string, hide?: () => void) => {
+    const requested = sent.has(u.clerk_user_id) || outgoingIds.has(u.clerk_user_id);
+    return {
+      accessibilityRole: 'button' as const,
+      accessibilityLabel: requested ? `${label}, friend request sent` : label,
+      ...rowActions([
+        !requested && !busy.has(u.clerk_user_id) && { name: 'add', label: 'Add friend', run: () => addFriend(u.clerk_user_id) },
+        hide && { name: 'hide', label: 'Hide', run: hide },
+      ]),
+    };
+  };
+
   const pill = (userId: string) => {
     const requested = sent.has(userId) || outgoingIds.has(userId);
     return (
@@ -392,7 +408,7 @@ export default function FriendsScreen() {
 
             <View>
               <Text style={styles.eyebrow}>Your people</Text>
-              <Text style={styles.title}>Friends</Text>
+              <Text style={styles.title} accessibilityRole="header">Friends</Text>
               <Text style={styles.countLine}>{countLine}</Text>
             </View>
 
@@ -414,7 +430,7 @@ export default function FriendsScreen() {
             {!q && requests.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>Requests</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">Requests</Text>
                   <View style={styles.redCount}><Text style={styles.redCountText}>{requests.length}</Text></View>
                 </View>
                 {requests.map(r => (
@@ -456,7 +472,7 @@ export default function FriendsScreen() {
             {!q && suggestions.length > 0 && (
               <View style={styles.section}>
                 <View style={[styles.sectionHead, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
-                  <Text style={styles.sectionTitle}>People you may know</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">People you may know</Text>
                   {waiting > 0 && <Text style={styles.sentLine}>Sent · {waiting} waiting</Text>}
                 </View>
                 <ScrollView
@@ -466,7 +482,13 @@ export default function FriendsScreen() {
                   contentContainerStyle={styles.suggestRow}
                 >
                   {suggestions.map(u => (
-                    <TouchableOpacity key={u.clerk_user_id} style={styles.suggestCard} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.8}>
+                    <TouchableOpacity
+                      key={u.clerk_user_id}
+                      style={styles.suggestCard}
+                      onPress={() => openProfile(u.clerk_user_id)}
+                      activeOpacity={0.8}
+                      {...personA11y(u, `${nameOf(u)}, ${suggestionReason(u)}`, () => setHidden(s => new Set(s).add(u.clerk_user_id)))}
+                    >
                       <TouchableOpacity
                         style={styles.suggestHide}
                         onPress={() => setHidden(s => new Set(s).add(u.clerk_user_id))}
@@ -491,11 +513,17 @@ export default function FriendsScreen() {
             {q.length > 0 && (people.length > 0 || searching) && (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>People</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                   {searching && <ActivityIndicator size="small" color={C.inkMute} />}
                 </View>
                 {people.map(u => (
-                  <TouchableOpacity key={u.clerk_user_id} style={styles.personRow} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.7}>
+                  <TouchableOpacity
+                    key={u.clerk_user_id}
+                    style={styles.personRow}
+                    onPress={() => openProfile(u.clerk_user_id)}
+                    activeOpacity={0.7}
+                    {...personA11y(u, `${nameOf(u)}, @${u.username}`)}
+                  >
                     <Avatar url={u.avatar_url} name={nameOf(u)} size={42} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.friendName} numberOfLines={1}>{nameOf(u)}</Text>
@@ -508,7 +536,7 @@ export default function FriendsScreen() {
             )}
 
             <View>
-              <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>Your friends</Text>
+              <Text style={[styles.sectionTitle, { marginBottom: 4 }]} accessibilityRole="header">Your friends</Text>
               {friends == null ? (
                 <ActivityIndicator color={T.primary} style={{ marginTop: 20 }} />
               ) : shownFriends.length === 0 ? (

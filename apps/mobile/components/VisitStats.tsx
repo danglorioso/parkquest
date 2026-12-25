@@ -60,7 +60,7 @@ function Stat({ value, label, star, align }: {
   value: string; label: string; star?: boolean; align: 'flex-start' | 'center' | 'flex-end';
 }) {
   return (
-    <View style={[styles.stat, { alignItems: align }]}>
+    <View style={[styles.stat, { alignItems: align }]} accessible accessibilityLabel={`${label}, ${value}${star ? ' stars' : ''}`}>
       <View style={styles.statValueRow}>
         {star && <Ionicons name="star" size={13} color={STAR} />}
         <Text style={styles.statValue} numberOfLines={1}>{value}</Text>

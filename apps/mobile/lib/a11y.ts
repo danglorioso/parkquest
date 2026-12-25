@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 // VoiceOver support (Dan, Dec 25, 2026).
@@ -50,4 +50,18 @@ export function useFocusOnMount(ref: RefObject<unknown>, delay = 0, key?: unknow
     }, delay);
     return () => clearTimeout(t);
   }, [ref, delay, key]);
+}
+
+export type RowAction = { name: string; label: string; run: () => void };
+
+/** A row's own buttons, offered to VoiceOver as actions on the row (swipe up
+    or down to pick one). A tappable row reads as one element, so buttons
+    inside it can't be reached on their own. Falsy entries are skipped. */
+export function rowActions(actions: (RowAction | false | null | undefined)[]) {
+  const list = actions.filter((a): a is RowAction => !!a);
+  if (!list.length) return {};
+  return {
+    accessibilityActions: list.map(({ name, label }) => ({ name, label })),
+    onAccessibilityAction: (e: AccessibilityActionEvent) => list.find(a => a.name === e.nativeEvent.actionName)?.run(),
+  };
 }
