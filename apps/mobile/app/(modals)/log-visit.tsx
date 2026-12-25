@@ -47,6 +47,7 @@ import { failedForNoSignal } from '@/lib/network';
 import NetInfo from '@react-native-community/netinfo';
 import { OFFLINE_PHOTO_DIR, keepPhotoOffline, localPhotoExists, queueVisit, resolveOfflinePhoto } from '@/lib/outbox';
 import { loadPassportCache } from '@/lib/passportCache';
+import { loadOfflineParks } from '@/lib/offlineParks';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -2328,12 +2329,19 @@ export default function LogVisitModal() {
     setSavedDrafts(list => list.filter(s => s.id !== sd.id));
   };
 
+  // The parks Explore saved for offline use first, so the picker works with
+  // no signal (the outbox, 2.1.1); the live list replaces it when it comes.
   useEffect(() => {
+    let live = true;
+    loadOfflineParks().then(c => {
+      if (live && c?.parks.length) setParks(prev => (prev.length > 1 ? prev : c.parks as ParkInfo[]));
+    });
     getFreshToken().then(tok => {
       if (tok) {
-        apiFetch<ParkInfo[]>('/api/parks', tok).then(setParks).catch(() => {});
+        apiFetch<ParkInfo[]>('/api/parks', tok).then(p => { if (live) setParks(p); }).catch(() => {});
       }
     });
+    return () => { live = false; };
   }, [getFreshToken]);
 
   // ── GPX hike import ──────────────────────────────────────────────────────────
