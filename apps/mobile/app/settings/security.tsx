@@ -261,9 +261,9 @@ export default function SecuritySettings() {
 
       <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={closePw}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable style={styles.scrim} onPress={closePw}>
-            <Pressable onPress={() => {}} style={styles.dialog}>
-              <Text style={styles.dialogTitle}>{hasPassword ? 'Change your password' : 'Set a password'}</Text>
+          <Pressable style={styles.scrim} onPress={closePw} accessible={false} onAccessibilityEscape={closePw}>
+            <Pressable onPress={() => {}} style={styles.dialog} accessible={false}>
+              <Text style={styles.dialogTitle} accessibilityRole="header">{hasPassword ? 'Change your password' : 'Set a password'}</Text>
               <Text style={styles.dialogBody}>
                 {thenDisconnect
                   ? `${NAME[thenDisconnect]} is your only way to sign in right now. Set a password first, so disconnecting it doesn't lock you out.`

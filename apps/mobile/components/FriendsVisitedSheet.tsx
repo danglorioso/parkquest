@@ -85,12 +85,12 @@ export function FriendsVisitedSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => dismiss()} statusBarTranslucent>
-      <View style={styles.overlay}>
+      <View style={styles.overlay} collapsable={false} onAccessibilityEscape={() => dismiss()}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]} pointerEvents="none">
           <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
         </Animated.View>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} accessible={false} />
 
         <Animated.View
           style={[styles.card, {

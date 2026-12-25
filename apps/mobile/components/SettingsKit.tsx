@@ -90,7 +90,7 @@ export function SettingsTop({ title, back, right, onBack }: {
   if (!back) {
     return (
       <View style={st.hubTop}>
-        <Text style={st.hubTitle}>{title}</Text>
+        <Text style={st.hubTitle} accessibilityRole="header">{title}</Text>
         {right ?? <CloseButton onPress={close} />}
       </View>
     );
@@ -105,7 +105,7 @@ export function SettingsTop({ title, back, right, onBack }: {
         <View style={{ flex: 1 }} />
         {right ?? <CloseButton onPress={close} />}
       </View>
-      <Text style={st.pageTitle}>{title}</Text>
+      <Text style={st.pageTitle} accessibilityRole="header">{title}</Text>
     </View>
   );
 }
@@ -119,7 +119,7 @@ export function SettingsGroup({ title, note, children, right }: {
     <View style={st.group}>
       {(title || right) && (
         <View style={st.groupHead}>
-          {title ? <Text style={st.groupTitle}>{title}</Text> : <View />}
+          {title ? <Text style={st.groupTitle} accessibilityRole="header">{title}</Text> : <View />}
           {right}
         </View>
       )}
@@ -164,13 +164,23 @@ export function SettingsSwitch({ label, sub, value, onChange, disabled }: {
   label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean;
 }) {
   const T = useColors();
+  // One VoiceOver element for the whole row, as in iOS Settings: "Label,
+  // switch button, on", with the explanation as its hint.
   return (
-    <View style={[st.row, disabled && { opacity: 0.5 }]}>
+    <View
+      style={[st.row, disabled && { opacity: 0.5 }]}
+      accessible
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={sub}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      onAccessibilityTap={disabled ? undefined : () => onChange(!value)}
+    >
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={st.rowLabelBold}>{label}</Text>
         {sub ? <Text style={st.rowSubWrap}>{sub}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: T.primary }} accessibilityLabel={label} />
+      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: T.primary }} />
     </View>
   );
 }
@@ -187,6 +197,9 @@ export function RowButton({ label, onPress, tone = 'plain', busy, disabled }: {
       disabled={disabled || busy}
       style={[st.rowBtn, { borderColor: bd }, (disabled || busy) && { opacity: 0.6 }]}
       activeOpacity={0.6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
     >
       {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]}>{label}</Text>}
     </TouchableOpacity>
@@ -245,9 +258,9 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={st.scrim} onPress={close}>
-        <Pressable onPress={() => {}} style={st.dialog}>
-          <Text style={st.dialogTitle}>Delete account</Text>
+      <Pressable style={st.scrim} onPress={close} accessible={false} onAccessibilityEscape={close}>
+        <Pressable onPress={() => {}} style={st.dialog} accessible={false}>
+          <Text style={st.dialogTitle} accessibilityRole="header">Delete account</Text>
           <Text style={st.dialogBody}>
             This permanently deletes your passport, visits, photos, posts and badges.{' '}
             <Text style={{ fontWeight: '700', color: C.ink }}>It can&apos;t be undone.</Text>

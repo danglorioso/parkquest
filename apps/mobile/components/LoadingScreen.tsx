@@ -392,6 +392,13 @@ export default function LoadingScreen({ visible }: { visible: boolean }) {
   return (
     <Animated.View
       pointerEvents={visible ? 'auto' : 'none'}
+      // One element for VoiceOver while it's up (the app behind it isn't
+      // reachable yet), and out of the way while it fades.
+      accessible={visible}
+      accessibilityLabel="ParkQuest, loading"
+      accessibilityViewIsModal={visible}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'yes' : 'no-hide-descendants'}
       style={[StyleSheet.absoluteFill, { zIndex: 999, opacity: fade }]}
     >
       <StatusBar style="light" />

@@ -193,17 +193,17 @@ function LikersSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={dismiss}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
         <Animated.View
           style={[styles.sheet, { paddingBottom: insets.bottom + 8, transform: [{ translateY: slide }] }]}
         >
           <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>LIKED BY</Text>
+          <Text style={styles.sheetTitle} accessibilityRole="header" accessibilityLabel="Liked by">LIKED BY</Text>
           {loading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ margin: 24 }} />
           ) : rows.length === 0 ? (
@@ -313,15 +313,15 @@ export function ReportSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={dismiss}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
         <Animated.View style={[styles.sheet, { transform: [{ translateY: slide }] }]}>
           <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>
+          <Text style={styles.sheetTitle} accessibilityRole="header" accessibilityLabel={targetType === 'comment' ? 'Report comment' : targetType === 'user' ? 'Report user' : 'Report post'}>
             {targetType === 'comment' ? 'REPORT COMMENT' : targetType === 'user' ? 'REPORT USER' : 'REPORT POST'}
           </Text>
 
@@ -805,12 +805,12 @@ function CommentsSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={dismiss}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Animated.View
             style={[styles.commentsSheet, { paddingBottom: insets.bottom || 12, transform: [{ translateY: Animated.add(slide, panY) }] }]}

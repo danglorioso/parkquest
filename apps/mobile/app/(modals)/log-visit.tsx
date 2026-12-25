@@ -1224,9 +1224,11 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   if (!visible) return null;
 
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
+    // Drawn over the screen, so VoiceOver is kept inside it here; escape
+    // (two-finger Z) keeps the date, as a tap outside does.
+    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]} accessibilityViewIsModal onAccessibilityEscape={confirm}>
       <Animated.View style={[styles.dateBackdrop, { opacity: backdropOpacity }]} pointerEvents="none" />
-      <Pressable style={StyleSheet.absoluteFillObject} onPress={confirm} />
+      <Pressable style={StyleSheet.absoluteFillObject} onPress={confirm} accessible={false} />
       <Animated.View
         style={[styles.dateSheet, {
           backgroundColor: isDark ? '#201D17' : '#FFFBF1',
