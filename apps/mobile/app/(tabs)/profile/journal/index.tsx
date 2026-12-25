@@ -14,6 +14,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import {
   JournalEntryCard, JournalGridCard, JournalSkeletonCard, confirmDeleteJournalEntry, type JournalEntry,
 } from '@/components/JournalEntryCard';
+import { WaitingVisits } from '@/components/WaitingVisits';
 
 export type { JournalEntry };
 
@@ -188,6 +189,9 @@ export default function JournalScreen() {
           ))}
         </ScrollView>
       )}
+
+      {/* Visits stamped with no signal, until they post (lib/outbox.ts). */}
+      <WaitingVisits style={{ marginHorizontal: 16, marginBottom: 12 }} />
 
       {/* Loading skeletons */}
       {loading && (

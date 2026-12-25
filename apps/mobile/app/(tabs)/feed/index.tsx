@@ -24,6 +24,7 @@ import { useIsOnline } from '@/lib/network';
 import { useFeedColumns } from '@/lib/responsive';
 import { loadOfflineFeed, saveOfflineFeed } from '@/lib/offlineFeed';
 import { onUserBlocked } from '@/lib/blocking';
+import { WaitingVisits } from '@/components/WaitingVisits';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -383,6 +384,9 @@ export default function FeedScreen() {
         // own side margin to keep it flush with the post cards.
         <OfflineBanner fetchedAt={offlineFetchedAt} noun="posts" style={{ marginHorizontal: 0, marginTop: 12 }} />
       )}
+
+      {/* Your visits stamped with no signal, until they post (lib/outbox.ts). */}
+      <WaitingVisits style={{ marginTop: 12 }} />
 
       {posts.length > 0 && (
         <View style={styles.filters}>

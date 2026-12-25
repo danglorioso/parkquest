@@ -1962,7 +1962,7 @@ export default function LogVisitModal() {
   const {
     visitId: visitIdParam, postId: postIdParam, parkCode: parkCodeParam,
     parkName: parkNameParam, parkStates: parkStatesParam, parkImageUrl: parkImageUrlParam,
-    share: shareParam,
+    share: shareParam, draftId: draftIdParam,
     tripStart, tripEnd, tripStartExact, tripEndExact, tripPrecision,
     withId, withUsername, withName, withAvatar,
   } = useLocalSearchParams<{
@@ -1970,6 +1970,8 @@ export default function LogVisitModal() {
     parkName?: string; parkStates?: string; parkImageUrl?: string;
     // '1': opened to write up a stamp as a post (journal entry, onboarding).
     share?: string;
+    // A saved draft to open straight away (Edit on a visit waiting for signal).
+    draftId?: string;
     // From a notification that a friend tagged you on their trip: its dates
     // (ISO), and that friend, filled in as who came along.
     tripStart?: string; tripEnd?: string; tripStartExact?: string; tripEndExact?: string; tripPrecision?: string;
@@ -1980,7 +1982,7 @@ export default function LogVisitModal() {
   const isEdit = editVisitId != null && !isNaN(editVisitId);
   // Two modes (v2.1 redesign): the + button opens Add past trips; a park page,
   // an edit or a draft opens Log one visit.
-  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam ? 'one' : 'past'));
+  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam || draftIdParam ? 'one' : 'past'));
 
   const [token,      setToken]      = useState<string | null>(null);
   // Clerk session tokens are short-lived (~60s) — this modal's flow can easily run
@@ -2123,9 +2125,15 @@ export default function LogVisitModal() {
 
   // The list follows saves here, and drafts from the server (another device
   // or the web) as they arrive.
+  const openedDraft = useRef(false);
   useEffect(() => {
     if (isEdit) return;
-    loadDrafts().then(setSavedDrafts);
+    loadDrafts().then(list => {
+      setSavedDrafts(list);
+      // Opened to a particular draft: restore it once.
+      const sd = draftIdParam && !openedDraft.current ? list.find(d => d.id === draftIdParam) : undefined;
+      if (sd) { openedDraft.current = true; resumeDraftRef.current(sd); }
+    });
     syncDrafts();
     return onDraftsChanged(() => { loadDrafts().then(setSavedDrafts); });
   }, [isEdit]);
@@ -2239,6 +2247,7 @@ export default function LogVisitModal() {
     return unsub;
   }, [navigation, promptExit, blockSwipe, draft, parks, mode, past]);
 
+  const resumeDraftRef = useRef<(sd: SavedDraft) => void>(() => {});
   const resumeDraft = (sd: SavedDraft) => {
     const doSwitch = () => {
       setDraftState(sd.draft);
@@ -2306,6 +2315,7 @@ export default function LogVisitModal() {
       },
     ]);
   };
+  resumeDraftRef.current = resumeDraft;
 
   const discardSavedDraft = (sd: SavedDraft) => {
     deleteDraft(sd.id);

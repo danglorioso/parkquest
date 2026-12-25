@@ -17,6 +17,7 @@ import { YOU_COLUMN } from '@/lib/responsive';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { REGIONS, regionsOf } from '@/lib/regions';
 import { fullStateName } from '@/lib/stateNames';
+import { WaitingVisits } from '@/components/WaitingVisits';
 
 // The You page's Stamps · Journal · Badges switcher (v2.1 redesign). Plans
 // joins it once it has its own session.
@@ -406,6 +407,8 @@ export function YouTabs({
           )
         )}
 
+        {/* Visits stamped with no signal, until they post (lib/outbox.ts). */}
+        {tab === 'journal' && <WaitingVisits style={{ marginBottom: 16 }} />}
         {tab === 'journal' && (
           !visitsLoaded ? (
             <View style={{ gap: 10 }}>
