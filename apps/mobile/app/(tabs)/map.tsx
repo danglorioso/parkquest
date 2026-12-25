@@ -242,11 +242,17 @@ function ParkClusterMarker({
       anchor={{ x: 0.5, y: 0.5 }}
       zIndex={3}
     >
-      <View style={{
-        width: size, height: size, borderRadius: size / 2,
-        backgroundColor: color, borderWidth: 2.5, borderColor: border,
-        alignItems: 'center', justifyContent: 'center',
-      }}>
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${cluster.parks.length} parks`}
+        accessibilityHint="Zooms in on them"
+        style={{
+          width: size, height: size, borderRadius: size / 2,
+          backgroundColor: color, borderWidth: 2.5, borderColor: border,
+          alignItems: 'center', justifyContent: 'center',
+        }}
+      >
         <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{cluster.parks.length}</Text>
       </View>
     </Marker>
@@ -399,7 +405,13 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
   // MapKit to re-anchor.
   const maxSz = markerConfig(park.status, true, dark, park.is_national_park).haloR * 2;
   return (
-    <View style={{ width: maxSz, height: maxSz, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{ width: maxSz, height: maxSz, alignItems: 'center', justifyContent: 'center' }}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${park.name}, ${park.status === 'visited' ? 'visited' : park.status === 'bucketList' ? 'on your bucket list' : 'to go'}`}
+      accessibilityState={{ selected }}
+    >
       <View style={{
         position: 'absolute',
         width: haloR * 2, height: haloR * 2, borderRadius: haloR,
@@ -530,7 +542,8 @@ function ParkLabelMarker({
       tracksViewChanges={tracking}
       zIndex={6}
     >
-      <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]}>
+      {/* The dot already reads the park's name to VoiceOver. */}
+      <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={{ width: LABEL_GAP }} />
         <View
           style={[
@@ -674,13 +687,14 @@ function MapSearchBar({
           onChangeText={handleChange}
           onFocus={() => { if (parkResults.length > 0) setOpen(true); }}
           placeholder="Parks or states…"
+          accessibilityRole="search"
           placeholderTextColor={C.inkMute}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
         />
         {query.length > 0 && (
-          <TouchableOpacity onPress={clear} hitSlop={8}>
+          <TouchableOpacity onPress={clear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={16} color={C.inkMute} />
           </TouchableOpacity>
         )}
@@ -690,7 +704,7 @@ function MapSearchBar({
         <View style={styles.searchResults}>
           {parkResults.length > 0 && (
             <>
-              <Text style={styles.searchSectionTitle}>PARKS</Text>
+              <Text style={styles.searchSectionTitle} accessibilityRole="header" accessibilityLabel="Parks">PARKS</Text>
               {parkResults.map(p => (
                 <TouchableOpacity
                   key={p.park_code}

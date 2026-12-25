@@ -1215,6 +1215,11 @@ export function ParkProfileScreen({
     // still goes to half, then away.
     if (sidePanel) { snapSheetTo(0); return; }
     Animated.spring(sheetY, { toValue: SHEET_PEEK, useNativeDriver: true, bounciness: 4 }).start();
+    // With VoiceOver on it opens full too: at half the page can't scroll, so
+    // everything under the fold would be out of reach.
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then(on => { if (on && !dismissedRef.current) snapSheetTo(0); })
+      .catch(() => {});
   // Entrance animation — mount only, deliberately not re-run on any dep change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1814,6 +1819,8 @@ export function ParkProfileScreen({
         />
       )}
       <Animated.View
+        // Escape (two-finger Z) closes the sheet.
+        onAccessibilityEscape={inSheet ? dismissSheet : undefined}
         style={inSheet ? {
           position: 'absolute', left: 0, right: 0, top: 0, height: SH,
           // translateY stays on sheetY (native-driver, not sheetYJS) — this
@@ -1854,8 +1861,14 @@ export function ParkProfileScreen({
           position: by the time it's gone, there's nothing left to fade
           it FROM, so it can stay at a flat offset the whole time. */}
       {inSheet && (
+        // For VoiceOver the pill is the sheet's handle, as in Apple's own
+        // sheets: double-tap opens it full or takes it back to half.
         <Animated.View
           pointerEvents="none"
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={sheetFull ? 'Collapse the park sheet' : 'Expand the park sheet'}
+          onAccessibilityTap={() => snapSheetTo(sheetFull ? SHEET_PEEK : 0)}
           style={{
             position: 'absolute', left: 0, right: 0, top: 10,
             alignItems: 'center', zIndex: 12,
