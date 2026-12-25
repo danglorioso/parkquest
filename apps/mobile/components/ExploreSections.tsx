@@ -317,7 +317,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
       {picks.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Picked for you</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Picked for you</Text>
             {isSignedIn && (
               // Two interests at most, then a count (Dan, Dec 5: with many
               // picked the line ran off the screen and took Edit with it).
@@ -358,7 +358,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
       {collections && collections.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Collections</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Collections</Text>
           </View>
           <ScrollView
             horizontal

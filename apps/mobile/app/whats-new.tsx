@@ -28,7 +28,7 @@ export default function WhatsNewSheet() {
     <View style={styles.sheet}>
       <View style={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 18 }]}>
         <Text style={styles.version}>Version {version}</Text>
-        <Text style={styles.title}>{release.title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{release.title}</Text>
         <Text style={styles.intro}>{release.intro}</Text>
         <View style={styles.items}>
           {release.items.map(item => (

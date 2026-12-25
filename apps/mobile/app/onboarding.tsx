@@ -265,7 +265,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('welcome'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 1 of 3</Text>
-          <Text style={styles.title}>What are you into?</Text>
+          <Text accessibilityRole="header" style={styles.title}>What are you into?</Text>
           <Text style={styles.body}>Pick a few. They shape Picked for you on Explore.</Text>
           <InterestTiles picked={interests} onToggle={toggleInterest} style={{ marginTop: 18 }} />
         </ScrollView>
@@ -282,7 +282,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('interests'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 2 of 3</Text>
-          <Text style={styles.title}>Been anywhere already?</Text>
+          <Text accessibilityRole="header" style={styles.title}>Been anywhere already?</Text>
           <Text style={styles.body}>Tap the parks you&apos;ve visited. You can add the rest, and the details, later.</Text>
           <View style={[styles.grid, { marginTop: 16 }]}>
             {parks.map(p => {
@@ -336,7 +336,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('parks'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 2 of 3</Text>
-          <Text style={styles.title}>Roughly when?</Text>
+          <Text accessibilityRole="header" style={styles.title}>Roughly when?</Text>
           <Text style={styles.body}>A rough year is fine. You can add the exact dates later.</Text>
           <View style={{ gap: 12, marginTop: 16 }}>
             {picked.map(code => {

@@ -1474,7 +1474,7 @@ function StepWhere({
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 24 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Where & when</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Where & when</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
@@ -1755,7 +1755,7 @@ function StepPhotos({ draft, set, getToken, originalPhotos, onDragActiveChange }
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 10 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Add your photos</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Add your photos</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(60).duration(360)} style={{ marginBottom: 24 }}>
@@ -1792,7 +1792,7 @@ function StepJournal({ draft, set, token, npsActivityNames }: {
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 24 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Journal</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Journal</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
@@ -2669,7 +2669,7 @@ export default function LogVisitModal() {
         <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>
-            <Text style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
+            <Text accessibilityRole="header" style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
           </View>
           <GlassButton onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
             <Ionicons name="close" size={22} color={C.inkSoft} />

@@ -782,7 +782,7 @@ export function PassportBackdrop({
             <Ionicons name="chevron-down" size={24} color={isDark ? 'rgba(232,220,192,0.5)' : 'rgba(58,46,28,0.42)'} />
           </TouchableOpacity>
 
-          <Text style={st.sectionTitle}>Your stats</Text>
+          <Text accessibilityRole="header" style={st.sectionTitle}>Your stats</Text>
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (

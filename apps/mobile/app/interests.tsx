@@ -73,7 +73,7 @@ export default function InterestsSheet() {
       <View style={styles.header}>
         {/* No "Settings" kicker: the sheet opens from Explore's Edit as
             well as Settings, so it stands on its own (Dan, Dec 23). */}
-        <Text style={styles.title}>Interests</Text>
+        <Text accessibilityRole="header" style={styles.title}>Interests</Text>
         {/* A ✓, not a ✕ (Dan, Dec 5): closing saves, and this way there's
             no scrolling past every interest to the Done button. */}
         <GlassButton

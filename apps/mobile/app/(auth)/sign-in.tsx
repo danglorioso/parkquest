@@ -281,7 +281,7 @@ export default function LandingScreen() {
       <View style={styles.column}>
         {welcome === null ? null : lastAccount ? (
           <>
-            <Text style={styles.title}>Welcome back</Text>
+            <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
             <View style={styles.accountCard}>
               <Avatar url={lastAccount.avatarUrl} name={lastAccount.name} size={44} />
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -315,7 +315,7 @@ export default function LandingScreen() {
           </>
         ) : welcome === 'create' ? (
           <>
-            <Text style={styles.title}>Start your quest.</Text>
+            <Text accessibilityRole="header" style={styles.title}>Start your quest.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}
@@ -336,7 +336,7 @@ export default function LandingScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.title}>Back on the trail.</Text>
+            <Text accessibilityRole="header" style={styles.title}>Back on the trail.</Text>
             <OAuthButton provider="apple" onPress={() => handleOAuth('apple')} busy={oauthBusy === 'apple'} disabled={oauthBusy !== null} />
             <OAuthButton provider="google" onPress={() => handleOAuth('google')} busy={oauthBusy === 'google'} disabled={oauthBusy !== null} />
             {error ? <ErrorBox msg={error} /> : null}

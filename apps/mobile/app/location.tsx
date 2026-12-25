@@ -66,7 +66,7 @@ export default function LocationPrimer() {
   return (
     <View style={styles.sheet}>
       <PinOverPeaks />
-      <Text style={styles.title}>{denied ? 'Location is off' : 'See what’s close'}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{denied ? 'Location is off' : 'See what’s close'}</Text>
       <Text style={styles.body}>
         {denied
           ? 'To sort by distance and see yourself on the map, turn on location for ParkQuest in Settings. Choose “While using the app”.'

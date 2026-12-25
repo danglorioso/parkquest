@@ -109,7 +109,7 @@ export default function OfflineSettings() {
           <View style={styles.head}>
             <View style={styles.tile}><Ionicons name="download-outline" size={20} color={T.primary} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.title}>Saved for offline</Text>
+              <Text accessibilityRole="header" style={styles.title}>Saved for offline</Text>
               <Text style={styles.line}>{line}</Text>
             </View>
           </View>

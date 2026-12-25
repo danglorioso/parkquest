@@ -112,7 +112,7 @@ function SectionHead({ title, link, onLink, rail }: { title: string; link?: stri
   const { primary } = useColors();
   return (
     <View style={[styles.head, rail && styles.railPad0]}>
-      <Text style={styles.title}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {link && (
         <TouchableOpacity accessibilityRole="button" onPress={onLink} hitSlop={10} activeOpacity={0.6}>
           <Text style={[styles.headLink, { color: primary }]}>{link}</Text>
@@ -228,7 +228,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
   return (
     <View style={styles.section}>
       <View style={[styles.head, rail && styles.railPad0]}>
-        <Text style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
+        <Text accessibilityRole="header" style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
         <Text style={styles.headNote}>This week</Text>
       </View>
       <View style={[styles.greatCard, rail && styles.railPad0]}>

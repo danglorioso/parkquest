@@ -68,7 +68,7 @@ export default function Dashboard() {
 
           {/* Today's own panel already has these, against yesterday by now. */}
           {!d.today && <>
-            <Text style={st.sectionTitle}>Engagement</Text>
+            <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
             <TileGrid>
               {ENGAGEMENT.map(m => (
                 <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}

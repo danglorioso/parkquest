@@ -97,7 +97,7 @@ export default function JournalScreen() {
       {/* Page header */}
       <View style={styles.pageHeader}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={styles.title}>Journal</Text>
+          <Text accessibilityRole="header" style={styles.title}>Journal</Text>
           <MenuView
             onOpenMenu={() => setShowViewMenu(true)}
             onCloseMenu={() => setShowViewMenu(false)}

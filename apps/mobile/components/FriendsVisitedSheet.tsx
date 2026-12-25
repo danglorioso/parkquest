@@ -101,7 +101,7 @@ export function FriendsVisitedSheet({
         >
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Who&apos;s been here</Text>
+              <Text accessibilityRole="header" style={styles.title}>Who&apos;s been here</Text>
               {total > 0 && <Text style={styles.count}>{countLine}</Text>}
             </View>
             <GlassButton style={styles.close} onPress={() => dismiss()} accessibilityLabel="Close">
@@ -115,13 +115,13 @@ export function FriendsVisitedSheet({
             <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
               {friends.length > 0 && (
                 <>
-                  <Text style={styles.sectionLabel}>Friends</Text>
+                  <Text accessibilityRole="header" style={styles.sectionLabel}>Friends</Text>
                   {friends.map(renderRow)}
                 </>
               )}
               {others.length > 0 && (
                 <>
-                  <Text style={styles.sectionLabel}>From the community</Text>
+                  <Text accessibilityRole="header" style={styles.sectionLabel}>From the community</Text>
                   {others.map(renderRow)}
                 </>
               )}

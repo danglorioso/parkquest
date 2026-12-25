@@ -232,7 +232,7 @@ function Section({ title, aside, children }: { title: string; aside?: string; ch
   return (
     <View style={s.section}>
       <View style={s.sectionHead}>
-        <Text style={s.sectionTitle}>{title}</Text>
+        <Text accessibilityRole="header" style={s.sectionTitle}>{title}</Text>
         {aside ? <Text style={s.sectionAside}>{aside}</Text> : null}
       </View>
       {children}

@@ -91,7 +91,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
 
   return (
     <View style={{ gap: 12 }}>
-      <Text style={st.title}>Confirm it&apos;s you</Text>
+      <Text accessibilityRole="header" style={st.title}>Confirm it&apos;s you</Text>
       {mode === 'password' && (
         <>
           <Text style={st.body}>Enter your password to continue.</Text>

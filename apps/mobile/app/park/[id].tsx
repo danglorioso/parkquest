@@ -332,7 +332,7 @@ function Section({ title, children, defaultOpen = true, collapsedTag }: {
         activeOpacity={0.6}
         style={styles.sectionHeader}
       >
-        <Text style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
         {collapsedTag && (
           // The tag's colors sit on a plain View: dynamic colors crash
           // inside a Reanimated view's style.
@@ -2671,7 +2671,7 @@ export function ParkProfileScreen({
           }]}
         >
           <Text style={styles.heroDesignation}>{stateName}</Text>
-          <Text style={styles.heroName}>{park.name}</Text>
+          <Text style={styles.heroName} accessibilityRole="header">{park.name}</Text>
           {/* Which photo is showing (v2.1 redesign): a short dash each, the
               current one long and white. Nine at most; past that the row
               slides with the current photo. */}
@@ -2746,7 +2746,8 @@ export function ParkProfileScreen({
             truncation reliably on device. Heavy 19pt glyphs average ~9.5pt,
             and the bar has SW - 144 to work with; erring slightly early
             just shows "Nat'l" a touch sooner, which is harmless. */}
-        <Text style={styles.frozenTitle} numberOfLines={1}>
+        {/* The hero's name is the heading VoiceOver reads; this is its copy. */}
+        <Text style={styles.frozenTitle} numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {park.name.length > Math.floor((SW - 144) / 9.5)
             ? park.name.replace(/National/g, "Nat'l")
             : park.name}

@@ -358,7 +358,7 @@ export default function FeedScreen() {
       <View style={styles.headerTop}>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>The feed</Text>
-          <Text style={styles.title}>Out there</Text>
+          <Text accessibilityRole="header" style={styles.title}>Out there</Text>
         </View>
         {/* The count of friend requests waiting sits on the button's corner,
             outside the glass (which clips). */}
