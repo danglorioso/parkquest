@@ -125,6 +125,8 @@ function savedFromEntry(e: CachedDraft): SavedDraft {
   const data = e.draft as VisitDraftData;
   const blank = blankDraft();
   const appOnly = Object.fromEntries(APP_ONLY.filter(k => data[k] != null).map(k => [k, data[k]]));
+  // Photos the app saved with no signal are files on that phone (file://), which a browser can't open.
+  const webPhotos = (data.photos ?? []).filter(p => /^https?:/.test(p));
   return {
     id: e.id,
     savedAt: e.saved_at,
@@ -137,7 +139,7 @@ function savedFromEntry(e: CachedDraft): SavedDraft {
       title: data.title ?? "", rating: data.rating ?? 0, crowd: data.crowd ?? 0, difficulty: data.difficulty ?? 0,
       weather: { conds: data.weather ?? [] }, activities: data.activities ?? [], companions: data.companions ?? [],
       wouldReturn: data.wouldReturn ?? null, highlight: data.highlight ?? "", notes: data.notes ?? "",
-      photos: data.photos ?? [], cover: data.photos?.[0] ?? null, visibility: data.visibility ?? blank.visibility,
+      photos: webPhotos, cover: webPhotos[0] ?? null, visibility: data.visibility ?? blank.visibility,
       caption: data.caption ?? "", shareAsPost: data.shareAsPost,
       ...(e.edit_visit_id != null ? { visitId: e.edit_visit_id, postId: e.edit_post_id } : {}),
       ...(Object.keys(appOnly).length ? { appOnly } : {}),
