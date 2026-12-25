@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
@@ -26,7 +26,7 @@ import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
-import { flushDrafts } from '@/lib/drafts';
+import { useSignOut } from '@/components/SettingsKit';
 import Svg, { Path } from 'react-native-svg';
 import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 import { CLIENT_HEADERS } from '@/lib/clientPlatform';
@@ -195,7 +195,6 @@ export default function ProfileScreen() {
   const C = useColors();
   const tabBarSpace = useTabBarSpace();
   const { user }     = useUser();
-  const { signOut }  = useClerk();
   const insets = useSafeAreaInsets();
   // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
   // the card is centered and follows the live width when an iPad rotates.
@@ -510,20 +509,8 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleSignOut = () => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out', style: 'destructive',
-        onPress: async () => {
-          // Unsent drafts reach the server first: signing out deletes this device's copy.
-          await flushDrafts();
-          await signOut();
-          router.replace('/(auth)/sign-in' as never);
-        },
-      },
-    ]);
-  };
+  // The same sign-out as Settings (asks about visits waiting for signal).
+  const handleSignOut = useSignOut();
 
   // MRZ-style bottom strip — encodes real user data in passport MRZ format
   const mrzLine1 = (() => {

@@ -79,6 +79,7 @@ let sendAgain = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
 let lastOnline = true;
+let paused = false;
 
 const keyFor = (userId: string) => `${KEY_PREFIX}${userId}`;
 const emit = () => DeviceEventEmitter.emit(CHANGE_EVENT);
@@ -152,6 +153,7 @@ export function startOutboxSession(userId: string, getToken: () => Promise<strin
   }
   session = { userId, getToken };
   items = [];
+  paused = false;
   ready = (async () => {
     let raw: string | null = null;
     try { raw = await AsyncStorage.getItem(keyFor(userId)); } catch { /* none */ }
@@ -186,6 +188,17 @@ export async function clearOutbox(): Promise<void> {
   await persist();
   deleteLocal(photos);
   emit();
+}
+
+/**
+ * Stops sending, once any send in progress is done, until the returned
+ * function is called. For deleting the account: nothing may post meanwhile.
+ */
+export async function pauseOutbox(): Promise<() => void> {
+  paused = true;
+  if (timer) { clearTimeout(timer); timer = null; }
+  await sending?.catch(() => {});
+  return () => { paused = false; kick(true); };
 }
 
 function listen() {
@@ -278,7 +291,7 @@ class SignedOut extends Error {}
 async function sendAll() {
   await ready;
   const s = session;
-  while (s && session === s && items.length) {
+  while (s && session === s && items.length && !paused) {
     const item = items[0];
     // In order: a later visit never goes before an earlier one.
     if (item.next_at && item.next_at > Date.now()) {

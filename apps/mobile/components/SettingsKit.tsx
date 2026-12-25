@@ -11,6 +11,7 @@ import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
 import { flushDrafts, pauseDraftSync } from '@/lib/drafts';
+import { clearOutbox, getOutbox, pauseOutbox } from '@/lib/outbox';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import type { MapShow } from '@parkquest/types';
 
@@ -206,22 +207,41 @@ export function RowButton({ label, onPress, tone = 'plain', busy, disabled }: {
   );
 }
 
-/** Sign out, after a confirm. */
+/**
+ * Sign out, after a confirm. With visits still waiting for signal
+ * (lib/outbox.ts), it asks whether to keep them on this phone, to post when
+ * this account signs back in, or delete them.
+ */
 export function useSignOut() {
   const { signOut } = useClerk();
   const router = useRouter();
-  return () => Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-    { text: 'Cancel', style: 'cancel' },
-    {
-      text: 'Sign out', style: 'destructive',
-      onPress: async () => {
-        // Unsent drafts reach the server first: signing out deletes this device's copy.
-        await flushDrafts();
-        await signOut();
-        router.replace('/(auth)/sign-in' as never);
-      },
-    },
-  ]);
+  const finish = async (dropWaiting: boolean) => {
+    if (dropWaiting) await clearOutbox();
+    // Unsent drafts reach the server first: signing out deletes this device's copy.
+    await flushDrafts();
+    await signOut();
+    router.replace('/(auth)/sign-in' as never);
+  };
+  return async () => {
+    const waiting = (await getOutbox()).length;
+    if (!waiting) {
+      Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => finish(false) },
+      ]);
+      return;
+    }
+    const one = waiting === 1;
+    Alert.alert(
+      'Sign out',
+      `${one ? "A visit hasn't" : `${waiting} visits haven't`} posted yet. Keep ${one ? 'it' : 'them'} on this phone to post when you sign back in, or delete ${one ? 'it' : 'them'}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Keep and sign out', onPress: () => finish(false) },
+        { text: `Delete ${one ? 'it' : 'them'} and sign out`, style: 'destructive', onPress: () => finish(true) },
+      ],
+    );
+  };
 }
 
 /** Delete account: typing DELETE confirms it (same flow as before the v2.1 redesign). */
@@ -237,19 +257,22 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
   const confirm = async () => {
     if (input !== 'DELETE') return;
     setBusy(true);
-    // No draft may reach the server once the account is gone.
+    // No draft or waiting visit may reach the server once the account is gone.
     const resumeDrafts = pauseDraftSync();
+    const resumeOutbox = await pauseOutbox();
     try {
       const tok = await getToken();
       if (!tok) throw new Error('Not authenticated');
       const res = await fetch(`${BASE}/api/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${tok}` } });
       if (!res.ok) throw new Error('Failed to delete account');
       onClose();
+      await clearOutbox();
       await clearLastAccount();
       await signOut();
       router.replace('/(auth)/sign-in' as never);
     } catch {
       resumeDrafts();
+      resumeOutbox();
       Alert.alert('Could not delete your account', 'Please try again.');
     } finally {
       setBusy(false);
