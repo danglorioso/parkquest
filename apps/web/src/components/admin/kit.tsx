@@ -134,9 +134,11 @@ export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true,
   if (cur === prev) return <div style={muted}>{`Same as ${priorLabel}`}</div>;
   const up = cur > prev;
   const good = up === goodWhenUp;
+  // Something added is good news even when it's fewer than last time: only the arrow turns red.
+  const gained = !!plus && goodWhenUp && cur > 0;
   return (
     <div style={{ fontSize: 12.5, fontWeight: 600, color: good ? "var(--status-good)" : "var(--destructive)", lineHeight: 1.35 }}>
-      {up ? "↑" : "↓"} {f(cur)} <span style={{ color: "var(--ink-mute)", fontWeight: 500 }}>vs {f(prev)} {priorLabel}</span>
+      {up ? "↑" : "↓"} <span style={gained ? { color: "var(--status-good)" } : undefined}>{f(cur)}</span> <span style={{ color: "var(--ink-mute)", fontWeight: 500 }}>vs {f(prev)} {priorLabel}</span>
     </div>
   );
 }
