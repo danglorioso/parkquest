@@ -42,7 +42,7 @@ export function Avatar({ url, name, size = 40, style }: AvatarProps) {
           <View style={[st.fallback, { borderRadius: r, backgroundColor: T.primary }]}>
             {/* 13pt floor for legibility, except on the small stacked faces
                 (under 30pt), where two letters at 13pt overflow the circle. */}
-            <Text style={[st.initials, { fontSize: size < 30 ? Math.round(size * 0.4) : Math.max(13, size * 0.33) }]}>{initials}</Text>
+            <Text maxFontSizeMultiplier={1} style={[st.initials, { fontSize: size < 30 ? Math.round(size * 0.4) : Math.max(13, size * 0.33) }]}>{initials}</Text>
           </View>
         )}
       </View>

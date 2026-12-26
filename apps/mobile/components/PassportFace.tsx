@@ -163,12 +163,12 @@ function initials(name: string) {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
-/** Text filled with the gold foil gradient. */
-export function FoilText({ style, children }: { style: TextStyle | TextStyle[]; children: ReactNode }) {
+/** Text filled with the gold foil gradient. `maxScale` caps how far the text size setting grows it. */
+export function FoilText({ style, maxScale, children }: { style: TextStyle | TextStyle[]; maxScale?: number; children: ReactNode }) {
   return (
-    <MaskedView maskElement={<Text style={style}>{children}</Text>}>
+    <MaskedView maskElement={<Text style={style} maxFontSizeMultiplier={maxScale}>{children}</Text>}>
       <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-        <Text style={[style, { opacity: 0 }] as TextStyle[]}>{children}</Text>
+        <Text style={[style, { opacity: 0 }] as TextStyle[]} maxFontSizeMultiplier={maxScale}>{children}</Text>
       </LinearGradient>
     </MaskedView>
   );
@@ -213,7 +213,7 @@ export function PassportEmblem({ size = 40, live = false }: { size?: number; liv
   const lockup = (color: string) => (
     <View style={st.emblem}>
       <EmblemMark size={size} color={color} />
-      <Text style={[st.emblemWord, { color }]}>PARKQUEST</Text>
+      <Text style={[st.emblemWord, { color }]} maxFontSizeMultiplier={1}>PARKQUEST</Text>
     </View>
   );
 
@@ -283,7 +283,7 @@ export function PassportBand({ microprint, textLeft = -150 }: { microprint: stri
       <View style={st.band}>
         <MaskedView
           style={[st.bandText, { marginLeft: textLeft }]}
-          maskElement={<Text style={st.micro} numberOfLines={1}>{microprint}</Text>}
+          maskElement={<Text style={st.micro} numberOfLines={1} maxFontSizeMultiplier={1}>{microprint}</Text>}
         >
           <LinearGradient
             colors={BAND_FOIL}
@@ -316,8 +316,8 @@ export function PassportMrz({ line1, line2 }: { line1: string; line2: string }) 
     <View>
       <DashedRule />
       <View style={st.mrz}>
-        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip">{line1}</Text>
-        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip">{line2}</Text>
+        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>{line1}</Text>
+        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>{line2}</Text>
       </View>
     </View>
   );
@@ -417,7 +417,7 @@ export function PassportFace({
                 ) : (
                   <View style={[st.avatar, st.avatarFallback]}>
                     {name ? (
-                      <Text style={st.avatarInitial}>{initials(name)}</Text>
+                      <Text style={st.avatarInitial} maxFontSizeMultiplier={1}>{initials(name)}</Text>
                     ) : (
                       <Ionicons name="person" size={22} color="rgba(255,251,241,0.55)" />
                     )}
@@ -433,7 +433,7 @@ export function PassportFace({
             accessibilityRole="header"
             accessibilityLabel={`ParkQuest passport, ${name || username || ''}${username && name ? `, @${username}` : ''}`}
           >
-            <Text style={st.label} numberOfLines={1} ellipsizeMode="clip">
+            <Text style={st.label} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>
               PARKQUEST PASSPORT
             </Text>
             {/* The team's star (Dan, Dec 11), cream on the green cover. */}
@@ -445,7 +445,7 @@ export function PassportFace({
             </View>
             {/* No display name: the username is the title above, so the
                 handle line would only repeat it. */}
-            {username && name ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
+            {username && name ? <Text style={st.handle} numberOfLines={1} maxFontSizeMultiplier={1.4}>@{username}</Text> : null}
           </View>
 
         </View>
@@ -465,17 +465,19 @@ export function PassportFace({
                 <Text
                   style={[st.statLabel, stats.length >= 4 && st.statLabel4]}
                   numberOfLines={1}
+                  // One size for all of them, so the numbers line up.
+                  maxFontSizeMultiplier={1}
                   adjustsFontSizeToFit={stats.length >= 4}
                   minimumFontScale={0.85}
                 >
                   {s.label}
                 </Text>
                 <View style={st.statValueRow}>
-                  <FoilText style={st.statValue}>{s.value}</FoilText>
+                  <FoilText style={st.statValue} maxScale={1.1}>{s.value}</FoilText>
                   {s.of ? (
                     <>
-                      <Text style={[st.statOf, st.statSlash]}>/</Text>
-                      <Text style={st.statOf}>{s.of}</Text>
+                      <Text style={[st.statOf, st.statSlash]} maxFontSizeMultiplier={1.2}>/</Text>
+                      <Text style={st.statOf} maxFontSizeMultiplier={1.2}>{s.of}</Text>
                     </>
                   ) : null}
                 </View>
@@ -531,7 +533,9 @@ const st = StyleSheet.create({
   avatarInitial: { fontSize: 21, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
   holderText: { flex: 1, minWidth: 0, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  // Document-style caps are kept on purpose on the passport.
+  // Document-style caps are kept on purpose on the passport. The printed
+  // parts (emblem, microprint, MRZ, the document's name) keep their size at
+  // every text size, like a real passport's.
   label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color: CREAM_SOFT },
   name: {
     fontSize: 31, fontWeight: '800', letterSpacing: -0.9, color: CREAM,

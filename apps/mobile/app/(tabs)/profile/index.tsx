@@ -1,6 +1,6 @@
 import {
   AccessibilityInfo, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  TouchableOpacity, View, Alert,
+  TouchableOpacity, View, Alert, useWindowDimensions,
 } from 'react-native';
 import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -203,6 +203,7 @@ export default function ProfileScreen() {
   // The card (and its hole): centered, or the left column of a wide iPad's
   // two columns (useYouSplit: the card and the groups on the left, Stamps ·
   // Journal · Badges on the right, as in the design).
+  const winH = useWindowDimensions().height;
   const card = usePassportCardRect();
   const split = useYouSplit();
   const holeX = card.left;
@@ -689,13 +690,13 @@ export default function ProfileScreen() {
             <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
           ) : (
             <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
+              <Text style={styles.compactInitial} maxFontSizeMultiplier={1}>{displayName[0]?.toUpperCase()}</Text>
             </View>
           )}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
-          <Text style={styles.compactSub} numberOfLines={1}>
+          <Text style={styles.compactName} numberOfLines={1} maxFontSizeMultiplier={1.2}>{displayName}</Text>
+          <Text style={styles.compactSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
             {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
           </Text>
@@ -744,7 +745,15 @@ export default function ProfileScreen() {
   // the card ("See your stats") still showed through it at 3x (Dan, Dec 11).
   // The pivot's X is the card's center, which on a wide iPad is the left
   // column's, not the screen's.
-  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 4] });
+  // And more on an iPad, whose screen runs further past the card: enough for
+  // the hole's bottom and right edges to pass the screen's (at 4x, "See your
+  // stats" stayed over the open passport's page there).
+  const zoomTo = holeH > 0 ? Math.max(
+    4,
+    1.08 * (winH - HOLE_TOP - holeH / 2) / (holeH / 2),
+    1.08 * (winW - holeX - card.w / 2) / (card.w / 2),
+  ) : 4;
+  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, zoomTo] });
   // With Reduce Motion the page fades instead.
   const pageZoomStyle = reduceMotion ? {
     opacity: passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),

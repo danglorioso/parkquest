@@ -136,6 +136,8 @@ const PAGE_SETTLED_MS = PASSPORT_PAGE.delay + PASSPORT_PAGE.fall + PASSPORT_PAGE
 const PAGE_PERSPECTIVE = 1100;
 // The page is never shorter than this while it swings (a very tall card).
 const PAGE_MIN_H = 160;
+// How much of the page should show above the tab bar: its heading and totals.
+const PAGE_ROOM = 140;
 const PAGE_TOTALS = ['days', 'visits', 'states'] as const;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
@@ -261,11 +263,11 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
       {items.map((it, i) => {
         const body = (
           <View style={st.compactStat}>
-            <Text style={st.compactStatLabel} numberOfLines={1}>{it.label}</Text>
+            <Text style={st.compactStatLabel} numberOfLines={1} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit minimumFontScale={0.8}>{it.label}</Text>
             <View style={st.compactValueRow}>
-              <Text style={st.compactStatValue} numberOfLines={1}>{it.value}</Text>
-              {it.of ? <Text style={[st.compactStatOf, st.compactStatSlash]}>/</Text> : null}
-              {it.of ? <Text style={st.compactStatOf}>{it.of}</Text> : null}
+              <Text style={st.compactStatValue} numberOfLines={1} maxFontSizeMultiplier={1.3}>{it.value}</Text>
+              {it.of ? <Text style={[st.compactStatOf, st.compactStatSlash]} maxFontSizeMultiplier={1.3}>/</Text> : null}
+              {it.of ? <Text style={st.compactStatOf} maxFontSizeMultiplier={1.3}>{it.of}</Text> : null}
             </View>
           </View>
         );
@@ -314,10 +316,17 @@ export function PassportBackdrop({
       ...(all.length > 1 ? [item('Latest stamp', all[all.length - 1])] : []),
     ];
   }, [rawVisits]);
-  const stampsRoom = coverStamps.length ? stampsH : 0;
-  const mrzStyle = useMemo(() => ({
-    transform: [{ translateY: openProgress.interpolate({ inputRange: [0, 1], outputRange: [0, stampsRoom], extrapolate: 'clamp' }) }],
-  }), [openProgress, stampsRoom]);
+  const stampsFull = coverStamps.length ? stampsH : 0;
+  // Short of room (a small iPhone, or large text): the stamps take the MRZ's
+  // place instead of pushing it down, and the page starts at its heading, so
+  // your stats still show above the tab bar.
+  const tight = winH - tabBarSpace - (holeTop + cardH + stampsFull + CARD_GAP_BELOW) < PAGE_ROOM;
+  const mrzGoes = tight && stampsFull > 0;
+  const stampsRoom = mrzGoes ? stampsFull - mrzH : stampsFull;
+  const mrzStyle = useMemo(() => (mrzGoes
+    ? { opacity: openProgress.interpolate({ inputRange: [0, 0.35], outputRange: [1, 0], extrapolate: 'clamp' }) }
+    : { opacity: 1, transform: [{ translateY: openProgress.interpolate({ inputRange: [0, 1], outputRange: [0, stampsRoom], extrapolate: 'clamp' }) }] }
+  ), [openProgress, stampsRoom, mrzGoes]);
   const stampsOpacity = useMemo(() => openProgress.interpolate({ inputRange: [0.45, 1], outputRange: [0, 1], extrapolate: 'clamp' }), [openProgress]);
   // Whether the page has landed. Until then it's cut to the part on screen,
   // so what swings is one leaf with a bottom edge, not the whole long list.
@@ -727,7 +736,7 @@ export function PassportBackdrop({
               style={{ position: 'absolute', top: blockTopRest + cardH - mrzH, left: card.left, width: card.w, opacity: stampsOpacity }}
               onLayout={e => setStampsH(e.nativeEvent.layout.height)}
             >
-              <PassportStamps items={coverStamps} small={winH < 740} onOpen={onOpenStamp} />
+              <PassportStamps items={coverStamps} small={winH < 740 || winW < 390} onOpen={onOpenStamp} />
             </Animated.View>
           )}
 
@@ -780,7 +789,7 @@ export function PassportBackdrop({
           />
           {/* A chevron down, not a sheet's grabber pill (Dan, Dec 19): it
               says there's more below. Tapping it brings the stats up. */}
-          <TouchableOpacity
+          {!tight && <TouchableOpacity
             onPress={scrollToStats}
             activeOpacity={0.6}
             hitSlop={{ top: 10, bottom: 10, left: 30, right: 30 }}
@@ -789,9 +798,9 @@ export function PassportBackdrop({
             accessibilityLabel="See your stats"
           >
             <Ionicons name="chevron-down" size={24} color={isDark ? 'rgba(232,220,192,0.5)' : 'rgba(58,46,28,0.42)'} />
-          </TouchableOpacity>
+          </TouchableOpacity>}
 
-          <Text accessibilityRole="header" style={st.sectionTitle}>Your stats</Text>
+          <Text accessibilityRole="header" style={[st.sectionTitle, tight && st.sectionTitleTight]}>Your stats</Text>
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
@@ -824,10 +833,10 @@ export function PassportBackdrop({
       >
         <View style={st.compactIdRow} accessible accessibilityRole="header" accessibilityLabel={`${profile.name || profile.username}${profile.username && profile.name ? `, @${profile.username}` : ''}`}>
           <Avatar url={profile.avatarUrl} name={profile.name || profile.username || ''} size={30} />
-          <Text style={st.compactName} numberOfLines={1}>{profile.name || profile.username}</Text>
+          <Text style={st.compactName} numberOfLines={1} maxFontSizeMultiplier={1.2}>{profile.name || profile.username}</Text>
           <TeamStar username={profile.username} size={16} bg={CREAM} fg={PASSPORT_COVER} />
           {profile.username && profile.name ? (
-            <Text style={st.compactHandle} numberOfLines={1}>@{profile.username}</Text>
+            <Text style={st.compactHandle} numberOfLines={1} maxFontSizeMultiplier={1.2}>@{profile.username}</Text>
           ) : null}
         </View>
         <CompactStats stats={stats} parksLoaded={parksLoaded} badgesLoaded={badgesLoaded} friendsLoaded={friendsLoaded} onPress={go} />
@@ -921,4 +930,5 @@ const st = StyleSheet.create({
   stitches: { position: 'absolute', left: 0 },
   pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
   sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 46, paddingBottom: 12 },
+  sectionTitleTight: { paddingTop: 18, paddingBottom: 10 },
 });
