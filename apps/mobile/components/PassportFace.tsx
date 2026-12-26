@@ -1,6 +1,7 @@
-import { useCallback, useRef, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Image, StyleSheet, TouchableOpacity, View, type TextStyle } from 'react-native';
 import { Text } from '@/components/Text';
+import { loopTilt, MAX_TILT_DELTA } from '@/lib/tilt';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -150,6 +151,10 @@ export interface PassportFaceProps {
   /** Leave the band's space empty: the open passport draws it the screen's
       width instead (PassportBand). */
   bandless?: boolean;
+  /** Moves the MRZ (the open passport slides it down, under its stamps). */
+  mrzStyle?: object;
+  /** The MRZ block's height, with its dashed rule. */
+  onMrzHeight?: (h: number) => void;
 }
 
 /** Up to two initials, "Cliff Hanger" → "CH". */
@@ -175,8 +180,13 @@ const EMBLEM_MTN = 'M-0.63 0.47 L-0.21 -0.26 L0 0.05 L0.24 -0.42 L0.63 0.47 Z';
 const EMBLEM_WATER = 'M-0.48 0.64 q0.12 -0.07 0.24 0 t0.24 0 t0.24 0 t0.24 0';
 const EMBLEM_TRACK = 3.2;
 const EMBLEM_SHEEN_MS = 50;
-// How far the sheen's band moves from the emblem's center at full tilt.
+// How far from the emblem's center the sheen's band is out of sight.
 const EMBLEM_SHEEN_TRAVEL = 70;
+// It loops like the cover's light band: off one side, then in from the other,
+// once in about 40 degrees, and settles back to the center at the same pace.
+const EMBLEM_SHEEN_LOOP = EMBLEM_SHEEN_TRAVEL * 2;
+const EMBLEM_SHEEN_GAIN = 200;
+const EMBLEM_SHEEN_DRIFT = 0.0075;
 const EMBLEM_SHEEN_W = 28;
 
 /** The emblem's ring, mountain and sun alone, in one color: the cover
@@ -211,20 +221,27 @@ export function PassportEmblem({ size = 40, live = false }: { size?: number; liv
   // phone's left-right tilt, as stamped foil catches the light. Only while
   // `live` (the passport is open) and this screen has focus.
   const sheen = useRef(new Animated.Value(0)).current;
+  const sheenPos = useRef(0);
   useFocusEffect(useCallback(() => {
     if (!live) return;
     DeviceMotion.setUpdateInterval(EMBLEM_SHEEN_MS);
+    let last: number | null = null;
     const sub = DeviceMotion.addListener(({ rotation }) => {
       if (!rotation) return;
-      // About 25° either way takes it from one end of the emblem to the other.
-      const x = Math.max(-1, Math.min(1, rotation.gamma / 0.45));
+      const delta = last == null ? 0 : rotation.gamma - last;
+      last = rotation.gamma;
+      if (Math.abs(delta) > MAX_TILT_DELTA) return;
+      sheenPos.current = loopTilt(sheenPos.current, delta * EMBLEM_SHEEN_GAIN, EMBLEM_SHEEN_LOOP, EMBLEM_SHEEN_DRIFT);
       Animated.timing(sheen, {
-        toValue: x, duration: EMBLEM_SHEEN_MS * 2, easing: Easing.out(Easing.quad), useNativeDriver: true,
+        toValue: sheenPos.current, duration: EMBLEM_SHEEN_MS * 2, easing: Easing.linear, useNativeDriver: true,
       }).start();
     });
     return () => sub.remove();
   }, [live, sheen]));
-  const sheenX = sheen.interpolate({ inputRange: [-1, 1], outputRange: [-EMBLEM_SHEEN_TRAVEL, EMBLEM_SHEEN_TRAVEL] });
+  // Wrapped on the native side, where the band is out of sight.
+  const sheenX = useMemo(() => Animated.subtract(
+    Animated.modulo(Animated.add(sheen, EMBLEM_SHEEN_TRAVEL), EMBLEM_SHEEN_LOOP), EMBLEM_SHEEN_TRAVEL,
+  ), [sheen]);
 
   // Debossed: stamped into the cover, so each stroke has a dark edge above
   // (the recess's shadow) and a faint light edge below (its lit lip), under
@@ -317,7 +334,7 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless,
+  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, mrzStyle, onMrzHeight,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
@@ -481,9 +498,14 @@ export function PassportFace({
 
       {extra ? <View style={[st.extra, fill && { flex: 1 }]}>{extra}</View> : null}
 
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View
+        style={mrzStyle}
+        onLayout={onMrzHeight ? e => onMrzHeight(e.nativeEvent.layout.height) : undefined}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <PassportMrz line1={mrzLine1} line2={mrzLine2} />
-      </View>
+      </Animated.View>
     </View>
   );
 }

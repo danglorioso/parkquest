@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
+import { loopTilt, MAX_TILT_DELTA } from '@/lib/tilt';
 import { LinearGradient as GradientView } from 'expo-linear-gradient';
 import Svg, {
   Circle, Defs, G, Line, LinearGradient, Path,
@@ -13,10 +14,6 @@ import Svg, {
 // whether the phone lies flat or is held up at a normal in-hand angle, and a
 // ~0.01 rad wobble already visibly shifts the blend.
 const PHASE_GAIN = 20;
-// Deltas above this per 40ms sample are orientation flips/sensor glitches
-// (e.g. gamma's sign flip past vertical), not real motion — skipped so the
-// colors don't jump a full cycle in one frame.
-const MAX_DELTA = 0.35;
 const UPDATE_MS = 40; // ~25Hz — smooth enough for a sheen, light on the JS bridge
 
 const TILT_A = -14; // primary guilloche family — also carries the shimmer
@@ -98,8 +95,12 @@ const ANGLE_LIFT = 0.6;
 // The passport's light band: a soft cream band across the foil that slides
 // as you tilt, like light catching a laminated page. Positions are fractions
 // of the width: where it rests, and how far a radian of tilt moves it.
+// It loops (Dan, Dec 26): the same band follows BAND_LOOP behind, so as one
+// slides off an edge the next comes in at the other, about every 40 degrees.
+// Held still, the nearest one eases to the resting place (lib/tilt.ts).
 const BAND_REST = -0.3;
 const BAND_TRAVEL = 2.4;
+const BAND_LOOP = 1.7;
 const BAND_W = 0.7;
 // The band also turns when you twist the phone in its own plane, the way a
 // reflection stays put in the room while the page turns under it. The gyro's
@@ -543,7 +544,10 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   const prevRotRef = useRef<{ beta: number; gamma: number } | null>(null);
   // The passport's resting angle (see ANGLE_GAIN).
   const baseRotRef = useRef<{ beta: number; gamma: number } | null>(null);
-  // The light band's offset from center, in px (see BAND_REST).
+  // The light band's place in its loop, in widths, never wrapped (see
+  // BAND_LOOP): the wrap is the native modulo below, so the animation between
+  // two samples never runs backwards across the card.
+  const bandPosRef = useRef(0);
   const bandX = useRef(new Animated.Value(0)).current;
   // The band's twist from BAND_ANGLE, in degrees (see BAND_TWIST_MAX).
   const twistRef = useRef(0);
@@ -564,6 +568,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   }, []);
 
   const w = size?.w ?? 0;
+  const bandLoopX = useMemo(() => Animated.modulo(bandX, Math.max(1, w * BAND_LOOP)), [bandX, w]);
   const h = size?.h ?? 0;
 
   // Tabs stay mounted when you switch away (no unmountOnBlur), so a plain
@@ -594,7 +599,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
         // Orientation flips (gamma's sign jump past vertical) read as huge
         // deltas — skip them so the colors don't leap a cycle in one frame.
         // The passport's resting angle jumps with them, so its angle doesn't.
-        if (Math.abs(db) > MAX_DELTA || Math.abs(dg) > MAX_DELTA) {
+        if (Math.abs(db) > MAX_TILT_DELTA || Math.abs(dg) > MAX_TILT_DELTA) {
           if (baseRotRef.current) { baseRotRef.current.beta += db; baseRotRef.current.gamma += dg; }
           return;
         }
@@ -610,8 +615,9 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           const ag = gamma - base.gamma;
           phaseRef.current = REST_PHASE + (ab + ag) * ANGLE_GAIN;
           angleMag = clamp((Math.abs(ab) + Math.abs(ag)) / ANGLE_FULL, 0, 1);
+          bandPosRef.current = loopTilt(bandPosRef.current, (dg + db * 0.6) * BAND_TRAVEL, BAND_LOOP, BASE_DRIFT);
           Animated.timing(bandX, {
-            toValue: clamp((ag + ab * 0.6) * BAND_TRAVEL, -1.4, 1.4) * w,
+            toValue: bandPosRef.current * w,
             duration: UPDATE_MS * 2, easing: Easing.linear, useNativeDriver: true,
           }).start();
           // Twisting the phone counterclockwise (a positive rate around the
@@ -879,13 +885,16 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           {waveInk && !staticShimmer ? (() => {
             const bandW = w * BAND_W;
             const bandH = Math.hypot(w, h) * 2.2;
-            return (
+            // bandLoopX runs from 0 to one loop, so this one starts at rest
+            // and the one a loop behind takes over as it leaves.
+            return [0, -1].map(k => (
               <Animated.View
+                key={k}
                 pointerEvents="none"
                 style={{
                   position: 'absolute', width: bandW, height: bandH,
                   left: w / 2 - bandW / 2 + BAND_REST * w, top: h / 2 - bandH / 2,
-                  transform: [{ rotate: bandRotate }, { translateX: bandX }],
+                  transform: [{ rotate: bandRotate }, { translateX: bandLoopX }, { translateX: k * BAND_LOOP * w }],
                 }}
               >
                 <GradientView
@@ -896,7 +905,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                   style={StyleSheet.absoluteFill}
                 />
               </Animated.View>
-            );
+            ));
           })() : null}
         </>
       )}
