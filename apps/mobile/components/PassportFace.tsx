@@ -79,9 +79,10 @@ const AVATAR = 60;
 const SHARE = 34;
 const TICKS = 64;
 // Stat columns, as in the design (National Parks needs room for "/64").
-// Your own passport adds Friends as a fourth (Dan, Dec 23).
+// Your own passport adds Friends as a fourth (Dan, Dec 23): equal quarters,
+// with National Parks and Park Areas on two lines (Dan, Dec 26).
 const STAT_FLEX_3 = [1.25, 1, 0.7];
-const STAT_FLEX_4 = [1.25, 0.95, 0.75, 0.75];
+const STAT_FLEX_4 = [1, 1, 1, 1];
 const statFlex = (count: number) => (count >= 4 ? STAT_FLEX_4 : STAT_FLEX_3);
 const STAT_GAP = 6;
 
@@ -453,24 +454,22 @@ export function PassportFace({
         <View
           ref={statsRef}
           collapsable={false}
-          style={st.stats}
+          style={[st.stats, stats.length >= 4 && st.stats4]}
           onLayout={onStatsLayout ? reportAll : undefined}
         >
           {stats.map((s, i) => {
             const flex = statFlex(stats.length)[i];
             const body = (
               <>
-                {/* Four stats: a little smaller and less tracked so National
-                    Parks fits, and shrinks a touch more on narrow phones. */}
+                {/* Four stats: one word per line, so every label fits its
+                    quarter. One-word labels sit on the bottom line. */}
                 <Text
                   style={[st.statLabel, stats.length >= 4 && st.statLabel4]}
-                  numberOfLines={1}
+                  numberOfLines={stats.length >= 4 ? 2 : 1}
                   // One size for all of them, so the numbers line up.
                   maxFontSizeMultiplier={1}
-                  adjustsFontSizeToFit={stats.length >= 4}
-                  minimumFontScale={0.85}
                 >
-                  {s.label}
+                  {stats.length >= 4 ? s.label.replace(' ', '\n') : s.label}
                 </Text>
                 <View style={st.statValueRow}>
                   <FoilText style={st.statValue} maxScale={1.1}>{s.value}</FoilText>
@@ -548,9 +547,12 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
-  stat: { gap: 2 },
+  // The second label line comes out of the gaps around the row, so the card
+  // stays the same height.
+  stats4: { marginTop: -5, marginBottom: -7 },
+  stat: { gap: 2, justifyContent: 'flex-end' },
   statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
-  statLabel4: { fontSize: 9, letterSpacing: 1 },
+  statLabel4: { letterSpacing: 1.1, lineHeight: 12 },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statValue: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6, color: '#000' },
   // "/64": smaller and muted, with the same thin gap on both sides of the slash.
