@@ -129,12 +129,13 @@ export function PublicNav({ active, redirectTo }: {
       <div style={{ height: PUBLIC_NAV_HEIGHT, padding: "0 24px", display: "flex", alignItems: "center", gap: 18 }}>
         <Logo />
         <button type="button" className="pq-pubnav-search" onClick={() => setSearchOpen(true)} style={{
-          display: "flex", alignItems: "center", gap: 8, height: 36, padding: "0 12px", borderRadius: 18, cursor: "pointer",
+          display: "flex", alignItems: "center", gap: 8, height: 36, padding: "0 12px", borderRadius: 18, cursor: "pointer", minWidth: 0,
           background: "var(--surface)", border: "0.5px solid var(--hairline)", color: "var(--ink-mute)", fontFamily: "inherit", fontSize: 14, textAlign: "left",
         }}>
           <Search size={15} strokeWidth={2} />
-          <span style={{ flex: 1 }}>Search parks</span>
-          <kbd style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: "var(--surface-alt)" }}>⌘K</kbd>
+          {/* One line, cut short with an ellipsis if the header is narrow. */}
+          <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Search parks</span>
+          <kbd className="pq-kbd-hint" style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: "var(--surface-alt)", flexShrink: 0 }}>⌘K</kbd>
         </button>
 
         <nav className="pq-pubnav-tabs" aria-label="Main">
