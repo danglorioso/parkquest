@@ -19,6 +19,7 @@ import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { relTime } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
+import { useCardScale, useLargeText } from '@/lib/responsive';
 import { setPendingRequestCount } from '@/lib/friendRequests';
 
 // Friends (v2.1 redesign): back and Invite, "Your people / Friends" with the
@@ -30,6 +31,7 @@ import { setPendingRequestCount } from '@/lib/friendRequests';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const RED = '#E5484D';
 const MAX_SUGGESTIONS = 8;
+const SUGGEST_W = 156;
 const INVITE_URL = 'https://parkquest.me/download';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -190,6 +192,10 @@ export default function FriendsScreen() {
   const { getToken } = useAuth();
   const router = useRouter();
   const T = useColors();
+  // People-you-may-know cards widen at the larger text sizes, and names
+  // get a second line at the accessibility ones.
+  const suggestW = SUGGEST_W * useCardScale();
+  const nameLines = useLargeText() ? 2 : 1;
   // Under the status bar.
   const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
@@ -485,7 +491,7 @@ export default function FriendsScreen() {
                   {suggestions.map(u => (
                     <TouchableOpacity
                       key={u.clerk_user_id}
-                      style={styles.suggestCard}
+                      style={[styles.suggestCard, { width: suggestW }]}
                       onPress={() => openProfile(u.clerk_user_id)}
                       activeOpacity={0.8}
                       {...personA11y(u, `${nameOf(u)}, ${suggestionReason(u)}`, () => setHidden(s => new Set(s).add(u.clerk_user_id)))}
@@ -500,7 +506,7 @@ export default function FriendsScreen() {
                       </TouchableOpacity>
                       <Avatar url={u.avatar_url} name={nameOf(u)} size={60} />
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center', alignSelf: 'stretch' }}>
-                        <Text style={[styles.suggestName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(u)}</Text>
+                        <Text style={[styles.suggestName, { flexShrink: 1 }]} numberOfLines={nameLines}>{nameOf(u)}</Text>
                         <TeamStar id={u.clerk_user_id} username={u.username} size={13} />
                       </View>
                       <Text style={styles.suggestReason} numberOfLines={2}>{suggestionReason(u)}</Text>
@@ -621,7 +627,7 @@ const styles = StyleSheet.create({
   suggestScroll: { marginHorizontal: -16 },
   suggestRow: { paddingHorizontal: 16, gap: 10 },
   suggestCard: {
-    width: 156, borderRadius: 20, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12,
+    borderRadius: 20, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12,
     alignItems: 'center', gap: 4,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
@@ -630,7 +636,8 @@ const styles = StyleSheet.create({
     width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
   },
   suggestName: { fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 4, maxWidth: '100%' },
-  suggestReason: { fontSize: 12, lineHeight: 16, height: 32, color: C.inkMute, textAlign: 'center' },
+  // Two lines' room, and it grows with the text size; the Add pill stays at the bottom.
+  suggestReason: { fontSize: 12, lineHeight: 16, minHeight: 32, flexGrow: 1, color: C.inkMute, textAlign: 'center' },
   addPill: {
     alignSelf: 'stretch', minHeight: 34, paddingVertical: 4, borderRadius: 17, marginTop: 6,
     alignItems: 'center', justifyContent: 'center',
