@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, Suspense } from "react";
+import { useEffect, useRef, useState, useMemo, Suspense } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
 import { Search, X, ChevronDown, SlidersHorizontal } from "lucide-react";
@@ -333,21 +333,48 @@ function ParksPageContent() {
   });
   const [activityFilters, setActivityFilters] = useState<string[]>(() => {
     const a = searchParams.get("activity");
-    return a ? [decodeURIComponent(a)] : [];
+    return a ? [a] : [];
   });
   const [topicFilters, setTopicFilters] = useState<string[]>(() => {
     const t = searchParams.get("topic");
-    return t ? [decodeURIComponent(t)] : [];
+    return t ? [t] : [];
   });
 
+  // Links here from this page too (the footer's "Things to do"), so the
+  // filters follow the address, not just the first load.
+  const keepFilters = useRef(false);
+  const linkedActivity = searchParams.get("activity");
+  const linkedTopic = searchParams.get("topic");
   useEffect(() => {
+    if (keepFilters.current) { keepFilters.current = false; return; }
     const s = searchParams.get("status");
-    if (s === "visited" || s === "bucketList" || s === "notVisited") {
-      setStatusFilter(s);
-    } else {
-      setStatusFilter("all");
-    }
+    setStatusFilter(s === "visited" || s === "bucketList" || s === "notVisited" ? s : "all");
+    const a = searchParams.get("activity");
+    const t = searchParams.get("topic");
+    setActivityFilters(a ? [a] : []);
+    setTopicFilters(t ? [t] : []);
+    if (a || t) { setStateFilter("all"); setQuery(""); }
   }, [searchParams]);
+
+  // Turning a linked filter off drops it from the address, so the same link
+  // works again.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const a = p.get("activity");
+    const t = p.get("topic");
+    if ((!a || activityFilters.includes(a)) && (!t || topicFilters.includes(t))) return;
+    p.delete("activity");
+    p.delete("topic");
+    keepFilters.current = true;
+    window.history.replaceState(null, "", `${window.location.pathname}${p.size ? `?${p}` : ""}`);
+  }, [activityFilters, topicFilters]);
+
+  // A linked filter opens at the list, which is below the fold when signed in
+  // and scrolled away when the link was in the footer.
+  const listReady = !loading && !filtersLoading;
+  useEffect(() => {
+    if (listReady && (linkedActivity || linkedTopic)) document.getElementById("all-parks")?.scrollIntoView({ block: "start" });
+  }, [listReady, linkedActivity, linkedTopic]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -479,14 +506,17 @@ function ParksPageContent() {
     </div>
   );
 
+  // Activities and topics load after the parks; until then a filter on them matches nothing.
+  const waiting = loading || (filtersLoading && activityFilters.length + topicFilters.length > 0);
+
   const parkGrid = (
     <>
-      {hasFilter && (
+      {hasFilter && !waiting && (
         <div style={{ fontSize: 14, color: "var(--ink-mute)", marginBottom: 14, fontWeight: 600 }}>
           {filtered.length} {filtered.length === 1 ? "result" : "results"}
         </div>
       )}
-      {loading ? (
+      {waiting ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
           {Array.from({ length: 18 }).map((_, i) => <CardSkeleton key={i} index={i} />)}
         </div>
@@ -602,7 +632,7 @@ function ParksPageContent() {
           </div>
 
           <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-            <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48 }}>
+            <div id="all-parks" className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48 }}>
               {/* Header: no personal status anywhere when signed out (v2.1 redesign, session 39). */}
               <div style={{ marginBottom: 20 }}>
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
@@ -651,7 +681,7 @@ function ParksPageContent() {
   // sheet) and sort.
   return (
     <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} loaded={!loading} />} railBorder={false}>
-      <div style={{ padding: "28px 32px 40px", maxWidth: 1040 }}>
+      <div style={{ padding: "28px 32px 40px", maxWidth: 1040, margin: "0 auto" }}>
         <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
         <SixtyFourCard parks={parks} visits={visits} loaded={!loading} />
         <ExploreSections parks={parks} visits={visits} tags={parkTags} loaded={!loading} />

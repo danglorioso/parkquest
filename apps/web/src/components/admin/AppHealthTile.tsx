@@ -1,15 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
-import { Panel, PanelLink } from '@/components/admin/kit';
+import { AlertTriangle, CheckCircle2, Check, Flag, RefreshCw, XCircle } from 'lucide-react';
+import { PanelLink } from '@/components/admin/kit';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Switch } from '@/components/log/fields';
 import type { AppHealth, HealthStatus } from '@/lib/appHealth';
 import type { AdminAlertSettings } from '@/lib/adminAlerts';
 
-// App health on the admin dashboard (lib/appHealth.ts): the latest automatic
-// run (every 10 minutes), a Check now button, and this admin's own push alert
-// switches. The app's admin shows the same (components/admin/sections/Dashboard.tsx).
+// App health on the admin dashboard (lib/appHealth.ts): a square tile, green with
+// a check while everything passes and flagged when something doesn't. Clicking it
+// opens the details: each check from the latest automatic run (every 10 minutes),
+// Check now, and this admin's own push alert switch. The app's admin shows the
+// same details (components/admin/sections/Dashboard.tsx).
 
 const STATUS_ICON: Record<HealthStatus, { icon: typeof CheckCircle2; color: string }> = {
   ok: { icon: CheckCircle2, color: 'var(--status-good)' },
@@ -32,7 +35,7 @@ function since(iso: string) {
   return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: AppHealth | null; alerts: AdminAlertSettings }) {
+export function AppHealthTile({ initial, alerts: initialAlerts }: { initial: AppHealth | null; alerts: AdminAlertSettings }) {
   const [health, setHealth] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,21 +67,52 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
   }
 
   const checks = health?.checks ?? [];
-  const problems = checks.filter(c => c.status !== 'ok').length;
+  const problems = checks.filter(c => c.status !== 'ok');
   const lastRun = health?.lastRunAt ?? null;
   const stale = !lastRun || Date.now() - Date.parse(lastRun) > STALE_MS;
+  const healthy = checks.length > 0 && problems.length === 0 && !stale && !error;
+
+  // The tile's face: green check, amber warning, or red when something is down.
+  const down = problems.some(c => c.status === 'bad');
+  const tone = healthy ? 'var(--status-good)' : down ? 'var(--destructive)' : 'var(--status-warning)';
+  const Face = healthy ? Check : Flag;
+  const headline = healthy ? 'All good' : problems.length ? `${problems.length} to check` : error ? 'Check didn’t finish' : 'Checks stopped';
+  const line = !healthy && problems.length
+    ? problems[0].label
+    : lastRun ? `Checked ${ago(lastRun)}` : 'Not checked yet';
 
   return (
-    <Panel
-      title="App health"
-      sub="Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me."
-      action={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {checks.length > 0 && (
-            <span style={{ fontSize: 13.5, fontWeight: 650, color: problems ? 'var(--status-warning)' : 'var(--status-good)' }}>
-              {problems ? `${problems} to check` : 'All good'}
+    <Dialog>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="pq-health-tile flex aspect-square w-[calc(50%-6px)] flex-col lg:aspect-auto lg:w-[calc(25%-12px)] lg:shrink-0"
+          style={{
+            alignItems: 'stretch', textAlign: 'left', cursor: 'pointer', minWidth: 0, padding: 20, borderRadius: 16, color: 'var(--ink)',
+            background: `color-mix(in srgb, ${tone} ${healthy ? 9 : 13}%, var(--surface))`,
+            border: healthy ? `0.5px solid color-mix(in srgb, ${tone} 30%, var(--hairline))` : `1.5px solid ${tone}`,
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <style>{`.pq-health-tile { transition: filter 120ms } .pq-health-tile:hover { filter: brightness(0.98) } .dark .pq-health-tile:hover { filter: brightness(1.12) }`}</style>
+          <span style={{ fontSize: 16, fontWeight: 750 }}>App health</span>
+          <span style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 'clamp(52px, 34%, 92px)', aspectRatio: '1', borderRadius: 999, background: tone, color: 'var(--surface)' }}>
+              <Face aria-hidden style={{ width: '54%', height: '54%' }} strokeWidth={healthy ? 3 : 2.4} />
             </span>
-          )}
+          </span>
+          <span style={{ fontSize: 15, fontWeight: 700, color: tone, textAlign: 'center' }}>{headline}</span>
+          <span className="line-clamp-2" style={{ fontSize: 12.5, color: 'var(--ink-mute)', textAlign: 'center', marginTop: 2 }} suppressHydrationWarning>{line}</span>
+        </button>
+      </DialogTrigger>
+
+      <DialogContent className="max-h-[86vh] overflow-y-auto rounded-[22px] border-[var(--hairline)] bg-[var(--surface)] p-[22px] sm:max-w-[560px]" style={{ display: 'block' }}>
+        <DialogTitle style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, color: 'var(--ink)' }}>App health</DialogTitle>
+        <DialogDescription style={{ fontSize: 13, color: 'var(--ink-mute)', margin: '4px 0 14px' }}>
+          Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.
+        </DialogDescription>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: tone }}>{headline}</span>
           <button
             type="button"
             onClick={checkNow}
@@ -93,8 +127,6 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
             {checking ? 'Checking…' : 'Check now'}
           </button>
         </div>
-      }
-    >
       {stale && (
         <div style={{ display: 'flex', gap: 10, padding: '9px 12px', marginBottom: 6, borderRadius: 10, background: 'var(--surface-alt)' }}>
           <AlertTriangle style={{ width: 17, height: 17, color: 'var(--status-warning)', flexShrink: 0, marginTop: 1 }} strokeWidth={2.2} />
@@ -108,7 +140,7 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
 
       {error && <p style={{ margin: '0 0 6px', fontSize: 13.5, color: 'var(--destructive)' }}>{error}</p>}
 
-      <div className="grid lg:grid-cols-2" style={{ columnGap: 28 }}>
+      <div>
         {checks.map(c => {
           const { icon: Icon, color } = STATUS_ICON[c.status];
           return (
@@ -134,23 +166,18 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '0.5px solid var(--hairline)' }}>
-        <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Push alerts to my devices</div>
-        <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', margin: '2px 0 6px' }}>
-          Only you get these. Push has to be on in the ParkQuest app on your phone.
-        </div>
-        {/* Sign-up alerts moved to Users (Dan, Dec 25). */}
-        {([
-          { key: 'push_health', label: 'App health problems', sub: 'When a check fails twice in a row, and when it’s back' },
-        ] as const).map(row => (
-          <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{row.label}</div>
-              <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{row.sub}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Notify my phone when something breaks</div>
+            <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 2, lineHeight: 1.45 }}>
+              Sends you a push notification when a check above fails twice in a row, which takes 10 to 20 minutes, and another when it’s working again.
+              Notifications have to be on for ParkQuest on your phone. Other admins have their own switch, and support@parkquest.me is emailed either way.
             </div>
-            <Switch checked={alerts[row.key]} onChange={v => setAlert(row.key, v)} label={row.label} />
           </div>
-        ))}
+          <Switch checked={alerts.push_health} onChange={v => setAlert('push_health', v)} label="Notify my phone when something breaks" />
+        </div>
       </div>
-    </Panel>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -64,11 +64,30 @@ const EMPTY: FormState = {
   latitude: '', longitude: '', description: '', image_url: '',
 };
 
+/** NPS's spellings of "National Park". Any of them counts as one. */
+const NP_DESIGNATIONS = ['National Park', 'National Park & Preserve', 'National Parks', 'National and State Parks'];
+const isNationalPark = (designation: string) => NP_DESIGNATIONS.includes(designation) || /\bNational Parks?\b/.test(designation);
+
+/**
+ * Picking a designation decides National Park status too, and renames the park
+ * when its name ends with the old one ("Chiricahua National Monument" →
+ * "Chiricahua National Park"). NPS keeps the park code through a redesignation.
+ * The two plural spellings aren't how parks are named, so they leave it alone.
+ */
+function withDesignation(form: FormState, designation: string): Partial<FormState> {
+  const suffix = ` ${form.designation}`;
+  const rename = !!form.designation && form.name.endsWith(suffix) && !/Parks$/.test(designation);
+  return {
+    designation,
+    is_national_park: isNationalPark(designation),
+    ...(rename && { name: `${form.name.slice(0, -suffix.length)} ${designation}` }),
+  };
+}
+
 function fromUnit(u: NpsUnit): FormState {
   return {
     park_code: u.park_code, name: u.name, states: u.states, designation: u.designation,
-    // NPS spells it several ways ("National Park & Preserve", "National Parks")
-    is_national_park: /\bNational Parks?\b/.test(u.designation),
+    is_national_park: isNationalPark(u.designation),
     latitude: u.latitude, longitude: u.longitude, description: u.description, image_url: u.image_url,
   };
 }
@@ -244,8 +263,19 @@ function ParkFields({ form, set, codeLocked }: {
       <Field label="Name">
         <input className={fieldClass} value={form.name} onChange={e => set({ name: e.target.value })} />
       </Field>
-      <Field label="Designation" hint={form.is_national_park ? 'Any NPS spelling is fine for a National Park' : `Must be one of: ${TRACKED_DESIGNATIONS.join(', ')}`}>
-        <input className={fieldClass} list="pq-designations" value={form.designation} onChange={e => set({ designation: e.target.value })} />
+      <Field label="Designation" hint={form.is_national_park ? 'In the passport grid, the National Parks filter and badges, and the “all N” counts' : 'Shown under its own park-type filter, not as a National Park'}>
+        <select className={fieldClass} value={form.designation} onChange={e => set(withDesignation(form, e.target.value))}>
+          {!form.designation && <option value="">{form.is_national_park ? 'National Park (NPS lists none)' : 'Select a designation…'}</option>}
+          {form.designation && !NP_DESIGNATIONS.includes(form.designation) && !TRACKED_DESIGNATIONS.includes(form.designation) && (
+            <option value={form.designation}>{form.designation}{form.is_national_park ? '' : ' (not tracked)'}</option>
+          )}
+          <optgroup label="National Parks">
+            {NP_DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
+          </optgroup>
+          <optgroup label="Other park areas">
+            {TRACKED_DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
+          </optgroup>
+        </select>
       </Field>
       <Field label="States" hint='Comma-separated, e.g. "AZ" or "CA,NV"'>
         <input className={fieldClass} value={form.states} onChange={e => set({ states: e.target.value })} />
@@ -266,16 +296,6 @@ function ParkFields({ form, set, codeLocked }: {
           <textarea className={`${fieldClass} min-h-[80px]`} value={form.description} onChange={e => set({ description: e.target.value })} />
         </Field>
       </div>
-      <label className="flex cursor-pointer items-start gap-2 sm:col-span-2">
-        <input type="checkbox" className="mt-1" checked={form.is_national_park} onChange={e => set({ is_national_park: e.target.checked })} />
-        <span className="text-sm text-ink">
-          Counts as a National Park
-          <span className="block text-xs text-ink-mute">Puts it in the passport grid, the National Parks filter and badge scope, and the &ldquo;all N&rdquo; counts.</span>
-        </span>
-      </label>
-      <datalist id="pq-designations">
-        {['National Park', ...TRACKED_DESIGNATIONS].map(d => <option key={d} value={d} />)}
-      </datalist>
     </div>
   );
 }
@@ -415,8 +435,6 @@ export function AddParkPanel() {
 
 interface ParkOption { park_code: string; name: string; designation: string | null; is_national_park: boolean }
 
-const DESIGNATION_SUFFIX = /\s+National (Monument|Historical Park|Historic Site|Preserve|Recreation Area|Seashore|Memorial|Park)$/;
-
 export function EditParkPanel({ parks, initialCode, locked }: { parks: ParkOption[]; initialCode?: string; /** Hide the park picker (the per-park editor dialog). */ locked?: boolean }) {
   const router = useRouter();
   const tick = useParkChangeTick();
@@ -468,17 +486,6 @@ export function EditParkPanel({ parks, initialCode, locked }: { parks: ParkOptio
     return () => { alive = false; };
   }, [selected, reloadKey]);
 
-  // Monument (or any designation) → National Park, the Chiricahua case:
-  // NPS keeps the park code, so this is a rename + flag flip on the same row.
-  const promote = () => {
-    if (!form) return;
-    set({
-      name: DESIGNATION_SUFFIX.test(form.name) ? form.name.replace(DESIGNATION_SUFFIX, ' National Park') : form.name,
-      designation: 'National Park',
-      is_national_park: true,
-    });
-  };
-
   const pullFromNps = async () => {
     if (!form) return;
     setBusy('nps'); setError(null);
@@ -488,10 +495,13 @@ export function EditParkPanel({ parks, initialCode, locked }: { parks: ParkOptio
     const unit: NpsUnit = (await res.json()).unit;
     const nps = fromUnit(unit);
     // Only fill what NPS actually has — never blank out a field we already have.
-    set(Object.fromEntries(
-      (['name', 'states', 'designation', 'latitude', 'longitude', 'description', 'image_url'] as const)
-        .filter(k => nps[k]).map(k => [k, nps[k]]),
-    ));
+    set({
+      ...Object.fromEntries(
+        (['name', 'states', 'designation', 'latitude', 'longitude', 'description', 'image_url'] as const)
+          .filter(k => nps[k]).map(k => [k, nps[k]]),
+      ),
+      ...(nps.designation && { is_national_park: nps.is_national_park }),
+    });
   };
 
   const save = async () => {
@@ -555,11 +565,6 @@ export function EditParkPanel({ parks, initialCode, locked }: { parks: ParkOptio
         {form && (
           <>
             <div className="flex flex-wrap gap-2">
-              {!form.is_national_park && (
-                <button type="button" className={btnSecondary} disabled={busy !== null} onClick={promote}>
-                  Make it a National Park
-                </button>
-              )}
               <button type="button" className={btnSecondary} disabled={busy !== null} onClick={pullFromNps}>
                 <Download className="h-4 w-4" /> {busy === 'nps' ? 'Pulling…' : 'Fill from NPS'}
               </button>

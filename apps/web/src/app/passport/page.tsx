@@ -9,7 +9,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
-import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
+import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, fmtVisitDates, type LightboxStamp } from "@/components/passport/StampLightbox";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
@@ -161,13 +161,13 @@ export default function PassportPage() {
 
   return (
     <DesktopShell>
-      <div style={{ padding: "28px 32px 48px", maxWidth: 1120 }}>
+      <div style={{ padding: "28px 32px 48px", maxWidth: 1120, margin: "0 auto" }}>
         <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "0 0 20px" }}>Your passport</h1>
 
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 520px", maxWidth: 680, minWidth: 0 }}>
+          <div style={{ flex: "1 1 520px", minWidth: 0 }}>
             {loading ? (
-              <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
+              <PassportCardSkeleton />
             ) : (
               // The card opens Your stats, as tapping it does in the app.
               <Link href="/stats" aria-label="Your stats" title="See your stats" style={{ display: "block", textDecoration: "none" }}>

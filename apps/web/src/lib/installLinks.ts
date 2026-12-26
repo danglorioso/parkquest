@@ -5,6 +5,9 @@
 // purpose: Instagram shows a bio link exactly as typed, and parkquest.me/app
 // looks trustworthy where a link full of tracking parameters wouldn't.
 //
+// The from-… words are our own website's App Store buttons, so their taps and
+// downloads are counted the same way.
+//
 // To add one: an entry here, plus src/app/<word>/route.ts (copy app/route.ts).
 // Keep a campaign once it's been posted, so its numbers stay comparable.
 // No server-only imports: middleware.ts reads this.
@@ -14,6 +17,8 @@ export const INSTALL_LINKS = {
   get: { campaign: 'ig-story', where: 'Instagram story link stickers' },
   install: { campaign: 'install', where: 'Original short link' },
   download: { campaign: 'download', where: 'Original short link' },
+  'from-home': { campaign: 'site-home', where: 'Website homepage button' },
+  'from-footer': { campaign: 'site-footer', where: 'Website footer' },
 } as const;
 
 export type InstallWord = keyof typeof INSTALL_LINKS;

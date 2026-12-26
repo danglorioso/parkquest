@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { ChevronLeft, Flag, Gem, Navigation, Sun, Trophy, Users } from "lucide-react";
 import { MOST_VISITED, fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from "@parkquest/types";
@@ -234,7 +234,7 @@ export default function StatsPage() {
 
   return (
     <DesktopShell>
-      <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48, maxWidth: 960 }}>
+      <div className="px-4 md:px-8" style={{ paddingTop: 28, paddingBottom: 48, maxWidth: 960, margin: "0 auto" }}>
         <Link href="/passport" style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 15, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
           <ChevronLeft size={17} strokeWidth={2.2} /> Your passport
         </Link>
@@ -367,7 +367,6 @@ export default function StatsPage() {
         /* Two cards side by side on a wide screen, stacked on a phone. */
         .pq-stat-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
         @media (min-width: 900px) { .pq-stat-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-        .pq-year-scroll { scrollbar-width: thin; }
       `}</style>
     </DesktopShell>
   );
@@ -383,26 +382,26 @@ function FactLine({ fact }: { fact: Fact }) {
   );
 }
 
-// Parks by year: every year from your first, oldest on the left. When they
-// don't fit, the chart scrolls sideways and opens on the latest years, with
-// the earlier ones a scroll to the left.
+// Parks by year: every year from your first, oldest on the left. The bars
+// narrow so they all fit the card; with many years, only some are labeled,
+// counting back from the latest.
 function YearBars({ years }: { years: { year: number; n: number }[] }) {
-  const ref = useRef<HTMLDivElement>(null);
   const max = Math.max(1, ...years.map(y => y.n));
-  useLayoutEffect(() => {
-    if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth;
-  }, [years]);
+  const labelEvery = Math.ceil(years.length / 14);
   return (
-    <div ref={ref} className="pq-year-scroll" style={{ overflowX: "auto", margin: "0 -16px", padding: "0 16px 4px" }}>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 5, minWidth: "100%", width: "max-content", minHeight: BAR_MAX + 34 }}>
-        {years.map(y => (
-          <div key={y.year} style={{ flex: "1 0 30px", maxWidth: 48, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+    // As tall as the By month card beside it leaves room for.
+    <div style={{ flex: 1, minHeight: BAR_MAX + 38, display: "flex", justifyContent: "center", gap: years.length > 20 ? 2 : 4 }}>
+      {years.map((y, i) => (
+        <div key={y.year} title={`${y.year}: ${y.n}`} style={{ flex: "1 1 0", minWidth: 0, maxWidth: 48, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+          <div style={{ flex: 1, width: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", gap: 4 }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-soft)", minHeight: 15 }}>{y.n || ""}</span>
-            <div title={`${y.year}: ${y.n}`} style={{ width: "100%", borderRadius: 6, height: Math.max(4, (y.n / max) * BAR_MAX), background: y.n ? "var(--primary)" : "var(--surface-alt)" }} />
-            <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-mute)" }}>{`'${String(y.year).slice(2)}`}</span>
+            <div style={{ width: "100%", borderRadius: 6, height: `calc((100% - 19px) * ${y.n / max})`, minHeight: 4, background: y.n ? "var(--primary)" : "var(--surface-alt)" }} />
           </div>
-        ))}
-      </div>
+          <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-mute)", height: 17, whiteSpace: "nowrap" }}>
+            {(years.length - 1 - i) % labelEvery === 0 && `'${String(y.year).slice(2)}`}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

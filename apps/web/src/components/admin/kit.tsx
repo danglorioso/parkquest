@@ -134,9 +134,11 @@ export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true,
   if (cur === prev) return <div style={muted}>{`Same as ${priorLabel}`}</div>;
   const up = cur > prev;
   const good = up === goodWhenUp;
+  // Something added is good news even when it's fewer than last time: only the arrow turns red.
+  const gained = !!plus && goodWhenUp && cur > 0;
   return (
     <div style={{ fontSize: 12.5, fontWeight: 600, color: good ? "var(--status-good)" : "var(--destructive)", lineHeight: 1.35 }}>
-      {up ? "↑" : "↓"} {f(cur)} <span style={{ color: "var(--ink-mute)", fontWeight: 500 }}>vs {f(prev)} {priorLabel}</span>
+      {up ? "↑" : "↓"} <span style={gained ? { color: "var(--status-good)" } : undefined}>{f(cur)}</span> <span style={{ color: "var(--ink-mute)", fontWeight: 500 }}>vs {f(prev)} {priorLabel}</span>
     </div>
   );
 }
@@ -318,6 +320,55 @@ export function SplitBar({ parts, color = "var(--primary)" }: { parts: { label: 
             <b style={{ color: "var(--ink)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmt(p.value)}</b>
             <span style={{ color: "var(--ink-mute)" }}>{total > 0 ? `${Math.round(pct(p.value))}%` : ""}</span>
           </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const PIE_COLORS = ["var(--primary)", "var(--accent)", "var(--accent-2)", "#6E94AD", "#A98A6E"];
+
+/** A slice from one share of the circle to another (0 to 1, clockwise from the top), in a 100 × 100 box. */
+function slicePath(from: number, to: number) {
+  const at = (t: number) => `${(50 + 50 * Math.sin(t * 2 * Math.PI)).toFixed(3)} ${(50 - 50 * Math.cos(t * 2 * Math.PI)).toFixed(3)}`;
+  return `M50 50L${at(from)}A50 50 0 ${to - from > 0.5 ? 1 : 0} 1 ${at(to)}Z`;
+}
+
+/** A pie with its counts and shares: under it on a phone, beside it on wider screens. `muted` parts ("Not recorded") are gray. */
+export function Pie({ parts, label, narrow }: {
+  parts: { label: string; value: number; muted?: boolean }[]; label: string;
+  /** In a narrow column on wide screens: keeps the list under the pie there. */
+  narrow?: boolean;
+}) {
+  const MUTED = "color-mix(in srgb, var(--ink-mute) 38%, var(--surface))";
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  let hue = 0;
+  let from = 0;
+  const slices = parts.map(p => {
+    const share = total > 0 ? p.value / total : 0;
+    const s = { ...p, share, from, color: p.muted ? MUTED : PIE_COLORS[hue++ % PIE_COLORS.length] };
+    from += share;
+    return s;
+  });
+  return (
+    <div className={`flex flex-col items-center gap-4 md:flex-row md:gap-7 ${narrow ? 'lg:flex-col lg:gap-4' : ''}`}>
+      <svg viewBox="-1 -1 102 102" role="img" aria-label={label} className="w-full max-w-[132px] shrink-0 md:w-[148px] md:max-w-none">
+        {total === 0 && <circle cx={50} cy={50} r={50} fill="var(--surface-alt)" />}
+        {slices.filter(s => s.value > 0).map(s => {
+          const tip = <title>{`${s.label}: ${fmt(s.value)}, ${Math.round(s.share * 100)}%`}</title>;
+          return s.share === 1
+            ? <circle key={s.label} cx={50} cy={50} r={50} fill={s.color}>{tip}</circle>
+            : <path key={s.label} d={slicePath(s.from, s.from + s.share)} fill={s.color} stroke="var(--surface)" strokeWidth={1.2} strokeLinejoin="round">{tip}</path>;
+        })}
+      </svg>
+      <div style={{ width: "100%", maxWidth: 280, display: "flex", flexDirection: "column", gap: 7 }}>
+        {slices.map(s => (
+          <div key={s.label} style={{ display: "flex", alignItems: "baseline", gap: 7, fontSize: 13.5, lineHeight: 1.3, color: "var(--ink-soft)" }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, flexShrink: 0, background: s.color }} />
+            <span style={{ flex: 1, minWidth: 0 }}>{s.label}</span>
+            <b style={{ color: "var(--ink)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmt(s.value)}</b>
+            <span style={{ color: "var(--ink-mute)", width: 34, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{total > 0 ? `${Math.round(s.share * 100)}%` : ""}</span>
+          </div>
         ))}
       </div>
     </div>

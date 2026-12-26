@@ -9,12 +9,12 @@ import { DASHBOARD_RANGES } from '@/lib/adminRange';
 import { getAdminDashboard, parseDashboardRange, type AdminDashboard, type CheckStatus, type LatestEvent } from '@/lib/adminDashboard';
 import { statesLabel } from '@/lib/stateNames';
 import {
-  AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, dayLabel, fmt,
+  AdminPageHeader, RangeControl, Panel, PanelLink, Pie, StatTile, Comparison, Sparkline, dayLabel, fmt,
 } from '@/components/admin/kit';
-import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
+import { Columns, DayHourHeatmap, MembersChart, YearCalendar } from '@/components/admin/DashboardCharts';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 import { UsageGauges } from './UsageGauges';
-import { AppHealthPanel } from '@/components/admin/AppHealthPanel';
+import { AppHealthTile } from '@/components/admin/AppHealthTile';
 import { getStoredHealth } from '@/lib/appHealth';
 import { getAdminAlertSettings } from '@/lib/adminAlerts';
 
@@ -96,30 +96,29 @@ function TopRow({ d }: { d: AdminDashboard }) {
   );
 }
 
-function ActiveHero({ d }: { d: AdminDashboard }) {
+function MembersHero({ d }: { d: AdminDashboard }) {
   // Today still shows the last 7 days: one day alone would be a single bar.
-  const week = d.activeWeek;
+  const isToday = d.range === 'today';
+  const joined = d.growth.reduce((n, g) => n + g.signups, 0);
   const side: { label: string; value: string; hint?: string }[] = [
-    { label: 'Now', value: fmt(d.activeNow.m15), hint: 'last 15 minutes' },
-    { label: 'Today', value: fmt(d.activeNow.today) },
-    ...(week ? [] : [
-      { label: '7 days', value: fmt(d.activeNow.d7) },
-      { label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—', hint: 'average day ÷ range' },
-    ]),
+    { label: 'Active now', value: fmt(d.activeNow.m15), hint: 'last 15 minutes' },
+    { label: 'Active today', value: fmt(d.activeNow.today) },
+    { label: 'Active in 7 days', value: fmt(d.activeNow.d7) },
+    ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—', hint: 'average day’s active members ÷ the range’s' }]),
   ];
-  const avg = d.unit === 'day' ? 7 : 4;
   return (
-    <Panel title="Active members">
+    <Panel title="Members">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '14px 32px', marginBottom: 16 }}>
         <div>
           <div style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
-            {fmt(week ? d.activeNow.d7 : d.periods.active.cur)}
+            {fmt(d.members.total)}
           </div>
           <div style={{ marginTop: 6 }}>
-            <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={week ? 'Last 7 days' : `Since ${dayLabel(d.start, true)}`} />
+            <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
+              fallback={isToday ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '10px 26px', flexWrap: 'wrap' }}>
           {side.map(s => (
             <div key={s.label} title={s.hint}>
               <div style={{ fontSize: 13, color: 'var(--ink-mute)' }}>{s.label}</div>
@@ -128,40 +127,34 @@ function ActiveHero({ d }: { d: AdminDashboard }) {
           ))}
         </div>
       </div>
-      <Columns
-        points={(week ?? d.series).map(s => ({ bucket: s.bucket, value: s.active }))}
-        unit={d.unit}
-        noun="active members"
-        average={week ? undefined : avg}
-        idle={week ? <>Active members each day, last 7 days</> : <>Active members each {d.unit} · <span style={{ color: 'var(--accent)', fontWeight: 650 }}>line</span>: {avg}-{d.unit} average</>}
-      />
+      <MembersChart points={d.growth} unit={d.unit} />
     </Panel>
   );
 }
 
-function NeedsAttention({ d }: { d: AdminDashboard }) {
-  const open = d.attention.filter(c => c.status !== 'ok').length;
+/** Only what's wrong. The page leaves this out when `problems` is empty. */
+function NeedsAttention({ problems }: { problems: AdminDashboard['attention'] }) {
   return (
     <Panel
       title="Needs attention"
-      action={<span style={{ fontSize: 13.5, fontWeight: 650, color: open ? 'var(--status-warning)' : 'var(--status-good)' }}>{open ? `${open} to check` : 'All clear'}</span>}
+      action={<span style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--status-warning)' }}>{problems.length} to check</span>}
     >
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {d.attention.map((c, i) => {
+        {problems.map((c, i) => {
           const { icon: Icon, color } = STATUS_ICON[c.status];
           const row = (
             <div style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none', alignItems: 'flex-start' }}>
               <Icon style={{ width: 17, height: 17, color, flexShrink: 0, marginTop: 1 }} strokeWidth={2.2} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: c.status === 'ok' ? 500 : 650, color: c.status === 'ok' ? 'var(--ink-soft)' : 'var(--ink)' }}>{c.label}</div>
-                {c.detail && c.status !== 'ok' && <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 1 }}>{c.detail}</div>}
+                <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{c.label}</div>
+                {c.detail && <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 1 }}>{c.detail}</div>}
               </div>
               {c.href && <ChevronRight style={{ width: 16, height: 16, color: 'var(--ink-mute)', flexShrink: 0, marginTop: 1 }} />}
             </div>
           );
           return c.href
             ? <Link key={c.id} href={c.href} style={{ textDecoration: 'none' }}>{row}</Link>
-            : <div key={c.id} title={c.detail}>{row}</div>;
+            : <div key={c.id}>{row}</div>;
         })}
       </div>
     </Panel>
@@ -179,45 +172,32 @@ function Funnel({ d }: { d: AdminDashboard }) {
       ? { label: 'Back in week 2', value: fmt(f.week2), note: `${pctOf(f.week2, f.week2Eligible)} of ${fmt(f.week2Eligible)} old enough` }
       : { label: 'Back in week 2', value: '—', note: 'Too soon to tell' },
   ];
-  const dev = d.appStore.devices;
-  const devTotal = dev.reduce((a, b) => a + b.downloads, 0);
-  const devColors = ['var(--primary)', 'var(--accent)', 'var(--bucket)', 'var(--unvisited)'];
   return (
     <Panel
       title="From App Store to active"
       sub="Impressions and downloads come from App Store Connect, about 2 days behind. Accounts include web sign-ups, so that step can pass 100%."
+      style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))', gap: 10 }}>
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(128px, 1fr))', gap: 10 }}>
         {steps.map((s, i) => (
-          <div key={s.label} style={{ position: 'relative', background: 'var(--surface-alt)', borderRadius: 12, padding: '12px 14px', minWidth: 0 }}>
+          <div key={s.label} style={{ position: 'relative', background: 'var(--surface-alt)', borderRadius: 12, padding: '12px 14px', minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <div style={{ fontSize: 13, color: 'var(--ink-mute)', whiteSpace: 'nowrap' }}>{i + 1}. {s.label}</div>
             <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', margin: '2px 0' }}>{s.value}</div>
-            <div style={{ fontSize: 12.5, color: i ? 'var(--ink-soft)' : 'var(--ink-mute)', fontWeight: i ? 600 : 500 }}>{s.note}</div>
+            <div className="lg:min-h-[2lh]" style={{ fontSize: 12.5, color: i ? 'var(--ink-soft)' : 'var(--ink-mute)', fontWeight: i ? 600 : 500 }}>{s.note}</div>
           </div>
         ))}
       </div>
-      <div style={{ marginTop: 18 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--ink)', marginBottom: 8 }}>Downloads by device</div>
-        {devTotal > 0 ? (
-          <>
-            <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', background: 'var(--surface-alt)' }}>
-              {dev.map((x, i) => (
-                <div key={x.device} title={`${x.device}: ${x.downloads}`} style={{ width: `${(x.downloads / devTotal) * 100}%`, background: devColors[i % devColors.length] }} />
-              ))}
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', marginTop: 8 }}>
-              {dev.map((x, i) => (
-                <span key={x.device} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--ink-soft)' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: 3, background: devColors[i % devColors.length] }} />
-                  {x.device} <span style={{ color: 'var(--ink-mute)' }}>{fmt(x.downloads)} · {pctOf(x.downloads, devTotal)}</span>
-                </span>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-mute)' }}>No device breakdown for this range yet.</p>
-        )}
-      </div>
+    </Panel>
+  );
+}
+
+function DownloadsByDevice({ d }: { d: AdminDashboard }) {
+  const parts = d.appStore.devices.map(x => ({ label: x.device, value: x.downloads }));
+  return (
+    <Panel title="Downloads by device" style={{ height: '100%' }}>
+      {parts.length > 0
+        ? <Pie parts={parts} label="Downloads by device" narrow />
+        : <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-mute)' }}>No device breakdown for this range yet.</p>}
     </Panel>
   );
 }
@@ -417,6 +397,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   ]);
   const since = `Since ${dayLabel(d.start, true)}`;
   const a = d.appStore;
+  const problems = d.attention.filter(c => c.status !== 'ok');
 
   const subtitle = range === 'today'
     ? <>{dayLabel(d.start)}, since midnight Eastern</>
@@ -431,14 +412,17 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <TopRow d={d} />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2 min-w-0"><ActiveHero d={d} /></div>
-          <NeedsAttention d={d} />
+        {problems.length > 0 && <NeedsAttention problems={problems} />}
+
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <div className="min-w-0 flex-1"><MembersHero d={d} /></div>
+          <AppHealthTile initial={health} alerts={alerts} />
         </div>
 
-        <AppHealthPanel initial={health} alerts={alerts} />
-
-        <Funnel d={d} />
+        <div className="grid gap-4 lg:grid-cols-4">
+          <div className="min-w-0 lg:col-span-3"><Funnel d={d} /></div>
+          <DownloadsByDevice d={d} />
+        </div>
 
         <InstallLinks d={d} />
 
