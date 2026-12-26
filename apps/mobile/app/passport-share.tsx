@@ -133,11 +133,14 @@ function PassportShareInner() {
       const tok = await getTokenRef.current();
       if (!tok) return;
       const auth = { headers: { Authorization: `Bearer ${tok}` } };
-      const [profile, visits, parks, badgesRes] = await Promise.all([
+      const [profile, visits, parks, badgesRes, friends] = await Promise.all([
         fetch(`${BASE}/api/profile`, auth).then(r => r.ok ? r.json() : null),
         fetch(`${BASE}/api/visits`,  auth).then(r => r.ok ? r.json() : []) as Promise<Visit[]>,
         fetch(`${BASE}/api/parks`,   auth).then(r => r.ok ? r.json() : []) as Promise<Park[]>,
         fetch(`${BASE}/api/badges`,  auth).then(r => r.ok ? r.json() : { badges: [] }),
+        userId
+          ? fetch(`${BASE}/api/friends?userId=${userId}&type=friends`, auth).then(r => r.ok ? r.json() : null).catch(() => null)
+          : null,
       ]);
 
       const visitedMap = new Map<string, string>();
@@ -196,6 +199,7 @@ function PassportShareInner() {
         areasTotal,
         badgeCount: allBadges.filter((b: { earned: boolean }) => b.earned).length,
         totalBadges: allBadges.length,
+        friendCount: Array.isArray(friends) ? friends.length : null,
         passportNo: passportNo(username || 'explorer'),
         mrzLine1,
         mrzLine2,

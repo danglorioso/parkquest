@@ -51,6 +51,8 @@ export interface PassportExportData {
   areasVisited: number;
   areasTotal: number;
   badgeCount: number;
+  /** Null when it couldn't be loaded: the image leaves it out. */
+  friendCount: number | null;
   totalBadges: number;
   passportNo: string;
   mrzLine1: string;
@@ -131,6 +133,7 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
           { label: 'National Parks', value: String(data.visitedCount), of: String(data.totalParks || 64) },
           { label: 'Park Areas', value: String(data.areasVisited) },
           { label: 'Badges', value: String(data.badgeCount) },
+          ...(data.friendCount == null ? [] : [{ label: data.friendCount === 1 ? 'Friend' : 'Friends', value: String(data.friendCount) }]),
         ]}
         ticksFilled={data.visitedCount}
         mrzLine1={data.mrzLine1}
