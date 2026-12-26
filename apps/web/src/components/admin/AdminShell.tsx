@@ -155,9 +155,6 @@ function AdminModeBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () =
       </button>
       <ShieldCheck style={{ width: 17, height: 17, color: "var(--admin-gold-ink)", flexShrink: 0 }} strokeWidth={2.2} />
       <span style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap" }}>Admin mode</span>
-      <span className="hidden sm:inline" style={{ fontSize: 13.5, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-        You can see and change everyone’s data
-      </span>
       <span style={{ flex: 1 }} />
       <button
         onClick={onSearch}
