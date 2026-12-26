@@ -1,3 +1,6 @@
+import { sql } from 'drizzle-orm';
+import { db } from '@/lib/db';
+
 // Database size from Neon's Management API, shared by the usage meters
 // (/api/admin/usage) and the dashboard's "Needs attention" check.
 //
@@ -14,13 +17,27 @@
 // callers fall back to pg_database_size().
 
 /** Fallback ceiling when Neon doesn't say. Update if the plan changes. */
-export const NEON_LIMIT_BYTES = 0.5 * 1000 ** 3;
+export const NEON_LIMIT_BYTES = 1024 ** 3;
 
 export type NeonUsage =
   | { ok: true; used: number; limit: number }
   | { ok: false; reason: 'no-key' | 'request-failed' | 'zero'; limit: number | null };
 
 export async function getNeonUsage(): Promise<NeonUsage> {
+  const usage = await usageFromApi();
+  if (usage.ok) return usage;
+  // Neon's API couldn't say, so ask the database itself. Every database on the
+  // branch, added up, comes within about 2% of the branch's logical_size.
+  console.warn(`Neon usage API gave no size (${usage.reason}); using the database's own.`);
+  try {
+    const res = await db.execute(sql`SELECT SUM(pg_database_size(oid))::float8 AS bytes FROM pg_database`);
+    const bytes = Number((res.rows[0] as { bytes: number } | undefined)?.bytes);
+    if (bytes > 0) return { ok: true, used: bytes, limit: usage.limit ?? NEON_LIMIT_BYTES };
+  } catch { /* Report the API's reason. */ }
+  return usage;
+}
+
+async function usageFromApi(): Promise<NeonUsage> {
   const apiKey = process.env.NEON_API_KEY;
   const projectId = process.env.NEON_PROJECT_ID;
   if (!apiKey || !projectId) return { ok: false, reason: 'no-key', limit: null };
