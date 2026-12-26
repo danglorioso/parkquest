@@ -139,29 +139,29 @@ function ActiveHero({ d }: { d: AdminDashboard }) {
   );
 }
 
-function NeedsAttention({ d }: { d: AdminDashboard }) {
-  const open = d.attention.filter(c => c.status !== 'ok').length;
+/** Only what's wrong. The page leaves this out when `problems` is empty. */
+function NeedsAttention({ problems }: { problems: AdminDashboard['attention'] }) {
   return (
     <Panel
       title="Needs attention"
-      action={<span style={{ fontSize: 13.5, fontWeight: 650, color: open ? 'var(--status-warning)' : 'var(--status-good)' }}>{open ? `${open} to check` : 'All clear'}</span>}
+      action={<span style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--status-warning)' }}>{problems.length} to check</span>}
     >
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {d.attention.map((c, i) => {
+        {problems.map((c, i) => {
           const { icon: Icon, color } = STATUS_ICON[c.status];
           const row = (
             <div style={{ display: 'flex', gap: 10, padding: '9px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none', alignItems: 'flex-start' }}>
               <Icon style={{ width: 17, height: 17, color, flexShrink: 0, marginTop: 1 }} strokeWidth={2.2} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: c.status === 'ok' ? 500 : 650, color: c.status === 'ok' ? 'var(--ink-soft)' : 'var(--ink)' }}>{c.label}</div>
-                {c.detail && c.status !== 'ok' && <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 1 }}>{c.detail}</div>}
+                <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{c.label}</div>
+                {c.detail && <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 1 }}>{c.detail}</div>}
               </div>
               {c.href && <ChevronRight style={{ width: 16, height: 16, color: 'var(--ink-mute)', flexShrink: 0, marginTop: 1 }} />}
             </div>
           );
           return c.href
             ? <Link key={c.id} href={c.href} style={{ textDecoration: 'none' }}>{row}</Link>
-            : <div key={c.id} title={c.detail}>{row}</div>;
+            : <div key={c.id}>{row}</div>;
         })}
       </div>
     </Panel>
@@ -417,6 +417,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   ]);
   const since = `Since ${dayLabel(d.start, true)}`;
   const a = d.appStore;
+  const problems = d.attention.filter(c => c.status !== 'ok');
 
   const subtitle = range === 'today'
     ? <>{dayLabel(d.start)}, since midnight Eastern</>
@@ -431,10 +432,12 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <TopRow d={d} />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2 min-w-0"><ActiveHero d={d} /></div>
-          <NeedsAttention d={d} />
-        </div>
+        {problems.length > 0 ? (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2 min-w-0"><ActiveHero d={d} /></div>
+            <NeedsAttention problems={problems} />
+          </div>
+        ) : <ActiveHero d={d} />}
 
         <AppHealthPanel initial={health} alerts={alerts} />
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, XCircle } from 'lucide-react';
 import { Panel, PanelLink } from '@/components/admin/kit';
 import { Switch } from '@/components/log/fields';
 import type { AppHealth, HealthStatus } from '@/lib/appHealth';
@@ -9,7 +9,8 @@ import type { AdminAlertSettings } from '@/lib/adminAlerts';
 
 // App health on the admin dashboard (lib/appHealth.ts): the latest automatic
 // run (every 10 minutes), a Check now button, and this admin's own push alert
-// switches. The app's admin shows the same (components/admin/sections/Dashboard.tsx).
+// switches. Collapsed to one line while every check passes; a problem, or checks
+// that have stopped running, keeps it open. The app's admin shows the same (components/admin/sections/Dashboard.tsx).
 
 const STATUS_ICON: Record<HealthStatus, { icon: typeof CheckCircle2; color: string }> = {
   ok: { icon: CheckCircle2, color: 'var(--status-good)' },
@@ -37,6 +38,7 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alerts, setAlerts] = useState(initialAlerts);
+  const [expanded, setExpanded] = useState(false);
 
   async function checkNow() {
     setChecking(true);
@@ -67,11 +69,23 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
   const problems = checks.filter(c => c.status !== 'ok').length;
   const lastRun = health?.lastRunAt ?? null;
   const stale = !lastRun || Date.now() - Date.parse(lastRun) > STALE_MS;
+  const healthy = checks.length > 0 && problems === 0 && !stale && !error;
+  const open = expanded || !healthy;
 
   return (
     <Panel
-      title="App health"
-      sub="Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me."
+      title={healthy ? (
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={open}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'none', font: 'inherit', color: 'inherit', cursor: 'pointer' }}
+        >
+          App health
+          <ChevronDown style={{ width: 16, height: 16, color: 'var(--ink-mute)', transform: open ? 'rotate(180deg)' : undefined }} strokeWidth={2.4} />
+        </button>
+      ) : 'App health'}
+      sub={open ? 'Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.' : undefined}
       action={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {checks.length > 0 && (
@@ -95,6 +109,7 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
         </div>
       }
     >
+      {open ? <>
       {stale && (
         <div style={{ display: 'flex', gap: 10, padding: '9px 12px', marginBottom: 6, borderRadius: 10, background: 'var(--surface-alt)' }}>
           <AlertTriangle style={{ width: 17, height: 17, color: 'var(--status-warning)', flexShrink: 0, marginTop: 1 }} strokeWidth={2.2} />
@@ -151,6 +166,7 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
           </div>
         ))}
       </div>
+      </> : null}
     </Panel>
   );
 }
