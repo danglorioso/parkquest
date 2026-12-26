@@ -683,22 +683,26 @@ export function DesktopShell({
       <div className="flex flex-1 min-w-0 pt-[54px] md:pt-0 md:min-h-0" style={{ background: "var(--bg)" }}>
         {fullbleed ? (
           <div className="flex-1 min-w-0 overflow-hidden">{children}</div>
+        ) : rightRail ? (
+          // One scroller for the page, with the rail pinned inside it: once the
+          // rail runs out, scrolling over it carries on to the page. The rail's
+          // own scrollbar is hidden, since the page's sits right beside it.
+          <div className="flex flex-1 min-w-0 overflow-y-auto">
+            <div className="flex-1 min-w-0 overflow-x-clip">{children}</div>
+            <div
+              className="hidden md:block shrink-0 sticky top-0 self-start h-full overflow-y-auto"
+              style={{
+                width: 340,
+                borderLeft: railBorder ? "0.5px solid var(--hairline-soft)" : "none",
+                background: "var(--bg)",
+                scrollbarWidth: "none",
+              }}
+            >
+              {rightRail}
+            </div>
+          </div>
         ) : (
-          <>
-            <div className="flex-1 min-w-0 overflow-y-auto">{children}</div>
-            {rightRail && (
-              <div
-                className="hidden md:block shrink-0 overflow-y-auto"
-                style={{
-                  width: 340,
-                  borderLeft: railBorder ? "0.5px solid var(--hairline-soft)" : "none",
-                  background: "var(--bg)",
-                }}
-              >
-                {rightRail}
-              </div>
-            )}
-          </>
+          <div className="flex-1 min-w-0 overflow-y-auto">{children}</div>
         )}
       </div>
     </div>

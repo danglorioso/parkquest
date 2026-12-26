@@ -1,9 +1,13 @@
 export const APP_STORE_URL ="https://apps.apple.com/us/app/parkquest-national-park-log/id6778208311";
 
-export function AppStoreBadge({ className }: { className?: string }) {
+/** Our own links to the listing, counted and tagged by where they are (lib/installLinks.ts). */
+export const HOME_APP_LINK = "/from-home";
+export const FOOTER_APP_LINK = "/from-footer";
+
+export function AppStoreBadge({ className, href = APP_STORE_URL }: { className?: string; href?: string }) {
   return (
     <a
-      href={APP_STORE_URL}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className={`inline-block ${className ?? ""}`}

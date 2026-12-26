@@ -14,11 +14,12 @@ import { APP_STORE_URL } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
 import { isMobileBrowser } from "@/lib/device";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
-import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
+import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, type LightboxStamp, type LightboxVisit } from "@/components/passport/StampLightbox";
 import { BadgeGrid, type WebBadge } from "@/components/badges/BadgeGrid";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
+import { PeopleDialog } from "@/components/PeopleDialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ToastProvider";
 import { npsSized, shortPark } from "@/components/explore/format";
@@ -119,6 +120,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [tab, setTab] = useState<Tab>("stamps");
   const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
   const [friendBusy, setFriendBusy] = useState(false);
+  const [mutualsOpen, setMutualsOpen] = useState(false);
   const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -156,16 +158,21 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
       ]);
       if (res.status === 404) { setNotFound(true); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setPerson(await res.json());
-      if (postsRes.ok) setPosts(await postsRes.json());
-      if (visitsRes.ok) setMyVisits(await visitsRes.json());
-      if (badgesRes.ok) {
-        const { badges } = await badgesRes.json();
-        setMyBadges(new Map((badges ?? []).map((b: WebBadge) => [b.id, b])));
-      }
-      if (parksRes.ok) {
+      // Read everything before showing any of it: what you have in common needs
+      // your visits and the parks too, and the card would change height.
+      const [profile, feed, visits, badges, parks] = await Promise.all([
+        res.json(),
+        postsRes.ok ? postsRes.json() : null,
+        visitsRes.ok ? visitsRes.json() : null,
+        badgesRes.ok ? badgesRes.json() : null,
+        parksRes.ok ? parksRes.json() as Promise<{ park_code: string; is_national_park: boolean }[]> : null,
+      ]);
+      setPerson(profile);
+      if (feed) setPosts(feed);
+      if (visits) setMyVisits(visits);
+      if (badges) setMyBadges(new Map((badges.badges ?? []).map((b: WebBadge) => [b.id, b])));
+      if (parks) {
         // Ink color = position among the national parks, as on /passport.
-        const parks: { park_code: string; is_national_park: boolean }[] = await parksRes.json();
         setNpIndex(new Map(parks.filter(p => p.is_national_park).map((p, i) => [p.park_code, i])));
       }
     } catch {
@@ -339,7 +346,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
   return (
     <Shell signedOut={signedOut} username={person?.username ?? username} name={name}>
-      <div style={{ padding: "20px 32px 56px", maxWidth: 1120 }}>
+      <div style={{ padding: "20px 32px 56px", maxWidth: 1120, margin: "0 auto" }}>
         {/* Back · @handle · Joined … · friend button · ··· */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, minHeight: 40 }}>
           {!signedOut && <button onClick={goBack} style={{
@@ -403,12 +410,18 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640 }}>
+        {/* The passport grows to end level with the card beside it, so the tabs sit right under both. */}
+        <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+          <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640, display: "flex", flexDirection: "column" }}>
             {!person ? (
-              <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
+              <>
+                <PassportCardSkeleton fill />
+                {/* The friends in common line's place. */}
+                {!isOwn && !signedOut && <Bone style={{ width: 220, height: 30, borderRadius: 15, marginTop: 14 }} />}
+              </>
             ) : (
               <PassportCard
+                fill
                 avatarUrl={person.avatar_url}
                 name={name}
                 username={person.username}
@@ -425,22 +438,33 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
             )}
             {/* Friends in common. Left out entirely when there are none. */}
             {person && !isOwn && person.mutual_friends > 0 && person.mutual_preview.length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-                <div style={{ display: "flex" }}>
+              <button
+                type="button"
+                className="pq-mutuals"
+                onClick={() => setMutualsOpen(true)}
+                style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, padding: 0, border: 0, background: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", alignSelf: "flex-start" }}
+              >
+                <style>{`.pq-mutuals:hover > span:last-of-type { text-decoration: underline; text-underline-offset: 3px }`}</style>
+                <span style={{ display: "flex" }}>
                   {person.mutual_preview.slice(0, 3).map((m, i) => (
-                    <Link key={m.clerk_user_id} href={m.username ? `/u/${m.username}` : "#"} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", border: "2px solid var(--bg)", display: "block" }}>
+                    <span key={m.clerk_user_id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", border: "2px solid var(--bg)", display: "block" }}>
                       <Face url={m.avatar_url} name={m.display_name ?? m.username ?? "?"} size={26} />
-                    </Link>
+                    </span>
                   ))}
-                </div>
+                </span>
                 <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
                   Friends with <b style={{ color: "var(--ink)" }}>{shortName(person.mutual_preview[0])}</b>
                   {person.mutual_friends > 1 ? ` and ${person.mutual_friends - 1} other${person.mutual_friends > 2 ? "s" : ""}` : ""}
                 </span>
-              </div>
+              </button>
             )}
           </div>
 
+          {!person && !isOwn && (
+            <div style={{ flex: "1 1 280px", minWidth: 280, maxWidth: 440 }}>
+              {signedOut ? <Bone style={{ height: 160, borderRadius: 18 }} /> : <YouAndSkeleton />}
+            </div>
+          )}
           {person && !isOwn && (
             <div style={{ flex: "1 1 280px", minWidth: 280, maxWidth: 440 }}>
               {locked ? (
@@ -535,7 +559,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
         {person && !locked && (
           <>
-            <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "30px 0 20px" }}>
+            <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "24px 0 20px" }}>
               {(["stamps", "journal", "badges"] as Tab[]).map(t => {
                 const on = tab === t;
                 return (
@@ -650,6 +674,9 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
           onSubmitted={() => { setReported(true); toast("Report submitted. We'll review it."); }}
         />
       )}
+      {person && (
+        <PeopleDialog open={mutualsOpen} onOpenChange={setMutualsOpen} title="Friends in common" groups={[{ people: person.mutual_preview }]} />
+      )}
       <ConfirmDialog
         open={confirm === "cancel"}
         onOpenChange={o => { if (!o) setConfirm(null); }}
@@ -718,6 +745,40 @@ function Shell({ signedOut, username, name, children }: { signedOut: boolean; us
 const card: React.CSSProperties = {
   background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: 18,
 };
+
+function Bone({ style }: { style: React.CSSProperties }) {
+  return <div aria-hidden className="animate-pulse" style={{ background: "var(--surface-alt)", ...style }} />;
+}
+
+/** The "You and…" card while it loads, laid out like the full one so the passport beside it starts at its final height. */
+function YouAndSkeleton() {
+  const words = (text: string) => (
+    <span className="animate-pulse" style={{ background: "var(--surface-alt)", color: "transparent", borderRadius: 6 }}>{text}</span>
+  );
+  return (
+    <div aria-hidden style={card}>
+      <div style={{ fontSize: 17, fontWeight: 800 }}>{words("You and them")}</div>
+      <div style={{ display: "flex", marginTop: 12 }}>
+        {["Your parks", "In common", "Their parks"].map(label => (
+          <div key={label} style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+            <div style={{ fontSize: 26, fontWeight: 800 }}>{words("00")}</div>
+            <div style={{ fontSize: 13 }}>{words(label)}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "center" }}>
+        {[0, 1, 2, 3].map(i => <Bone key={i} style={{ width: 64, height: 64, borderRadius: 32 }} />)}
+      </div>
+      <div style={{ marginTop: 16, paddingTop: 14, borderTop: "0.5px solid var(--hairline)" }}>
+        <div style={{ fontSize: 14.5, fontWeight: 700 }}>{words("Parks you haven't been to")}</div>
+        <div style={{ fontSize: 13, marginTop: 1 }}>{words("Add one to your bucket list")}</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 10, overflow: "hidden", paddingBottom: 2 }}>
+          {[0, 1, 2].map(i => <Bone key={i} style={{ flex: "0 0 112px", height: 140, borderRadius: 14 }} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
 const empty: React.CSSProperties = { fontSize: 15, color: "var(--ink-mute)", margin: "8px 0" };
 const friendBtn = (tone: "green" | "neutral"): React.CSSProperties => ({
   height: 38, padding: "0 16px", borderRadius: 19, cursor: "pointer", fontFamily: "inherit", fontSize: 14.5, fontWeight: 700,

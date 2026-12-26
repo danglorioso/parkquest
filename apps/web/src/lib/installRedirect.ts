@@ -11,14 +11,14 @@ const PREVIEW_BOT = /bot|crawl|spider|preview|facebookexternalhit|meta-externala
  * The GET handler for one install link (see lib/installLinks.ts). iPhones,
  * iPads and computers go to the App Store listing tagged with the link's
  * campaign; Android goes to the website, which does everything the app
- * does. Each tap is counted by day, link and device.
+ * does, unless the tap came from there. Each tap is counted by day, link and device.
  */
 export function installRedirect(word: InstallWord) {
   const { campaign } = INSTALL_LINKS[word];
   return function GET(req: NextRequest) {
     const ua = req.headers.get('user-agent') ?? '';
     const device = /iphone|ipad|ipod/i.test(ua) ? 'ios' : /android/i.test(ua) ? 'android' : 'other';
-    const to = device === 'android' ? new URL('/', req.url) : appStoreCampaignUrl(campaign);
+    const to = device === 'android' && !word.startsWith('from-') ? new URL('/', req.url) : appStoreCampaignUrl(campaign);
     if (req.method === 'GET' && !PREVIEW_BOT.test(ua)) after(() => countClick(campaign, device));
     return NextResponse.redirect(to, { status: 302, headers: { 'Cache-Control': 'no-store' } });
   };

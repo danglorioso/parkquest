@@ -83,7 +83,7 @@ export function parseParkInput(raw: unknown, allowedLegacyDesignation?: string |
     return {
       ok: false,
       error: `"${designation || '(blank)'}" isn't a tracked designation, so the park wouldn't appear in any map/list filter on shipped app builds. ` +
-        `Use one of: ${TRACKED_DESIGNATIONS.join(', ')} — or tick "Counts as a National Park". ` +
+        `Use one of: ${TRACKED_DESIGNATIONS.join(', ')} — or a National Park designation. ` +
         `A new designation type is a code change (packages/types/src/parkTypes.ts).`,
     };
   }

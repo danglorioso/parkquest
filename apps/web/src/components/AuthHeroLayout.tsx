@@ -1,5 +1,6 @@
 "use client";
 
+import { HOME_APP_LINK } from "@/components/AppStoreBadge";
 import { AuthFlow, OneLastThing } from "@/components/auth/AuthFlow";
 import { LandingFooter, LandingSections } from "@/components/landing/LandingSections";
 import { useState } from "react";
@@ -374,7 +375,7 @@ function AppleGlyph({ size = 17 }: { size?: number }) {
 function AppStorePill({ compact = false }: { compact?: boolean }) {
   return (
     <a
-      href="https://apps.apple.com/us/app/parkquest-national-park-log/id6778208311"
+      href={HOME_APP_LINK}
       target="_blank"
       rel="noopener noreferrer"
       style={{

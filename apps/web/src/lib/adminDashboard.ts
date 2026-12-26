@@ -42,6 +42,17 @@ export interface SeriesPoint {
   downloads: number | null;
 }
 
+export interface GrowthPoint {
+  bucket: string;
+  /** Accounts that exist now and were made by the end of the bucket. Deleted accounts aren't in it, even for days they were here. */
+  members: number;
+  /** People who did something or joined, so the new members are always part of it. */
+  active: number;
+  signups: number;
+  /** Active members a day over the 7 days ending here, or a week over 4 weeks. Counts buckets before the range, so the first one is a full average too. Null for the last bucket, which isn't over yet. */
+  activeAvg: number | null;
+}
+
 export type CheckStatus = 'ok' | 'warn' | 'bad';
 export interface AttentionCheck { id: string; status: CheckStatus; label: string; detail?: string; href?: string }
 
@@ -100,6 +111,8 @@ export interface AdminDashboard {
   installLinks: InstallLinkRow[];
   /** Only for the Today range. The app's dashboard shows all of it; the web's uses the counts. */
   today: TodayStats | null;
+  /** The members chart: each bucket of the range, or the last 7 days for Today. */
+  growth: GrowthPoint[];
   /** Only for the Today range: active members on each of the last 7 days, since one day makes a one-bar chart. */
   activeWeek: { bucket: string; active: number }[] | null;
   /** Only for the Today range: Apple's latest complete day (it runs about 2 days behind), against the day before. */
@@ -188,11 +201,13 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
   const bucketStep = sql.raw(unit === 'week' ? `'1 week'` : `'1 day'`);
   const bucketOf = (expr: ReturnType<typeof sql>) =>
     unit === 'week' ? sql`date_trunc('week', ${expr})::date` : sql`${expr}`;
+  // The members chart shows the last 7 days for Today: one day alone would be a single bar.
+  const growthStart = isToday ? sql`(${end}::date - 6)` : bucketOf(sql`${start}::date`);
 
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
     funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
-    todayRes, joinedRes, weekRes, appLatestRes,
+    todayRes, joinedRes, weekRes, appLatestRes, growthRes,
   ] = await Promise.all([
     db.execute(sql`
       WITH ev AS (${events}), d AS (SELECT m, u, ${etDay('t')} AS day FROM ev)
@@ -426,6 +441,38 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
       WHERE s.report_date BETWEEN latest.day - 1 AND latest.day
       ORDER BY s.report_date DESC
     `),
+    db.execute(sql`
+      WITH joined AS (SELECT ${etDay('created_at')} AS day, COUNT(*)::int AS n FROM user_profiles GROUP BY 1),
+      b AS (
+        SELECT g::date AS b, (g + INTERVAL ${bucketStep})::date AS until
+        FROM generate_series(${growthStart}, ${end}::date, INTERVAL ${bucketStep}) AS g
+      ),
+      act AS (
+        SELECT ${bucketOf(sql`day`)} AS b, COUNT(DISTINCT u)::int AS n
+        FROM (
+          SELECT user_id AS u, ${etDay('created_at')} AS day FROM (${ACTIVE_EVENTS}) a
+          UNION ALL SELECT clerk_user_id, ${etDay('created_at')} FROM user_profiles
+        ) e
+        WHERE day >= ${growthStart} - ${sql.raw(unit === 'week' ? '21' : '6')}
+        GROUP BY 1
+      ),
+      -- From before the range, but not from before the first member.
+      avgs AS (
+        SELECT g::date AS b, COALESCE(act.n, 0) AS active,
+          AVG(COALESCE(act.n, 0)) OVER (ORDER BY g ROWS ${sql.raw(unit === 'week' ? '3' : '6')} PRECEDING)::float AS active_avg
+        FROM generate_series(
+          GREATEST(${growthStart} - ${sql.raw(unit === 'week' ? '21' : '6')}, (SELECT ${bucketOf(sql`MIN(day)`)} FROM joined)),
+          ${end}::date, INTERVAL ${bucketStep}
+        ) AS g LEFT JOIN act ON act.b = g::date
+      )
+      SELECT to_char(b.b, 'YYYY-MM-DD') AS bucket,
+        COALESCE(SUM(j.n), 0)::int AS members,
+        COALESCE(SUM(j.n) FILTER (WHERE j.day >= b.b), 0)::int AS signups,
+        COALESCE(MAX(v.active), 0)::int AS active,
+        CASE WHEN b.until <= ${end}::date THEN MAX(v.active_avg) END AS active_avg
+      FROM b LEFT JOIN joined j ON j.day < b.until LEFT JOIN avgs v ON v.b = b.b
+      GROUP BY b.b, b.until ORDER BY b.b
+    `),
   ]);
 
   // ── Tiles ──
@@ -592,6 +639,9 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     })),
     installLinks: installLinkRows(installRes.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[]),
     today,
+    growth: (growthRes.rows as Record<string, unknown>[]).map(g => ({
+      bucket: String(g.bucket), members: num(g.members), active: num(g.active), signups: num(g.signups), activeAvg: numOrNull(g.active_avg),
+    })),
     activeWeek: !isToday ? null : (weekRes.rows as Record<string, unknown>[]).map(w => ({ bucket: String(w.bucket), active: num(w.active) })),
     appStoreLatest,
   };
