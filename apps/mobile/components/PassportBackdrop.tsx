@@ -316,6 +316,13 @@ export function PassportBackdrop({
       ...(all.length > 1 ? [item('Latest stamp', all[all.length - 1])] : []),
     ];
   }, [rawVisits]);
+  // On a wide iPad the closed card is the left column. As the passport opens,
+  // everything on the cover but its band slides to the middle with it, over the centered
+  // stats (Dan, Dec 26). Zero elsewhere: the card is already centered.
+  const coverSlide = Math.max(0, (winW - card.w) / 2 - card.left);
+  const coverSlideStyle = useMemo(() => ({
+    transform: [{ translateX: openProgress.interpolate({ inputRange: [0, 1], outputRange: [0, coverSlide], extrapolate: 'clamp' }) }],
+  }), [openProgress, coverSlide]);
   const stampsFull = coverStamps.length ? stampsH : 0;
   // Short of room (a small iPhone, or large text): the stamps take the MRZ's
   // place instead of pushing it down, and the page starts at its heading, so
@@ -614,8 +621,8 @@ export function PassportBackdrop({
   // the measured height, so the pattern isn't rebuilt when the card is laid out.
   const seal = useMemo(() => {
     const s = passportSeal(card.w, blockTopRest + 165);
-    return { ...s, cx: card.left + s.cx };
-  }, [blockTopRest, card.w, card.left]);
+    return { ...s, cx: card.left + coverSlide + s.cx };
+  }, [blockTopRest, card.w, card.left, coverSlide]);
 
   return (
     <Animated.View
@@ -666,7 +673,10 @@ export function PassportBackdrop({
         <View
           style={[st.hero, { marginTop: -insets.top, backgroundColor: PASSPORT_COVER, height: heroH }]}
         >
-          <View style={{ position: 'absolute', top: 0, left: 0, width: PATTERN_W, height: PATTERN_H }}>
+          {/* Drawn coverSlide further left, so the green still has its lines
+              at the left edge once it has slid over. */}
+          <Animated.View style={[{ minHeight: heroH }, coverSlideStyle]} pointerEvents="box-none">
+          <View style={{ position: 'absolute', top: 0, left: -coverSlide, width: PATTERN_W, height: PATTERN_H }}>
             <HolographicShine
               staticSize={{ w: PATTERN_W, h: PATTERN_H }}
               seal={seal}
@@ -681,7 +691,7 @@ export function PassportBackdrop({
           <LinearGradient
             pointerEvents="none"
             colors={[`${PASSPORT_COVER}00`, PASSPORT_COVER]}
-            style={{ position: 'absolute', left: 0, width: PATTERN_W, top: patternFadeTop, height: PATTERN_H + 2 - patternFadeTop }}
+            style={{ position: 'absolute', left: -coverSlide, width: PATTERN_W + coverSlide, top: patternFadeTop, height: PATTERN_H + 2 - patternFadeTop }}
           />
 
           {/* The cover emblem, centered over the card in the space above
@@ -740,9 +750,12 @@ export function PassportBackdrop({
             </Animated.View>
           )}
 
+          </Animated.View>
+
           {/* The band, the screen's width (Dan, Dec 11): the top edge of the
               book, not just of the card. At the card's own band's place and
-              phase, so the closed card shows exactly the slice it always did. */}
+              phase, so the closed card shows exactly the slice it always did. It
+              runs edge to edge, so it doesn't slide with the rest. */}
           <View pointerEvents="none" style={[st.bandWrap, { top: blockTopRest }]}>
             <PassportBand microprint={microprint} textLeft={card.left - 150} />
           </View>
