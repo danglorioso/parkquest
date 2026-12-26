@@ -1,6 +1,7 @@
 import { Children, isValidElement, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
+  TouchableOpacity, View,
 } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
@@ -281,13 +282,19 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      {/* Above the keyboard, and capped to the room left: the words scroll,
+          the box and the buttons stay in view (the keyboard had covered the
+          buttons on most iPhones). */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Pressable style={st.scrim} onPress={close} accessible={false} onAccessibilityEscape={close}>
-        <Pressable onPress={() => {}} style={st.dialog} accessible={false}>
-          <Text style={st.dialogTitle} accessibilityRole="header">Delete account</Text>
-          <Text style={st.dialogBody}>
-            This permanently deletes your passport, visits, photos, posts and badges.{' '}
-            <Text style={{ fontWeight: '700', color: C.ink }}>It can&apos;t be undone.</Text>
-          </Text>
+        <Pressable onPress={() => {}} style={[st.dialog, { maxHeight: '100%' }]} accessible={false}>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} bounces={false}>
+            <Text style={st.dialogTitle} accessibilityRole="header">Delete account</Text>
+            <Text style={st.dialogBody}>
+              This permanently deletes your passport, visits, photos, posts and badges.{' '}
+              <Text style={{ fontWeight: '700', color: C.ink }}>It can&apos;t be undone.</Text>
+            </Text>
+          </ScrollView>
           <Text style={st.dialogLabel}>Type DELETE to confirm</Text>
           <TextInput
             value={input}
@@ -312,6 +319,7 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
           </View>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

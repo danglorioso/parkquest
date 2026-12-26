@@ -262,15 +262,20 @@ export default function SecuritySettings() {
       <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={closePw}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
           <Pressable style={styles.scrim} onPress={closePw} accessible={false} onAccessibilityEscape={closePw}>
-            <Pressable onPress={() => {}} style={styles.dialog} accessible={false}>
-              <Text style={styles.dialogTitle} accessibilityRole="header">{hasPassword ? 'Change your password' : 'Set a password'}</Text>
-              <Text style={styles.dialogBody}>
-                {thenDisconnect
-                  ? `${NAME[thenDisconnect]} is your only way to sign in right now. Set a password first, so disconnecting it doesn't lock you out.`
-                  : hasPassword
-                    ? 'Enter your current password, then a new one.'
-                    : 'Add a password to sign in with your email or username.'}
-              </Text>
+            {/* Capped to the room above the keyboard: the words scroll, the
+                boxes and buttons stay in view (a small iPhone or a landscape
+                iPad had cut off the top and the Change button). */}
+            <Pressable onPress={() => {}} style={[styles.dialog, { maxHeight: '100%' }]} accessible={false}>
+              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} bounces={false}>
+                <Text style={styles.dialogTitle} accessibilityRole="header">{hasPassword ? 'Change your password' : 'Set a password'}</Text>
+                <Text style={styles.dialogBody}>
+                  {thenDisconnect
+                    ? `${NAME[thenDisconnect]} is your only way to sign in right now. Set a password first, so disconnecting it doesn't lock you out.`
+                    : hasPassword
+                      ? 'Enter your current password, then a new one.'
+                      : 'Add a password to sign in with your email or username.'}
+                </Text>
+              </ScrollView>
               {hasPassword && (
                 <TextInput
                   value={currentPw} onChangeText={v => { setCurrentPw(v); setPwError(''); }} secureTextEntry
