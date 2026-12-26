@@ -158,16 +158,21 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
       ]);
       if (res.status === 404) { setNotFound(true); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setPerson(await res.json());
-      if (postsRes.ok) setPosts(await postsRes.json());
-      if (visitsRes.ok) setMyVisits(await visitsRes.json());
-      if (badgesRes.ok) {
-        const { badges } = await badgesRes.json();
-        setMyBadges(new Map((badges ?? []).map((b: WebBadge) => [b.id, b])));
-      }
-      if (parksRes.ok) {
+      // Read everything before showing any of it: what you have in common needs
+      // your visits and the parks too, and the card would change height.
+      const [profile, feed, visits, badges, parks] = await Promise.all([
+        res.json(),
+        postsRes.ok ? postsRes.json() : null,
+        visitsRes.ok ? visitsRes.json() : null,
+        badgesRes.ok ? badgesRes.json() : null,
+        parksRes.ok ? parksRes.json() as Promise<{ park_code: string; is_national_park: boolean }[]> : null,
+      ]);
+      setPerson(profile);
+      if (feed) setPosts(feed);
+      if (visits) setMyVisits(visits);
+      if (badges) setMyBadges(new Map((badges.badges ?? []).map((b: WebBadge) => [b.id, b])));
+      if (parks) {
         // Ink color = position among the national parks, as on /passport.
-        const parks: { park_code: string; is_national_park: boolean }[] = await parksRes.json();
         setNpIndex(new Map(parks.filter(p => p.is_national_park).map((p, i) => [p.park_code, i])));
       }
     } catch {
@@ -409,7 +414,11 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
           <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640, display: "flex", flexDirection: "column" }}>
             {!person ? (
-              <PassportCardSkeleton />
+              <>
+                <PassportCardSkeleton fill />
+                {/* The friends in common line's place. */}
+                {!isOwn && !signedOut && <Bone style={{ width: 220, height: 30, borderRadius: 15, marginTop: 14 }} />}
+              </>
             ) : (
               <PassportCard
                 fill
@@ -451,6 +460,11 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
             )}
           </div>
 
+          {!person && !isOwn && (
+            <div style={{ flex: "1 1 280px", minWidth: 280, maxWidth: 440 }}>
+              {signedOut ? <Bone style={{ height: 160, borderRadius: 18 }} /> : <YouAndSkeleton />}
+            </div>
+          )}
           {person && !isOwn && (
             <div style={{ flex: "1 1 280px", minWidth: 280, maxWidth: 440 }}>
               {locked ? (
@@ -731,6 +745,40 @@ function Shell({ signedOut, username, name, children }: { signedOut: boolean; us
 const card: React.CSSProperties = {
   background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: 18,
 };
+
+function Bone({ style }: { style: React.CSSProperties }) {
+  return <div aria-hidden className="animate-pulse" style={{ background: "var(--surface-alt)", ...style }} />;
+}
+
+/** The "You and…" card while it loads, laid out like the full one so the passport beside it starts at its final height. */
+function YouAndSkeleton() {
+  const words = (text: string) => (
+    <span className="animate-pulse" style={{ background: "var(--surface-alt)", color: "transparent", borderRadius: 6 }}>{text}</span>
+  );
+  return (
+    <div aria-hidden style={card}>
+      <div style={{ fontSize: 17, fontWeight: 800 }}>{words("You and them")}</div>
+      <div style={{ display: "flex", marginTop: 12 }}>
+        {["Your parks", "In common", "Their parks"].map(label => (
+          <div key={label} style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+            <div style={{ fontSize: 26, fontWeight: 800 }}>{words("00")}</div>
+            <div style={{ fontSize: 13 }}>{words(label)}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "center" }}>
+        {[0, 1, 2, 3].map(i => <Bone key={i} style={{ width: 64, height: 64, borderRadius: 32 }} />)}
+      </div>
+      <div style={{ marginTop: 16, paddingTop: 14, borderTop: "0.5px solid var(--hairline)" }}>
+        <div style={{ fontSize: 14.5, fontWeight: 700 }}>{words("Parks you haven't been to")}</div>
+        <div style={{ fontSize: 13, marginTop: 1 }}>{words("Add one to your bucket list")}</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 10, overflow: "hidden", paddingBottom: 2 }}>
+          {[0, 1, 2].map(i => <Bone key={i} style={{ flex: "0 0 112px", height: 140, borderRadius: 14 }} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
 const empty: React.CSSProperties = { fontSize: 15, color: "var(--ink-mute)", margin: "8px 0" };
 const friendBtn = (tone: "green" | "neutral"): React.CSSProperties => ({
   height: 38, padding: "0 16px", borderRadius: 19, cursor: "pointer", fontFamily: "inherit", fontSize: 14.5, fontWeight: 700,

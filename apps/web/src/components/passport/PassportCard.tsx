@@ -275,9 +275,9 @@ export function PassportCard({
 }
 
 /** The card while it loads: the cover, held to the real card's height by a hidden one. */
-export function PassportCardSkeleton() {
+export function PassportCardSkeleton({ fill = false }: { fill?: boolean }) {
   return (
-    <div aria-hidden style={{ borderRadius: PASSPORT_RADIUS, background: COVER, opacity: 0.85 }}>
+    <div aria-hidden style={{ ...(fill && { flex: "1 0 auto" }), borderRadius: PASSPORT_RADIUS, background: COVER, opacity: 0.85 }}>
       <div style={{ visibility: "hidden" }}>
         <PassportCard
           avatarUrl={null} name="Explorer" username="explorer" microprint="" ticksFilled={0} mrzLine1="<" mrzLine2="<"
