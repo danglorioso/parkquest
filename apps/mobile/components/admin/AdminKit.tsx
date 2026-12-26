@@ -284,7 +284,7 @@ export function Tile({ label, value, compare, onPress, alert, children }: {
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         {alert && <Ionicons name="warning" size={15} color={colorStr(BAD)} />}
-        <Text style={[st.tileLabel, { flexShrink: 1 }, alert && { color: BAD, fontWeight: '700' }]} numberOfLines={1}>{label}</Text>
+        <Text style={[st.tileLabel, { flexShrink: 1 }, alert && { color: BAD, fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
       </View>
       <Text style={[st.tileValue, alert && { color: BAD }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {compare}
@@ -611,6 +611,7 @@ export const st = StyleSheet.create({
   compareMute: { fontSize: 12.5, fontWeight: '500', color: C.inkMute, lineHeight: 17 },
 
   tile: {
+    flexGrow: 1, // Tiles in a row match the tallest.
     backgroundColor: C.surface, borderRadius: 14, borderWidth: 0.5, borderColor: C.hairline,
     paddingHorizontal: 14, paddingVertical: 13, minHeight: 104,
   },
