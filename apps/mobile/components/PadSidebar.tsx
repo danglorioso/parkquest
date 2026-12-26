@@ -212,6 +212,16 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
 
         <View style={{ flex: 1 }} />
 
+        {/* Admins: the admin dashboard, right above you (Dan, Dec 25). */}
+        {isAdmin && (
+          <Row
+            label="Admin"
+            rail={rail}
+            onPress={() => { Haptics.selectionAsync(); router.push('/admin' as never); }}
+            icon={color => <Ionicons name="shield-outline" size={19} color={color} />}
+          />
+        )}
+
         {/* You (a menu of your own places, as Explore's avatar is on
             iPhone, with Admin for admins) and the settings gear */}
         <View style={[styles.footer, rail && styles.footerRail]}>
