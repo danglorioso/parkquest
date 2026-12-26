@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text,
   TextInput, TouchableOpacity, View,
+  useWindowDimensions,
 } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
@@ -48,6 +49,9 @@ export default function ProfileSettings() {
   const [avatarFile, setAvatarFile] = useState<{ uri: string; base64: string | null | undefined; mimeType?: string } | null>(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // The viewer's square fits the shorter side, so a landscape iPad doesn't crop its top and bottom.
+  const win = useWindowDimensions();
+  const viewerSide = Math.min(win.width, win.height) * 0.86;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -296,7 +300,7 @@ export default function ProfileSettings() {
       <Modal visible={viewing} transparent animationType="fade" onRequestClose={() => setViewing(false)}>
         <Pressable style={styles.viewer} onPress={() => setViewing(false)} accessibilityRole="imagebutton" accessibilityLabel="Profile photo" accessibilityHint="Closes it" onAccessibilityEscape={() => setViewing(false)}>
           {avatarPreview && (
-            <Image source={{ uri: avatarPreview }} style={{ width: '86%', aspectRatio: 1, borderRadius: 16 }} resizeMode="cover" />
+            <Image source={{ uri: avatarPreview }} style={{ width: viewerSide, height: viewerSide, borderRadius: 16 }} resizeMode="cover" />
           )}
         </Pressable>
       </Modal>
