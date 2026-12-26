@@ -4,6 +4,7 @@ import {
   Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
 import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
@@ -1465,11 +1466,14 @@ function HeroSlide({ title, subtitle, children }: {
   emoji?: string; title: string; subtitle: string; children: React.ReactNode;
 }) {
   const C = useColors();
+  // At the accessibility text sizes the value goes under the question
+  // instead of being cut off beside it.
+  const large = useLargeText();
   return (
     <View style={styles.question}>
-      <View style={styles.questionHead}>
+      <View style={[styles.questionHead, large && styles.questionHeadWrap]}>
         <Text style={styles.questionTitle}>{title}</Text>
-        <Text style={[styles.questionValue, { color: C.primary }]} numberOfLines={1}>{subtitle}</Text>
+        <Text style={[styles.questionValue, { color: C.primary }, large && { textAlign: 'left' }]} numberOfLines={large ? undefined : 1}>{subtitle}</Text>
       </View>
       {children}
     </View>
@@ -1518,6 +1522,7 @@ function StepWhere({
   onOpenPicker: (which: 'start' | 'end') => void;
 }) {
   const C = useColors();
+  const large = useLargeText();
   const park = parks.find(p => p.park_code === draft.parkCode);
 
   const days = dayCount(draft.startDate, draft.endDate);
@@ -1576,9 +1581,10 @@ function StepWhere({
             )}
             <Reanimated.View key={park?.park_code ?? 'empty'} entering={FadeIn.duration(220)}>
               {park ? (
-                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
+                // Change goes under the name at the accessibility text sizes.
+                <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
+                  <View style={large ? { alignSelf: 'stretch' } : { flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={large ? 4 : 2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
                     <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }} numberOfLines={1}>{statesLabel(park.states, 30)}</Text>
                   </View>
                   {/* Pill is always light cream, so its ink stays dark in both themes */}
@@ -1958,6 +1964,7 @@ function StepShare({ draft, set }: {
 
 export default function LogVisitModal() {
   const router   = useRouter();
+  const largeText = useLargeText();
   const isDark = useColorScheme() === 'dark';
   const navigation = useNavigation();
   const { getToken } = useAuth();
@@ -2734,9 +2741,10 @@ export default function LogVisitModal() {
           <View style={styles.draftBanner}>
             <Text style={styles.draftBannerTitle}>Saved drafts ({visibleDrafts.length})</Text>
             {visibleDrafts.map((sd, i) => (
-              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.draftBannerSub} numberOfLines={1}>
+              // Restore and delete go under the name at the accessibility text sizes.
+              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder, largeText && { flexWrap: 'wrap' }]}>
+                <View style={largeText ? { flexBasis: '100%' } : { flex: 1, minWidth: 0 }}>
+                  <Text style={styles.draftBannerSub} numberOfLines={largeText ? 3 : 1}>
                     {sd.parkName ?? 'No park selected'}
                     {sd.draft.title ? ` — ${sd.draft.title}` : ''}
                   </Text>
@@ -2829,7 +2837,7 @@ export default function LogVisitModal() {
               ) : (
                 <>
                   <Ionicons name="checkmark" size={19} color={canSave ? C.onPrimary : C.inkMute} />
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
+                  <Text style={{ flexShrink: 1, textAlign: 'center', fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
                     {isEditing ? (sharingNow ? 'Save and share' : 'Save changes') : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
                   </Text>
                 </>
@@ -2953,6 +2961,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
     marginBottom: 14,
   },
+  questionHeadWrap: { flexWrap: 'wrap', rowGap: 2 },
   questionTitle: { flexShrink: 1, fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
   questionValue: { flexShrink: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
   questionGap: { marginBottom: 30 },
@@ -3176,7 +3185,7 @@ const styles = StyleSheet.create({
   },
   nextBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    height: 52, borderRadius: 26,
+    minHeight: 52, paddingVertical: 6, paddingHorizontal: 18, borderRadius: 26,
     width: '100%',
   },
 });

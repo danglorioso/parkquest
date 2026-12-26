@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -81,6 +82,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
 }) {
   const T = useColors();
   const { width } = useWindowDimensions();
+  const largeText = useLargeText();
   const [step, setStep] = useState<1 | 2>(1);
   const [picked, setPicked] = useState<string[]>([]);
   const [dates, setDates] = useState<Record<string, PastDate>>({});
@@ -230,9 +232,11 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   const thisYear = new Date().getFullYear();
   const years = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
   // Three across the grid's own width: on iPad the sheet is much narrower than
-  // the screen, and sizing from the screen left two tiles and a gap.
+  // the screen, and sizing from the screen left two tiles and a gap. Two
+  // across at the accessibility text sizes, so park names keep whole words.
   const [gridW, setGridW] = useState(0);
-  const tileW = Math.floor(((gridW || Math.min(width, 700) - 40) - GRID_GAP * 2) / 3);
+  const cols = largeText ? 2 : 3;
+  const tileW = Math.floor(((gridW || Math.min(width, 700) - 40) - GRID_GAP * (cols - 1)) / cols);
 
   const content = step === 1 ? (
     <View style={{ gap: 14 }}>
@@ -301,7 +305,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
               <View style={[styles.check, on && styles.checkOn]}>
                 {on && <Ionicons name="checkmark" size={14} color="#FFFBF1" />}
               </View>
-              <Text style={styles.tileName} numberOfLines={2}>{shortPark(p.name)}</Text>
+              <Text style={styles.tileName} numberOfLines={largeText ? 3 : 2}>{shortPark(p.name)}</Text>
             </TouchableOpacity>
           );
         })}
