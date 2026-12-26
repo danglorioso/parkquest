@@ -62,7 +62,7 @@ function ContactBody({ signedIn }: { signedIn: boolean }) {
   const [inquiry, setInquiry] = useState("general");
 
   return (
-    <div style={{ maxWidth: 1060, padding: "32px 32px 64px", margin: signedIn ? undefined : "0 auto" }}>
+    <div style={{ maxWidth: 1060, padding: "32px 32px 64px", margin: "0 auto" }}>
       <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>We read every message</div>
       <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 24px" }}>Contact &amp; feedback</h1>
 

@@ -56,7 +56,7 @@ function BadgesPageContent() {
 
   return (
     <DesktopShell>
-      <div style={{ padding: "28px 32px 48px", maxWidth: 1040 }}>
+      <div style={{ padding: "28px 32px 48px", maxWidth: 1040, margin: "0 auto" }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Your passport</div>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 16, marginBottom: 20 }}>
           <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 0" }}>Badges</h1>

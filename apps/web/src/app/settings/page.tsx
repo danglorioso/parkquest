@@ -95,7 +95,7 @@ function SettingsContent() {
   return (
     <DesktopShell>
       <style>{settingsCss}</style>
-      <div style={{ padding: "28px 32px 64px", maxWidth: 1000 }}>
+      <div style={{ padding: "28px 32px 64px", maxWidth: 1000, margin: "0 auto" }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Your account</div>
         <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 24px" }}>Settings</h1>
         <div style={{ display: "flex", gap: 32, alignItems: "flex-start", flexWrap: "wrap" }}>
