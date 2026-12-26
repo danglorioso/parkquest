@@ -22,7 +22,7 @@ export default async function AdminUsernamesPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Panel
           title="Reserved by admins"
-          sub="Someone who already has one of these keeps it. To give a name to someone, remove it here first."
+          sub="Anyone who tries one sees it as taken. Someone who already has one of these keeps it. To give a name to someone, remove it here first."
         >
           <ReservedUsernamesEditor rows={reserved} />
         </Panel>
