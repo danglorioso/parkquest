@@ -8,14 +8,14 @@ import {
   APP_VERSION, mapDefaultLine, SettingsGroup, SettingsRow, SettingsTop, settingsStyles,
   signInLine, useSignOut,
 } from '@/components/SettingsKit';
-import { DISTANCE_UNIT_LABEL, TEMP_UNIT_LABEL, type DistanceUnit, type MapShow, type TempUnit, type UserPreferences } from '@parkquest/types';
+import { DISTANCE_UNIT_WORD, type MapShow, type TempUnit, type UserPreferences } from '@parkquest/types';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { PALETTES, STATIC as C, useColors, usePalette, useThemeMode, type ThemeMode } from '@/lib/palette';
 import { activeInterests, cachedInterests, interestList, loadInterests } from '@/lib/interests';
 import { getDefaultMapShow, getDefaultParkTypes } from '@/lib/settings';
 import { loadOfflineParks } from '@/lib/offlineParks';
-import { setTemperatureUnit, useTemperatureUnit } from '@/lib/temperature';
-import { setDistanceUnit, useDistanceUnit } from '@/lib/distance';
+import { useTemperatureUnit } from '@/lib/temperature';
+import { useDistanceUnit } from '@/lib/distance';
 import { agoText } from '@/lib/dates';
 
 // Settings hub (v2.1 redesign): Appearance on top, then Profile, Privacy,
@@ -27,6 +27,9 @@ const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 const API = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 // Apple's segmented control, like the other switchers in the app.
+// For the Units row's line ("Fahrenheit · Miles").
+const TEMP_UNIT_WORD: Record<TempUnit, string> = { F: 'Fahrenheit', C: 'Celsius' };
+
 const MODES: { key: ThemeMode; label: string }[] = [
   { key: 'light', label: 'Light' }, { key: 'dark', label: 'Dark' }, { key: 'system', label: 'Automatic' },
 ];
@@ -154,27 +157,11 @@ export default function SettingsHub() {
             />
             <SettingsRow icon="map" tint="#6FA3C7" label="Default map view" sub={mapDefaultLine(mapShow, mapTypes)} onPress={go('/settings/map')} />
             <SettingsRow icon="download" tint="#A8A29A" label="Offline data" sub={offline} onPress={go('/settings/offline')} />
-            {/* °F or °C for forecasts and Great in {month} (tester, Dec 18). Kept on the phone. */}
+            {/* °F or °C and miles or kilometers, on their own page (Dan, Dec 26). */}
             <SettingsRow
-              icon="thermometer" tint="#E0A050" label="Temperature" sub={TEMP_UNIT_LABEL[tempUnit]} chevron={false}
-              onPress={() => {
-                const units: TempUnit[] = ['F', 'C'];
-                ActionSheetIOS.showActionSheetWithOptions(
-                  { title: 'Temperature', options: [...units.map(u => TEMP_UNIT_LABEL[u]), 'Cancel'], cancelButtonIndex: units.length },
-                  i => { if (i < units.length) setTemperatureUnit(units[i]); },
-                );
-              }}
-            />
-            {/* Miles and feet, or kilometers and meters, for how far a park is and hike stats (Dan, Dec 18). Kept on the phone. */}
-            <SettingsRow
-              icon="navigate" tint="#5DB582" label="Distance" sub={DISTANCE_UNIT_LABEL[distanceUnit]} chevron={false}
-              onPress={() => {
-                const units: DistanceUnit[] = ['mi', 'km'];
-                ActionSheetIOS.showActionSheetWithOptions(
-                  { title: 'Distance', options: [...units.map(u => DISTANCE_UNIT_LABEL[u]), 'Cancel'], cancelButtonIndex: units.length },
-                  i => { if (i < units.length) setDistanceUnit(units[i]); },
-                );
-              }}
+              icon="speedometer" tint="#E0A050" label="Units"
+              sub={`${TEMP_UNIT_WORD[tempUnit]} · ${DISTANCE_UNIT_WORD[distanceUnit]}`}
+              onPress={go('/settings/units')}
             />
           </SettingsGroup>
 

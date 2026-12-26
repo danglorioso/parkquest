@@ -2,7 +2,7 @@ import { defaultDistanceUnit, type DistanceUnit } from '@parkquest/types';
 import { deviceSetting, phoneLocale } from '@/lib/deviceSetting';
 
 // Miles or kilometers for every distance in the app, with feet or meters for
-// elevation (Settings › Preferences › Distance). Kept on the phone; until
+// elevation (Settings › Units › Distance). Kept on the phone; until
 // it's picked, it follows the phone's region (US and UK → miles, most other
 // places → kilometers). Formatters are in @parkquest/types (distance.ts).
 
