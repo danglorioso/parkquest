@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { db } from '@/lib/db';
 
 // One shared definition of "active": any write action OR a presence touch
 // (user_activity_days, recorded by touchActivity() on authed reads). Before
@@ -16,3 +17,11 @@ export const ACTIVE_EVENTS = sql.raw(`
   UNION ALL SELECT blocker_id, created_at FROM blocks
   UNION ALL SELECT clerk_user_id, last_seen_at FROM user_activity_days
 `);
+
+/** How many people did anything in the last 15 minutes. */
+export async function getActiveNow(): Promise<number> {
+  const res = await db.execute(sql`
+    SELECT COUNT(DISTINCT user_id)::int AS n FROM (${ACTIVE_EVENTS}) e WHERE created_at > NOW() - INTERVAL '15 minutes'
+  `);
+  return Number((res.rows[0] as { n: number }).n);
+}
