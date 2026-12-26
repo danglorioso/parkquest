@@ -11,3 +11,149 @@ index 0d231bc8aa938da296eb3b981e8ac9595a43b87f..bc10363217100ad335076ab81fe59daf
    const auto &newConcreteProps = static_cast<const PullToRefreshViewProps &>(*props);
  
    if (newConcreteProps.tintColor != oldConcreteProps.tintColor) {
+diff --git a/ReactCommon/react/featureflags/ReactNativeFeatureFlagsDefaults.h b/ReactCommon/react/featureflags/ReactNativeFeatureFlagsDefaults.h
+index e0742c9c5c97bba076d63d5ab79fcb5356cf0174..77a729c65cd36c7a3733548f69dad71e7e7d393e 100644
+--- a/ReactCommon/react/featureflags/ReactNativeFeatureFlagsDefaults.h
++++ b/ReactCommon/react/featureflags/ReactNativeFeatureFlagsDefaults.h
+@@ -104,7 +104,7 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
+   }
+ 
+   bool enableFontScaleChangesUpdatingLayout() override {
+-    return false;
++    return true;
+   }
+ 
+   bool enableIOSTextBaselineOffsetPerLine() override {
+diff --git a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp b/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp
+index 961a8bb25b9b6e0b7c3e156c0fd495c992a5a31f..5126b73c86984a38282e7215f3cbb53b2be73d58 100644
+--- a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp
++++ b/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp
+@@ -363,7 +363,13 @@ void YogaLayoutableShadowNode::updateYogaChildren() {
+             yogaLayoutableChildren_.at(yogaChildIndex)->yogaNode_;
+ 
+         isClean = isClean && !newYogaChildNode.isDirty() &&
+-            (newYogaChildNode.style() == oldYogaChildNode.style());
++            (newYogaChildNode.style() == oldYogaChildNode.style()) &&
++            // React can hand back a child last laid out at another font scale.
++            floatEquality(
++                      yogaLayoutableChildren_.at(yogaChildIndex)
++                          ->getLayoutMetrics()
++                          .fontSizeMultiplier,
++                      getLayoutMetrics().fontSizeMultiplier);
+       }
+     }
+   }
+@@ -465,6 +471,7 @@ void YogaLayoutableShadowNode::updateYogaProps() {
+ 
+ void YogaLayoutableShadowNode::configureYogaTree(
+     float pointScaleFactor,
++    Float fontSizeMultiplier,
+     YGErrata defaultErrata,
+     bool swapLeftAndRight) {
+   ensureUnsealed();
+@@ -474,6 +481,15 @@ void YogaLayoutableShadowNode::configureYogaTree(
+   YGConfigSetErrata(&yogaConfig_, errata);
+   YGConfigSetPointScaleFactor(&yogaConfig_, pointScaleFactor);
+ 
++  // Backported from React Native main: a text node's size depends on the font
++  // scale, which isn't part of the Yoga config, so a change has to dirty the
++  // node (and its ancestors) or its cached size is reused.
++  if (getTraits().check(ShadowNodeTraits::Trait::MeasurableYogaNode) &&
++      !floatEquality(
++          getLayoutMetrics().fontSizeMultiplier, fontSizeMultiplier)) {
++    yogaNode_.markDirtyAndPropagate();
++  }
++
+   // TODO: `swapLeftAndRight` modified backing props and cannot be undone
+   if (swapLeftAndRight) {
+     swapStyleLeftAndRight();
+@@ -492,6 +508,8 @@ void YogaLayoutableShadowNode::configureYogaTree(
+ 
+     if (child.yogaTreeHasBeenConfigured_ &&
+         childLayoutMetrics.pointScaleFactor == pointScaleFactor &&
++        floatEquality(
++            childLayoutMetrics.fontSizeMultiplier, fontSizeMultiplier) &&
+         childLayoutMetrics.wasLeftAndRightSwapped == swapLeftAndRight &&
+         childErrata == child.resolveErrata(errata)) {
+       continue;
+@@ -500,10 +518,21 @@ void YogaLayoutableShadowNode::configureYogaTree(
+     if (doesOwn(child)) {
+       auto& mutableChild = const_cast<YogaLayoutableShadowNode&>(child);
+       mutableChild.configureYogaTree(
+-          pointScaleFactor, child.resolveErrata(errata), swapLeftAndRight);
++          pointScaleFactor,
++          fontSizeMultiplier,
++          child.resolveErrata(errata),
++          swapLeftAndRight);
+     } else {
+       cloneChildInPlace(i).configureYogaTree(
+-          pointScaleFactor, errata, swapLeftAndRight);
++          pointScaleFactor, fontSizeMultiplier, errata, swapLeftAndRight);
++    }
++
++    // A child can come back dirty without dirtying this node, and Yoga would
++    // then skip it.
++    const auto& updatedYogaNode = yogaLayoutableChildren_[i]->yogaNode_;
++    if (updatedYogaNode.isDirty() && !yogaNode_.isDirty() &&
++        yogaNode_.style().display() != yoga::Display::None) {
++      yogaNode_.setDirty(true);
+     }
+   }
+ }
+@@ -600,6 +629,7 @@ void YogaLayoutableShadowNode::layoutTree(
+     TraceSection s2("YogaLayoutableShadowNode::configureYogaTree");
+     configureYogaTree(
+         layoutContext.pointScaleFactor,
++        layoutContext.fontSizeMultiplier,
+         YGErrataAll /*defaultErrata*/,
+         swapLeftAndRight);
+   }
+@@ -665,6 +695,7 @@ void YogaLayoutableShadowNode::layoutTree(
+   if (yogaNode_.getHasNewLayout()) {
+     auto layoutMetrics = layoutMetricsFromYogaNode(yogaNode_);
+     layoutMetrics.pointScaleFactor = layoutContext.pointScaleFactor;
++    layoutMetrics.fontSizeMultiplier = layoutContext.fontSizeMultiplier;
+     layoutMetrics.wasLeftAndRightSwapped = swapLeftAndRight;
+     setLayoutMetrics(layoutMetrics);
+     yogaNode_.setHasNewLayout(false);
+@@ -712,6 +743,7 @@ void YogaLayoutableShadowNode::layout(LayoutContext layoutContext) {
+ 
+       auto newLayoutMetrics = layoutMetricsFromYogaNode(*childYogaNode);
+       newLayoutMetrics.pointScaleFactor = layoutContext.pointScaleFactor;
++      newLayoutMetrics.fontSizeMultiplier = layoutContext.fontSizeMultiplier;
+       newLayoutMetrics.wasLeftAndRightSwapped =
+           layoutContext.swapLeftAndRightInRTL &&
+           newLayoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
+diff --git a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.h b/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.h
+index 977416bc1c54c8ee8d37cf47aec27c3e3b3e24ac..d2836c43ffe8b83c3808d6b5d1b95362100e4eac 100644
+--- a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.h
++++ b/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.h
+@@ -146,6 +146,7 @@ class YogaLayoutableShadowNode : public LayoutableShadowNode {
+    */
+   void configureYogaTree(
+       float pointScaleFactor,
++      Float fontSizeMultiplier,
+       YGErrata defaultErrata,
+       bool swapLeftAndRight);
+ 
+diff --git a/ReactCommon/react/renderer/core/LayoutMetrics.h b/ReactCommon/react/renderer/core/LayoutMetrics.h
+index aab9d6275a47f14762021ba4a52e0dbdc5a66f06..1104debf99f608d682f8c3263d8e8a3c00660250 100644
+--- a/ReactCommon/react/renderer/core/LayoutMetrics.h
++++ b/ReactCommon/react/renderer/core/LayoutMetrics.h
+@@ -40,6 +40,8 @@ struct LayoutMetrics {
+   bool wasLeftAndRightSwapped{false};
+   // Pixel density. Number of device pixels per density-independent pixel.
+   Float pointScaleFactor{1.0};
++  // Surface font scale this node was last laid out with.
++  Float fontSizeMultiplier{1.0};
+   // How much the children of the node actually overflow in each direction.
+   // Positive values indicate that children are overflowing outside of the node.
+   // Negative values indicate that children are clipped inside the node
+@@ -117,6 +119,7 @@ struct hash<facebook::react::LayoutMetrics> {
+         layoutMetrics.displayType,
+         layoutMetrics.layoutDirection,
+         layoutMetrics.pointScaleFactor,
++        layoutMetrics.fontSizeMultiplier,
+         layoutMetrics.overflowInset);
+   }
+ };
