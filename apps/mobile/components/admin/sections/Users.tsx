@@ -8,7 +8,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { setUserBanned } from '@/lib/api';
 import { getAdminPage, useAdminRange, type AdminUser, type UserStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, Chips, Comparison, Panel, Pill, RangeHeader, Row, SearchField, ShowMore, SplitBar, Tile, TileGrid,
+  AdminScreen, Chips, Comparison, Panel, Pie, Pill, RangeHeader, Row, SearchField, ShowMore, Tile, TileGrid,
   ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
@@ -125,32 +125,35 @@ export default function Users() {
             <Tile label="Suspended" value={fmt(count('suspended'))} onPress={() => setFilter('suspended')} />
           </TileGrid>
 
-          <Panel
-            title="How people sign in"
-            sub={d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails and suspensions are missing.'
-              : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails and suspensions are missing.'
-              : undefined}
-          >
-            <SplitBar parts={[
-              { label: 'Apple', value: signIns.apple },
-              { label: 'Google', value: signIns.google },
-              { label: 'Email', value: signIns.email },
-              ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
-            ]} />
-          </Panel>
-
-          <SignupAlertsPanel />
-
-          <Panel
-            title="Where people signed up"
-            sub="Recorded from Dec 19, 2026, on each new account’s first visit. iOS app means a build older than 2.1, which doesn’t say iPhone or iPad."
-          >
-            <SplitBar parts={[
-              ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
-                .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
-              ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded }] : []),
-            ]} />
-          </Panel>
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Panel title="How people sign in">
+                  <Pie label="How people sign in" parts={[
+                    { label: 'Apple', value: signIns.apple },
+                    { label: 'Google', value: signIns.google },
+                    { label: 'Email', value: signIns.email },
+                    ...(noRecord && d.clerk === 'ok' ? [{ label: 'No record', value: noRecord, muted: true }] : []),
+                  ]} />
+                </Panel>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Panel title="Where they signed up">
+                  <Pie label="Where people signed up" parts={[
+                    ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
+                      .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
+                    ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded, muted: true }] : []),
+                  ]} />
+                </Panel>
+              </View>
+            </View>
+            <Text style={st.rowMeta}>
+              {d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails, and suspensions are missing. '
+                : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails, and suspensions are missing. '
+                : ''}
+              Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 ? ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.' : ''}
+            </Text>
+          </View>
 
           <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, @handle or email" />
           <Chips
@@ -206,6 +209,8 @@ export default function Users() {
               <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
             </View>
           </Panel>
+
+          <SignupAlertsPanel />
         </>
       )}
     </AdminScreen>

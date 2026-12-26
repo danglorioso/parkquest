@@ -75,7 +75,7 @@ function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
   const cover = visit.cover_photo ?? visit.photos?.[0] ?? npsImage(visit.park_image_url) ?? null;
   const note = visit.notes?.trim() || visit.highlight?.trim() || visit.title?.trim() || null;
   const date = fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision);
-  const label = [date, visit.rating ? starsLabel(visit.rating) : null, note ?? 'No journal notes', photoCount(visit.photos?.length ?? 0)]
+  const label = [date, visit.rating ? starsLabel(visit.rating) : null, note, photoCount(visit.photos?.length ?? 0)]
     .filter(Boolean).join(', ');
   return (
     <TouchableOpacity
@@ -94,9 +94,7 @@ function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
           <Text style={styles.visitDate} numberOfLines={1}>{fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision)}</Text>
           {visit.rating ? <Text style={styles.visitStars}>{stars(visit.rating)}</Text> : null}
         </View>
-        <Text style={[styles.visitNote, !note && { color: C.inkMute }]} numberOfLines={3}>
-          {note ?? 'No journal notes for this trip yet.'}
-        </Text>
+        {note && <Text style={styles.visitNote} numberOfLines={3}>{note}</Text>}
         <View style={styles.visitPhotos}>
           <Ionicons name="image-outline" size={12} color={C.inkMute} />
           <Text style={styles.visitPhotosText}>{photoCount(visit.photos?.length ?? 0)}</Text>

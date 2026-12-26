@@ -112,10 +112,20 @@ export interface AdminDashboard {
   installLinks: InstallLinkRow[];
   /** Only for the Today range. */
   today?: TodayStats | null;
-  /** Only for the Today range: active members on each of the last 7 days. */
-  activeWeek?: { bucket: string; active: number }[] | null;
+  /** The members chart: each bucket of the range, or the last 7 days for Today. Missing from an older server. */
+  growth?: GrowthPoint[];
   /** Only for the Today range: Apple's latest complete day (about 2 days behind), against the day before. */
   appStoreLatest?: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
+}
+
+export interface GrowthPoint {
+  bucket: string;
+  /** Accounts that exist now and were made by the end of the bucket. */
+  members: number;
+  active: number;
+  signups: number;
+  /** Sign-ups a day over the 7 days ending here, or a week over 4 weeks. */
+  signupsAvg: number;
 }
 
 /** Today so far (Eastern, from midnight), whatever the range. */

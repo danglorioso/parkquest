@@ -14,8 +14,8 @@ import { getAdminAlerts, setAdminAlerts, type AdminAlertSettings } from '@/lib/a
 type Key = 'email_signups' | 'push_signups';
 
 const ROWS: { key: Key; label: string; sub: string }[] = [
-  { key: 'email_signups', label: 'Email support@parkquest.me', sub: 'For every admin. Each new account’s username and profile link.' },
-  { key: 'push_signups', label: 'Push to my devices', sub: 'Only you. Push has to be on in Settings › Notifications.' },
+  { key: 'push_signups', label: 'Push notifications', sub: 'To your own devices only. Push has to be on in Settings › Notifications.' },
+  { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username and profile link.' },
 ];
 
 export function SignupAlertsPanel() {
@@ -56,7 +56,7 @@ export function SignupAlertsPanel() {
   // A server from before the email switch doesn't send it: show only push.
   const rows = ROWS.filter(r => r.key !== 'email_signups' || typeof alerts?.email_signups === 'boolean');
   return (
-    <Panel title="Sign-up alerts" sub="When someone creates an account.">
+    <Panel title="New user alerts" sub="When someone creates an account.">
       {rows.map((r, i) => (
         <Row key={r.key} first={i === 0} style={{ alignItems: 'center' }}>
           <View style={{ flex: 1, minWidth: 0 }}>

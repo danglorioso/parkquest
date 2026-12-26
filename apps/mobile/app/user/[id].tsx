@@ -19,6 +19,7 @@ import { BadgePatch } from '@/components/BadgePatch';
 import { StampLightbox } from '@/components/StampLightbox';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
+import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -151,6 +152,7 @@ export default function UserProfileScreen() {
   const [tab, setTab] = useState<Tab>('stamps');
   const [stampOpen, setStampOpen] = useState<Stamp | null>(null);
   const [badgeOpen, setBadgeOpen] = useState<ProfileBadge | null>(null);
+  const [mutualsOpen, setMutualsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
   const [reportAfterBlock, setReportAfterBlock] = useState(false);
@@ -460,7 +462,7 @@ export default function UserProfileScreen() {
 
         {/* Friends in common. Left out entirely when there are none. */}
         {!isOwnProfile && mutualCount > 0 && mutual.length > 0 && (
-          <View style={styles.mutual}>
+          <TouchableOpacity accessibilityRole="button" accessibilityHint="Shows the friends you have in common" activeOpacity={0.7} style={styles.mutual} onPress={() => setMutualsOpen(true)}>
             <View style={{ flexDirection: 'row' }}>
               {mutual.slice(0, 3).map((m, i) => (
                 <View key={m.clerk_user_id} style={[styles.mutualFace, i > 0 && { marginLeft: -8 }]}>
@@ -472,7 +474,7 @@ export default function UserProfileScreen() {
               Friends with {shortName(mutual[0])}
               {mutualCount > 1 ? ` and ${mutualCount - 1} other${mutualCount > 2 ? 's' : ''}` : ''}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
 
         {!locked && (
@@ -751,6 +753,10 @@ export default function UserProfileScreen() {
           }}
           onClose={() => setBadgeOpen(null)}
         />
+      )}
+
+      {mutualsOpen && person?.mutual_preview && (
+        <FriendsVisitedSheet friends={person.mutual_preview} title="Friends in common" inCommon onClose={() => setMutualsOpen(false)} />
       )}
 
       {reportOpen && person ? (

@@ -1,20 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
-import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { BAD, GOOD, Panel, Row, WARN, st } from '@/components/admin/AdminKit';
+import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
+import { BAD, GOOD, Row, WARN, st } from '@/components/admin/AdminKit';
 import {
   getAdminAlerts, getAdminHealth, runAdminHealth, sendAdminTestEmail, setAdminAlerts,
   type AdminAlertSettings, type AppHealth as Health, type HealthStatus,
 } from '@/lib/adminPages';
 
 // App health on the app's admin dashboard, like the web dashboard's
-// (apps/web/src/components/admin/AppHealthPanel.tsx): the latest automatic
-// run, Check now, a test email, and this admin's push alert switches. Collapsed
-// while every check passes, and tapping its title row expands it; a problem, or
-// checks that have stopped running, expands it.
+// (apps/web/src/components/admin/AppHealthTile.tsx): the latest automatic
+// run, Check now, a test email, and this admin's push alert switch. A square tile,
+// green with a check while every check passes, and amber or red with a flag when
+// one doesn't or they've stopped running. Tapping it opens the details.
 
 const STATUS_ICON: Record<HealthStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -37,12 +37,7 @@ function since(iso: string) {
   return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-const SWITCHES: { key: 'push_signups' | 'push_health'; label: string; sub: string }[] = [
-  // Sign-up alerts are under Users now (SignupAlerts.tsx).
-  { key: 'push_health', label: 'App health problems', sub: 'When a check fails twice in a row, and when it’s back' },
-];
-
-export function AppHealthPanel() {
+export function AppHealthTile() {
   const T = useColors();
   const { getToken } = useAuth();
   // clerk-expo returns a new getToken every render: keep it out of dep arrays.
@@ -52,8 +47,7 @@ export function AppHealthPanel() {
   const [health, setHealth] = useState<Health | null>(null);
   const [alerts, setAlerts] = useState<AdminAlertSettings | null>(null);
   const [checking, setChecking] = useState(false);
-  // What a tap last set; null follows the checks.
-  const [choice, setChoice] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'failed'; note?: string }>({ state: 'idle' });
 
@@ -110,26 +104,53 @@ export function AppHealthPanel() {
   }
 
   const checks = health?.checks ?? [];
-  const problems = checks.filter(c => c.status !== 'ok').length;
+  const problems = checks.filter(c => c.status !== 'ok');
   const lastRun = health?.lastRunAt ?? null;
   const stale = health != null && (!lastRun || Date.now() - Date.parse(lastRun) > STALE_MS);
-  // Still loading counts as healthy, so it doesn't open and then shut.
-  const healthy = !error && (!health || (checks.length > 0 && problems === 0 && !stale));
-  const open = choice ?? !healthy;
-  // A new problem expands it, even if it was collapsed by hand.
-  useEffect(() => setChoice(null), [healthy]);
+  const loading = !health && !error;
+  const healthy = checks.length > 0 && problems.length === 0 && !stale && !error;
+
+  const down = problems.some(c => c.status === 'bad');
+  const tone = loading ? C.inkMute : healthy ? GOOD : down ? BAD : WARN;
+  const headline = loading ? 'Loading…' : healthy ? 'All good' : problems.length ? `${problems.length} to check` : error ? 'Couldn’t check' : 'Checks stopped';
+  const line = loading ? ' ' : !healthy && problems.length ? problems[0].label : lastRun ? `Checked ${ago(lastRun)}` : 'Not checked yet';
 
   return (
-    <Panel
-      flush
-      title="App health"
-      open={open}
-      onToggle={() => setChoice(!open)}
-      sub="Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me."
-      aside={checks.length > 0
-        ? <Text style={{ fontSize: 14, fontWeight: '600', color: colorStr(problems ? WARN : GOOD) }}>{problems ? `${problems} to check` : 'All good'}</Text>
-        : undefined}
-    >
+    <>
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`App health, ${headline}, ${line}`}
+        accessibilityHint="Opens the checks and alert switch"
+        style={[st.panel, { minHeight: 170 }, loading ? null : healthy
+          ? { backgroundColor: dyn('#ECF0E2', '#22281E'), borderColor: dyn('#B9CDB6', '#3A5140') }
+          : { backgroundColor: down ? dyn('#F8E3DA', '#3A211C') : dyn('#F7EBCF', '#33291A'), borderWidth: 1.5, borderColor: tone }]}
+      >
+        <Text style={st.panelTitle}>App health</Text>
+        <View style={{ flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center' }}>
+          {loading ? <ActivityIndicator color={C.inkMute} /> : (
+            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: tone, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={healthy ? 'checkmark-sharp' : 'flag'} size={healthy ? 36 : 28} color={colorStr(C.surface)} />
+            </View>
+          )}
+        </View>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: tone, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>{headline}</Text>
+        <Text style={{ fontSize: 12.5, color: C.inkMute, textAlign: 'center', marginTop: 2 }} numberOfLines={2}>{line}</Text>
+      </TouchableOpacity>
+
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setOpen(false)}>
+        <ScrollView style={{ flex: 1, backgroundColor: C.surface }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 }}>
+            <Text accessibilityRole="header" style={{ flex: 1, fontSize: 24, fontWeight: '800', color: C.ink, letterSpacing: -0.4 }}>App health</Text>
+            <Text style={{ fontSize: 14.5, fontWeight: '700', color: tone }}>{headline}</Text>
+            <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close"
+              style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: C.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="close" size={19} color={colorStr(C.ink)} />
+            </Pressable>
+          </View>
+          <Text style={[st.rowMeta, { marginBottom: 10 }]}>Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.</Text>
+
       {stale && (
         <Row first style={{ alignItems: 'flex-start' }}>
           <Ionicons name="alert-circle" size={18} color={colorStr(WARN)} style={{ marginTop: 1 }} />
@@ -154,20 +175,21 @@ export function AppHealthPanel() {
           </Row>
         );
       })}
-      {!health && !error && <Text style={st.empty}>Loading…</Text>}
+      {loading && <Text style={st.empty}>Loading…</Text>}
       {error && <Text style={[st.rowMeta, { color: colorStr(BAD) }]}>{error}</Text>}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
         <Text style={[st.rowMeta, { flex: 1, marginTop: 0 }]}>{lastRun ? `Last checked ${ago(lastRun)}` : 'Not checked yet'}</Text>
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.6}
           onPress={checkNow}
           disabled={checking}
           accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surfaceAlt, opacity: pressed || checking ? 0.6 : 1 })}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surfaceAlt, opacity: checking ? 0.6 : 1 }}
         >
           {checking ? <ActivityIndicator size="small" /> : <Ionicons name="refresh" size={15} color={colorStr(C.ink)} />}
           <Text style={{ fontSize: 14, fontWeight: '600', color: C.ink }}>{checking ? 'Checking…' : 'Check now'}</Text>
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       <Row style={{ alignItems: 'center' }}>
@@ -184,27 +206,23 @@ export function AppHealthPanel() {
         </Pressable>
       </Row>
 
-      <Row>
-        <View style={{ flex: 1 }}>
-          <Text style={st.rowTitle}>Push alerts to this account</Text>
-          <Text style={st.rowMeta}>Only you get these. Push has to be on in Settings › Notifications.</Text>
+      <Row style={{ alignItems: 'center' }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.rowTitle}>Notify my phone when something breaks</Text>
+          <Text style={st.rowMeta}>
+            Sends you a push notification when a check above fails twice in a row, which takes 10 to 20 minutes, and another when it’s working again. Notifications have to be on in Settings › Notifications. Other admins have their own switch, and support@parkquest.me is emailed either way.
+          </Text>
         </View>
+        <Switch
+          value={alerts?.push_health ?? false}
+          onValueChange={v => toggle('push_health', v)}
+          disabled={!alerts}
+          trackColor={{ true: T.primary }}
+          accessibilityLabel="Notify my phone when something breaks"
+        />
       </Row>
-      {SWITCHES.map(s => (
-        <Row key={s.key} style={{ alignItems: 'center' }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.rowText}>{s.label}</Text>
-            <Text style={st.rowMeta}>{s.sub}</Text>
-          </View>
-          <Switch
-            value={alerts?.[s.key] ?? false}
-            onValueChange={v => toggle(s.key, v)}
-            disabled={!alerts}
-            trackColor={{ true: T.primary }}
-            accessibilityLabel={s.label}
-          />
-        </Row>
-      ))}
-    </Panel>
+        </ScrollView>
+      </Modal>
+    </>
   );
 }

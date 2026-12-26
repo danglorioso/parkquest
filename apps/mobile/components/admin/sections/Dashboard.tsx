@@ -2,18 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { STATIC as C, colorStr, useColors } from '@/lib/palette';
+import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { getAdminUsage, type AdminUsage } from '@/lib/api';
 import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
+  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
   bucketLabel, dayLabel, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
-import { AppHealthPanel } from '@/components/admin/AppHealth';
+import { AppHealthTile } from '@/components/admin/AppHealth';
+import { MembersChart } from '@/components/admin/MembersChart';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 
 // The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
@@ -40,6 +41,7 @@ export default function Dashboard() {
   const range = useDashboardRange();
   const dash = useAdminData(tok => getAdminDashboard(tok, range), [range]);
   const d = dash.data;
+  const wide = useIsWide();
 
   // Usage doesn't change with the range: load it once.
   const [usage, setUsage] = useState<AdminUsage | null>(null);
@@ -56,10 +58,22 @@ export default function Dashboard() {
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           <TopTiles d={d} go={go} />
-          <ActiveMembers d={d} />
           <NeedsAttention d={d} go={go} />
-          <AppHealthPanel />
-          <Funnel d={d} />
+          {wide ? (
+            <>
+              <Split side={<AppHealthTile />}><Members d={d} /></Split>
+              <Split side={<DownloadsByDevice d={d} />}><Funnel d={d} /></Split>
+            </>
+          ) : (
+            <>
+              <Members d={d} />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}><AppHealthTile /></View>
+                <View style={{ flex: 1 }}><DownloadsByDevice d={d} /></View>
+              </View>
+              <Funnel d={d} />
+            </>
+          )}
           <InstallLinks d={d} />
 
           <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
@@ -109,6 +123,16 @@ export default function Dashboard() {
         </View>
       )}
     </AdminScreen>
+  );
+}
+
+/** An iPad row: three quarters, and a quarter beside it at the same height. */
+function Split({ children, side }: { children: React.ReactNode; side: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 16 }}>
+      <View style={{ flex: 3, minWidth: 0 }}>{children}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>{side}</View>
+    </View>
   );
 }
 
@@ -162,37 +186,35 @@ function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) 
   );
 }
 
-function ActiveMembers({ d }: { d: AdminDashboard }) {
+function Members({ d }: { d: AdminDashboard }) {
   // Today still shows the last 7 days: one day alone would be a single bar.
-  const week = d.activeWeek;
+  const isToday = d.range === 'today';
+  const joined = (d.growth ?? []).reduce((n, g) => n + g.signups, 0);
   const side = [
-    { label: 'Now', value: fmt(d.activeNow.m15) },
-    { label: 'Today', value: fmt(d.activeNow.today) },
-    ...(week ? [] : [
-      { label: '7 days', value: fmt(d.activeNow.d7) },
-      { label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' },
-    ]),
+    { label: 'Active now', value: fmt(d.activeNow.m15) },
+    { label: 'Active today', value: fmt(d.activeNow.today) },
+    { label: 'In 7 days', value: fmt(d.activeNow.d7) },
+    ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' }]),
   ];
   return (
-    <Panel title="Active members">
-      <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(week ? d.activeNow.d7 : d.periods.active.cur)}</Text>
+    <Panel title="Members">
+      <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.members.total)}</Text>
       <View style={{ marginTop: 4 }}>
-        <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={week ? 'Last 7 days' : d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />
+        <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
+          fallback={isToday ? (d.growth ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} today`) : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
       </View>
-      <View style={{ flexDirection: 'row', marginTop: 14, marginBottom: 16 }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 10 }}>
         {side.map(s => (
           <View key={s.label} style={{ flex: 1 }}>
-            <Text style={{ fontSize: 13, color: C.inkMute }}>{s.label}</Text>
+            <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{s.label}</Text>
             <Text style={{ fontSize: 20, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] }}>{s.value}</Text>
           </View>
         ))}
       </View>
-      <Text style={[st.rowMeta, { marginTop: -6, marginBottom: 14 }]}>Now is the last 15 minutes.{week ? '' : ' Stickiness is the average day’s active members ÷ the range’s.'}</Text>
-      <BarChart
-        data={(week ?? d.series).map(s => ({ bucket: s.bucket, value: s.active }))}
-        idle={week ? 'Active members each day, last 7 days' : `Active members each ${d.unit}`}
-        label={(b, v) => `${bucketLabel(b, d.unit)} · ${fmt(v ?? 0)} active member${v === 1 ? '' : 's'}`}
-      />
+      <Text style={[st.rowMeta, { marginTop: 0, marginBottom: 14 }]}>Now is the last 15 minutes.{isToday ? '' : ' Stickiness is the average day’s active members ÷ the range’s.'}</Text>
+      {d.growth
+        ? <MembersChart points={d.growth} unit={d.unit} />
+        : <Text style={st.empty}>The chart shows up once the website is updated.</Text>}
     </Panel>
   );
 }
@@ -256,8 +278,18 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
   );
 }
 
+function DownloadsByDevice({ d }: { d: AdminDashboard }) {
+  const parts = d.appStore.devices.map(x => ({ label: x.device, value: x.downloads }));
+  return (
+    <Panel title="Downloads by device">
+      {parts.length > 0
+        ? <Pie parts={parts} label="Downloads by device" narrow />
+        : <Text style={st.empty}>None reported for this range yet.</Text>}
+    </Panel>
+  );
+}
+
 function Funnel({ d }: { d: AdminDashboard }) {
-  const T = useColors();
   const f = d.funnel;
   const steps = [
     { label: 'Impressions', value: fmt(f.impressions), note: 'Seen on the App Store' },
@@ -268,9 +300,6 @@ function Funnel({ d }: { d: AdminDashboard }) {
       ? { label: 'Back in week 2', value: fmt(f.week2), note: `${pctOf(f.week2, f.week2Eligible)} of ${fmt(f.week2Eligible)} old enough` }
       : { label: 'Back in week 2', value: '—', note: 'Too soon to tell' },
   ];
-  const dev = d.appStore.devices;
-  const devTotal = dev.reduce((a, b) => a + b.downloads, 0);
-  const devColors = [T.primary, T.accent, colorStr(C.bucket), colorStr(C.inkMute)];
   return (
     <Panel
       title="From App Store to active"
@@ -285,22 +314,6 @@ function Funnel({ d }: { d: AdminDashboard }) {
           <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink, fontVariant: ['tabular-nums'] }}>{s.value}</Text>
         </Row>
       ))}
-      <Text style={[st.rowTitle, { fontSize: 14, marginTop: 14, marginBottom: 8 }]}>Downloads by device</Text>
-      {devTotal > 0 ? (
-        <>
-          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
-            {dev.map((x, i) => <View key={x.device} style={{ width: `${(x.downloads / devTotal) * 100}%`, backgroundColor: devColors[i % devColors.length] }} />)}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6, marginTop: 8 }}>
-            {dev.map((x, i) => (
-              <View key={x.device} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: devColors[i % devColors.length] }} />
-                <Text style={{ fontSize: 13, color: C.inkSoft }}>{x.device} <Text style={st.mute}>{fmt(x.downloads)} · {pctOf(x.downloads, devTotal)}</Text></Text>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : <Text style={st.empty}>No downloads in this range yet.</Text>}
     </Panel>
   );
 }
