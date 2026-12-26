@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  DeviceEventEmitter, Pressable, StyleSheet, Text, View,
+  DeviceEventEmitter, Pressable, StyleSheet, Text, View, useColorScheme,
   type ColorValue, type PressableProps, type StyleProp, type ViewStyle,
 } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import { MenuView } from '@react-native-menu/menu';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -19,6 +20,7 @@ import { STATIC, usePalette, useColors } from '@/lib/palette';
 import { theme } from '@/lib/theme';
 import { hasDrafts, onDraftsChanged } from '@/lib/drafts';
 import { refreshSidebarCounts, useSidebarCounts } from '@/lib/sidebarCounts';
+import { openYouMenuItem, youMenuActions, youMenuHint } from '@/lib/youMenu';
 import { RAIL_W, SIDEBAR_HEADER_H, SIDEBAR_HEADER_TOP, SIDEBAR_INSET, SIDEBAR_W, usePadSidebar } from '@/lib/tabBar';
 
 // The iPad sidebar (v2.1 redesign; parkquest-design-details.md, Dan, Dec 11):
@@ -61,6 +63,8 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
   const counts = useSidebarCounts(() => getTokenRef.current());
   const unread = useUnreadCount();
   const selected = state.routes[state.index]?.name;
+  const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
+  const isAdmin = user?.publicMetadata?.role === 'admin';
   const tint = theme.primaryText[paletteId];
 
   // Counts can change on any page (a visit logged, a badge earned).
@@ -208,24 +212,25 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
 
         <View style={{ flex: 1 }} />
 
-        {/* You and the settings gear */}
+        {/* You (a menu of your own places, as Explore's avatar is on
+            iPhone, with Admin for admins) and the settings gear */}
         <View style={[styles.footer, rail && styles.footerRail]}>
-          <Press
-            onPress={() => goTab('profile')}
-            accessibilityRole="button"
-            accessibilityLabel={`${name}, You`}
-            outerStyle={rail ? undefined : { flex: 1, minWidth: 0 }}
-            style={styles.me}
-            pressedStyle={{ opacity: 0.7 }}
+          <MenuView
+            title={user?.fullName ?? (handle ? `@${handle}` : undefined)}
+            actions={youMenuActions(isAdmin, menuInk)}
+            onPressAction={({ nativeEvent }) => openYouMenuItem(router, nativeEvent.event)}
+            style={rail ? undefined : { flex: 1, minWidth: 0 }}
           >
-            <Avatar url={avatarUrl} name={name} size={rail ? 34 : 38} />
-            {!rail && (
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.meName, { color: C.ink }]} numberOfLines={1}>{name}</Text>
-                {handle ? <Text style={[styles.meHandle, { color: C.inkMute }]} numberOfLines={1}>@{handle}</Text> : null}
-              </View>
-            )}
-          </Press>
+            <View style={styles.me} accessible accessibilityRole="button" accessibilityLabel={`${name}, You`} accessibilityHint={youMenuHint(isAdmin)}>
+              <Avatar url={avatarUrl} name={name} size={rail ? 34 : 38} />
+              {!rail && (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.meName, { color: C.ink }]} numberOfLines={1}>{name}</Text>
+                  {handle ? <Text style={[styles.meHandle, { color: C.inkMute }]} numberOfLines={1}>@{handle}</Text> : null}
+                </View>
+              )}
+            </View>
+          </MenuView>
           <Press
             onPress={openSettings}
             hitSlop={8}
