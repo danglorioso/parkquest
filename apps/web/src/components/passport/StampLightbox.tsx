@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Image as ImageIcon, Plus, X } from "lucide-react";
 import { stampInk, stampSpecks, type DatePrecision } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -175,12 +175,21 @@ const STAMP = 190;
 /**
  * The big stamp. Tapping it squishes it and splashes a few specks of its ink
  * (Dan, Dec 17). A stamp you haven't earned stays a gray blur until your
- * first visit, and only shakes. Nothing moves with Reduce Motion on.
+ * first visit, and only shakes, once on opening and again on each tap.
+ * Nothing moves with Reduce Motion on.
  */
 function TappableStamp({ stamp, earned }: { stamp: LightboxStamp; earned: boolean }) {
   const inks = useStampInks();
   const box = useRef<HTMLDivElement>(null);
   const [splash, setSplash] = useState<{ n: number; color: string } | null>(null);
+
+  // Opening one you haven't earned shakes it once as the card settles, as in
+  // the app (Dan, Dec 24). The dialog zooms in over about 200ms.
+  useEffect(() => {
+    if (earned || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => box.current?.animate(SHAKE, { duration: 420 }), 260);
+    return () => clearTimeout(t);
+  }, [stamp.park_code, earned]);
 
   const poke = () => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
