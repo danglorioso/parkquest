@@ -117,9 +117,10 @@ function SidebarBody({ counts, onSearch, onNavigate }: { counts: AdminCounts; on
 
 function SidebarHeader() {
   return (
-    <Link href="/admin" style={{ display: "flex", alignItems: "baseline", gap: 8, textDecoration: "none" }} aria-label="Admin dashboard">
+    <Link href="/admin" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }} aria-label="Admin dashboard">
       <Wordmark />
-      <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--admin-gold-ink)" }}>Admin</span>
+      {/* A deeper gold than the bar's, so the white stays readable in both themes. */}
+      <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 0.4, lineHeight: 1, color: "#fff", background: "#A36A10", borderRadius: 999, padding: "5px 8px" }}>ADMIN</span>
     </Link>
   );
 }

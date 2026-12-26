@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, XCircle } from 'lucide-react';
 import { Panel, PanelLink } from '@/components/admin/kit';
 import { Switch } from '@/components/log/fields';
@@ -9,13 +9,19 @@ import type { AdminAlertSettings } from '@/lib/adminAlerts';
 
 // App health on the admin dashboard (lib/appHealth.ts): the latest automatic
 // run (every 10 minutes), a Check now button, and this admin's own push alert
-// switches. Collapsed to one line while every check passes; a problem, or checks
-// that have stopped running, keeps it open. The app's admin shows the same (components/admin/sections/Dashboard.tsx).
+// switches. Collapsed while every check passes, with a button to expand it; a
+// problem, or checks that have stopped running, expands it. The app's admin shows the same (components/admin/sections/Dashboard.tsx).
 
 const STATUS_ICON: Record<HealthStatus, { icon: typeof CheckCircle2; color: string }> = {
   ok: { icon: CheckCircle2, color: 'var(--status-good)' },
   warn: { icon: AlertTriangle, color: 'var(--status-warning)' },
   bad: { icon: XCircle, color: 'var(--destructive)' },
+};
+
+const pill: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999,
+  border: '0.5px solid var(--hairline)', background: 'var(--surface-alt)', color: 'var(--ink)',
+  fontSize: 13.5, fontWeight: 650, cursor: 'pointer',
 };
 
 /** Automatic runs are 10 minutes apart; past this they've stopped. */
@@ -38,7 +44,8 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alerts, setAlerts] = useState(initialAlerts);
-  const [expanded, setExpanded] = useState(false);
+  // What the button was last set to; null follows the checks.
+  const [choice, setChoice] = useState<boolean | null>(null);
 
   async function checkNow() {
     setChecking(true);
@@ -70,21 +77,13 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
   const lastRun = health?.lastRunAt ?? null;
   const stale = !lastRun || Date.now() - Date.parse(lastRun) > STALE_MS;
   const healthy = checks.length > 0 && problems === 0 && !stale && !error;
-  const open = expanded || !healthy;
+  const open = choice ?? !healthy;
+  // A new problem expands it, even if it was collapsed by hand.
+  useEffect(() => setChoice(null), [healthy]);
 
   return (
     <Panel
-      title={healthy ? (
-        <button
-          type="button"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={open}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'none', font: 'inherit', color: 'inherit', cursor: 'pointer' }}
-        >
-          App health
-          <ChevronDown style={{ width: 16, height: 16, color: 'var(--ink-mute)', transform: open ? 'rotate(180deg)' : undefined }} strokeWidth={2.4} />
-        </button>
-      ) : 'App health'}
+      title="App health"
       sub={open ? 'Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.' : undefined}
       action={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -93,18 +92,20 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
               {problems ? `${problems} to check` : 'All good'}
             </span>
           )}
-          <button
-            type="button"
-            onClick={checkNow}
-            disabled={checking}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999,
-              border: '0.5px solid var(--hairline)', background: 'var(--surface-alt)', color: 'var(--ink)',
-              fontSize: 13.5, fontWeight: 650, cursor: checking ? 'default' : 'pointer', opacity: checking ? 0.6 : 1,
-            }}
-          >
-            <RefreshCw className={checking ? 'animate-spin' : undefined} style={{ width: 14, height: 14 }} strokeWidth={2.4} />
-            {checking ? 'Checking…' : 'Check now'}
+          {open && (
+            <button
+              type="button"
+              onClick={checkNow}
+              disabled={checking}
+              style={{ ...pill, cursor: checking ? 'default' : 'pointer', opacity: checking ? 0.6 : 1 }}
+            >
+              <RefreshCw className={checking ? 'animate-spin' : undefined} style={{ width: 14, height: 14 }} strokeWidth={2.4} />
+              {checking ? 'Checking…' : 'Check now'}
+            </button>
+          )}
+          <button type="button" onClick={() => setChoice(!open)} aria-expanded={open} style={pill}>
+            {open ? 'Collapse' : 'Expand'}
+            <ChevronDown style={{ width: 14, height: 14, transform: open ? 'rotate(180deg)' : undefined }} strokeWidth={2.4} />
           </button>
         </div>
       }
