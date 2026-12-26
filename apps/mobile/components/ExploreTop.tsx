@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { Text } from '@/components/Text';
 import { SIDEBAR_HEADER_MID, useContentWidth, usePadSidebar } from '@/lib/tabBar';
+import { useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -402,29 +403,32 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
 // badge (Dan, Dec 5). iOS's own dashed and dotted underlines scale with the
 // 31pt type into a few long dashes, so the dots are drawn here. The line is
 // sized to fit the width the same way as the plain greeting (down to 80%).
+// At the accessibility text sizes it wraps instead (lib/responsive.ts).
 function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, string]; onBadge: () => void }) {
   const dark = useColorScheme() === 'dark';
+  const large = useLargeText();
+  const lines = large ? undefined : 1;
   const [naturalW, setNaturalW] = useState(0);
   const [boxW, setBoxW] = useState(0);
   const [badge, setBadge] = useState({ w: 0, h: 0 });
-  const scale = naturalW && boxW ? Math.max(0.8, Math.min(1, boxW / naturalW)) : 1;
+  const scale = naturalW && boxW && !large ? Math.max(0.8, Math.min(1, boxW / naturalW)) : 1;
   const type = {
     fontSize: 31 * scale, letterSpacing: -0.9 * scale, lineHeight: 35 * scale,
   };
   const DOT = 5 * scale;
   return (
-    <View style={styles.greetingRow} onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
+    <View style={[styles.greetingRow, large && styles.greetingRowWrap]} onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
       {/* The whole line at full size, unseen, to know how much to shrink it. */}
       <View style={styles.greetingMeasure} pointerEvents="none">
         <Text style={[styles.greeting, { marginTop: 0, alignSelf: 'flex-start' }]} onLayout={e => setNaturalW(e.nativeEvent.layout.width)}>
           {parts.join('')}
         </Text>
       </View>
-      <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[0]}</Text>
+      <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={lines}>{parts[0]}</Text>
       <Pressable onPress={onBadge} accessibilityRole="link" accessibilityHint="Shows what this badge takes" hitSlop={6}>
         <Text
           style={[styles.greeting, type, { marginTop: 0 }]}
-          numberOfLines={1}
+          numberOfLines={lines}
           onLayout={e => setBadge({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         >
           {parts[1]}
@@ -446,7 +450,7 @@ function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, st
           </Svg>
         )}
       </Pressable>
-      {parts[2] ? <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[2]}</Text> : null}
+      {parts[2] ? <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={lines}>{parts[2]}</Text> : null}
     </View>
   );
 }
@@ -572,6 +576,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
   const dateLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   // The greeting split around the badge it names, if it names one.
   const badgeAt = greeting && milestone && nearBadge ? greeting.indexOf(milestone) : -1;
+  const largeText = useLargeText();
   const greetingParts = greeting && milestone && badgeAt >= 0
     ? [greeting.slice(0, badgeAt), milestone, greeting.slice(badgeAt + milestone.length)] as const
     : null;
@@ -611,7 +616,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
             <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
           ) : (
             <View>
-              <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.greeting} numberOfLines={largeText ? undefined : 1} adjustsFontSizeToFit={!largeText} minimumFontScale={0.8}>
                 {greeting ?? ' '}
               </Text>
               {/* Over the empty line, which keeps its height for the greeting. */}
@@ -688,6 +693,7 @@ const styles = StyleSheet.create({
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },
+  greetingRowWrap: { flexWrap: 'wrap' },
   greetingMeasure: { position: 'absolute', top: 0, left: 0, width: 2000, opacity: 0 },
   // Centered on the greeting's 35pt line, below its 9pt top margin.
   greetingBone: { position: 'absolute', left: 0, top: 9 + (35 - 30) / 2 },
@@ -706,20 +712,21 @@ const styles = StyleSheet.create({
     borderRadius: 22, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
     paddingTop: 18, paddingHorizontal: 18, gap: 14,
   },
-  sixtyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  // Rows wrap rather than run off the card at the larger text sizes.
+  sixtyTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 4 },
   sixtyLabel: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: C.ink },
   toGo: { fontSize: 14, fontWeight: '700', color: ACCENT },
   // Only as wide as its text: it's the tap target for You.
-  sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'flex-start' },
+  sixtyCount: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, alignSelf: 'flex-start' },
   bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
   bigNumHidden: { color: 'transparent' },
   bigNumBone: { position: 'absolute', left: 0, top: 5 },
-  bigOf: { fontSize: 17, color: C.inkSoft },
+  bigOf: { fontSize: 17, color: C.inkSoft, flexShrink: 1 },
   dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   dotRing: { position: 'absolute' },
   dotsSkeleton: { width: '100%' },
   sixtyFoot: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 6,
     borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 13, paddingBottom: 15,
   },
   areas: { fontSize: 14, color: C.inkSoft },

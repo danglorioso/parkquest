@@ -17,7 +17,7 @@ import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
-import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W } from '@/lib/responsive';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useCardScale, useLargeText } from '@/lib/responsive';
 import { useFormatTemp } from '@/lib/temperature';
 
 // The bottom of Explore (v2.1 redesign; Dan, Dec 5), between Collections and
@@ -127,6 +127,8 @@ function SectionHead({ title, link, onLink, rail }: { title: string; link?: stri
 
 function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
+  const tripW = TRIP_W * useCardScale();
+  const large = useLargeText();
   const recent = useMemo(
     () => [...trips]
       .filter(v => v.id != null)
@@ -144,7 +146,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
     return (
       <TouchableOpacity
         key={v.id}
-        style={[styles.trip, rail && { width: RAIL_TRIP_W }]}
+        style={[styles.trip, { width: rail ? RAIL_TRIP_W : tripW }]}
         activeOpacity={0.85}
         onPress={() => router.push(`/profile/journal/${v.id}` as never)}
         accessibilityRole="button"
@@ -162,7 +164,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
           )}
         </View>
         <View style={styles.tripBody}>
-          <Text style={styles.tripName} numberOfLines={1}>{park ? shortPark(park.name) : v.park_code}</Text>
+          <Text style={styles.tripName} numberOfLines={large ? 2 : 1}>{park ? shortPark(park.name) : v.park_code}</Text>
           <Text style={styles.tripDate} numberOfLines={1}>{fmtDate(v.visited_date, v.visited_date_precision)}</Text>
         </View>
       </TouchableOpacity>
@@ -183,7 +185,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          snapToInterval={TRIP_W + GAP}
+          snapToInterval={tripW + GAP}
           decelerationRate="fast"
           contentContainerStyle={styles.rail}
         >
@@ -221,6 +223,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
     () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests) : []),
     [data, byCode, interests],
   );
+  const large = useLargeText();
   if (picks.length < 2) return null;
 
   const now = new Date();
@@ -252,10 +255,12 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
                 ) : null}
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.greatName} numberOfLines={1}>{shortPark(park.name)}</Text>
-                <Text style={styles.greatSub} numberOfLines={1}>{sub}</Text>
+                <Text style={styles.greatName} numberOfLines={large ? 3 : 1}>{shortPark(park.name)}</Text>
+                <Text style={styles.greatSub} numberOfLines={large ? 2 : 1}>{sub}</Text>
+                {/* Under the name at the larger text sizes, so the name has the row. */}
+                {large && <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>}
               </View>
-              <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>
+              {!large && <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>}
             </TouchableOpacity>
           );
         })}

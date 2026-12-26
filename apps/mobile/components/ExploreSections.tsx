@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutAnimation, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/Text';
+import { useCardScale, useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -159,13 +160,16 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
 
 // ── Collections ───────────────────────────────────────────────────────────────
 
-function CollectionTile({ collection, codes, visited, onOpen }: {
+function CollectionTile({ collection, codes, visited, onOpen, width }: {
   collection: Collection;
   /** null = Near you without your location. */
   codes: string[] | null;
   visited: Set<string>;
   onOpen: () => void;
+  /** TILE_W, wider at larger text sizes. */
+  width: number;
 }) {
+  const large = useLargeText();
   const total = codes?.length ?? 0;
   const stamped = codes ? codes.filter(c => visited.has(c)).length : 0;
   return (
@@ -174,7 +178,7 @@ function CollectionTile({ collection, codes, visited, onOpen }: {
         colors={[collection.color_start, collection.color_end]}
         start={{ x: 0.3, y: 0 }}
         end={{ x: 0.7, y: 1 }}
-        style={styles.tile}
+        style={[styles.tile, { width }]}
       >
         <View style={styles.tileTop}>
           <View style={{ opacity: 0.92 }}>
@@ -185,8 +189,8 @@ function CollectionTile({ collection, codes, visited, onOpen }: {
           )}
         </View>
         <View>
-          <Text style={styles.tileName} numberOfLines={1}>{collection.name}</Text>
-          <Text style={styles.tileSub} numberOfLines={1}>{collection.subtitle}</Text>
+          <Text style={styles.tileName} numberOfLines={large ? 2 : 1}>{collection.name}</Text>
+          <Text style={styles.tileSub} numberOfLines={large ? 2 : 1}>{collection.subtitle}</Text>
           <View style={styles.tileBar}>
             <View style={[styles.tileBarFill, { width: `${total ? (stamped / total) * 100 : 0}%` }]} />
           </View>
@@ -207,6 +211,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
   onVisitsChanged: () => void;
 }) {
   const router = useRouter();
+  const tileW = TILE_W * useCardScale();
   const { getToken, isSignedIn } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -364,13 +369,14 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            snapToInterval={TILE_W + TILE_GAP}
+            snapToInterval={tileW + TILE_GAP}
             decelerationRate="fast"
             contentContainerStyle={[styles.rail, { gap: TILE_GAP }]}
           >
             {collections.map(c => (
               <CollectionTile
                 key={c.slug}
+                width={tileW}
                 collection={c}
                 codes={c.kind === 'near_you' ? nearYou : c.park_codes}
                 visited={visited}
@@ -433,8 +439,9 @@ const styles = StyleSheet.create({
   chipSeason: { backgroundColor: C.surfaceAlt },
   chipText: { fontSize: 11, fontWeight: '700' },
 
+  // As tall as its text needs, and as tall as the row's tallest.
   tile: {
-    width: TILE_W, height: 136, borderRadius: 20, padding: 13,
+    width: TILE_W, minHeight: 136, flexGrow: 1, borderRadius: 20, padding: 13,
     justifyContent: 'space-between',
   },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },

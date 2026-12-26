@@ -1,4 +1,23 @@
+import { useWindowDimensions } from 'react-native';
 import { useContentWidth } from '@/lib/tabBar';
+
+// Larger Text (v2.1.1, Dan, Dec 26): iOS's accessibility text sizes start at
+// 1.79x in React Native (AX1). From there, text that sat beside other text
+// goes under it and two-up grids go one-up, the way iOS's own apps switch
+// at those sizes. See components/Text.tsx for how far text grows.
+export const LARGE_TEXT_SCALE = 1.6;
+
+/** True at iOS's accessibility text sizes. */
+export function useLargeText() {
+  return useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
+}
+
+/** How much wider a fixed-width card in a sideways row draws so its text
+    fits: the text size, from 1 up to 1.8. */
+export function useCardScale() {
+  const { fontScale } = useWindowDimensions();
+  return Math.min(Math.max(fontScale, 1), 1.8);
+}
 
 // iPad mini portrait (744pt) is the narrowest real iPad — comfortably above
 // any iPhone's portrait width (max ~430pt, Pro Max) since the app is

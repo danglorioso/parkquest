@@ -24,7 +24,7 @@ import { REGIONS } from '@/lib/regions';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
 import { ColumnWidthContext, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
-import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail } from '@/lib/responsive';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail, useLargeText } from '@/lib/responsive';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
@@ -331,7 +331,7 @@ function DesignationRow({
         <Ionicons name={PARK_TYPE_ICONS[typeKey] ?? 'location-outline'} size={20} color={primary} />
       </View>
       <View style={[styles.designationBody, !isFirst && styles.designationRowDivider]}>
-        <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
+        <Text style={styles.designationRowLabel} numberOfLines={3}>{label}</Text>
         <Text style={styles.designationRowCount}>{count}</Text>
         <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
       </View>
@@ -651,6 +651,9 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const [topicsMap,     setTopicsMap]     = useState<Record<string, string[]>>({});
   const [filtersLoading, setFiltersLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  // Two-up cards split park names mid-word at the larger text sizes, so the
+  // grid shows one card a row there.
+  const largeText = useLargeText();
   const [designationOpen, setDesignationOpen] = useState(true);
   const [showViewMenu, setShowViewMenu] = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
@@ -929,7 +932,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   const rows = useMemo((): ParkRow[] => {
     if (loading) return Array.from({ length: 12 }, (_, i) => ({ id: `sk-${i}`, type: 'skeleton' as const }));
-    if (viewMode === 'list') {
+    if (viewMode === 'list' || largeText) {
       return filtered.map(p => ({ id: p.park_code, type: 'single' as const, park: p }));
     }
     const out: ParkRow[] = [];
@@ -937,7 +940,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       out.push({ id: filtered[i].park_code, type: 'pair', left: filtered[i], right: filtered[i + 1] ?? null });
     }
     return out;
-  }, [filtered, loading, viewMode]);
+  }, [filtered, loading, viewMode, largeText]);
 
   const ListHeader = (
     <View>
