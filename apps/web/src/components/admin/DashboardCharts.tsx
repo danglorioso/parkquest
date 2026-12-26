@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { bucketLabel, dayLabel, fmt } from "@/components/admin/kit";
 
-// The admin dashboard's interactive charts (v2.1 redesign, session 41). Each
-// shows a one-line readout above it that follows the pointer, instead of a
-// floating tooltip that can be clipped. Day keys come from the server
+// The admin dashboard's interactive charts (v2.1 redesign, session 41). The
+// bars show a tooltip above the one under the pointer; the others show a
+// one-line readout above the chart. Day keys come from the server
 // zero-filled; they're only parsed here, never built.
 
 const readout: React.CSSProperties = { fontSize: 13, color: "var(--ink-mute)", minHeight: 18, marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -23,7 +23,7 @@ export function Columns({
   color?: string;
   /** Draw a trailing average over this many buckets. */
   average?: number;
-  /** The readout when nothing is hovered. */
+  /** The line above the chart. */
   idle?: React.ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -39,20 +39,12 @@ export function Columns({
   }, [points, average]);
 
   const h = hover != null ? points[hover] : null;
+  const at = hover != null ? ((hover + 0.5) / n) * 100 : 0;
   const gap = n > 60 ? 1 : 2;
 
   return (
     <div>
-      <div style={readout}>
-        {h ? (
-          <>
-            <span style={{ color: "var(--ink)", fontWeight: 650 }}>{bucketLabel(h.bucket, unit)}</span>
-            {" · "}
-            {h.value == null ? (unit === "hour" ? "still to come" : "not reported yet") : `${fmt(h.value)} ${noun}`}
-            {avg && avg[hover!] != null && <> · {avg[hover!]!.toFixed(1)} average</>}
-          </>
-        ) : idle}
-      </div>
+      <div style={readout}>{idle}</div>
       <div style={{ position: "relative", height }} onMouseLeave={() => setHover(null)}>
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", gap, borderBottom: "0.5px solid var(--hairline)" }}>
           {points.map((p, i) => (
@@ -81,6 +73,23 @@ export function Columns({
               fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
             />
           </svg>
+        )}
+        {h && (
+          // Shifted by its place along the chart, so the first and last bars' tooltips stay inside it.
+          <div
+            role="tooltip"
+            style={{
+              position: "absolute", left: `${at}%`, bottom: `calc(${((h.value ?? 0) / max) * 100}% + 7px)`, transform: `translateX(-${at}%)`,
+              zIndex: 2, pointerEvents: "none", whiteSpace: "nowrap", padding: "6px 10px", borderRadius: 9,
+              background: "var(--ink)", color: "var(--bg)", fontSize: 13, fontWeight: 650, lineHeight: 1.35, boxShadow: "var(--shadow-card)",
+            }}
+          >
+            {bucketLabel(h.bucket, unit)} • {h.value == null
+              ? (unit === "hour" ? "still to come" : "not reported yet")
+              : `${fmt(h.value)} ${h.value === 1 ? noun.replace(/s$/, "") : noun}`}
+            {/* Only once there are enough bars behind it to fill the average. */}
+            {average && hover! >= average - 1 && avg?.[hover!] != null && <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.75 }}>{average}-{unit} average: {avg[hover!]!.toFixed(1)}</div>}
+          </div>
         )}
       </div>
       {n > 0 && (
