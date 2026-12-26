@@ -645,6 +645,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
               params: { parkCode: p.park_code, parkName: p.name, parkStates: p.states },
             } as never);
           }}
+          onOpenVisit={id => {
+            setStampPark(null);
+            router.push(`/parks/journal/${id}` as never);
+          }}
         />
       )}
 
