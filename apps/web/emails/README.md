@@ -37,4 +37,4 @@ From `apps/web`, with `RESEND_API_KEY` in `.env.local`:
 node scripts/send-test-emails.mjs --to you@example.com
 ```
 
-Add `--dry-run` to list the emails without sending them. Remove the key afterward. With it there, a local server can send real emails, such as admin alerts.
+Add `--only welcome` (or `code`, `reset` or `changed`) to send just one. Add `--dry-run` to list the emails without sending them. The icon and the welcome email's stamps are attached, so they show before they're on the live site. Remove the key afterward. With it there, a local server can send real emails, such as admin alerts.
