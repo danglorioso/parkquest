@@ -46,13 +46,22 @@ import { useDistanceUnit } from '@/lib/distance';
 import { fmtMilesAway } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-const SW = Dimensions.get('window').width;
+let SW = Dimensions.get('window').width;
 // The body column's widest (iPad).
 const READING_W = 760;
-const SH = Dimensions.get('window').height;
+let SH = Dimensions.get('window').height;
 // The sheet's resting "peek" position — its top edge sits halfway down the
 // screen. Full is 0 (true top); dismissed is SH (fully below the screen).
-const SHEET_PEEK = SH * 0.5;
+let SHEET_PEEK = SH * 0.5;
+// iPad windows change size (rotation, Split View, Stage Manager), and a
+// sheet sized for the old one hung its pinned Log a visit bar off screen.
+// Kept current here; the screen re-renders on the same change through
+// useWindowDimensions, and the gesture handlers read these when they run.
+Dimensions.addEventListener('change', ({ window }) => {
+  SW = window.width;
+  SH = window.height;
+  SHEET_PEEK = SH * 0.5;
+});
 // photoStripItem's height (72) + photoStrip's paddingVertical (12) * 2 —
 // given explicitly to BOTH the skeleton and the real strip's ScrollView
 // (see the photo strip below) so they share one exact, numeric height
