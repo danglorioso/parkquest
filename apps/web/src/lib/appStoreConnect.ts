@@ -255,23 +255,33 @@ async function downloadInstanceRows(instanceId: string, token: string): Promise<
   return rows;
 }
 
-// Collects rows from every DAILY instance processed on the given dates. Rows
+// Collects rows from the DAILY instances processed on the given dates. Rows
 // are later bucketed by their own "Date" column — processingDate only
-// selects which instances are worth (re)downloading.
+// selects which instances are worth (re)downloading. Apple repeats a day's
+// full figures in the instances of the next two or three days, so each Date
+// is taken only from the newest instance that has it. Adding the copies
+// together would count that day two or three times.
 async function collectDailyRows(
   reportId: string,
   processingDates: string[],
   token: string,
 ): Promise<Record<string, string>[]> {
   const rows: Record<string, string>[] = [];
-  for (const date of processingDates) {
+  const seenDates = new Set<string>();
+  const newestFirst = [...processingDates].sort().reverse();
+  for (const date of newestFirst) {
+    const fresh: Record<string, string>[] = [];
     const instances = await ascGet(
       `/analyticsReports/${reportId}/instances?filter[granularity]=DAILY&filter[processingDate]=${date}`,
       token,
     );
     for (const inst of instances.data) {
-      rows.push(...(await downloadInstanceRows(inst.id, token)));
+      for (const row of await downloadInstanceRows(inst.id, token)) {
+        if (!seenDates.has(row["Date"])) fresh.push(row);
+      }
     }
+    for (const row of fresh) seenDates.add(row["Date"]);
+    rows.push(...fresh);
   }
   return rows;
 }
@@ -303,13 +313,16 @@ export async function fetchAnalyticsDailyMetrics(
       if (!date) continue;
       const m = engagement.get(date) ?? { impressions: 0, impressionsUnique: 0, productPageViews: 0 };
       const event = (row["Event"] ?? "").toLowerCase();
+      const pageType = (row["Page Type"] ?? "").toLowerCase();
       // Unique Counts are unique per row slice (territory/device/source), so
       // summing them overcounts true uniques slightly — same approximation
       // App Store Connect itself makes when a dashboard slices by dimension.
       if (event === "impression") {
         m.impressions += toCount(row["Counts"]);
         m.impressionsUnique += toCount(row["Unique Counts"]);
-      } else if (event === "product page view") {
+      } else if (event === "page view" && (pageType === "product page" || pageType === "store sheet")) {
+        // Store sheets are our product page opened inside another app, which
+        // App Store Connect counts as product page views too.
         m.productPageViews += toCount(row["Counts"]);
       }
       engagement.set(date, m);
