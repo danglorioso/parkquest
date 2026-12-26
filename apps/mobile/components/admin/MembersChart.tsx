@@ -4,11 +4,11 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import type { GrowthPoint } from '@/lib/adminPages';
 import { ChartTip, GOOD, bucketLabel, dayLabel, fmt, st, useScrub } from '@/components/admin/AdminKit';
 
-// Total members per day or week, like the web dashboard's MembersChart
-// (apps/web/src/components/admin/DashboardCharts.tsx). The solid part of a bar
-// is who was active and the striped part is who joined, both measured from the
-// bottom. The line is the sign-up average on its own scale: against total
-// members it would lie flat.
+// Active members per day or week, like the web dashboard's MembersChart
+// (apps/web/src/components/admin/DashboardCharts.tsx). The striped part of a
+// bar is who joined, and the line is the active average, on the same scale as
+// the bars. Green is active and orange is new. The member total only ever
+// creeps up, so it's in the tooltip.
 
 const HEIGHT = 190;
 
@@ -42,69 +42,89 @@ function Key({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** The left axis for a count: whole-number steps, at most four, and a top the bars scale to. */
+function countAxis(max: number) {
+  let step = 1;
+  for (let i = 0; max / step > 4; i++) step = [1, 2, 5][i % 3] * 10 ** Math.floor(i / 3);
+  const top = Math.max(1, Math.ceil(max / step)) * step;
+  return { top, ticks: Array.from({ length: top / step + 1 }, (_, i) => i * step) };
+}
+
 export function MembersChart({ points, unit }: { points: GrowthPoint[]; unit: 'day' | 'week' }) {
   const T = useColors();
   const n = points.length;
   const { width, scrub, handlers, onLayout } = useScrub(n);
-  const max = Math.max(1, ...points.map(p => p.members));
-  const avgMax = Math.max(0, ...points.map(p => p.signupsAvg));
+  const { top: max, ticks } = countAxis(Math.max(1, ...points.map(p => p.active)));
+  const gutter = String(max).length * 8 + 8;
+  const average = unit === 'week' ? '4-week average' : '7-day average';
 
   const slot = n > 0 ? width / n : 0;
   const gap = n > 60 ? 1 : 2;
   const barW = Math.max(1, slot - gap);
-  // A few people out of everyone is under a point, so anything above zero gets a sliver.
-  const h = (v: number) => (v > 0 ? Math.max(4, (v / max) * HEIGHT) : 0);
+  const h = (v: number) => (v > 0 ? Math.max(3, (v / max) * HEIGHT) : 0);
   const cx = (i: number) => (i + 0.5) * slot;
-  const lineH = (p: GrowthPoint) => (avgMax > 0 ? (p.signupsAvg / avgMax) * 0.85 * HEIGHT : 0);
+  const avgY = (avg: number) => HEIGHT - Math.max(1, (avg / max) * HEIGHT);
+  // The last point has no average yet, so this only ever ends early.
+  const line = points.flatMap((p, i) => (p.activeAvg == null ? [] : [`${cx(i).toFixed(2)} ${avgY(p.activeAvg).toFixed(2)}`]));
   const green = colorStr(GOOD);
   const on = scrub != null ? points[scrub] : null;
   const last = points[n - 1];
 
+  // On the panel's color, so they look the same in the legend and the tooltip.
+  const activeMark = <View style={{ borderRadius: 3, overflow: 'hidden', backgroundColor: C.surface }}><View style={{ width: 12, height: 12, backgroundColor: GOOD, opacity: 0.4 }} /></View>;
+  const newMark = <View style={{ borderRadius: 3, overflow: 'hidden' }}><Svg width={12} height={12}><NewBox x={0} y={0} w={12} h={12} color={T.accent} /></Svg></View>;
+
   return (
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginBottom: 12 }}>
-        <Key label="All members"><View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: GOOD, opacity: 0.28 }} /></Key>
-        <Key label={`Active that ${unit}`}><View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: GOOD }} /></Key>
-        <Key label="New"><View style={{ borderRadius: 3, overflow: 'hidden' }}><Svg width={12} height={12}><NewBox x={0} y={0} w={12} h={12} color={T.accent} /></Svg></View></Key>
-        <Key label="Sign-up trend, own scale"><View style={{ width: 14, height: 2, borderRadius: 1, backgroundColor: T.accent }} /></Key>
+        <Key label={`Active that ${unit}`}>{activeMark}</Key>
+        <Key label="New">{newMark}</Key>
+        <Key label={average}><View style={{ width: 14, height: 2, borderRadius: 1, backgroundColor: C.ink }} /></Key>
       </View>
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel={last ? `${fmt(last.members)} members, up from ${fmt(points[0].members)} on ${dayLabel(points[0].bucket)}` : 'No members yet'}
+        accessibilityLabel={last ? `Active members since ${dayLabel(points[0].bucket)}, at most ${fmt(max)} in a ${unit}. ${fmt(last.active)} so far ${unit === 'day' ? 'today' : 'this week'}` : 'No members yet'}
         onLayout={onLayout}
-        style={{ height: HEIGHT, zIndex: 1 }}
+        style={{ height: HEIGHT, marginLeft: gutter, marginTop: 6, zIndex: 1 }}
         {...handlers}
       >
+        {ticks.map(t => (
+          <Text key={t} maxFontSizeMultiplier={1.2} numberOfLines={1} style={[st.axisText, { position: 'absolute', left: -gutter, width: gutter - 7, textAlign: 'right', top: HEIGHT * (1 - t / max) - 8, lineHeight: 16 }]}>{fmt(t)}</Text>
+        ))}
         {width > 0 && (
           <Svg width={width} height={HEIGHT} pointerEvents="none">
+            {ticks.map(t => <Rect key={`tick-${t}`} x={0} y={Math.min(HEIGHT - 0.5, HEIGHT * (1 - t / max))} width={width} height={0.5} fill={colorStr(C.hairline)} />)}
             {points.map((p, i) => {
               const x = i * slot + gap / 2;
-              const bar = (key: string, v: number, fill: string) => v > 0 && <Rect key={key} x={x} y={HEIGHT - h(v)} width={barW} height={h(v)} fill={fill} />;
               return [
-                p.members > 0 && (
-                  <Rect key={`${p.bucket}-all`} x={x} y={HEIGHT - h(p.members)} width={barW} height={h(p.members)} rx={Math.min(3, barW / 2)}
-                    fill={green} fillOpacity={scrub === i ? 0.45 : 0.28} />
+                p.active > 0 && (
+                  <Rect key={`${p.bucket}-active`} x={x} y={HEIGHT - h(p.active)} width={barW} height={h(p.active)} rx={Math.min(3, barW / 2)}
+                    fill={green} fillOpacity={scrub === i ? 0.6 : 0.4} />
                 ),
-                bar(`${p.bucket}-active`, p.active, green),
                 p.signups > 0 && <NewBox key={`${p.bucket}-new`} x={x} y={HEIGHT - h(p.signups)} w={barW} h={h(p.signups)} color={T.accent} />,
               ];
             })}
-            <Path d={points.map((p, i) => `${i ? 'L' : 'M'}${cx(i).toFixed(2)} ${(HEIGHT - Math.max(1, lineH(p))).toFixed(2)}`).join('')}
-              fill="none" stroke={T.accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {on && scrub != null && <Circle cx={cx(scrub)} cy={HEIGHT - Math.max(1, lineH(on))} r={5} fill={T.accent} stroke={colorStr(C.surface)} strokeWidth={2} />}
+            <Path d={line.length ? `M${line.join('L')}` : ''}
+              fill="none" stroke={colorStr(C.ink)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            {on?.activeAvg != null && scrub != null && <Circle cx={cx(scrub)} cy={avgY(on.activeAvg)} r={5} fill={colorStr(C.ink)} stroke={colorStr(C.surface)} strokeWidth={2} />}
           </Svg>
         )}
         {on && scrub != null && (
           <ChartTip
-            x={cx(scrub)} width={width} bottom={Math.max(h(on.members), lineH(on)) + 8}
-            title={`${bucketLabel(on.bucket, unit)} · ${fmt(on.members)} member${on.members === 1 ? '' : 's'}`}
-            lines={[`${fmt(on.active)} active, ${fmt(on.signups)} new`, `${unit === 'week' ? '4-week' : '7-day'} average: ${on.signupsAvg.toFixed(1)} new a ${unit}`]}
+            x={cx(scrub)} width={width} bottom={h(Math.max(on.active, on.activeAvg ?? 0)) + 8}
+            title={bucketLabel(on.bucket, unit)}
+            rows={[
+              { mark: activeMark, label: 'Active', value: fmt(on.active) },
+              { mark: newMark, label: 'New', value: fmt(on.signups) },
+              ...(on.activeAvg != null ? [{ mark: <View style={{ width: 14, height: 2, borderRadius: 1, backgroundColor: C.bg }} />, label: average, value: on.activeAvg.toFixed(1) }] : []),
+              { label: 'All members', value: fmt(on.members) },
+            ]}
           />
         )}
       </View>
       {last && (
-        <View style={st.axis}>
+        <View style={[st.axis, { marginLeft: gutter }]}>
           <Text style={st.axisText}>{bucketLabel(points[0].bucket, unit)}</Text>
           {n > 2 && <Text style={st.axisText}>{bucketLabel(points[Math.floor((n - 1) / 2)].bucket, unit)}</Text>}
           <Text style={st.axisText}>{unit === 'day' ? 'Today' : bucketLabel(last.bucket, unit)}</Text>

@@ -122,10 +122,11 @@ export interface GrowthPoint {
   bucket: string;
   /** Accounts that exist now and were made by the end of the bucket. */
   members: number;
+  /** People who did something or joined, so the new members are always part of it. */
   active: number;
   signups: number;
-  /** Sign-ups a day over the 7 days ending here, or a week over 4 weeks. */
-  signupsAvg: number;
+  /** Active members a day over the 7 days ending here, or a week over 4 weeks. Null for the last bucket, which isn't over yet. */
+  activeAvg: number | null;
 }
 
 /** Today so far (Eastern, from midnight), whatever the range. */

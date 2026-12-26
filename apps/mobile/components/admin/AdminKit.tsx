@@ -566,7 +566,11 @@ export function useScrub(n: number) {
 }
 
 /** A tooltip centered on `x`, `bottom` above the chart's floor, kept on the chart's card. */
-export function ChartTip({ x, bottom, width, title, lines = [] }: { x: number; bottom: number; width: number; title: string; lines?: string[] }) {
+export function ChartTip({ x, bottom, width, title, rows = [] }: {
+  x: number; bottom: number; width: number; title: string;
+  /** The legend's own mark, what it is, and the number. */
+  rows?: { mark?: React.ReactNode; label: string; value: string }[];
+}) {
   const [w, setW] = useState(0);
   const left = Math.max(-10, Math.min(x - w / 2, width - w + 10));
   return (
@@ -577,7 +581,13 @@ export function ChartTip({ x, bottom, width, title, lines = [] }: { x: number; b
         style={{ opacity: w > 0 ? 1 : 0, transform: [{ translateX: left }], backgroundColor: C.ink, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}
       >
         <Text style={{ fontSize: 13, fontWeight: '700', color: C.bg }} numberOfLines={1}>{title}</Text>
-        {lines.map(l => <Text key={l} style={{ fontSize: 12, fontWeight: '500', color: C.bg, opacity: 0.8, marginTop: 1 }} numberOfLines={1}>{l}</Text>)}
+        {rows.map(r => (
+          <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 3 }}>
+            <View style={{ width: 14, alignItems: 'center' }}>{r.mark}</View>
+            <Text style={{ flexGrow: 1, fontSize: 12, fontWeight: '500', color: C.bg, opacity: 0.85 }} numberOfLines={1}>{r.label}</Text>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.bg, paddingLeft: 10, fontVariant: ['tabular-nums'] }} numberOfLines={1}>{r.value}</Text>
+          </View>
+        ))}
       </View>
     </View>
   );
