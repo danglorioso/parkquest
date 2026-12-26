@@ -62,9 +62,18 @@ export function validateCollection(body: unknown): CollectionInput | string {
   if (kind === 'near_you' && park_codes.length > 0) return 'A near_you collection can\'t have saved parks';
   if (kind === 'parks' && b.enabled && park_codes.length === 0) return 'Add at least one park before showing this collection';
 
+  // An ISO time, or null to show it now. Left out = unchanged.
+  let release_at: string | null | undefined;
+  if ('release_at' in b) {
+    if (b.release_at === null || b.release_at === '') release_at = null;
+    else if (typeof b.release_at === 'string' && !Number.isNaN(Date.parse(b.release_at))) release_at = b.release_at;
+    else return 'Release time must be a date and time';
+  }
+
   return {
     name, subtitle, description, icon, color_start, color_end, banner_image,
     kind, park_codes, enabled: b.enabled, sort_order: sort_order as number,
+    ...(release_at !== undefined ? { release_at } : {}),
   };
 }
 
