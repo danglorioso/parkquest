@@ -77,8 +77,19 @@ export async function POST(request: Request) {
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureUserProfile(userId);
 
-    const { caption, photos, park_code, visit_id, quoted_post_id, badge_id, visibility } = await request.json();
+    const { caption, photos, park_code, visit_id, quoted_post_id, badge_id, visibility, client_id } = await request.json();
     const postVisibility = VISIBILITIES.includes(visibility) ? visibility : 'public';
+    // The app's outbox (2.1.1) sends one per queued visit and may send it more
+    // than once: a retry after a dropped response gets the post it already made.
+    const clientId = typeof client_id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(client_id) ? client_id : null;
+    if (clientId) {
+      const [already] = await db
+        .select()
+        .from(posts)
+        .where(and(eq(posts.clerk_user_id, userId), eq(posts.client_id, clientId)))
+        .limit(1);
+      if (already) return NextResponse.json({ ...already, share_id: undefined, client_id: undefined }, { status: 200 });
+    }
 
     const isBadgePost = !!badge_id;
     const isQuotePost = !!quoted_post_id;
@@ -127,6 +138,7 @@ export async function POST(request: Request) {
         quoted_post_id: quoted_post_id ?? null,
         badge_id: badge_id ?? null,
         visibility: postVisibility,
+        client_id: clientId,
       })
       .returning();
 
@@ -158,7 +170,7 @@ export async function POST(request: Request) {
     }
 
     // Apps share link_id, never the random ID itself.
-    return NextResponse.json({ ...post, share_id: undefined }, { status: 201 });
+    return NextResponse.json({ ...post, share_id: undefined, client_id: undefined }, { status: 201 });
   } catch (error) {
     console.error('Error creating post:', error);
     return NextResponse.json({ error: 'Failed to create post' }, { status: 500 });
