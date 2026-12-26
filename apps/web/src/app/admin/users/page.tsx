@@ -9,6 +9,9 @@ import {
   ago, dayLabel, fmt, rangeSince } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
+import { getAdminAlertSettings } from '@/lib/adminAlerts';
+import { getAppSetting } from '@/lib/appSettings';
+import { SignupAlertsPanel } from '@/components/admin/SignupAlertsPanel';
 
 // v2.1 redesign admin Users (session 42): a sign-in split, status chips, and
 // a table where clicking a row opens the person (/admin/users/[username]).
@@ -46,7 +49,8 @@ const COLS = 'grid-cols-[1fr_auto] md:grid-cols-[minmax(0,1.6fr)_70px_96px_minma
 export default async function AdminUsersPage({ searchParams }: {
   searchParams: Promise<{ range?: string; status?: string; sort?: string; q?: string; page?: string }>;
 }) {
-  if (!(await requireAdmin())) redirect('/');
+  const admin = await requireAdmin();
+  if (!admin) redirect('/');
   const sp = await searchParams;
   const range = parseAdminRange(sp.range);
   const status: Filter = (FILTERS as readonly string[]).includes(sp.status ?? '') ? (sp.status as Filter) : 'all';
@@ -54,7 +58,11 @@ export default async function AdminUsersPage({ searchParams }: {
   const q = (sp.q ?? '').trim().toLowerCase().replace(/^@/, '');
   const page = Math.max(1, Number(sp.page) || 1);
 
-  const d = await getAdminUsers(range);
+  const [d, pushAlerts, emailSignups] = await Promise.all([
+    getAdminUsers(range),
+    getAdminAlertSettings(admin.id).catch(() => ({ push_signups: false, push_health: false })),
+    getAppSetting('email_signups'),
+  ]);
   const b = d.bounds;
   const all = d.users;
   const count = (f: Filter) => all.filter(u => matches(u, f)).length;
@@ -125,6 +133,8 @@ export default async function AdminUsersPage({ searchParams }: {
             ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
           ]} />
         </Panel>
+
+        <SignupAlertsPanel initial={{ email_signups: emailSignups, push_signups: pushAlerts.push_signups }} />
 
         <Panel title="Where people signed up" sub="Recorded from Dec 19, 2026, on each new account’s first visit. iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.">
           <SplitBar parts={[
