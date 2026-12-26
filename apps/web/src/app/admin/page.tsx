@@ -12,6 +12,7 @@ import {
   AdminPageHeader, RangeControl, Panel, PanelLink, StatTile, Comparison, Sparkline, dayLabel, fmt,
 } from '@/components/admin/kit';
 import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
+import { ActiveNow } from '@/components/admin/ActiveNow';
 import { UsageGauges } from './UsageGauges';
 import { AppHealthPanel } from '@/components/admin/AppHealthPanel';
 import { getStoredHealth } from '@/lib/appHealth';
@@ -48,10 +49,14 @@ function ago(iso: string) {
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
 /** "+4 today" under a tile, green when there's something new. */
-function TodayCount({ n, plus = true, tone = 'var(--status-good)' }: { n: number; plus?: boolean; tone?: string }) {
+function TodayCount({ n, tone = 'var(--status-good)' }: { n: number; tone?: string }) {
   return n > 0
-    ? <div style={{ fontSize: 12.5, fontWeight: 650, color: tone, lineHeight: 1.35 }}>{plus && '+'}{fmt(n)} today</div>
+    ? <div style={{ fontSize: 12.5, fontWeight: 650, color: tone, lineHeight: 1.35 }}>+{fmt(n)} today</div>
     : <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-mute)' }}>None today</div>;
+}
+
+function ActiveLine({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--ink-soft)', lineHeight: 1.35 }}>{children}</div>;
 }
 
 /** The top row. Today counts what's new since midnight Eastern; longer ranges compare with the period before. */
@@ -66,14 +71,15 @@ function TopRow({ d }: { d: AdminDashboard }) {
   const open = d.reports.open;
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      {/* Live, then the range's own total. Today has the last 7 days under it. */}
+      <StatTile label="Active members" value={<ActiveNow initial={d.activeNow.m15} />} href="/admin/activity"
+        compare={isToday
+          ? <><ActiveLine>{fmt(d.activeNow.today)} today</ActiveLine><div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(d.activeNow.d7)} in 7 days</div></>
+          : <><ActiveLine>{fmt(d.periods.active.cur)} {d.priorLabel ? `in ${d.rangeLabel}` : since}</ActiveLine><Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} /></>} />
       <StatTile label="Members" value={fmt(d.members.total)} href="/admin/users"
         compare={isToday
           ? <TodayCount n={d.members.added.cur} />
           : <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${since}`} />} />
-      <StatTile label={isToday ? 'Active members, 7 days' : 'Active members'} value={fmt(isToday ? d.activeNow.d7 : d.periods.active.cur)} href="/admin/activity"
-        compare={isToday
-          ? <TodayCount n={d.activeNow.today} plus={false} />
-          : <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />} />
       <StatTile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)}
         compare={isToday
           ? <>{lastDay}{last && <Comparison cur={last.downloads.cur} prev={last.downloads.prev} priorLabel="the day before" />}</>
