@@ -1823,7 +1823,10 @@ export function ParkProfileScreen({
         // Escape (two-finger Z) closes the sheet.
         onAccessibilityEscape={inSheet ? dismissSheet : undefined}
         style={inSheet ? {
-          position: 'absolute', left: 0, right: 0, top: 0, height: SH,
+          // iPad's side panel fills its card (map.tsx insets it top and
+          // bottom): sized to the whole screen, its bottom and the pinned
+          // Log a visit bar hung off the screen, out of reach.
+          position: 'absolute', left: 0, right: 0, top: 0, ...(sidePanel ? { bottom: 0 } : { height: SH }),
           // translateY stays on sheetY (native-driver, not sheetYJS) — this
           // is the sheet's primary, most performance-sensitive motion. Kept
           // on its OWN node with nothing but transform in its style object —
