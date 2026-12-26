@@ -264,7 +264,7 @@ export function welcomeEmail({ firstName, nationalParks, parkAreas, badges }: We
     'Thanks so much for joining. We’re really glad you’re here, and your passport is ready for its first stamp.';
   const closing = 'We can’t wait to see where your passport takes you. Happy trails!';
   const replyLead = 'Questions or ideas?';
-  const reply = 'Just reply to this email. It comes straight to us, and we’d love to hear from you.';
+  const reply = 'Just reply to this email. We’d love to hear from you.';
 
   const stat = (value: number, label: string) =>
     `<td width="32%" align="center" valign="top" class="box" style="padding:12px 4px;border-radius:12px;background-color:${c.box}"><span class="ink" style="color:${c.ink};${FONT};font-size:22px;line-height:28px;font-weight:800">${value}</span><br><span class="mute" style="color:${c.mute};${FONT};font-size:12px;line-height:16px">${label}</span></td>`;
