@@ -1,6 +1,6 @@
 import { useCallback, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Image, StyleSheet, TouchableOpacity, View, type TextStyle } from 'react-native';
-import { Text, type TextRef } from '@/components/Text';
+import { Text } from '@/components/Text';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -124,21 +124,6 @@ export function passportStatHitRects(rect: PassportStatsRect, count = 3) {
   });
 }
 
-/** Where the face's stats, ticks and MRZ sit, in the card block's space
-    (as PassportStatsRect). The open passport (PassportOpenStats) moves its
-    own, larger copies out from these spots. */
-export interface PassportFaceParts {
-  /** The holder row: avatar, name and share. */
-  holder: PassportStatsRect;
-  /** Each stat's label, in stats order. */
-  labels: PassportStatsRect[];
-  /** Each stat's number (with its "/ 64"), in stats order. */
-  values: PassportStatsRect[];
-  ticks: PassportStatsRect;
-  /** The dashed rule over the MRZ, and both lines. */
-  mrz: PassportStatsRect;
-}
-
 export interface PassportFaceProps {
   avatarUrl: string | null;
   name: string | null;
@@ -165,11 +150,6 @@ export interface PassportFaceProps {
   /** Leave the band's space empty: the open passport draws it the screen's
       width instead (PassportBand). */
   bandless?: boolean;
-  /** Reports PassportFaceParts whenever the face is laid out. */
-  onPartsLayout?: (parts: PassportFaceParts) => void;
-  /** Fades the stats, ticks and MRZ (they also stop taking touches): the
-      open passport shows its own copies of them instead. */
-  partsOpacity?: Animated.AnimatedInterpolation<number>;
 }
 
 /** Up to two initials, "Cliff Hanger" → "CH". */
@@ -337,15 +317,10 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, onPartsLayout, partsOpacity,
+  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
-  const holderRef = useRef<View>(null);
-  const ticksRef = useRef<View>(null);
-  const mrzRef = useRef<View>(null);
-  const labelRefs = useRef<(TextRef | null)[]>([]);
-  const valueRefs = useRef<(View | null)[]>([]);
 
   const avatarViewer = useAvatarExpandViewer({ uri: avatarUrl });
   // Keyed by the avatar's uri, so this hides for the profile tab's floating
@@ -363,40 +338,10 @@ export function PassportFace({
       report({ x: origin.x + x, y: origin.y + y, width, height });
     });
   };
-  // Every part, then one report once they're all in.
-  const measureParts = () => {
-    const root = rootViewRef.current;
-    const origin = rootOffset.current;
-    if (!onPartsLayout || !root || !origin) return;
-    const labels = labelRefs.current.slice(0, stats.length);
-    const values = valueRefs.current.slice(0, stats.length);
-    const singles = [holderRef.current, ticksRef.current, mrzRef.current];
-    const all: (View | TextRef | null)[] = [...singles, ...labels, ...values];
-    if (all.length !== 3 + stats.length * 2 || all.some(v => !v)) return;
-    const rects: PassportStatsRect[] = [];
-    let pending = all.length;
-    all.forEach((node, i) => {
-      node!.measureLayout(root as never, (x, y, width, height) => {
-        rects[i] = { x: origin.x + x, y: origin.y + y, width, height };
-        if (--pending === 0) {
-          const n = stats.length;
-          onPartsLayout({
-            holder: rects[0], ticks: rects[1], mrz: rects[2],
-            labels: rects.slice(3, 3 + n), values: rects.slice(3 + n, 3 + n * 2),
-          });
-        }
-      }, () => {});
-    });
-  };
   const reportAll = () => {
     measureIn(statsRef, onStatsLayout);
     measureIn(avatarViewer.ref as React.RefObject<View | null>, onAvatarLayout);
-    measureParts();
   };
-  // The open passport has its own copies of these, so these stop taking touches.
-  const partsStyle = partsOpacity ? { opacity: partsOpacity } : undefined;
-  const partsTouch = partsOpacity ? 'none' as const : 'auto' as const;
-
   return (
     <View
       ref={rootViewRef}
@@ -428,7 +373,7 @@ export function PassportFace({
       ) : null}
 
       <View style={st.body}>
-        <View ref={holderRef} collapsable={false} style={st.holder}>
+        <View style={st.holder}>
           <TouchableOpacity
             activeOpacity={avatarViewer.canExpand ? 0.85 : 1}
             disabled={!avatarViewer.canExpand}
@@ -488,19 +433,11 @@ export function PassportFace({
 
         </View>
 
-        {/* With partsOpacity the open passport has its own copies of the
-            stats, so VoiceOver reads those, not these. */}
-        <Animated.View
-          style={partsStyle}
-          pointerEvents={partsTouch}
-          accessibilityElementsHidden={!!partsOpacity}
-          importantForAccessibility={partsOpacity ? 'no-hide-descendants' : 'auto'}
-        >
         <View
           ref={statsRef}
           collapsable={false}
           style={st.stats}
-          onLayout={onStatsLayout || onPartsLayout ? reportAll : undefined}
+          onLayout={onStatsLayout ? reportAll : undefined}
         >
           {stats.map((s, i) => {
             const flex = statFlex(stats.length)[i];
@@ -509,7 +446,6 @@ export function PassportFace({
                 {/* Four stats: a little smaller and less tracked so National
                     Parks fits, and shrinks a touch more on narrow phones. */}
                 <Text
-                  ref={r => { labelRefs.current[i] = r; }}
                   style={[st.statLabel, stats.length >= 4 && st.statLabel4]}
                   numberOfLines={1}
                   adjustsFontSizeToFit={stats.length >= 4}
@@ -517,7 +453,7 @@ export function PassportFace({
                 >
                   {s.label}
                 </Text>
-                <View ref={r => { valueRefs.current[i] = r; }} collapsable={false} style={st.statValueRow}>
+                <View style={st.statValueRow}>
                   <FoilText style={st.statValue}>{s.value}</FoilText>
                   {s.of ? (
                     <>
@@ -537,18 +473,17 @@ export function PassportFace({
             );
           })}
         </View>
-        </Animated.View>
 
-        <Animated.View ref={ticksRef} collapsable={false} style={partsStyle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <PassportTicks filled={ticksFilled} />
-        </Animated.View>
+        </View>
       </View>
 
       {extra ? <View style={[st.extra, fill && { flex: 1 }]}>{extra}</View> : null}
 
-      <Animated.View ref={mrzRef} collapsable={false} style={partsStyle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <PassportMrz line1={mrzLine1} line2={mrzLine2} />
-      </Animated.View>
+      </View>
     </View>
   );
 }

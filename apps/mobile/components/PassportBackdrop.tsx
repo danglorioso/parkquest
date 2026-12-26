@@ -15,13 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { HolographicShine } from '@/components/HolographicShine';
-import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportBand, PassportEmblem, PassportFace, passportSeal, type PassportFaceParts, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
-import { PassportOpenStats, passportHandoff, type PassportOpenFact, type PassportOpenStamp } from '@/components/PassportOpenStats';
+import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportBand, PassportEmblem, PassportFace, passportSeal, type PassportFaceStat, type PassportStatsRect } from '@/components/PassportFace';
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
-import { YourStats, shortPark } from '@/components/YourStats';
-import { dayCount, fmtDate } from '@/lib/dates';
+import { YourStats } from '@/components/YourStats';
 import { PassportWatermark } from '@/components/PassportWatermark';
 import { getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
@@ -117,17 +115,24 @@ export function usePassportCardRect() {
     ? { w: YOU_LEFT_W, left: YOU_SPLIT_PAD }
     : { w: PASSPORT_CARD_W, left: passportCardLeft(winW) };
 }
-// Gap between the card block's bottom and the stats sheet below it.
-const CARD_GAP_BELOW = 20;
-// Your stats is a sheet under the open cover (Dan, Dec 18): its rounded top
-// overlaps the green by its corner radius, and at rest it peeks this far
-// above the tab bar, so there's no screen of empty green before it and it
-// reads as something to pull up. (When the cover's own content is taller,
-// the sheet simply follows it.)
-const SHEET_R = 28;
-// The stitches' height above the sheet's top edge, on the green.
+// Gap between the card block's bottom and the binding, where the page starts.
+const CARD_GAP_BELOW = 26;
+// The stitches' height above the page's top edge, on the green.
 const STITCH_GAP = 12;
-const SHEET_PEEK = 96;
+
+// ── The page ── Your stats is a page of the book, bound along the stitches
+// under the card (Dan, Dec 26: the open passport used to be a screen of the
+// card's own numbers again, and the stats under it were easy to miss). As the
+// cover grows to the screen's edges the page swings down from behind it and
+// lands over the bottom half, so the stats are there without scrolling.
+// The You page runs the clock (pageProgress): 0 folded away edge-on behind the
+// cover, 1 lying flat. Transform and opacity only, on the native driver.
+/** The page's timings, in ms: it starts falling `delay` after the tap. */
+export const PASSPORT_PAGE = { delay: 200, fall: 290, bounce: 80, foldUp: 220 } as const;
+const PAGE_SETTLED_MS = PASSPORT_PAGE.delay + PASSPORT_PAGE.fall + PASSPORT_PAGE.bounce * 2 + 60;
+const PAGE_PERSPECTIVE = 1100;
+// The page is never shorter than this while it swings (a very tall card).
+const PAGE_MIN_H = 160;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
 // Tall enough to cover the hero at its resting height on any device
@@ -165,10 +170,11 @@ export interface PassportBackdropProps {
   /** Reports the card block's rendered height so the profile screen can
       size its hole to match. */
   onCardHeight: (h: number) => void;
-  /** The profile screen's open value (0 closed, 1 open, native-driven):
-      the open page's stats move out of the card with it
-      (PassportOpenStats). */
-  openProgress: Animated.Value;
+  /** The stats page's swing (0 folded behind the cover, 1 flat), native-driven
+      by the profile screen; it goes a little back up as the page bounces. */
+  pageProgress: Animated.Value;
+  /** With Reduce Motion the page fades in flat instead of swinging. */
+  reduceMotion: boolean;
   /** Reports the cover's 2×2 stat grid rect (relative to the card block =
       the hole) so the profile screen can float its own tap targets over the
       stats while the passport is closed — its hole tap target otherwise
@@ -206,7 +212,6 @@ export interface PassportBackdropProps {
   parksListLoaded: boolean;
   badgesLoaded: boolean;
   friendsLoaded: boolean;
-  visitsLoaded: boolean;
   mrzLine1: string;
   mrzLine2: string;
 }
@@ -267,8 +272,8 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
 }
 
 export function PassportBackdrop({
-  active, onRequestClose, holeTop, shiftY, onCardHeight, openProgress, onStatsLayout, onAvatarLayout,
-  getToken, rawVisits, profile, stats, parksLoaded, allParks, parksListLoaded, badgesLoaded, friendsLoaded, visitsLoaded, mrzLine1, mrzLine2,
+  active, onRequestClose, holeTop, shiftY, onCardHeight, pageProgress, reduceMotion, onStatsLayout, onAvatarLayout,
+  getToken, rawVisits, profile, stats, parksLoaded, allParks, parksListLoaded, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
   // The live width: the card re-centers when an iPad rotates.
@@ -282,19 +287,21 @@ export function PassportBackdrop({
   const parksLoading = !parksListLoaded;
   const [ranks, setRanks] = useState<StatsRanks | null>(null);
   const [cardH, setCardH] = useState(0);
-  // The open page (PassportOpenStats): where the card's parts are, how tall
-  // the page came out, the hero's and the compact bar's heights (for the
-  // arrow's scroll).
-  const [faceParts, setFaceParts] = useState<PassportFaceParts | null>(null);
-  const handleParts = useCallback((p: PassportFaceParts) => {
-    const key = (r: PassportStatsRect) => `${Math.round(r.x * 2)},${Math.round(r.y * 2)},${Math.round(r.width * 2)},${Math.round(r.height * 2)}`;
-    const sig = (q: PassportFaceParts) => [q.holder, q.ticks, q.mrz, ...q.labels, ...q.values].map(key).join('|');
-    setFaceParts(prev => (prev && sig(prev) === sig(p) ? prev : p));
-  }, []);
-  const [openH, setOpenH] = useState(0);
-  const [heroLaidH, setHeroLaidH] = useState(0);
   const [compactH, setCompactH] = useState(0);
-  const partsOpacity = useMemo(() => passportHandoff(openProgress), [openProgress]);
+  // Whether the page has landed. Until then it's cut to the part on screen,
+  // so what swings is one leaf with a bottom edge, not the whole long list.
+  const [pageFlat, setPageFlat] = useState(false);
+  const pageSwing = useMemo(() => ({
+    opacity: pageProgress.interpolate({ inputRange: [0, 0.02], outputRange: [0, 1], extrapolate: 'clamp' }),
+    transformOrigin: 'top',
+    transform: [
+      { perspective: PAGE_PERSPECTIVE },
+      // Negative: the free edge points away behind the cover, then comes down.
+      { rotateX: pageProgress.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) },
+    ],
+  }), [pageProgress]);
+  // In the cover's shadow until it's flat.
+  const pageShade = useMemo(() => pageProgress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0], extrapolate: 'clamp' }), [pageProgress]);
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -315,9 +322,12 @@ export function PassportBackdrop({
   // now. The hero's own height is never set explicitly — it's just
   // whatever its children (the spacer + card block + gap) add up to.
   const blockTopRest = holeTop + insets.top;
-  // For the compact-bar threshold only (see below) — NOT used to size
-  // anything anymore.
-  const heroH = blockTopRest + cardH + CARD_GAP_BELOW;
+  // Where the page is bound, in the hero's own space (screen y + insets.top).
+  const pageTop = blockTopRest + cardH + CARD_GAP_BELOW;
+  // The green fills the screen behind the page, so the pattern carries on
+  // under it while it falls; the page then covers the lower part.
+  const heroH = Math.max(insets.top + winH, pageTop);
+  const pageOnScreenH = Math.max(PAGE_MIN_H, winH - (pageTop - insets.top));
 
   const scrollRef = useRef<ScrollView>(null);
   // Native-driven mirror of scroll position — exists for exactly one
@@ -355,9 +365,10 @@ export function PassportBackdrop({
   const compactAnim = useRef(new Animated.Value(0)).current;
   const compactShownRef = useRef(false);
   const [compactVisible, setCompactVisible] = useState(false);
-  const thresholdsRef = useRef({ on: heroH * 0.55, off: heroH * 0.35 });
-  thresholdsRef.current = { on: heroH * 0.55, off: heroH * 0.35 };
+  const thresholdsRef = useRef({ on: pageTop * 0.55, off: pageTop * 0.35 });
+  thresholdsRef.current = { on: pageTop * 0.55, off: pageTop * 0.35 };
 
+  const lastYRef = useRef(0);
   const onRequestCloseRef = useRef(onRequestClose);
   onRequestCloseRef.current = onRequestClose;
   // Every close goes through here: the list scrolls back to the top so the
@@ -365,6 +376,8 @@ export function PassportBackdrop({
   // hole by the time the close animation lands.
   const requestClose = useCallback(() => {
     setClosing(true);
+    // Back to one leaf to fold up, unless you've scrolled into it.
+    if (lastYRef.current < 8) setPageFlat(false);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     onRequestCloseRef.current();
   }, []);
@@ -381,6 +394,7 @@ export function PassportBackdrop({
   const closeFromPull = useCallback(() => {
     pullLockedRef.current = true;
     closeLock.setValue(1);
+    setPageFlat(false);
     onRequestCloseRef.current();
   }, [closeLock]);
   // Back home and unlocked, once closed and the finger is up. The unlock
@@ -433,6 +447,12 @@ export function PassportBackdrop({
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   }, [active, closeLock, releasePullLock]);
+  // The whole list once the page has landed; one leaf again once closed.
+  useEffect(() => {
+    if (!active) { setPageFlat(false); return; }
+    const t = setTimeout(() => setPageFlat(true), PAGE_SETTLED_MS);
+    return () => clearTimeout(t);
+  }, [active]);
   // Whether a touch is CURRENTLY driving the scroll — set true/false by
   // onScrollBeginDrag/onScrollEndDrag (below), which only fire for an
   // actual finger-driven drag, never for momentum deceleration once it's
@@ -451,6 +471,7 @@ export function PassportBackdrop({
   // time (thresholds, requestClose) bit this component before.
   const onScrollReactRef = useRef((_y: number) => {});
   onScrollReactRef.current = (y: number) => {
+    lastYRef.current = y;
     // Closing: the list's position doesn't mean anything until it's home.
     if (pullLockedRef.current) return;
     if (isDraggingRef.current && y < -DISMISS_PULL) {
@@ -519,38 +540,10 @@ export function PassportBackdrop({
     return href ? { ...item, onPress: () => go(href) } : item;
   });
 
-  // The open page's own facts: days in parks, visits and states, and the
-  // first and latest stamp.
-  const opened = useMemo(() => {
-    const dated = rawVisits
-      .filter((v: any) => !v.is_bucket_list && v.visited_date)
-      .sort((a: any, b: any) => String(a.visited_date).localeCompare(String(b.visited_date)));
-    const byCode = new Map(allParks.map(p => [p.park_code, p]));
-    const states = new Set<string>();
-    new Set<string>(dated.map((v: any) => v.park_code)).forEach(code => {
-      (byCode.get(code)?.states ?? '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => states.add(x));
-    });
-    const days = dated.reduce((n: number, v: any) => n + dayCount(v.visited_date, v.end_date), 0);
-    const stamp = (label: string, v: any): PassportOpenStamp => ({
-      label,
-      park: shortPark(String(v.park_name ?? byCode.get(v.park_code)?.name ?? v.park_code)),
-      date: fmtDate(v.visited_date, v.visited_date_precision ?? 'day'),
-    });
-    const small: PassportOpenFact[] = [
-      { label: 'Days in parks', value: visitsLoaded ? String(days) : '–' },
-      { label: 'Visits', value: visitsLoaded ? String(dated.length) : '–', onPress: () => go('/profile/journal') },
-      { label: 'States', value: visitsLoaded && !parksLoading ? String(states.size) : '–' },
-    ];
-    const stamps: PassportOpenStamp[] = dated.length
-      ? [stamp('First stamp', dated[0]), ...(dated.length > 1 ? [stamp('Latest stamp', dated[dated.length - 1])] : [])]
-      : [];
-    return { small, stamps };
-  }, [rawVisits, allParks, parksLoading, visitsLoaded, go]);
-
-  // The arrow: Your stats up under the compact bar.
+  // The chevron: Your stats up under the compact bar.
   const scrollToStats = useCallback(() => {
-    scrollRef.current?.scrollTo({ y: Math.max(0, heroLaidH - SHEET_R - insets.top - compactH), animated: true });
-  }, [heroLaidH, insets.top, compactH]);
+    scrollRef.current?.scrollTo({ y: Math.max(0, pageTop - insets.top - compactH), animated: true });
+  }, [pageTop, insets.top, compactH]);
 
   // The band's microprint, personal to the holder:
   // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦"
@@ -574,7 +567,7 @@ export function PassportBackdrop({
 
   // Where the pattern starts fading out: its last 240pt, never above the
   // card's bottom.
-  const patternFadeTop = Math.min(PATTERN_H, Math.max(PATTERN_H - 240, blockTopRest + cardH + CARD_GAP_BELOW));
+  const patternFadeTop = Math.min(PATTERN_H, Math.max(PATTERN_H - 240, pageTop));
 
   // The seal sits large and faint, partly off the card's right edge, and
   // centered on the card's height. That's about 280pt; a constant rather than
@@ -631,16 +624,7 @@ export function PassportBackdrop({
             It just scrolls away like anything else; the compact bar
             (below, outside this ScrollView) is what stays on screen. */}
         <View
-          style={[st.hero, {
-            marginTop: -insets.top, backgroundColor: PASSPORT_COVER,
-            // The sheet's top at SHEET_PEEK above the tab bar, or just below
-            // the cover's content when that's taller.
-            minHeight: Math.max(
-              insets.top + winH - tabBarSpace - SHEET_PEEK + SHEET_R,
-              openH ? blockTopRest + openH + CARD_GAP_BELOW + SHEET_R : 0,
-            ),
-          }]}
-          onLayout={e => setHeroLaidH(e.nativeEvent.layout.height)}
+          style={[st.hero, { marginTop: -insets.top, backgroundColor: PASSPORT_COVER, height: heroH }]}
         >
           <View style={{ position: 'absolute', top: 0, left: 0, width: PATTERN_W, height: PATTERN_H }}>
             <HolographicShine
@@ -700,8 +684,6 @@ export function PassportBackdrop({
               shareHidden={active}
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
-              onPartsLayout={handleParts}
-              partsOpacity={partsOpacity}
               bandless
             />
           </View>
@@ -713,30 +695,10 @@ export function PassportBackdrop({
             <PassportBand microprint={microprint} textLeft={card.left - 150} />
           </View>
 
-          {/* The open page, over the card block: the card's stats, ticks and
-              MRZ move out into it as the page zooms away. */}
-          <PassportOpenStats
-            progress={openProgress}
-            closed={faceParts}
-            top={blockTopRest}
-            left={card.left}
-            width={card.w}
-            minHeight={Math.max(0, winH - tabBarSpace - SHEET_PEEK - CARD_GAP_BELOW - holeTop)}
-            stats={faceStats}
-            ticksFilled={parksLoaded ? stats.parksVisited : 0}
-            small={opened.small}
-            stamps={opened.stamps}
-            mrzLine1={mrzLine1}
-            mrzLine2={mrzLine2}
-            onHeight={setOpenH}
-          />
-
-          <View style={{ height: CARD_GAP_BELOW }} />
-          {/* The binding's stitches, along the bottom of the green just above
-              the sheet (Dan, Dec 23: on the sheet itself they cut its rounded
-              top off like a separate cap). winW, not 100%: an absolute
+          {/* The binding's stitches, on the green just above
+              the page: what it swings from. winW, not 100%: an absolute
               child's percentage resolves against a padded width. */}
-          <Svg pointerEvents="none" width={winW} height={2} style={[st.stitches, { bottom: SHEET_R + STITCH_GAP }]}>
+          <Svg pointerEvents="none" width={winW} height={2} style={[st.stitches, { top: pageTop - STITCH_GAP }]}>
             <Line
               x1="0" y1="1" x2={winW} y2="1"
               stroke="rgba(232,226,204,0.3)"
@@ -745,12 +707,15 @@ export function PassportBackdrop({
           </Svg>
         </View>
 
+        {/* The plain outer view keeps the 3D swing to itself: iOS sorts
+            rotated siblings by depth, which would cut the page with the cover. */}
+        <View collapsable={false} style={{ marginTop: pageTop - heroH }}>
+        <Animated.View style={reduceMotion ? { opacity: pageProgress } : pageSwing}>
         <View
           style={[st.sheet, {
-            // Always at least a screen tall so the sheet, not the raw
+            // Always at least a screen tall so the page, not the raw
             // backdrop, is what's under short stats.
-            minHeight: SCREEN_H,
-            marginTop: -SHEET_R,
+            ...(pageFlat ? { minHeight: SCREEN_H } : { height: pageOnScreenH }),
             paddingBottom: tabBarSpace + 24,
             // iPad: the stats are a centered column.
             paddingHorizontal: Math.max(0, (winW - SCREEN_W) / 2) + H_PAD,
@@ -790,6 +755,9 @@ export function PassportBackdrop({
             // All four totals, though the cover above has two of them (Dan, Dec 11).
             <YourStats visits={rawVisits} parks={allParks} ranks={ranks} paper />
           )}
+        </View>
+        {!reduceMotion && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.pageShade, { opacity: pageShade }]} />}
+        </Animated.View>
         </View>
         </Animated.View>
       </Animated.ScrollView>
@@ -901,12 +869,12 @@ const st = StyleSheet.create({
   // Square at the top: it's the page meeting the cover at the binding.
   sheet: {
     overflow: 'hidden', backgroundColor: C.bg,
-    borderTopLeftRadius: SHEET_R, borderTopRightRadius: SHEET_R, borderCurve: 'continuous',
   },
-  // Clear of the sheet's top edge (Dan, Dec 23: at -1 it crowded it).
+  pageShade: { backgroundColor: '#000' },
+  // Clear of the page's top edge (Dan, Dec 23: at -1 it crowded it).
   chevronHit: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' },
   fold: { position: 'absolute', top: 0, left: 0, right: 0, height: 22 },
-  // On the green, just above the sheet (bottom set inline).
+  // On the green, just above the page (top set inline).
   stitches: { position: 'absolute', left: 0 },
   pageMark: { position: 'absolute', top: 64, left: 0, right: 0, alignItems: 'center' },
   sectionTitle: { fontSize: 20, fontWeight: '800', color: C.ink, paddingHorizontal: 2, paddingTop: 46, paddingBottom: 12 },

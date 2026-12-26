@@ -1,5 +1,5 @@
 import {
-  Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  AccessibilityInfo, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
   TouchableOpacity, View, Alert,
 } from 'react-native';
 import { Text } from '@/components/Text';
@@ -18,7 +18,7 @@ import { YouTabs, type YouStamp } from '@/components/YouTabs';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import {
-  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_STAT_LINKS, usePassportCardRect,
+  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_PAGE, PASSPORT_STAT_LINKS, usePassportCardRect,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
@@ -545,6 +545,18 @@ export default function ProfileScreen() {
   // there unchanged the whole time. Closing just reverses that.
   const [passportOpen, setPassportOpen] = useState(false);
   const passportForeground = useRef(new Animated.Value(0)).current;
+  // The stats page's swing from behind the cover (PassportBackdrop): 0 folded, 1 flat.
+  const passportPage = useRef(new Animated.Value(0)).current;
+  // The opening or closing that's running. Stopped before the other starts:
+  // a composite left running would stop the new one's values as it ends.
+  const passportAnim = useRef<Animated.CompositeAnimation | null>(null);
+  const landTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { sub.remove(); if (landTimer.current) clearTimeout(landTimer.current); };
+  }, []);
 
   const openPassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -558,10 +570,34 @@ export default function ProfileScreen() {
     // PassportBackdrop's own requestClose uses for the reverse case.
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     setPassportOpen(true);
-    Animated.timing(passportForeground, {
-      toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true,
-    }).start();
-  }, [passportForeground]);
+    passportAnim.current?.stop();
+    if (landTimer.current) clearTimeout(landTimer.current);
+    if (reduceMotion) {
+      // A plain fade to the open passport, its page already down.
+      passportPage.setValue(1);
+      passportAnim.current = Animated.timing(passportForeground, { toValue: 1, duration: 250, useNativeDriver: true });
+    } else {
+      // The cover grows to the edges; the page falls from behind it, and
+      // bounces once as it lands.
+      const page = (toValue: number, duration: number, easing: (t: number) => number) =>
+        Animated.timing(passportPage, { toValue, duration, easing, useNativeDriver: true });
+      passportAnim.current = Animated.parallel([
+        Animated.timing(passportForeground, {
+          toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(PASSPORT_PAGE.delay),
+          page(1, PASSPORT_PAGE.fall, Easing.in(Easing.quad)),
+          page(0.94, PASSPORT_PAGE.bounce, Easing.out(Easing.quad)),
+          page(1, PASSPORT_PAGE.bounce, Easing.in(Easing.quad)),
+        ]),
+      ]);
+      landTimer.current = setTimeout(() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
+      }, PASSPORT_PAGE.delay + PASSPORT_PAGE.fall);
+    }
+    passportAnim.current.start();
+  }, [passportForeground, passportPage, reduceMotion]);
 
   // Explore's avatar menu can open the passport: /profile with passport=1
   // and a fresh `at`, once the card has been measured (it zooms from there).
@@ -576,10 +612,25 @@ export default function ProfileScreen() {
 
   const closePassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    Animated.timing(passportForeground, {
-      toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start(() => setPassportOpen(false));
-  }, [passportForeground]);
+    passportAnim.current?.stop();
+    if (landTimer.current) clearTimeout(landTimer.current);
+    // The page folds back up behind the cover as it shrinks to the card.
+    passportAnim.current = reduceMotion
+      ? Animated.timing(passportForeground, { toValue: 0, duration: 250, useNativeDriver: true })
+      : Animated.parallel([
+        Animated.timing(passportPage, {
+          toValue: 0, duration: PASSPORT_PAGE.foldUp, easing: Easing.in(Easing.quad), useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(100),
+          Animated.timing(passportForeground, {
+            toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+          }),
+        ]),
+      ]);
+    // Not when another opening or closing took over.
+    passportAnim.current.start(({ finished }) => { if (finished) setPassportOpen(false); });
+  }, [passportForeground, passportPage, reduceMotion]);
 
   const openSettings = () => router.push('/settings' as never);
 
@@ -694,7 +745,10 @@ export default function ProfileScreen() {
   // The pivot's X is the card's center, which on a wide iPad is the left
   // column's, not the screen's.
   const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 4] });
-  const pageZoomStyle = {
+  // With Reduce Motion the page fades instead.
+  const pageZoomStyle = reduceMotion ? {
+    opacity: passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+  } : {
     transform: [{ scale: zoomScale }],
     transformOrigin: [holeX + card.w / 2, HOLE_TOP + holeH / 2, 0] as [number, number, number],
   };
@@ -728,7 +782,8 @@ export default function ProfileScreen() {
         holeTop={HOLE_TOP}
         shiftY={backdropShift}
         onCardHeight={handleCardHeight}
-        openProgress={passportForeground}
+        pageProgress={passportPage}
+        reduceMotion={reduceMotion}
         onStatsLayout={handleStatsLayout}
         onAvatarLayout={handleAvatarLayout}
         getToken={getToken}
@@ -740,7 +795,6 @@ export default function ProfileScreen() {
         parksListLoaded={parksListLoaded}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
-        visitsLoaded={visitsLoaded}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
       />
