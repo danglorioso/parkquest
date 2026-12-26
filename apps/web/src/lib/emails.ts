@@ -244,6 +244,13 @@ const WELCOME_STEPS: { lead: string; body: string }[] = [
   },
 ];
 
+/**
+ * The welcome email's row of park stamps, built by scripts/build-email-banner.mjs.
+ * Like the icon, it has to be live before an email that shows it is sent.
+ */
+const WELCOME_BANNER_URL = `${SITE}/email/welcome-stamps.png`;
+const WELCOME_BANNER_ALT = 'Park stamps for Yellowstone, Grand Canyon, Yosemite, and Acadia';
+
 /** Where the welcome email's iPhone link goes: an install link (see installLinks.ts). */
 const WELCOME_APP_LINK = `${SITE}/iphone`;
 
@@ -278,7 +285,9 @@ export function welcomeEmail({ firstName, nationalParks, parkAreas, badges }: We
       title: escapeHtml(title),
       intro,
       reason,
-      content: `${gap(20)}
+      content: `${gap(18)}
+<img src="${WELCOME_BANNER_URL}" width="396" height="124" alt="${WELCOME_BANNER_ALT}" style="display:block;width:100%;max-width:396px;height:auto;border:0">
+${gap(18)}
 <table ${TABLE}><tr>${stat(nationalParks, 'National Parks')}${between}${stat(parkAreas, 'Park Areas')}${between}${stat(badges, 'Badges')}</tr></table>
 ${gap(26)}
 <h2 class="ink" style="margin:0 0 12px;color:${c.ink};${FONT};font-size:17px;line-height:22px;font-weight:800;letter-spacing:-0.2px">Getting started</h2>
