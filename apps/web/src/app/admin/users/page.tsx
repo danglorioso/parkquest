@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/admin';
 import { parseAdminRange } from '@/lib/adminRange';
 import { ACTIVE_DAYS, NEW_DAYS, STATUS, getAdminUsers, type AdminUser } from '@/lib/adminUsers';
 import {
-  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, SplitBar, StatusPill, PersonAvatar, Meter,
+  AdminPageHeader, RangeControl, Panel, StatTile, StatStrip, Comparison, Chips, Pie, StatusPill, PersonAvatar, Meter,
   ago, dayLabel, fmt, rangeSince } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
@@ -13,7 +13,7 @@ import { getAdminAlertSettings } from '@/lib/adminAlerts';
 import { getAppSetting } from '@/lib/appSettings';
 import { SignupAlertsPanel } from '@/components/admin/SignupAlertsPanel';
 
-// v2.1 redesign admin Users (session 42): a sign-in split, status chips, and
+// v2.1 redesign admin Users (session 42): sign-in and sign-up pies, status chips, and
 // a table where clicking a row opens the person (/admin/users/[username]).
 
 export const dynamic = 'force-dynamic';
@@ -122,27 +122,30 @@ export default async function AdminUsersPage({ searchParams }: {
             compare={<div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{d.clerk === 'ok' ? 'Banned in Clerk' : 'Unknown: no Clerk data'}</div>} />
         </StatStrip>
 
-        <Panel title="How people sign in" sub={
-          d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails and suspensions are missing.'
-          : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails and suspensions are missing.'
-          : undefined}>
-          <SplitBar parts={[
-            { label: 'Apple', value: signIns.apple },
-            { label: 'Google', value: signIns.google },
-            { label: 'Email', value: signIns.email },
-            ...(noRecord && d.clerk === 'ok' ? [{ label: 'No account record', value: noRecord }] : []),
-          ]} />
-        </Panel>
-
-        <SignupAlertsPanel initial={{ email_signups: emailSignups, push_signups: pushAlerts.push_signups }} />
-
-        <Panel title="Where people signed up" sub="Recorded from Dec 19, 2026, on each new account’s first visit. iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.">
-          <SplitBar parts={[
-            ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
-              .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
-            ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded }] : []),
-          ]} />
-        </Panel>
+        <div>
+          <div className="grid grid-cols-2 gap-3 md:gap-4">
+            <Panel title={<span className="block min-h-[2lh] md:min-h-0">How people sign in</span>} style={{ padding: 'clamp(14px, 2vw, 20px)' }}>
+              <Pie label="How people sign in" parts={[
+                { label: 'Apple', value: signIns.apple },
+                { label: 'Google', value: signIns.google },
+                { label: 'Email', value: signIns.email },
+                ...(noRecord && d.clerk === 'ok' ? [{ label: 'No record', value: noRecord, muted: true }] : []),
+              ]} />
+            </Panel>
+            <Panel title={<span className="block min-h-[2lh] md:min-h-0">Where they signed up</span>} style={{ padding: 'clamp(14px, 2vw, 20px)' }}>
+              <Pie label="Where people signed up" parts={[
+                ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
+                  .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
+                ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded, muted: true }] : []),
+              ]} />
+            </Panel>
+          </div>
+          <p style={{ margin: '8px 2px 0', fontSize: 12.5, color: 'var(--ink-mute)' }}>
+            {d.clerk === 'down' && 'Clerk didn’t answer, so sign-in methods, emails, and suspensions are missing. '}
+            {d.clerk === 'mismatch' && 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails, and suspensions are missing. '}
+            Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 && ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.'}
+          </p>
+        </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
           <Chips
@@ -215,6 +218,8 @@ export default async function AdminUsersPage({ searchParams }: {
             </div>
           )}
         </Panel>
+
+        <SignupAlertsPanel initial={{ email_signups: emailSignups, push_signups: pushAlerts.push_signups }} />
       </div>
     </>
   );

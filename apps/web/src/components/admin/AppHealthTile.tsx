@@ -86,7 +86,7 @@ export function AppHealthTile({ initial, alerts: initialAlerts }: { initial: App
       <DialogTrigger asChild>
         <button
           type="button"
-          className="pq-health-tile flex aspect-square w-[calc(50%-6px)] flex-col lg:aspect-auto lg:w-[320px] lg:shrink-0"
+          className="pq-health-tile flex aspect-square w-[calc(50%-6px)] flex-col lg:aspect-auto lg:w-[calc(25%-12px)] lg:shrink-0"
           style={{
             alignItems: 'stretch', textAlign: 'left', cursor: 'pointer', minWidth: 0, padding: 20, borderRadius: 16, color: 'var(--ink)',
             background: `color-mix(in srgb, ${tone} ${healthy ? 9 : 13}%, var(--surface))`,
@@ -166,22 +166,16 @@ export function AppHealthTile({ initial, alerts: initialAlerts }: { initial: App
       </div>
 
       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '0.5px solid var(--hairline)' }}>
-        <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Push alerts to my devices</div>
-        <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', margin: '2px 0 6px' }}>
-          Only you get these. Push has to be on in the ParkQuest app on your phone.
-        </div>
-        {/* Sign-up alerts moved to Users (Dan, Dec 25). */}
-        {([
-          { key: 'push_health', label: 'App health problems', sub: 'When a check fails twice in a row, and when it’s back' },
-        ] as const).map(row => (
-          <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{row.label}</div>
-              <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{row.sub}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Notify my phone when something breaks</div>
+            <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 2, lineHeight: 1.45 }}>
+              Sends you a push notification when a check above fails twice in a row, which takes 10 to 20 minutes, and another when it’s working again.
+              Notifications have to be on for ParkQuest on your phone. Other admins have their own switch, and support@parkquest.me is emailed either way.
             </div>
-            <Switch checked={alerts[row.key]} onChange={v => setAlert(row.key, v)} label={row.label} />
           </div>
-        ))}
+          <Switch checked={alerts.push_health} onChange={v => setAlert('push_health', v)} label="Notify my phone when something breaks" />
+        </div>
       </div>
       </DialogContent>
     </Dialog>

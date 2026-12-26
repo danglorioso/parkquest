@@ -27,12 +27,12 @@ export function SignupAlertsPanel({ initial }: { initial: Record<Key, boolean> }
   }
 
   const rows: { key: Key; label: string; sub: string }[] = [
-    { key: 'email_signups', label: 'Email support@parkquest.me', sub: 'For every admin. Each new account’s username and profile link.' },
-    { key: 'push_signups', label: 'Push to my devices', sub: 'Only you. Push has to be on in the ParkQuest app on your phone.' },
+    { key: 'push_signups', label: 'Push notifications', sub: 'To your own devices only. Push has to be on in the ParkQuest app on your phone.' },
+    { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username and profile link.' },
   ];
 
   return (
-    <Panel title="Sign-up alerts" sub="When someone creates an account.">
+    <Panel title="New user alerts" sub="When someone creates an account.">
       {rows.map(row => (
         <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
           <div style={{ flex: 1, minWidth: 0 }}>

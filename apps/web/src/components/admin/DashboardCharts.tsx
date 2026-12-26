@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bucketLabel, dayLabel, fmt } from "@/components/admin/kit";
 
 // The admin dashboard's interactive charts (v2.1 redesign, session 41). The
@@ -9,6 +9,141 @@ import { bucketLabel, dayLabel, fmt } from "@/components/admin/kit";
 // zero-filled; they're only parsed here, never built.
 
 const readout: React.CSSProperties = { fontSize: 13, color: "var(--ink-mute)", minHeight: 18, marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+
+// ── Pieces the bar charts share ─────────────────────────────────────────────
+
+/** A tooltip centered on `at` (percent across the chart), nudged only as far as it takes to stay in the window. */
+function Tip({ at, bottom, children }: { at: number; bottom: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const chart = el?.offsetParent as HTMLElement | null;
+    if (!el || !chart) return;
+    const box = chart.getBoundingClientRect();
+    const x = (at / 100) * box.width - el.offsetWidth / 2;
+    const min = 8 - box.left;
+    const max = document.documentElement.clientWidth - 8 - el.offsetWidth - box.left;
+    el.style.left = `${Math.max(min, Math.min(x, max))}px`;
+  });
+  return (
+    <div
+      ref={ref}
+      role="tooltip"
+      style={{
+        position: "absolute", bottom, zIndex: 20, pointerEvents: "none", whiteSpace: "nowrap", padding: "6px 10px", borderRadius: 9,
+        background: "var(--ink)", color: "var(--bg)", fontSize: 13, fontWeight: 650, lineHeight: 1.35, boxShadow: "var(--shadow-card)",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The dot on a line at the hovered bar. `height` is 0 to 1. */
+function Point({ at, height }: { at: number; height: number }) {
+  return (
+    <div aria-hidden style={{
+      position: "absolute", left: `${at}%`, bottom: `${height * 100}%`, width: 11, height: 11, margin: "0 0 -5.5px -5.5px",
+      boxSizing: "border-box", borderRadius: 99, background: "var(--accent)", border: "2px solid var(--surface)", pointerEvents: "none", zIndex: 1,
+    }} />
+  );
+}
+
+/** A line over the bars, through the middle of each. Values are 0 to 1. */
+function Line({ values }: { values: (number | null)[] }) {
+  return (
+    <svg viewBox={`0 0 ${values.length} 1`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", overflow: "visible" }} aria-hidden>
+      <polyline
+        points={values.map((v, i) => (v == null ? null : `${i + 0.5},${1 - v}`)).filter(Boolean).join(" ")}
+        fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** The first, middle, and last dates under a chart. */
+function Ends({ points, unit }: { points: { bucket: string }[]; unit: "day" | "week" | "hour" }) {
+  const n = points.length;
+  return (
+    <>
+      {n > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--ink-mute)", marginTop: 6 }}>
+          {unit === "hour" ? (
+            <><span>12 am</span><span>12 pm</span><span>11 pm</span></>
+          ) : (
+            <>
+              <span>{bucketLabel(points[0].bucket, unit)}</span>
+              {n > 6 && <span>{bucketLabel(points[Math.floor(n / 2)].bucket, unit)}</span>}
+              <span>{unit === "day" && n > 1 ? "Today" : bucketLabel(points[n - 1].bucket, unit)}</span>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Members: everyone, with the active and the new inside each bar ──────────
+
+const NEW_STRIPES = "repeating-linear-gradient(45deg, var(--accent) 0 2px, color-mix(in srgb, var(--accent) 25%, var(--surface)) 2px 4.5px)";
+const ALL_FILL = "color-mix(in srgb, var(--primary) 28%, var(--surface))";
+
+/**
+ * Total members per day or week. The solid part is who was active and the
+ * striped part is who joined, both measured from the bottom. The line is the
+ * sign-up average on its own scale: against total members it would lie flat.
+ */
+export function MembersChart({ points, unit }: {
+  points: { bucket: string; members: number; active: number; signups: number; signupsAvg: number }[];
+  unit: "day" | "week";
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const n = points.length;
+  const max = Math.max(1, ...points.map(p => p.members));
+  const avgMax = Math.max(...points.map(p => p.signupsAvg), 0);
+  const lineAt = (p: { signupsAvg: number }) => (avgMax > 0 ? (p.signupsAvg / avgMax) * 0.85 : 0);
+  const h = hover != null ? points[hover] : null;
+  const at = hover != null ? ((hover + 0.5) / n) * 100 : 0;
+  const window = unit === "week" ? "4-week" : "7-day";
+  // A few people out of everyone is under a pixel, so anything above zero gets a sliver.
+  const part = (v: number): React.CSSProperties => ({ position: "absolute", left: 0, right: 0, bottom: 0, height: `${(v / max) * 100}%`, minHeight: v > 0 ? 4 : 0 });
+
+  return (
+    <div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 13, color: "var(--ink-soft)", marginBottom: 12 }}>
+        {[["All members", ALL_FILL], [unit === "week" ? "Active that week" : "Active that day", "var(--primary)"], ["New", NEW_STRIPES]].map(([label, bg]) => (
+          <span key={label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 12, height: 12, borderRadius: 3, background: bg }} />{label}
+          </span>
+        ))}
+        <span title="On its own scale, so the trend shows beside the member total" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ width: 14, height: 2, borderRadius: 2, background: "var(--accent)" }} />Sign-up trend, own scale
+        </span>
+      </div>
+      <div style={{ position: "relative", height: 190 }} onMouseLeave={() => setHover(null)}>
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", gap: n > 60 ? 1 : 2, borderBottom: "0.5px solid var(--hairline)" }}>
+          {points.map((p, i) => (
+            <div key={p.bucket} onMouseEnter={() => setHover(i)} style={{ position: "relative", flex: 1, minWidth: 0, height: "100%", cursor: "default" }}>
+              <div style={{ ...part(p.members), background: ALL_FILL, borderRadius: "3px 3px 0 0", overflow: "hidden", boxShadow: hover === i ? "inset 0 0 0 1.5px var(--primary)" : undefined }} />
+              <div style={{ ...part(p.active), background: "var(--primary)" }} />
+              <div style={{ ...part(p.signups), background: NEW_STRIPES }} />
+            </div>
+          ))}
+        </div>
+        <Line values={points.map(lineAt)} />
+        {h && <Point at={at} height={lineAt(h)} />}
+        {h && (
+          <Tip at={at} bottom={`calc(${Math.max(h.members / max, lineAt(h)) * 100}% + 10px)`}>
+            {bucketLabel(h.bucket, unit)} • {fmt(h.members)} member{h.members === 1 ? "" : "s"}
+            <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.8 }}>{fmt(h.active)} active, {fmt(h.signups)} new</div>
+            <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.8 }}>{window} average: {h.signupsAvg.toFixed(1)} new a {unit}</div>
+          </Tip>
+        )}
+      </div>
+      <Ends points={points} unit={unit} />
+    </div>
+  );
+}
 
 // ── Columns: daily (or weekly) bars, optional trailing-average line ──────────
 
@@ -39,6 +174,7 @@ export function Columns({
   }, [points, average]);
 
   const h = hover != null ? points[hover] : null;
+  const hoverAvg = hover != null ? avg?.[hover] ?? null : null;
   const at = hover != null ? ((hover + 0.5) / n) * 100 : 0;
   const gap = n > 60 ? 1 : 2;
 
@@ -57,54 +193,32 @@ export function Columns({
                 style={{
                   width: "100%",
                   height: p.value == null ? 0 : `${Math.max((p.value / max) * 100, p.value > 0 ? 2 : 0)}%`,
-                  background: color,
-                  opacity: hover == null || hover === i ? (average ? 0.55 : 0.9) : 0.3,
+                  // See-through color rather than opacity: fading opacity can make
+                  // Safari redraw the average line slightly out of place.
+                  background: `color-mix(in srgb, ${color} ${hover == null || hover === i ? (average ? 55 : 90) : 30}%, transparent)`,
                   borderRadius: "3px 3px 0 0",
-                  transition: "opacity 120ms",
                 }}
               />
             </div>
           ))}
         </div>
-        {avg && (
-          <svg viewBox={`0 0 ${n} ${max}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", overflow: "visible" }} aria-hidden>
-            <polyline
-              points={avg.map((v, i) => (v == null ? null : `${i + 0.5},${max - v}`)).filter(Boolean).join(" ")}
-              fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
-            />
-          </svg>
-        )}
+        {avg && <Line values={avg.map(v => (v == null ? null : v / max))} />}
+        {hoverAvg != null && <Point at={at} height={hoverAvg / max} />}
         {h && (
-          // Shifted by its place along the chart, so the first and last bars' tooltips stay inside it.
-          <div
-            role="tooltip"
-            style={{
-              position: "absolute", left: `${at}%`, bottom: `calc(${((h.value ?? 0) / max) * 100}% + 7px)`, transform: `translateX(-${at}%)`,
-              zIndex: 2, pointerEvents: "none", whiteSpace: "nowrap", padding: "6px 10px", borderRadius: 9,
-              background: "var(--ink)", color: "var(--bg)", fontSize: 13, fontWeight: 650, lineHeight: 1.35, boxShadow: "var(--shadow-card)",
-            }}
-          >
+          // Above the bar, or above the average's point when that's higher.
+          <Tip at={at} bottom={`calc(${(Math.max(h.value ?? 0, hoverAvg ?? 0) / max) * 100}% + ${hoverAvg != null ? 10 : 7}px)`}>
             {bucketLabel(h.bucket, unit)} • {h.value == null
               ? (unit === "hour" ? "still to come" : "not reported yet")
               : `${fmt(h.value)} ${h.value === 1 ? noun.replace(/s$/, "") : noun}`}
-            {/* Only once there are enough bars behind it to fill the average. */}
-            {average && hover! >= average - 1 && avg?.[hover!] != null && <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.75 }}>{average}-{unit} average: {avg[hover!]!.toFixed(1)}</div>}
-          </div>
+            {hoverAvg != null && (
+              <div style={{ fontSize: 12, fontWeight: 500, opacity: 0.75 }}>
+                {hover! >= average! - 1 ? `${average}-${unit} average` : "Average so far"}: {hoverAvg.toFixed(1)}
+              </div>
+            )}
+          </Tip>
         )}
       </div>
-      {n > 0 && (
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--ink-mute)", marginTop: 6 }}>
-          {unit === "hour" ? (
-            <><span>12 am</span><span>12 pm</span><span>11 pm</span></>
-          ) : (
-            <>
-              <span>{bucketLabel(points[0].bucket, unit)}</span>
-              {n > 6 && <span>{bucketLabel(points[Math.floor(n / 2)].bucket, unit)}</span>}
-              <span>{unit === "day" && n > 1 ? "Today" : bucketLabel(points[n - 1].bucket, unit)}</span>
-            </>
-          )}
-        </div>
-      )}
+      <Ends points={points} unit={unit} />
     </div>
   );
 }
