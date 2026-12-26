@@ -19,6 +19,7 @@ export const INSTALL_LINKS = {
   download: { campaign: 'download', where: 'Original short link' },
   'from-home': { campaign: 'site-home', where: 'Website homepage button' },
   'from-footer': { campaign: 'site-footer', where: 'Website footer' },
+  iphone: { campaign: 'welcome-email', where: 'Welcome email' },
 } as const;
 
 export type InstallWord = keyof typeof INSTALL_LINKS;
