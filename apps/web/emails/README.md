@@ -8,6 +8,8 @@ node apps/web/scripts/build-emails.mjs
 
 Add `--check` to see whether the files are up to date. The emails include light and dark styles.
 
+The welcome email's row of park stamps is an image, `public/email/welcome-stamps.png`. To rebuild it from the live stamps, for example after a stamp is re-uploaded, run `node apps/web/scripts/build-email-banner.mjs`.
+
 | Email | In use? | File |
 |---|---|---|
 | Welcome | **Yes.** `src/lib/sendWelcomeEmail.ts` sends it through Resend when Clerk reports a new account. | `welcome` (an example) |
