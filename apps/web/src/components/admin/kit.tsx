@@ -90,7 +90,7 @@ export function Panel({ title, sub, action, children, style }: {
       }}
     >
       {(title || action) && (
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: sub ? 2 : children ? 14 : 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: sub ? 2 : 14 }}>
           {title && <h2 style={{ margin: 0, fontSize: 16, fontWeight: 750, color: "var(--ink)" }}>{title}</h2>}
           {action}
         </div>

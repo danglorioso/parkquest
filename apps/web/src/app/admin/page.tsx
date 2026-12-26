@@ -14,7 +14,7 @@ import {
 import { Columns, DayHourHeatmap, YearCalendar } from '@/components/admin/DashboardCharts';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 import { UsageGauges } from './UsageGauges';
-import { AppHealthPanel } from '@/components/admin/AppHealthPanel';
+import { AppHealthTile } from '@/components/admin/AppHealthTile';
 import { getStoredHealth } from '@/lib/appHealth';
 import { getAdminAlertSettings } from '@/lib/adminAlerts';
 
@@ -432,14 +432,12 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <TopRow d={d} />
 
-        {problems.length > 0 ? (
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="lg:col-span-2 min-w-0"><ActiveHero d={d} /></div>
-            <NeedsAttention problems={problems} />
-          </div>
-        ) : <ActiveHero d={d} />}
+        {problems.length > 0 && <NeedsAttention problems={problems} />}
 
-        <AppHealthPanel initial={health} alerts={alerts} />
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <div className="min-w-0 flex-1"><ActiveHero d={d} /></div>
+          <AppHealthTile initial={health} alerts={alerts} />
+        </div>
 
         <Funnel d={d} />
 
