@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { Instagram } from "lucide-react";
 import Logo from "@/components/Logo";
-import { AppStoreBadge, APP_STORE_URL } from "@/components/AppStoreBadge";
+import { AppStoreBadge, FOOTER_APP_LINK } from "@/components/AppStoreBadge";
 import { publicHref } from "@/components/public/PublicNav";
 
 // Shared footer for the signed-out pages. Every link here resolves for a
@@ -52,7 +52,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "ParkQuest",
     links: [
       { label: "Home", href: "/" },
-      { label: "Get the iPhone app", href: APP_STORE_URL, external: true },
+      { label: "Get the iPhone app", href: FOOTER_APP_LINK, external: true },
       { label: "Contact", href: "/support" },
     ],
   },
@@ -112,7 +112,7 @@ export function PublicFooter({ bottomClearance = 0 }: {
             <p style={{ fontSize: 13.5, color: "var(--ink-soft)", lineHeight: 1.55, margin: "12px 0 18px", maxWidth: 280 }}>
               A passport for America&rsquo;s national parks. Log your visits, collect a stamp for each park, and earn badges along the way.
             </p>
-            <AppStoreBadge />
+            <AppStoreBadge href={FOOTER_APP_LINK} />
           </div>
 
           {COLUMNS.map((col) => (

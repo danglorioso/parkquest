@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BADGE_FAMILIES, type BadgeColorFamily } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
-import { APP_STORE_URL } from "@/components/AppStoreBadge";
+import { FOOTER_APP_LINK } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
 
 // Below the fold on the signed-out landing page (v2.1 redesign, session 40):
@@ -136,7 +136,7 @@ export function LandingFooter() {
           <div>
             <h2 style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, margin: 0 }}>64 parks. One quest.</h2>
             <p style={{ fontSize: 15.5, color: "rgba(255,251,241,0.72)", margin: "8px 0 18px" }}>ParkQuest is on iPhone and iPad, and here on the web.</p>
-            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="Download on the App Store" style={{ display: "inline-block" }}>
+            <a href={FOOTER_APP_LINK} target="_blank" rel="noopener noreferrer" aria-label="Download on the App Store" style={{ display: "inline-block" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/app-store-badge.svg" alt="Download on the App Store" height={44} style={{ height: 44, display: "block" }} onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
             </a>
