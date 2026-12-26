@@ -794,6 +794,11 @@ function MapScreen() {
   const [showLoadingOverlay, setShowLoadingOverlay] = useState(true);
   const loadingOpacity = useRef(new Animated.Value(1)).current;
   const [mapPressKey, setMapPressKey]   = useState(0);
+  // The status pills wrap to a second row at larger text sizes, and the
+  // park-type picker grows with its text, so what's under them goes by
+  // their measured heights.
+  const [pillsH, setPillsH] = useState(PILL_H);
+  const [typeMenuH, setTypeMenuH] = useState(PILL_H);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
@@ -1556,7 +1561,11 @@ function MapScreen() {
         />
       </View>
 
-      <View style={[styles.statusPillsWrap, { top: topInset + 62 }]} pointerEvents="box-none">
+      <View
+        style={[styles.statusPillsWrap, { top: topInset + 62 }]}
+        pointerEvents="box-none"
+        onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h !== pillsH) setPillsH(h); }}
+      >
         <StatusPills
           options={statusOptions}
           active={filterStatus}
@@ -1569,7 +1578,10 @@ function MapScreen() {
           of buried in the Map Details sheet, whose checklist (any combination,
           via toggleParkType) it shares enabledParkTypes with. Was a scrolling
           chip row — see ParkTypeMenu for why it isn't any more. */}
-      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 + PILL_H + 8 }]}>
+      <View
+        style={[styles.parkTypeMenuWrap, { top: topInset + 62 + pillsH + 8 }]}
+        onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h !== typeMenuH) setTypeMenuH(h); }}
+      >
         <ParkTypeMenu
           floating
           enabled={enabledParkTypes}
@@ -1583,7 +1595,7 @@ function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: topInset + 62 + (PILL_H + 8) * 2, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+        <View style={{ position: 'absolute', top: topInset + 62 + pillsH + 8 + typeMenuH + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
           <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}
@@ -1680,10 +1692,10 @@ const styles = StyleSheet.create({
     elevation: 9,
   },
   // Sized to its pills (not the full width).
-  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', marginHorizontal: 14, gap: 5 },
+  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 14, gap: 5 },
   statusPillsNarrow: { marginHorizontal: 12, gap: 4 },
   statusPill: {
-    height: PILL_H,
+    minHeight: PILL_H,
     borderRadius: PILL_H / 2,
     paddingHorizontal: 10,
     flexDirection: 'row',

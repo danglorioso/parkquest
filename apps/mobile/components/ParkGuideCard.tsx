@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   pct: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
   line: { fontSize: 16, lineHeight: 22, color: C.ink },
   chartBlock: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 12, marginTop: 2, gap: 10 },
-  chartHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  chartHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12 },
   chartTitle: { fontSize: 17, fontWeight: '800', color: C.ink },
   busiest: { fontSize: 14, fontWeight: '700' },
   // Padded so the touch area reaches past the bars; the margin cancels it out.

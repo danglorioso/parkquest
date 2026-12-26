@@ -26,7 +26,7 @@ import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
 import { liquidGlassAvailable } from '@/lib/glass';
-import { MAP_PANEL_W, useFeedColumns } from '@/lib/responsive';
+import { MAP_PANEL_W, useCardScale, useFeedColumns, useLargeText } from '@/lib/responsive';
 import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -508,6 +508,16 @@ export function ParkProfileScreen({
   inSheet, onDismiss, sheetPosition,
 }: ParkProfileScreenProps) {
   const router = useRouter();
+  // Forecast cards widen with the text size.
+  const weatherW = WEATHER_CARD_W * useCardScale();
+  // The map sheet's cover shows only its lower part under the sheet's
+  // buttons, so at the accessibility text sizes its name grows less and
+  // takes two lines at most; the full page's cover has room for it.
+  const largeText = useLargeText();
+  const sheetLarge = !!inSheet && largeText;
+  const heroNameFit = sheetLarge
+    ? { numberOfLines: 2, adjustsFontSizeToFit: true, minimumFontScale: 0.6, maxFontSizeMultiplier: 1.15 }
+    : null;
   const fmtTemp = useFormatTemp();
   const tempUnit = useTemperatureUnit();
   const distanceUnit = useDistanceUnit();
@@ -2465,12 +2475,12 @@ export function ParkProfileScreen({
                 showsHorizontalScrollIndicator={false}
                 style={{ marginHorizontal: -16 }}
                 contentContainerStyle={{ gap: WEATHER_GAP, paddingHorizontal: 16, paddingBottom: 4 }}
-                snapToInterval={WEATHER_CARD_W + WEATHER_GAP}
+                snapToInterval={weatherW + WEATHER_GAP}
                 decelerationRate="fast"
               >
                 {forecastDays.map(({ day, night }) => (
-                  <View key={day.startTime} style={styles.weatherCard}>
-                    <Text style={styles.weatherDay} numberOfLines={1}>{dayLabel(day)}</Text>
+                  <View key={day.startTime} style={[styles.weatherCard, { width: weatherW }]}>
+                    <Text style={styles.weatherDay} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{dayLabel(day)}</Text>
                     <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
                     <Text style={styles.weatherTemp}>{fmtTemp(day.temperature, day.temperatureUnit)}{tempUnit}</Text>
                     {night && <Text style={styles.weatherLow}>{fmtTemp(night.temperature, night.temperatureUnit)} low</Text>}
@@ -2695,7 +2705,7 @@ export function ParkProfileScreen({
           }]}
         >
           <View pointerEvents="none">
-            <Text style={styles.heroDesignation}>{stateName}</Text>
+            <Text style={styles.heroDesignation} maxFontSizeMultiplier={sheetLarge ? 1.4 : undefined}>{stateName}</Text>
           </View>
           {/* In the sheet the name is a link (Dan, Dec 25): on iPad's side
               panel it opens the park's full page (it replaced an expand
@@ -2712,7 +2722,7 @@ export function ParkProfileScreen({
                 accessibilityRole="header"
                 accessibilityHint={sidePanel ? 'Opens the park’s full page' : 'Opens the sheet full'}
               >
-                <Text style={styles.heroName}>{park.name}</Text>
+                <Text style={styles.heroName} {...heroNameFit}>{park.name}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -3185,7 +3195,7 @@ function FriendsVisitedRow({ friends, others, onPress }: {
           </View>
         )}
       </View>
-      <Text style={styles.mutualsText} numberOfLines={2}>{visitedLine(friends, people.length)}</Text>
+      <Text style={styles.mutualsText} numberOfLines={3}>{visitedLine(friends, people.length)}</Text>
     </TouchableOpacity>
   );
 }
