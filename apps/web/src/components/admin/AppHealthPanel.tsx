@@ -138,8 +138,8 @@ export function AppHealthPanel({ initial, alerts: initialAlerts }: { initial: Ap
         <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', margin: '2px 0 6px' }}>
           Only you get these. Push has to be on in the ParkQuest app on your phone.
         </div>
+        {/* Sign-up alerts moved to Users (Dan, Dec 25). */}
         {([
-          { key: 'push_signups', label: 'New sign-ups', sub: 'When someone creates an account' },
           { key: 'push_health', label: 'App health problems', sub: 'When a check fails twice in a row, and when it’s back' },
         ] as const).map(row => (
           <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>

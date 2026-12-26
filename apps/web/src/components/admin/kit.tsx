@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TriangleAlert } from "lucide-react";
 import { ADMIN_RANGES, type DashboardRange } from "@/lib/adminRange";
 
 // Shared pieces for the v2.1 redesign admin pages (session 41): the page
@@ -140,20 +141,26 @@ export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true,
   );
 }
 
-export function StatTile({ label, value, compare, href, children }: {
-  label: string; value: React.ReactNode; compare?: React.ReactNode; href?: string; children?: React.ReactNode;
+/** `alert` turns the tile red, for something waiting on an admin. */
+export function StatTile({ label, value, compare, href, alert, children }: {
+  label: string; value: React.ReactNode; compare?: React.ReactNode; href?: string; alert?: boolean; children?: React.ReactNode;
 }) {
   const body = (
     <>
-      <div style={{ fontSize: 13.5, color: "var(--ink-mute)", fontWeight: 550, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div>
-      <div style={{ fontSize: 27, fontWeight: 800, letterSpacing: "-0.02em", color: "var(--ink)", lineHeight: 1.15, margin: "3px 0 4px", fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      <div style={{ fontSize: 13.5, color: alert ? "var(--destructive)" : "var(--ink-mute)", fontWeight: alert ? 700 : 550, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {alert && <TriangleAlert aria-hidden style={{ display: "inline", width: 15, height: 15, marginRight: 5, verticalAlign: "-2px" }} strokeWidth={2.4} />}
+        {label}
+      </div>
+      <div style={{ fontSize: 27, fontWeight: 800, letterSpacing: "-0.02em", color: alert ? "var(--destructive)" : "var(--ink)", lineHeight: 1.15, margin: "3px 0 4px", fontVariantNumeric: "tabular-nums" }}>{value}</div>
       {compare}
       {children}
     </>
   );
   const style: React.CSSProperties = {
-    display: "block", minWidth: 0, background: "var(--surface)", border: "0.5px solid var(--hairline)",
-    borderRadius: 14, padding: "14px 16px", boxShadow: "var(--shadow-card)", textDecoration: "none",
+    display: "block", minWidth: 0,
+    background: alert ? "color-mix(in srgb, var(--destructive) 11%, var(--surface))" : "var(--surface)",
+    border: alert ? "1.5px solid var(--destructive)" : "0.5px solid var(--hairline)",
+    borderRadius: 14, padding: alert ? "13px 15px" : "14px 16px", boxShadow: "var(--shadow-card)", textDecoration: "none",
   };
   return href ? <Link href={href} className="pq-admin-tile" style={style}>{body}</Link> : <div style={style}>{body}</div>;
 }

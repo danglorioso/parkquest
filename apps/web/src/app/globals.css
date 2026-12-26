@@ -312,3 +312,10 @@ button, [role="button"], a {
   .pq-sheet[data-state="open"]   { animation: pqBackdropIn 150ms ease-out; }
   .pq-sheet[data-state="closed"] { animation: pqBackdropOut 150ms ease-in forwards; }
 }
+
+/* Keyboard shortcut hints (the ⌘K chips on search) on devices whose main
+   input is touch: there's no keyboard to press them with (Dan, Dec 24). The
+   shortcut itself still works wherever a keyboard is attached. */
+@media (hover: none) and (pointer: coarse) {
+  .pq-kbd-hint { display: none !important; }
+}

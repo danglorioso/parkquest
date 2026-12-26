@@ -98,8 +98,12 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
-  /** Only for the Today range. */
+  /** Only for the Today range. The app's dashboard shows all of it; the web's uses the counts. */
   today: TodayStats | null;
+  /** Only for the Today range: active members on each of the last 7 days, since one day makes a one-bar chart. */
+  activeWeek: { bucket: string; active: number }[] | null;
+  /** Only for the Today range: Apple's latest complete day (it runs about 2 days behind), against the day before. */
+  appStoreLatest: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
 }
 
 export interface LatestEvent {
@@ -188,7 +192,7 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
     funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
-    todayRes, joinedRes,
+    todayRes, joinedRes, weekRes, appLatestRes,
   ] = await Promise.all([
     db.execute(sql`
       WITH ev AS (${events}), d AS (SELECT m, u, ${etDay('t')} AS day FROM ev)
@@ -405,6 +409,23 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
       ORDER BY created_at DESC
       LIMIT 20
     `),
+    !isToday ? none : db.execute(sql`
+      SELECT to_char(g.b, 'YYYY-MM-DD') AS bucket, COUNT(DISTINCT e.user_id)::int AS active
+      FROM generate_series(${end}::date - 6, ${end}::date, INTERVAL '1 day') AS g(b)
+      LEFT JOIN (
+        SELECT user_id, ${etDay('created_at')} AS day FROM (${ACTIVE_EVENTS}) a WHERE created_at > NOW() - INTERVAL '8 days'
+      ) e ON e.day = g.b::date
+      GROUP BY g.b ORDER BY g.b
+    `),
+    // Newest first: Apple's latest complete day, then the one before it.
+    !isToday ? none : db.execute(sql`
+      WITH latest AS (SELECT MAX(report_date) AS day FROM app_store_daily_stats WHERE report_date <= ${end}::date - 2)
+      SELECT to_char(s.report_date, 'YYYY-MM-DD') AS day, COALESCE(s.first_time_downloads, s.units)::int AS downloads,
+             s.impressions_unique AS uimp, (COALESCE(s.first_time_downloads, 0) + COALESCE(s.redownloads, 0))::int AS conv_dl
+      FROM app_store_daily_stats s, latest
+      WHERE s.report_date BETWEEN latest.day - 1 AND latest.day
+      ORDER BY s.report_date DESC
+    `),
   ]);
 
   // ── Tiles ──
@@ -460,6 +481,13 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     conversion: { cur: pct(a.conv_dl_cur, a.uimp_cur), prev: prevStart ? pct(a.conv_dl_prev, a.uimp_prev) : null },
     hasAnalytics: num(a.analytics_rows) > 0,
     devices: devicesRes.rows as { device: string; downloads: number }[],
+  };
+
+  const [lastDay, dayBefore] = appLatestRes.rows as Record<string, unknown>[];
+  const appStoreLatest: AdminDashboard['appStoreLatest'] = !lastDay ? null : {
+    day: String(lastDay.day),
+    downloads: { cur: num(lastDay.downloads), prev: dayBefore ? num(dayBefore.downloads) : null },
+    conversion: { cur: pct(lastDay.conv_dl, lastDay.uimp), prev: dayBefore ? pct(dayBefore.conv_dl, dayBefore.uimp) : null },
   };
 
   const f = funnelRes.rows[0] as { accounts: number; first_visit: number; week2_eligible: number; week2: number };
@@ -564,6 +592,8 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     })),
     installLinks: installLinkRows(installRes.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[]),
     today,
+    activeWeek: !isToday ? null : (weekRes.rows as Record<string, unknown>[]).map(w => ({ bucket: String(w.bucket), active: num(w.active) })),
+    appStoreLatest,
   };
 }
 

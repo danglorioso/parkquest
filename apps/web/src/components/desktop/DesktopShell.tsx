@@ -247,8 +247,8 @@ function SidebarBody({ counts, onLogVisit, onOpenSpotlight, onEditAccount, onNav
           }}
         >
           <Search style={{ width: 15, height: 15, color: "var(--ink-mute)", flexShrink: 0 }} strokeWidth={2.1} />
-          <span style={{ flex: 1, textAlign: "left", fontSize: 14, color: "var(--ink-mute)" }}>Search</span>
-          <kbd style={{ fontFamily: "inherit", fontSize: 11.5, color: "var(--ink-mute)", padding: "1px 6px", background: "var(--surface-alt)", borderRadius: 5, fontWeight: 600 }}>⌘K</kbd>
+          <span style={{ flex: 1, minWidth: 0, textAlign: "left", fontSize: 14, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Search</span>
+          <kbd className="pq-kbd-hint" style={{ fontFamily: "inherit", fontSize: 11.5, color: "var(--ink-mute)", padding: "1px 6px", background: "var(--surface-alt)", borderRadius: 5, fontWeight: 600 }}>⌘K</kbd>
         </button>
       </div>
 

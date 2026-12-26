@@ -4,6 +4,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
 import { userProfiles, type UserProfile } from '@/lib/db/schema';
 import { notifyAdminNewUser } from '@/lib/notifyAdmin';
+import { getAppSetting } from '@/lib/appSettings';
 import { pushAdmins } from '@/lib/adminAlerts';
 import { reservedAmong } from '@/lib/reservedUsernames';
 
@@ -56,11 +57,15 @@ async function createProfileRow(userId: string, clerkUser: ClerkUserSnapshot | n
     return row;
   }
 
-  after(() => notifyAdminNewUser({
-    clerkUserId: userId,
-    username: created.username,
-    displayName: created.display_name,
-  }).catch(() => {}));
+  // Admin › Users › Sign-up alerts can turn the email off for everyone.
+  after(async () => {
+    if (!(await getAppSetting('email_signups'))) return;
+    await notifyAdminNewUser({
+      clerkUserId: userId,
+      username: created.username,
+      displayName: created.display_name,
+    }).catch(() => {});
+  });
   after(() => pushAdmins('signups', {
     title: 'New ParkQuest member',
     body: created.display_name ? `${created.display_name} (@${created.username}) just joined` : `@${created.username} just joined`,

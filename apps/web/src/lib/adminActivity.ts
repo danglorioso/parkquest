@@ -84,6 +84,32 @@ function typeFilter(types: ActivityType[]) {
   return sql`ev.type IN (${sql.join(types.map(t => sql`${t}`), sql`, `)})`;
 }
 
+// A page is a number of rows as they're shown, not of raw events. Someone
+// logging 80 past trips is one row on screen, but its hundreds of events used
+// to fill the first page and push everyone else's (new members included) off it.
+// This numbers each event with the row it lands in, by the same rules as fold()
+// in components/admin/ActivityRows.tsx and the app's copy: keep them in step.
+const FAMILY_SQL = sql`CASE WHEN ev.type IN ('visit', 'bucket', 'post', 'badge') THEN 'trip' ELSE ev.type END`;
+const EVENT_ORDER = sql`ev.at DESC, ev.type, ev.actor_id, ev.target_id, ev.post_id, ev.park_code, ev.badge_id`;
+
+function numberedRows(where: ReturnType<typeof sql>) {
+  return sql`
+    SELECT x.*, SUM(x.starts_row) OVER (ORDER BY x.seq) AS row_no
+    FROM (
+      SELECT ev.*, ROW_NUMBER() OVER w AS seq,
+             CASE WHEN ${FAMILY_SQL} IN ('trip', 'like', 'comment', 'friend_request', 'friends')
+                   AND ${FAMILY_SQL} = LAG(${FAMILY_SQL}) OVER w
+                   AND ev.actor_id = LAG(ev.actor_id) OVER w
+                   AND ${etDay('ev.at')} = LAG(${etDay('ev.at')}) OVER w
+                   AND LAG(ev.at) OVER w - ev.at < INTERVAL '10 minutes'
+                  THEN 0 ELSE 1 END AS starts_row
+      FROM (${EVENTS}) ev
+      WHERE ${where}
+      WINDOW w AS (ORDER BY ${EVENT_ORDER})
+    ) x
+  `;
+}
+
 export interface ActivityPage {
   bounds: RangeBounds;
   /** Per filter key, in the range and (null for all time) the period before it. */
@@ -96,7 +122,8 @@ export interface ActivityPage {
   hasMore: boolean;
 }
 
-export async function getActivity(range: AdminRange, filterKey: string, page: number, pageSize = 120): Promise<ActivityPage> {
+/** `pageSize` counts rows as shown, so a page can hold many more events than that. */
+export async function getActivity(range: AdminRange, filterKey: string, page: number, pageSize = 60): Promise<ActivityPage> {
   const bounds = await getRangeBounds(range);
   const { start, end, prevStart, prevEnd, unit } = bounds;
   const filter = ACTIVITY_FILTERS.find(f => f.key === filterKey) ?? ACTIVITY_FILTERS[0];
@@ -116,6 +143,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
       FROM buckets LEFT JOIN d ON d.b = buckets.b GROUP BY buckets.b ORDER BY buckets.b
     `),
     db.execute(sql`
+      WITH numbered AS (${numberedRows(sql`${inCur} AND ${typeFilter(filter.types)}`)})
       SELECT ev.type,
              to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at,
              to_char(${etDay('ev.at')}, 'YYYY-MM-DD') AS day,
@@ -125,15 +153,15 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
                SELECT 1 FROM notifications n
                WHERE n.actor_id = ev.actor_id AND n.recipient_id = ev.target_id
                  AND n.created_at BETWEEN ev.at - INTERVAL '2 minutes' AND ev.at + INTERVAL '2 minutes'
-             )) AS notified
-      FROM (${EVENTS}) ev
+             )) AS notified,
+             (SELECT MAX(row_no) FROM numbered)::int AS total_rows
+      FROM numbered ev
       LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
       LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
       LEFT JOIN parks p ON p.park_code = ev.park_code
       LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
-      WHERE ${inCur} AND ${typeFilter(filter.types)}
-      ORDER BY ev.at DESC
-      LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
+      WHERE ev.row_no > ${(page - 1) * pageSize} AND ev.row_no <= ${page * pageSize}
+      ORDER BY ev.seq
     `),
     range !== 'today' ? Promise.resolve(null) : db.execute(sql`
       WITH d AS (
@@ -155,7 +183,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
     }
     return out;
   };
-  const rows = rowsRes.rows as unknown as ActivityEvent[];
+  const rows = rowsRes.rows as unknown as (ActivityEvent & { total_rows: number })[];
   return {
     bounds,
     counts: tally(countsRes),
@@ -166,8 +194,8 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
           hour: Number(r.hour), count: Number(r.hour) > Number(r.now_h) ? null : Number(r.count),
         }))
       : null,
-    events: rows.slice(0, pageSize).map(r => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified })),
-    hasMore: rows.length > pageSize,
+    events: rows.map(({ total_rows: _, ...r }) => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified })),
+    hasMore: rows.length > 0 && Number(rows[0].total_rows) > page * pageSize,
   };
 }
 

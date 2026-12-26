@@ -16,7 +16,8 @@ import { LiveToggle } from './LiveToggle';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE_SIZE = 150;
+/** Rows as shown: a person's burst folds into one. */
+const PAGE_SIZE = 60;
 
 const TILES: { key: string; label: string }[] = [
   { key: 'all', label: 'Events' },

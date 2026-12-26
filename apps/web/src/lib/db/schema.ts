@@ -463,6 +463,16 @@ export const adminAlertSettings = pgTable('admin_alert_settings', {
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// App-wide switches admins share (lib/appSettings.ts), one row per key, such
+// as whether new sign-ups are emailed to the support inbox. A key with no
+// row uses its default.
+export const appSettings = pgTable('app_settings', {
+  key: varchar('key', { length: 64 }).notNull().primaryKey(),
+  value: jsonb('value').notNull(),
+  updated_by: varchar('updated_by', { length: 255 }),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // Usernames an admin has set aside (admin › Usernames), on top of the
 // RESERVED_USERNAMES in @parkquest/types that are always reserved. Nobody new
 // can take one; whoever already has it keeps it. Lowercase, 3 to 20 characters.

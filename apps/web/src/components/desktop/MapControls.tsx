@@ -86,8 +86,8 @@ export function FindAParkButton({ onClick }: { onClick: () => void }) {
       }}
     >
       <Search size={16} strokeWidth={2.1} />
-      <span style={{ flex: 1, textAlign: "left" }}>Find a park</span>
-      <kbd style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: "var(--surface-alt)" }}>⌘K</kbd>
+      <span style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Find a park</span>
+      <kbd className="pq-kbd-hint" style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: "var(--surface-alt)" }}>⌘K</kbd>
     </button>
   );
 }
