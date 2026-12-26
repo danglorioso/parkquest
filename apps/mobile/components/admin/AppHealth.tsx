@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
@@ -12,9 +12,9 @@ import {
 
 // App health on the app's admin dashboard, like the web dashboard's
 // (apps/web/src/components/admin/AppHealthPanel.tsx): the latest automatic
-// run, Check now, a test email, and this admin's push alert switches. Closed to
-// its title while every check passes; a problem, or checks that have stopped
-// running, keeps it open.
+// run, Check now, a test email, and this admin's push alert switches. Collapsed
+// while every check passes, and tapping its title row expands it; a problem, or
+// checks that have stopped running, expands it.
 
 const STATUS_ICON: Record<HealthStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -52,7 +52,8 @@ export function AppHealthPanel() {
   const [health, setHealth] = useState<Health | null>(null);
   const [alerts, setAlerts] = useState<AdminAlertSettings | null>(null);
   const [checking, setChecking] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  // What a tap last set; null follows the checks.
+  const [choice, setChoice] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'failed'; note?: string }>({ state: 'idle' });
 
@@ -114,13 +115,16 @@ export function AppHealthPanel() {
   const stale = health != null && (!lastRun || Date.now() - Date.parse(lastRun) > STALE_MS);
   // Still loading counts as healthy, so it doesn't open and then shut.
   const healthy = !error && (!health || (checks.length > 0 && problems === 0 && !stale));
+  const open = choice ?? !healthy;
+  // A new problem expands it, even if it was collapsed by hand.
+  useEffect(() => setChoice(null), [healthy]);
 
   return (
     <Panel
       flush
       title="App health"
-      open={expanded || !healthy}
-      onToggle={healthy ? () => setExpanded(!expanded) : undefined}
+      open={open}
+      onToggle={() => setChoice(!open)}
       sub="Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me."
       aside={checks.length > 0
         ? <Text style={{ fontSize: 14, fontWeight: '600', color: colorStr(problems ? WARN : GOOD) }}>{problems ? `${problems} to check` : 'All good'}</Text>
