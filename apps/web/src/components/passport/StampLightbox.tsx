@@ -136,9 +136,9 @@ export function StampLightbox({ stamp, visits, bucketListed, owner, onClose, onL
                         <span style={{ fontSize: 14.5, fontWeight: 700, color: "var(--ink)" }}>{fmtVisitDates(v.visited_date, v.end_date, v.visited_date_precision)}</span>
                         {v.rating ? <span style={{ fontSize: 13.5, color: "var(--bucket)", letterSpacing: 1 }}>{"★".repeat(Math.round(v.rating))}</span> : null}
                       </div>
-                      <div style={{ fontSize: 14, lineHeight: 1.45, color: note ? "var(--ink-soft)" : "var(--ink-mute)", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                        {note ?? "No journal notes for this trip yet."}
-                      </div>
+                      {note && <div style={{ fontSize: 14, lineHeight: 1.45, color: "var(--ink-soft)", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                        {note}
+                      </div>}
                       <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 6, fontSize: 13, color: "var(--ink-mute)" }}>
                         <ImageIcon size={13} strokeWidth={2} /> {n === 0 ? "No photos" : n === 1 ? "1 photo" : `${n} photos`}
                       </div>
