@@ -16,6 +16,7 @@ import {
 import { STATIC as C, useColors } from '@/lib/palette';
 import { agoText } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
+import { useLargeText } from '@/lib/responsive';
 
 // Settings › Sign-in & security (v2.1 redesign): ways to sign in (Apple, Google,
 // password), where you're signed in, and the account actions. Disconnecting
@@ -36,6 +37,8 @@ export default function SecuritySettings() {
   const { sessionId } = useAuth();
   const T = useColors();
   const signOut = useSignOut();
+  // At the accessibility text sizes, details get more lines beside the buttons.
+  const lines = useLargeText() ? 3 : 1;
 
   const [busy, setBusy] = useState<Provider | null>(null);
   const [sessions, setSessions] = useState<SessionWithActivitiesResource[] | null>(null);
@@ -193,7 +196,7 @@ export default function SecuritySettings() {
                       <Text style={styles.name}>{NAME[p]}</Text>
                       {acct && <Ionicons name="checkmark-circle" size={15} color={C.visited} />}
                     </View>
-                    <Text style={styles.detail} numberOfLines={1}>
+                    <Text style={styles.detail} numberOfLines={lines}>
                       {acct ? (acct.emailAddress || 'Connected') : 'Not connected'}
                     </Text>
                   </View>
@@ -226,10 +229,10 @@ export default function SecuritySettings() {
                 <View key={s.id} style={styles.row}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nameLine}>
-                      <Text style={styles.name} numberOfLines={1}>{deviceName(s)}</Text>
+                      <Text style={styles.name} numberOfLines={lines}>{deviceName(s)}</Text>
                       {current && <Text style={[styles.here, { color: T.primary }]}>This device</Text>}
                     </View>
-                    <Text style={styles.detail} numberOfLines={1}>{place || 'Location unknown'}</Text>
+                    <Text style={styles.detail} numberOfLines={lines}>{place || 'Location unknown'}</Text>
                   </View>
                   <Text style={styles.when}>{current ? 'Now' : agoText(s.lastActiveAt.toISOString())}</Text>
                 </View>
@@ -318,7 +321,7 @@ export default function SecuritySettings() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, minHeight: 54 },
   tile: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
   name: { fontSize: 15, fontWeight: '700', color: C.ink, flexShrink: 1 },
   detail: { fontSize: 12.5, color: C.inkMute, marginTop: 1 },
   here: { fontSize: 12, fontWeight: '700' },

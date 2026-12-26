@@ -859,13 +859,13 @@ export function NotificationsSheet() {
           activeOpacity={0.8}
           onLayout={e => setFooterH(e.nativeEvent.layout.height)}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
             <Ionicons
               name={pushStatus === 'granted' ? 'notifications-outline' : 'notifications-off-outline'}
               size={16}
               color={C.inkMute}
             />
-            <Text style={styles.permFooterLabel}>
+            <Text style={[styles.permFooterLabel, { flexShrink: 1 }]}>
               Push notifications:{' '}
               <Text style={{ color: pushStatus === 'granted' ? T.primary : C.inkMute, fontWeight: '700' }}>
                 {pushStatus === 'granted' ? 'On' : pushStatus === 'denied' ? 'Off' : 'Not set'}
@@ -972,7 +972,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
 
   // Push permission
   permFooter: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
     paddingHorizontal: 18, paddingTop: 14,
     borderTopWidth: 0.5, borderTopColor: C.hairline,
   },

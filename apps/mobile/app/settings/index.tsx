@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import {
@@ -37,6 +38,7 @@ export default function SettingsHub() {
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
+  const largeText = useLargeText();
   const scheme = useColorScheme();
   const { paletteId, setPalette } = usePalette();
   const { themeMode, setThemeMode } = useThemeMode();
@@ -98,14 +100,15 @@ export default function SettingsHub() {
           <SettingsGroup title="Appearance">
             <View style={styles.appearance}>
               <GlassScrubTabs segments={MODES} active={themeMode} onChange={setThemeMode} />
-              <View style={styles.themes}>
+              {/* Two a row at the accessibility text sizes, so names stay whole. */}
+              <View style={[styles.themes, largeText && { flexWrap: 'wrap' }]}>
                 {PALETTES.map(p => {
                   const on = p.id === paletteId;
                   return (
                     <TouchableOpacity
                       key={p.id}
                       onPress={() => setPalette(p.id)}
-                      style={[styles.theme, on && [styles.themeOn, { borderColor: T.primary }]]}
+                      style={[styles.theme, largeText && { flexBasis: '45%' }, on && [styles.themeOn, { borderColor: T.primary }]]}
                       activeOpacity={0.7}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}

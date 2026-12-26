@@ -4,6 +4,7 @@ import {
   TouchableOpacity, View,
 } from 'react-native';
 import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
@@ -146,6 +147,8 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, labelColo
   labelColor?: string;
   chevron?: boolean;
 }) {
+  // More of the subtitle at the accessibility text sizes.
+  const subLines = useLargeText() ? 3 : 1;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.6} style={st.row} accessibilityRole="button">
       {icon && (
@@ -155,7 +158,7 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, labelColo
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[st.rowLabel, danger && { color: DANGER }, labelColor != null && { color: labelColor }]}>{label}</Text>
-        {sub ? <Text style={st.rowSub} numberOfLines={1}>{sub}</Text> : null}
+        {sub ? <Text style={st.rowSub} numberOfLines={subLines}>{sub}</Text> : null}
       </View>
       {chevron && <Ionicons name="chevron-forward" size={16} color={C.inkMute} />}
     </TouchableOpacity>
@@ -204,7 +207,7 @@ export function RowButton({ label, onPress, tone = 'plain', busy, disabled }: {
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
     >
-      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={1.6}>{label}</Text>}
+      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={2}>{label}</Text>}
     </TouchableOpacity>
   );
 }
