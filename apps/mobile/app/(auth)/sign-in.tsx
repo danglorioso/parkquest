@@ -283,13 +283,22 @@ export default function LandingScreen() {
         {welcome === null ? null : lastAccount ? (
           <>
             <Text accessibilityRole="header" style={styles.title}>Welcome back</Text>
-            <View style={styles.accountCard}>
+            {/* The account does what the button under it does (Dan, Dec 26). */}
+            <TouchableOpacity
+              style={styles.accountCard}
+              onPress={handleContinueLastAccount}
+              disabled={oauthBusy !== null}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${lastAccountLabel}, ${lastAccountSub}`}
+              accessibilityHint={lastAccountBtnLabel}
+            >
               <Avatar url={lastAccount.avatarUrl} name={lastAccount.name} size={44} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.accountName} numberOfLines={1}>{lastAccountLabel}</Text>
                 <Text style={styles.accountSub}>{lastAccountSub}</Text>
               </View>
-            </View>
+            </TouchableOpacity>
             {lastAccount.strategy === 'password' ? (
               <AuthButton label="Continue" onPress={handleContinueLastAccount} />
             ) : (
