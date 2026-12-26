@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import {
-  Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';

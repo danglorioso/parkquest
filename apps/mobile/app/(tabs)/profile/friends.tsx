@@ -1,8 +1,9 @@
 import { shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  StyleSheet, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';

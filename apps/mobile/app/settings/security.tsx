@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput,
   TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import type { SessionWithActivitiesResource } from '@clerk/types';
 import { Ionicons } from '@expo/vector-icons';

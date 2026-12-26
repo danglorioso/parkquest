@@ -1,8 +1,9 @@
 import {
   Animated, DeviceEventEmitter, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme,
+  ScrollView, StyleSheet, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 // expo-image, not RN Image: the offline download prefetches park photos into
 // expo-image's disk cache — RN's core Image uses a separate URL cache and
 // would re-download every cover from the network on each cold open.

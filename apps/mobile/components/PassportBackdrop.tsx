@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import {
   ActivityIndicator, Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet,
-  Text, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Line } from 'react-native-svg';
 import { useContentWidth, useTabBarSpace } from '@/lib/tabBar';

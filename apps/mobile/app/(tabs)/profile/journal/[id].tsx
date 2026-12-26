@@ -1,9 +1,10 @@
 import { DISTANCE_UNIT_WORD, fmtDistanceNumber, type DatePrecision } from '@parkquest/types';
 import { useDistanceUnit } from '@/lib/distance';
 import {
-  Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Alert, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { LinearGradient } from 'expo-linear-gradient';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';

@@ -1,4 +1,5 @@
-import { View, Text, TextInput, TouchableOpacity, Keyboard, StyleSheet } from 'react-native';
+import { View, TextInput, TouchableOpacity, Keyboard, StyleSheet } from 'react-native';
+import { Text } from '@/components/Text';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';

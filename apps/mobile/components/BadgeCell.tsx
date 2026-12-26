@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import type { BadgeDesign } from '@parkquest/types';
 import { STATIC as C } from '@/lib/palette';
 import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';

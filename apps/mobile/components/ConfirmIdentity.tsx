@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useSession } from '@clerk/clerk-expo';
 import type { SessionVerificationLevel, SessionVerificationResource } from '@clerk/types';
 import { AuthButton, clerkMsg, CodeBoxes, ErrorBox } from '@/components/AuthAtoms';

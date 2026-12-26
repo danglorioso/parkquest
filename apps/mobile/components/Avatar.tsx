@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleSheet, View, ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { STATIC, useColors } from '@/lib/palette';
 
 // Matches web PostCard.tsx `Avatar` and friends/page.tsx `Avatar` exactly.

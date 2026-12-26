@@ -1,7 +1,8 @@
 import {
   Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert,
+  TouchableOpacity, View, Alert,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

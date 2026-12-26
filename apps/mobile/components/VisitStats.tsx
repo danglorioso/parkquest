@@ -1,6 +1,7 @@
 import type { DatePrecision } from '@parkquest/types';
 import { fmtDate } from '@/lib/dates';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';

@@ -1,6 +1,7 @@
 import {
-  LayoutAnimation, Linking, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  LayoutAnimation, Linking, StyleSheet, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';

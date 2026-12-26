@@ -1,5 +1,6 @@
 import { useCallback, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { Text, type TextRef } from '@/components/Text';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -343,7 +344,7 @@ export function PassportFace({
   const holderRef = useRef<View>(null);
   const ticksRef = useRef<View>(null);
   const mrzRef = useRef<View>(null);
-  const labelRefs = useRef<(Text | null)[]>([]);
+  const labelRefs = useRef<(TextRef | null)[]>([]);
   const valueRefs = useRef<(View | null)[]>([]);
 
   const avatarViewer = useAvatarExpandViewer({ uri: avatarUrl });
@@ -370,7 +371,7 @@ export function PassportFace({
     const labels = labelRefs.current.slice(0, stats.length);
     const values = valueRefs.current.slice(0, stats.length);
     const singles = [holderRef.current, ticksRef.current, mrzRef.current];
-    const all: (View | Text | null)[] = [...singles, ...labels, ...values];
+    const all: (View | TextRef | null)[] = [...singles, ...labels, ...values];
     if (all.length !== 3 + stats.length * 2 || all.some(v => !v)) return;
     const rects: PassportStatsRect[] = [];
     let pending = all.length;

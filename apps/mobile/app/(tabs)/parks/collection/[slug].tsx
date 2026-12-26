@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Share, StyleSheet, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, type ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { INTERESTS, type Interest, type InterestId } from '@parkquest/types';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { STATIC as C, useColors } from '@/lib/palette';

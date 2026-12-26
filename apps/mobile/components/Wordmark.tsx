@@ -1,4 +1,5 @@
-import { TouchableOpacity, View, Text } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useColors } from '@/lib/palette';
 

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity,
   View,
   useColorScheme,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';

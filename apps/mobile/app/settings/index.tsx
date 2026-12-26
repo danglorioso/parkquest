@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { ActionSheetIOS, Linking, ScrollView, Share, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import {

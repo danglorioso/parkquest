@@ -1,7 +1,8 @@
 import {
-  ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, ScrollView, Share, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';

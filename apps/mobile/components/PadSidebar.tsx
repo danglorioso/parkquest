@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  DeviceEventEmitter, Pressable, StyleSheet, Text, View, useColorScheme,
+  DeviceEventEmitter, Pressable, StyleSheet, View, useColorScheme,
   type ColorValue, type PressableProps, type StyleProp, type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';

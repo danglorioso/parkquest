@@ -1,7 +1,8 @@
 import {
-  ActivityIndicator, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, TouchableOpacity, View,
   useWindowDimensions, type ColorValue, type LayoutChangeEvent, type StyleProp, type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';

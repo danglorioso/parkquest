@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import type { GrowthPoint } from '@/lib/adminPages';

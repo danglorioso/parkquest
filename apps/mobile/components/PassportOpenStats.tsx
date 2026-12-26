@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import {
   FoilText, PASSPORT_INK, PassportMrz, PassportTicks,
   type PassportFaceParts, type PassportFaceStat, type PassportStatsRect,

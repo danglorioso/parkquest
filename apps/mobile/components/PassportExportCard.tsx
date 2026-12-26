@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { HolographicShine } from '@/components/HolographicShine';
 import {
   PASSPORT_COVER, PASSPORT_INK, PASSPORT_LINES, PassportFace, passportSeal,

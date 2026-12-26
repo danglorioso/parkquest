@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text,
-  TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';

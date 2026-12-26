@@ -1,7 +1,8 @@
 import {
   FlatList, Platform, ScrollView, StyleSheet,
-  Text, TextInput, TouchableOpacity, View, useColorScheme,
+  TextInput, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';

@@ -1,7 +1,8 @@
 import {
-  ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Linking, Pressable, StyleSheet, TextInput, TouchableOpacity, View,
   type TextInputProps,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useEffect, useRef, useState } from 'react';
 import { GlassButton } from '@/components/GlassButton';
 import Svg, { Path } from 'react-native-svg';

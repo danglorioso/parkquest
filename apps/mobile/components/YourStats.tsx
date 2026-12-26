@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, StyleSheet, View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
 import { useDistanceUnit } from '@/lib/distance';

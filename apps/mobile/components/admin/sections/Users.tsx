@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { MenuView } from '@react-native-menu/menu';
 import { Ionicons } from '@expo/vector-icons';

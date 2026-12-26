@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

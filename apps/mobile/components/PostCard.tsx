@@ -1,11 +1,12 @@
 import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, FlatList, TextInput,
+  View, TouchableOpacity, ScrollView, FlatList, TextInput,
   Modal, Alert, ActivityIndicator, Share,
   StyleSheet, Pressable, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
   useWindowDimensions,
   InteractionManager, type AccessibilityActionEvent,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { MenuView } from '@react-native-menu/menu';
 import { rowActions } from '@/lib/a11y';
 import { openImageLightbox } from '@/lib/imageLightbox';

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  Alert, Animated, Easing, Platform, Pressable, StyleSheet, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { SIDEBAR_HEADER_MID, useContentWidth, usePadSidebar } from '@/lib/tabBar';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';

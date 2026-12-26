@@ -1,9 +1,10 @@
 import {
   AccessibilityInfo, ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
-  PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
+  PanResponder, Pressable, ScrollView, Share, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,8 +1,9 @@
 import {
   ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
-  Pressable, ScrollView, StyleSheet, Text, TextInput,
+  Pressable, ScrollView, StyleSheet, TextInput,
   Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';

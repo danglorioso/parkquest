@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { shortParkName } from '@parkquest/types';
 import {
-  ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, ViewStyle,
+  ActivityIndicator, Animated, AppState, FlatList, Linking, Platform, ScrollView, StyleSheet, TouchableOpacity, View, ViewStyle,
   type AccessibilityActionEvent,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';

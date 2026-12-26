@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, DeviceEventEmitter, Dimensions, Keyboard, Platform,
   Pressable, StyleSheet,
-  Text, TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import Svg, { Polygon } from 'react-native-svg';
 import * as Location from 'expo-location';

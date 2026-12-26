@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import {
-  Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STATIC as C, useColors } from '@/lib/palette';

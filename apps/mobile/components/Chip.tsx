@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { useColors, type Colors } from '@/lib/palette';
 
 // Generic MetaChip — matches web `<Chip>` / `<MetaChip>` used in journal, parks, badges.

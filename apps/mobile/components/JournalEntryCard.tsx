@@ -1,5 +1,6 @@
 import type { DatePrecision } from '@parkquest/types';
-import { Alert, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { Alert, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';

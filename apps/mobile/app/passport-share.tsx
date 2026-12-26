@@ -1,6 +1,7 @@
 import {
-  ActivityIndicator, Alert, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  ActivityIndicator, Alert, Share, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';

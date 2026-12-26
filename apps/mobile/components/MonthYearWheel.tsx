@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Text, View, type ColorValue } from 'react-native';
+import { FlatList, View, type ColorValue } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Haptics from 'expo-haptics';
 
 // Two-column month/year wheel styled after the native UIPickerView look (the

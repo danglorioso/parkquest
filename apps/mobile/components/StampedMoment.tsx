@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, Platform, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  Animated, Easing, Platform, Share, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { Text, type TextRef } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -190,7 +191,7 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
   };
 
   // VoiceOver starts on the title once it has faded in.
-  const titleRef = useRef<Text>(null);
+  const titleRef = useRef<TextRef>(null);
   useFocusOnMount(titleRef, after + 250);
 
   return (
