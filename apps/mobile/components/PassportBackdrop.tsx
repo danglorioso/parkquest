@@ -19,7 +19,10 @@ import { EmblemMark, PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, Passp
 import { Avatar } from '@/components/Avatar';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
-import { YourStats } from '@/components/YourStats';
+import { PassportStamps, type PassportStampItem } from '@/components/PassportStamps';
+import { stampsFromVisits, type YouStamp } from '@/components/YouTabs';
+import { fmtDate } from '@/lib/dates';
+import { YourStats, shortPark } from '@/components/YourStats';
 import { PassportWatermark } from '@/components/PassportWatermark';
 import { getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
@@ -133,6 +136,7 @@ const PAGE_SETTLED_MS = PASSPORT_PAGE.delay + PASSPORT_PAGE.fall + PASSPORT_PAGE
 const PAGE_PERSPECTIVE = 1100;
 // The page is never shorter than this while it swings (a very tall card).
 const PAGE_MIN_H = 160;
+const PAGE_TOTALS = ['days', 'visits', 'states'] as const;
 
 // Fixed pattern geometry — never changes, so the pattern never stretches.
 // Tall enough to cover the hero at its resting height on any device
@@ -170,6 +174,11 @@ export interface PassportBackdropProps {
   /** Reports the card block's rendered height so the profile screen can
       size its hole to match. */
   onCardHeight: (h: number) => void;
+  /** The profile screen's open value (0 closed, 1 open, native-driven): the
+      stamps come up with it as the MRZ slides down to make room. */
+  openProgress: Animated.Value;
+  /** One of the cover's stamps was tapped: the You page opens its popup. */
+  onOpenStamp: (stamp: YouStamp) => void;
   /** The stats page's swing (0 folded behind the cover, 1 flat), native-driven
       by the profile screen; it goes a little back up as the page bounces. */
   pageProgress: Animated.Value;
@@ -272,7 +281,7 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
 }
 
 export function PassportBackdrop({
-  active, onRequestClose, holeTop, shiftY, onCardHeight, pageProgress, reduceMotion, onStatsLayout, onAvatarLayout,
+  active, onRequestClose, holeTop, shiftY, onCardHeight, openProgress, onOpenStamp, pageProgress, reduceMotion, onStatsLayout, onAvatarLayout,
   getToken, rawVisits, profile, stats, parksLoaded, allParks, parksListLoaded, badgesLoaded, friendsLoaded, mrzLine1, mrzLine2,
 }: PassportBackdropProps) {
   const insets = useSafeAreaInsets();
@@ -288,6 +297,28 @@ export function PassportBackdrop({
   const [ranks, setRanks] = useState<StatsRanks | null>(null);
   const [cardH, setCardH] = useState(0);
   const [compactH, setCompactH] = useState(0);
+  // The cover's gold stamps, your first and latest (Dan, Dec 26: as on the
+  // share image). Only on the open passport: they take the MRZ's place on the
+  // card, and the MRZ moves down by their height, so it still ends the cover.
+  const [mrzH, setMrzH] = useState(0);
+  const [stampsH, setStampsH] = useState(0);
+  const coverStamps = useMemo<PassportStampItem[]>(() => {
+    const all = stampsFromVisits(rawVisits).sort((a, b) => a.visited_date.localeCompare(b.visited_date));
+    const item = (label: string, stamp: YouStamp): PassportStampItem => {
+      const visit = rawVisits.find((v: any) => v.park_code === stamp.park_code && v.visited_date === stamp.visited_date);
+      return { label, stamp, park: shortPark(stamp.name), // Short months ("Oct 18, 2026"), to fit beside the stamp.
+        date: fmtDate(stamp.visited_date, visit?.visited_date_precision ?? 'day').replace(/^([A-Z][a-z]{2})[a-z]+/, '$1') };
+    };
+    return [
+      ...(all.length ? [item('First stamp', all[0])] : []),
+      ...(all.length > 1 ? [item('Latest stamp', all[all.length - 1])] : []),
+    ];
+  }, [rawVisits]);
+  const stampsRoom = coverStamps.length ? stampsH : 0;
+  const mrzStyle = useMemo(() => ({
+    transform: [{ translateY: openProgress.interpolate({ inputRange: [0, 1], outputRange: [0, stampsRoom], extrapolate: 'clamp' }) }],
+  }), [openProgress, stampsRoom]);
+  const stampsOpacity = useMemo(() => openProgress.interpolate({ inputRange: [0.45, 1], outputRange: [0, 1], extrapolate: 'clamp' }), [openProgress]);
   // Whether the page has landed. Until then it's cut to the part on screen,
   // so what swings is one leaf with a bottom edge, not the whole long list.
   const [pageFlat, setPageFlat] = useState(false);
@@ -323,7 +354,7 @@ export function PassportBackdrop({
   // whatever its children (the spacer + card block + gap) add up to.
   const blockTopRest = holeTop + insets.top;
   // Where the page is bound, in the hero's own space (screen y + insets.top).
-  const pageTop = blockTopRest + cardH + CARD_GAP_BELOW;
+  const pageTop = blockTopRest + cardH + stampsRoom + CARD_GAP_BELOW;
   // The green fills the screen behind the page, so the pattern carries on
   // under it while it falls; the page then covers the lower part.
   const heroH = Math.max(insets.top + winH, pageTop);
@@ -685,8 +716,20 @@ export function PassportBackdrop({
               onStatsLayout={onStatsLayout}
               onAvatarLayout={onAvatarLayout}
               bandless
+              mrzStyle={mrzStyle}
+              onMrzHeight={setMrzH}
             />
           </View>
+
+          {coverStamps.length > 0 && (
+            <Animated.View
+              pointerEvents={active ? 'box-none' : 'none'}
+              style={{ position: 'absolute', top: blockTopRest + cardH - mrzH, left: card.left, width: card.w, opacity: stampsOpacity }}
+              onLayout={e => setStampsH(e.nativeEvent.layout.height)}
+            >
+              <PassportStamps items={coverStamps} small={winH < 740} onOpen={onOpenStamp} />
+            </Animated.View>
+          )}
 
           {/* The band, the screen's width (Dan, Dec 11): the top edge of the
               book, not just of the card. At the card's own band's place and
@@ -752,8 +795,8 @@ export function PassportBackdrop({
           {parksLoading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ marginTop: 24 }} />
           ) : (
-            // All four totals, though the cover above has two of them (Dan, Dec 11).
-            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} paper />
+            // Only what the cover above doesn't have.
+            <YourStats visits={rawVisits} parks={allParks} ranks={ranks} totals={PAGE_TOTALS} paper />
           )}
         </View>
         {!reduceMotion && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.pageShade, { opacity: pageShade }]} />}

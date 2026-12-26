@@ -43,7 +43,6 @@ const REGIONS: Record<string, string> = {
 
 // What the Highlights and Regions cards show before any visits.
 const EMPTY_HIGHLIGHTS = [
-  { label: 'First stamp', value: 'Not yet' },
   { label: 'Most visited', value: 'Not yet' },
   { label: 'Longest trip', value: 'Not yet' },
 ];
@@ -84,7 +83,7 @@ function miles(a: { lat: number; lng: number }, b: { lat: number; lng: number })
 /** "Zion National Park" → "Zion", "… National Historical Park" → "…", etc. */
 export const shortPark = shortParkName;
 
-type TotalKey = 'parks' | 'areas' | 'states' | 'visits';
+type TotalKey = 'parks' | 'areas' | 'states' | 'visits' | 'days';
 const ALL_TOTALS: readonly TotalKey[] = ['parks', 'areas', 'states', 'visits'];
 
 export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = false }: {
@@ -176,7 +175,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
     const facts: Fact[] = [];
     if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', text: `Your parks span ${fmtMilesLong(span.miles, distanceUnit)}, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
     if (topTen > 0) facts.push({ icon: 'people-outline', text: `You've seen ${topTen} of the 10 busiest national parks.` });
-    if (totalDays > 1) facts.push({ icon: 'sunny-outline', text: `That's ${totalDays} days in the parks.` });
+    if (totalDays > 1 && !totals.includes('days')) facts.push({ icon: 'sunny-outline', text: `That's ${totalDays} days in the parks.` });
     if (npCodes.length) facts.push({ icon: 'flag-outline', text: `You're ${Math.round((npCodes.length / totalNP) * 100)}% of the way to all ${totalNP}.` });
 
     return {
@@ -185,11 +184,10 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
         areas: { label: 'Areas', value: `${parkCodes.size}` },
         states: { label: 'States', value: `${states.size}` },
         visits: { label: 'Visits', value: `${dated.length}` },
+        days: { label: 'Days in parks', value: `${totalDays}` },
       } as Record<TotalKey, { label: string; value: string; of?: string }>,
       yearList, months, busiestMonth, favSeason: favSeason && favSeason[1] > 0 ? favSeason[0] : null,
       highlights: dated.length === 0 ? EMPTY_HIGHLIGHTS : [
-        ...(dated[0] ? [{ label: 'First stamp', value: `${nameOf(dated[0].park_code)}, ${fmtDate(dated[0].visited_date)}` }] : []),
-        ...(dated.length > 1 ? [{ label: 'Latest', value: `${nameOf(dated[dated.length - 1].park_code)}, ${fmtDate(dated[dated.length - 1].visited_date)}` }] : []),
         ...(most && most[1] > 1 ? [{ label: 'Most visited', value: `${nameOf(most[0])}, ${most[1]} times` }] : []),
         ...(longest && longest.days > 1 ? [{ label: 'Longest trip', value: `${longest.days} days in ${nameOf(longest.v.park_code)}` }] : []),
         ...(avgRating ? [{ label: 'Average rating', value: `${avgRating.toFixed(1)} of 5` }] : []),
@@ -199,7 +197,7 @@ export function YourStats({ visits, parks, ranks, totals = ALL_TOTALS, paper = f
       facts,
       empty: dated.length === 0,
     };
-  }, [visits, parks, distanceUnit]);
+  }, [visits, parks, distanceUnit, totals]);
 
   // ── On ParkQuest: ranks, firsts and your rarest stamp ──
   const shownRanks = (ranks?.ranks ?? []).filter(r => rankText(r));

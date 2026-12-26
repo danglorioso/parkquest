@@ -782,6 +782,8 @@ export default function ProfileScreen() {
         holeTop={HOLE_TOP}
         shiftY={backdropShift}
         onCardHeight={handleCardHeight}
+        openProgress={passportForeground}
+        onOpenStamp={setLightboxStamp}
         pageProgress={passportPage}
         reduceMotion={reduceMotion}
         onStatsLayout={handleStatsLayout}
