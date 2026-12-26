@@ -193,7 +193,6 @@ export function AdminBar() {
     <View style={st.bar}>
       <Ionicons name="shield-checkmark" size={16} color={colorStr(GOLD_INK)} />
       <Text style={st.barTitle}>Admin mode</Text>
-      <Text style={st.barText} numberOfLines={1}>You can see and change everyone’s data</Text>
     </View>
   );
 }
@@ -277,20 +276,24 @@ export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true,
   );
 }
 
-export function Tile({ label, value, compare, onPress, children }: {
-  label: string; value: React.ReactNode; compare?: React.ReactNode; onPress?: () => void; children?: React.ReactNode;
+/** `alert` turns the tile red, for something waiting on an admin. */
+export function Tile({ label, value, compare, onPress, alert, children }: {
+  label: string; value: React.ReactNode; compare?: React.ReactNode; onPress?: () => void; alert?: boolean; children?: React.ReactNode;
 }) {
   const body = (
     <>
-      <Text style={st.tileLabel} numberOfLines={1}>{label}</Text>
-      <Text style={st.tileValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        {alert && <Ionicons name="warning" size={15} color={colorStr(BAD)} />}
+        <Text style={[st.tileLabel, { flexShrink: 1 }, alert && { color: BAD, fontWeight: '700' }]} numberOfLines={1}>{label}</Text>
+      </View>
+      <Text style={[st.tileValue, alert && { color: BAD }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {compare}
       {children}
     </>
   );
   return onPress
-    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={st.tile} accessibilityRole="button">{body}</TouchableOpacity>
-    : <View style={st.tile} accessible>{body}</View>;
+    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={[st.tile, alert && st.tileAlert]} accessibilityRole="button">{body}</TouchableOpacity>
+    : <View style={[st.tile, alert && st.tileAlert]} accessible>{body}</View>;
 }
 
 /** Tiles two across on a phone, more on an iPad. */
@@ -315,12 +318,26 @@ export function TileGrid({ children, min = 150 }: { children: React.ReactNode; m
 
 // ── Cards ───────────────────────────────────────────────────────────────────
 
-/** The park page's section card. */
-export function Panel({ title, sub, aside, link, onLink, children, flush }: {
+/** The park page's section card. With `onToggle`, tapping the title row opens and closes it. */
+export function Panel({ title, sub, aside, link, onLink, children, flush, open = true, onToggle }: {
   title?: string; sub?: string; aside?: React.ReactNode; link?: string; onLink?: () => void;
-  children: React.ReactNode; flush?: boolean;
+  children: React.ReactNode; flush?: boolean; open?: boolean; onToggle?: () => void;
 }) {
   const T = useColors();
+  if (onToggle) {
+    return (
+      <View style={[st.panel, open && flush && { paddingBottom: 6 }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} hitSlop={12} style={[st.panelHead, !open && { marginBottom: 0 }]}>
+          <Text style={st.panelTitle}>{title}</Text>
+          <View style={{ flex: 1 }} />
+          {aside}
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colorStr(C.inkMute)} />
+        </Pressable>
+        {open && sub && <Text style={st.panelSub}>{sub}</Text>}
+        {open && children}
+      </View>
+    );
+  }
   return (
     <View style={[st.panel, flush && { paddingBottom: 6 }]}>
       {(title || aside || link) && (
@@ -578,7 +595,6 @@ export const st = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: dyn('rgba(216,154,58,0.45)', 'rgba(217,166,62,0.45)'),
   },
   barTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
-  barText: { flex: 1, fontSize: 13, color: C.inkMute },
   scroll: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 },
   body: { width: '100%', maxWidth: BODY_MAX, alignSelf: 'center', gap: 16 },
   spinner: { position: 'absolute', top: 52, right: 16 },
@@ -598,6 +614,7 @@ export const st = StyleSheet.create({
     backgroundColor: C.surface, borderRadius: 14, borderWidth: 0.5, borderColor: C.hairline,
     paddingHorizontal: 14, paddingVertical: 13, minHeight: 104,
   },
+  tileAlert: { backgroundColor: dyn('#F8E3DA', '#3A211C'), borderWidth: 1.5, borderColor: BAD, paddingHorizontal: 13, paddingVertical: 12 },
   tileLabel: { fontSize: 13.5, fontWeight: '500', color: C.inkMute },
   tileValue: { fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.4, marginTop: 2, marginBottom: 3, fontVariant: ['tabular-nums'] },
 

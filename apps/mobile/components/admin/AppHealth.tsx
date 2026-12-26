@@ -12,7 +12,9 @@ import {
 
 // App health on the app's admin dashboard, like the web dashboard's
 // (apps/web/src/components/admin/AppHealthPanel.tsx): the latest automatic
-// run, Check now, a test email, and this admin's push alert switches.
+// run, Check now, a test email, and this admin's push alert switches. Closed to
+// its title while every check passes; a problem, or checks that have stopped
+// running, keeps it open.
 
 const STATUS_ICON: Record<HealthStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -50,6 +52,7 @@ export function AppHealthPanel() {
   const [health, setHealth] = useState<Health | null>(null);
   const [alerts, setAlerts] = useState<AdminAlertSettings | null>(null);
   const [checking, setChecking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'failed'; note?: string }>({ state: 'idle' });
 
@@ -109,11 +112,15 @@ export function AppHealthPanel() {
   const problems = checks.filter(c => c.status !== 'ok').length;
   const lastRun = health?.lastRunAt ?? null;
   const stale = health != null && (!lastRun || Date.now() - Date.parse(lastRun) > STALE_MS);
+  // Still loading counts as healthy, so it doesn't open and then shut.
+  const healthy = !error && (!health || (checks.length > 0 && problems === 0 && !stale));
 
   return (
     <Panel
       flush
       title="App health"
+      open={expanded || !healthy}
+      onToggle={healthy ? () => setExpanded(!expanded) : undefined}
       sub="Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me."
       aside={checks.length > 0
         ? <Text style={{ fontSize: 14, fontWeight: '600', color: colorStr(problems ? WARN : GOOD) }}>{problems ? `${problems} to check` : 'All good'}</Text>

@@ -9,8 +9,8 @@ import type { SignupPlatform } from '@parkquest/types';
 
 /**
  * Today is on every screen (Dan, Dec 19), not just the dashboard: since
- * midnight Eastern, with no prior period. The dashboard also opens it with
- * its own panel against yesterday by now.
+ * midnight Eastern, with no prior period. The dashboard's Engagement tiles
+ * compare it with yesterday by now.
  */
 export type AdminRange = 'today' | '7d' | '30d' | '90d' | 'all';
 /** The dashboard's range: the same list now that every screen has Today. */
@@ -110,9 +110,12 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
-  /** Missing from an API older than the Today panel. */
   /** Only for the Today range. */
   today?: TodayStats | null;
+  /** Only for the Today range: active members on each of the last 7 days. */
+  activeWeek?: { bucket: string; active: number }[] | null;
+  /** Only for the Today range: Apple's latest complete day (about 2 days behind), against the day before. */
+  appStoreLatest?: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
 }
 
 /** Today so far (Eastern, from midnight), whatever the range. */
@@ -372,6 +375,11 @@ export interface ReportsSummary {
 }
 
 // ── Fetchers ─────────────────────────────────────────────────────────────────
+
+/** Members active in the last 15 minutes. */
+export async function getAdminActiveNow(tok: string): Promise<number> {
+  return (await req<{ now: number }>('/api/admin/active-now', tok)).now;
+}
 
 export const getAdminDashboard = (token: string, range: DashboardRange) =>
   req<AdminDashboard>(`/api/admin/dashboard?range=${range}`, token);
