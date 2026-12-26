@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import * as Haptics from 'expo-haptics';
@@ -53,8 +53,25 @@ function NativeSegments<T extends string | number>({ segments, active, onChange,
   const { paletteId } = usePalette();
   const fontSize = size === 'small' ? 13 : 14;
   const activeColor = themeStrings[dark ? 'dark' : 'light'].primaryText[paletteId];
+  // When the control's width changes after it's on screen, a fresh native
+  // control replaces it at the new width. iPad's form sheets lay their
+  // content out at the full window width first and then shrink it to the
+  // sheet (Settings, Dec 25), and UIKit slid the selected segment's highlight
+  // in from past the sheet's right edge. A new control starts with its
+  // highlight already in place. iPhone sheets keep one width, so nothing
+  // changes there.
+  const lastWidth = useRef(0);
+  const [generation, setGeneration] = useState(0);
   return (
+    <View
+      onLayout={e => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (lastWidth.current && w !== lastWidth.current) setGeneration(g => g + 1);
+        lastWidth.current = w;
+      }}
+    >
     <SegmentedControl
+      key={generation}
       values={segments.map(s => s.label)}
       selectedIndex={Math.max(0, segments.findIndex(s => s.key === active))}
       onChange={e => {
@@ -68,6 +85,7 @@ function NativeSegments<T extends string | number>({ segments, active, onChange,
       activeFontStyle={{ fontSize, fontWeight: '700', color: activeColor }}
       style={size === 'small' ? styles.nativeSmall : styles.native}
     />
+    </View>
   );
 }
 
