@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
   cardSub: { fontSize: 14, lineHeight: 20, color: C.inkSoft },
-  cardBtn: { marginTop: 4, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cardBtn: { marginTop: 4, minHeight: 44, paddingVertical: 6, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   cardBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFBF1' },
   progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   progressTitle: { fontSize: 16, fontWeight: '800', color: C.ink },

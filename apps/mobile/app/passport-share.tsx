@@ -528,7 +528,7 @@ const st = StyleSheet.create({
     flexDirection: 'row', padding: 3, borderRadius: 20,
     backgroundColor: 'rgba(255,252,242,0.08)',
   },
-  cardOption: { paddingHorizontal: 14, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  cardOption: { paddingHorizontal: 14, minHeight: 34, paddingVertical: 4, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   cardOptionOn: { backgroundColor: 'rgba(255,252,242,0.16)' },
   cardOptionText: { fontSize: 14.5, fontWeight: '700', color: INK_SOFT, letterSpacing: -0.1 },
   previewZone: { flex: 1, alignItems: 'center', justifyContent: 'center' },

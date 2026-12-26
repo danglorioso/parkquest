@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   handle: { fontSize: 13, color: C.inkMute },
   reason: { fontSize: 12.5, color: C.inkSoft, marginTop: 2 },
   requestBtns: { flexDirection: 'row', gap: 8 },
-  requestBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  requestBtn: { flex: 1, minHeight: 40, paddingVertical: 4, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   neutralBtn: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
   requestBtnText: { fontSize: 15, fontWeight: '700', color: C.ink },
 
@@ -631,7 +631,7 @@ const styles = StyleSheet.create({
   suggestName: { fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 4, maxWidth: '100%' },
   suggestReason: { fontSize: 12, lineHeight: 16, height: 32, color: C.inkMute, textAlign: 'center' },
   addPill: {
-    alignSelf: 'stretch', height: 34, borderRadius: 17, marginTop: 6,
+    alignSelf: 'stretch', minHeight: 34, paddingVertical: 4, borderRadius: 17, marginTop: 6,
     alignItems: 'center', justifyContent: 'center',
   },
   addPillDone: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },

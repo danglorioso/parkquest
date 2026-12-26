@@ -419,7 +419,7 @@ const st = StyleSheet.create({
   unameMsg: { fontSize: 13, lineHeight: 18, color: C.inkMute },
   suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   suggestion: {
-    height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
+    minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
   suggestionText: { fontSize: 14, fontWeight: '700' },
@@ -433,7 +433,7 @@ const st = StyleSheet.create({
   authInput: { flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 },
   authShow: { fontSize: 14, fontWeight: '700' },
   pill: {
-    height: 52, borderRadius: 26, flexDirection: 'row', gap: 10,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, flexDirection: 'row', gap: 10,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
   },
   pillText: { fontSize: 16, fontWeight: '700' },
@@ -450,7 +450,7 @@ const st = StyleSheet.create({
   authSub: { fontSize: 15, lineHeight: 21, color: C.inkSoft },
   codeRow: { flexDirection: 'row', gap: 8 },
   codeBox: {
-    flex: 1, height: 56, borderRadius: 14,
+    flex: 1, minHeight: 56, paddingVertical: 6, borderRadius: 14,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },

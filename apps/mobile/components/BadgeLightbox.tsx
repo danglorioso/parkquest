@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
   },
   share: {
     alignSelf: 'stretch',
-    height: 46,
+    minHeight: 46, paddingVertical: 6,
     borderRadius: 23,
     marginTop: 6,
     flexDirection: 'row',

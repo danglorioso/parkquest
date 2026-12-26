@@ -102,7 +102,7 @@ export function SettingsTop({ title, back, right, onBack }: {
       <View style={st.pageTop}>
         <GlassButton onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`} radius={22}>
           <LineIcon name="chevLeft" size={18} color={C.ink} />
-          <Text style={st.backText}>{back}</Text>
+          <Text style={st.backText} numberOfLines={1} maxFontSizeMultiplier={1.35}>{back}</Text>
         </GlassButton>
         <View style={{ flex: 1 }} />
         {right ?? <CloseButton onPress={close} />}
@@ -203,7 +203,7 @@ export function RowButton({ label, onPress, tone = 'plain', busy, disabled }: {
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
     >
-      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]}>{label}</Text>}
+      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={1.6}>{label}</Text>}
     </TouchableOpacity>
   );
 }
@@ -307,14 +307,14 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <TouchableOpacity accessibilityRole="button" onPress={close} disabled={busy} style={st.dialogCancel}>
-              <Text style={st.dialogCancelText}>Cancel</Text>
+              <Text style={st.dialogCancelText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button"
               onPress={confirm}
               disabled={input !== 'DELETE' || busy}
               style={[st.dialogDelete, (input !== 'DELETE' || busy) && { opacity: 0.4 }]}
             >
-              {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={st.dialogDeleteText}>Delete account</Text>}
+              {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={st.dialogDeleteText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Delete account</Text>}
             </TouchableOpacity>
           </View>
         </Pressable>
@@ -363,7 +363,7 @@ const st = StyleSheet.create({
   rowSub: { fontSize: 12.5, color: C.inkMute, marginTop: 1 },
   rowSubWrap: { fontSize: 12.5, lineHeight: 17, color: C.inkMute, marginTop: 2 },
   rowBtn: {
-    height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1,
+    minHeight: 32, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 16, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center', minWidth: 64,
   },
   rowBtnText: { fontSize: 13.5, fontWeight: '700' },
@@ -377,10 +377,10 @@ const st = StyleSheet.create({
     fontSize: 16, fontWeight: '700', color: DANGER, backgroundColor: C.bg,
   },
   dialogCancel: {
-    flex: 1, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.hairline,
+    flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, borderWidth: 1, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
   dialogCancelText: { fontSize: 15, fontWeight: '700', color: C.inkSoft },
-  dialogDelete: { flex: 1, height: 46, borderRadius: 23, backgroundColor: DANGER, alignItems: 'center', justifyContent: 'center' },
+  dialogDelete: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, backgroundColor: DANGER, alignItems: 'center', justifyContent: 'center' },
   dialogDeleteText: { fontSize: 15, fontWeight: '800', color: '#fff' },
 });

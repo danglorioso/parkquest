@@ -404,12 +404,12 @@ export function StampLightbox({
                     activeOpacity={0.85}
                   >
                     <Ionicons name="checkmark" size={18} color="#FFFBF1" />
-                    <Text style={styles.primaryText}>Log a visit</Text>
+                    <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Log a visit</Text>
                   </TouchableOpacity>
                 )}
                 {unearned ? (
                   <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
-                    <Text style={styles.secondaryText}>View park page</Text>
+                    <Text style={styles.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>View park page</Text>
                   </TouchableOpacity>
                 ) : (
                   <TouchableOpacity accessibilityRole="button"
@@ -417,13 +417,13 @@ export function StampLightbox({
                     onPress={() => leave(onViewPark)}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.primaryText}>View park page</Text>
+                    <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>View park page</Text>
                     <Ionicons name="chevron-forward" size={17} color="#FFFBF1" />
                   </TouchableOpacity>
                 )}
                 {!owner && !unearned && onLogVisit && (
                   <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
-                    <Text style={styles.secondaryText}>Log another visit</Text>
+                    <Text style={styles.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Log another visit</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    height: 40,
+    minHeight: 40, paddingVertical: 4,
     paddingHorizontal: 16,
     borderRadius: 20,
     marginTop: 4,
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   primaryBtn: {
-    height: 48,
+    minHeight: 48, paddingVertical: 6,
     borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
     color: '#FFFBF1',
   },
   secondaryBtn: {
-    height: 48,
+    minHeight: 48, paddingVertical: 6,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',

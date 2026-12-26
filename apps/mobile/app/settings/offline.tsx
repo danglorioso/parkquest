@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '800', color: C.ink },
   line: { fontSize: 13, color: C.inkMute, marginTop: 1 },
   button: {
-    height: 44, borderRadius: 22, backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
+    minHeight: 44, paddingVertical: 6, borderRadius: 22, backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
   buttonText: { fontSize: 15, fontWeight: '700', color: C.ink },

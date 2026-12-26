@@ -2040,7 +2040,7 @@ const styles = StyleSheet.create({
   // Your avatar and the field are both 34pt.
   addComment: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 2 },
   addCommentField: {
-    flex: 1, height: 34, borderRadius: 17, justifyContent: 'center',
+    flex: 1, minHeight: 34, paddingVertical: 4, borderRadius: 17, justifyContent: 'center',
     paddingHorizontal: 14, backgroundColor: C.surfaceAlt,
   },
   addCommentText: { fontSize: 13, color: C.inkMute },

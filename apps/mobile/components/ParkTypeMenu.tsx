@@ -88,7 +88,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 32,
+    minHeight: 32, paddingVertical: 4,
     paddingHorizontal: 13,
     borderRadius: 16,
     backgroundColor: C.surface,
@@ -96,7 +96,7 @@ const st = StyleSheet.create({
     borderColor: C.hairline,
   },
   pillFloating: {
-    height: 36,
+    minHeight: 36, paddingVertical: 4,
     paddingHorizontal: 12,
     borderRadius: 18,
     borderWidth: 0,

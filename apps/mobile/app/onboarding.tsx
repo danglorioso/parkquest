@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 0.5, borderTopColor: C.hairline,
     width: '100%', maxWidth: 560, alignSelf: 'center',
   },
-  button: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
   count: { textAlign: 'center', fontSize: 13, fontWeight: '600', color: C.inkSoft },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

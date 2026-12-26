@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
   checkInTitle: { fontSize: 15, fontWeight: '700', lineHeight: 20, color: C.ink },
   checkInSub: { fontSize: 13, lineHeight: 18, color: C.inkMute, marginTop: 2 },
   checkInBtns: { flexDirection: 'row', gap: 8 },
-  checkInBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  checkInBtn: { flex: 1, minHeight: 40, paddingVertical: 4, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   checkInEdit: { backgroundColor: C.surfaceAlt },
   checkInBtnText: { fontSize: 14, fontWeight: '700', color: C.ink },
 

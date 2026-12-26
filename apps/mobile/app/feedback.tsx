@@ -180,6 +180,6 @@ const styles = StyleSheet.create({
   segText: { fontSize: 13, fontWeight: '700', color: C.inkSoft },
   input: { paddingHorizontal: 14, paddingVertical: 14, fontSize: 15, color: C.ink },
   message: { minHeight: 140, paddingTop: 14, textAlignVertical: 'top' },
-  send: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  send: { minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   sendText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
 });

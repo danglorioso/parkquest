@@ -477,11 +477,11 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '700', color: C.inkSoft },
   primary: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 52, borderRadius: 26, alignSelf: 'stretch', paddingHorizontal: 16,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, alignSelf: 'stretch', paddingHorizontal: 16,
   },
   primaryText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
   back: {
-    height: 52, borderRadius: 26, paddingHorizontal: 22,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, paddingHorizontal: 22,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },

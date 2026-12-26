@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   },
   count: { fontSize: 12, color: C.inkMute, textAlign: 'right', marginTop: 4 },
   shareBtn: {
-    marginTop: 16, height: 52, borderRadius: 26,
+    marginTop: 16, minHeight: 52, paddingVertical: 6, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center',
   },
   shareBtnText: { fontSize: 16, fontWeight: '800', color: C.onPrimary },

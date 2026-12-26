@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   chipRow: { gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: C.surfaceAlt,
+    minHeight: 32, paddingVertical: 4, paddingHorizontal: 13, borderRadius: 16, backgroundColor: C.surfaceAlt,
   },
   chipText: { fontSize: 14, fontWeight: '500', color: C.ink },
   meters: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 6 },

@@ -117,6 +117,6 @@ const styles = StyleSheet.create({
   },
   intro: { paddingTop: 6, paddingHorizontal: 18, fontSize: 14, lineHeight: 20, color: C.inkSoft },
   grid: { padding: 18, paddingTop: 14 },
-  done: { marginHorizontal: 18, marginTop: 4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  done: { marginHorizontal: 18, marginTop: 4, minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   doneText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
 });

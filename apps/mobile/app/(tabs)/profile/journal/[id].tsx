@@ -708,7 +708,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   rowTitle: { fontSize: 16, fontWeight: '700', color: C.ink },
   rowSub: { fontSize: 14, color: C.inkMute },
   sharePill: {
-    marginHorizontal: 16, marginBottom: 12, height: 52, borderRadius: 26,
+    marginHorizontal: 16, marginBottom: 12, minHeight: 52, paddingVertical: 6, borderRadius: 26,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   sharePillText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },

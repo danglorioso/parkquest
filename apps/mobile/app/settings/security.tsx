@@ -296,14 +296,14 @@ export default function SecuritySettings() {
               {pwError ? <Text style={styles.error}>{pwError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                 <TouchableOpacity accessibilityRole="button" onPress={closePw} disabled={pwBusy} style={styles.cancel}>
-                  <Text style={styles.cancelText}>Cancel</Text>
+                  <Text style={styles.cancelText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button"
                   onPress={savePw}
                   disabled={pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)}
                   style={[styles.ok, { backgroundColor: T.primary }, (pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)) && { opacity: 0.5 }]}
                 >
-                  {pwBusy ? <ActivityIndicator color="#FFFBF1" size="small" /> : <Text style={styles.okText}>{hasPassword ? 'Change' : 'Set password'}</Text>}
+                  {pwBusy ? <ActivityIndicator color="#FFFBF1" size="small" /> : <Text style={styles.okText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{hasPassword ? 'Change' : 'Set password'}</Text>}
                 </TouchableOpacity>
               </View>
             </Pressable>
@@ -332,8 +332,8 @@ const styles = StyleSheet.create({
     fontSize: 16, color: C.ink, backgroundColor: C.bg,
   },
   error: { fontSize: 13, color: DANGER },
-  cancel: { flex: 1, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.hairline, alignItems: 'center', justifyContent: 'center' },
+  cancel: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, borderWidth: 1, borderColor: C.hairline, alignItems: 'center', justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '700', color: C.inkSoft },
-  ok: { flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  ok: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   okText: { fontSize: 15, fontWeight: '800', color: '#FFFBF1' },
 });

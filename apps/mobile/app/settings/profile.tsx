@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
   bio: { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 },
   count: { alignSelf: 'flex-end', fontSize: 12, color: C.inkMute, paddingHorizontal: 4 },
   error: { fontSize: 13, color: '#E5484D', paddingHorizontal: 4 },
-  save: { height: 38, borderRadius: 19, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minWidth: 72 },
+  save: { minHeight: 38, paddingVertical: 4, borderRadius: 19, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minWidth: 72 },
   saveText: { fontSize: 15, fontWeight: '800', color: '#FFFBF1' },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
 });

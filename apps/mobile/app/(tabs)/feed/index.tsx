@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
   },
   // As tall as the round buttons beside it (ROUND_SIZE).
   peopleBtn: {
-    height: 44,
+    minHeight: 44, paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 22,
     overflow: 'hidden',

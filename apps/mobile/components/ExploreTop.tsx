@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
   inParkName: { fontSize: 27, fontWeight: '800', letterSpacing: -0.6, lineHeight: 29, color: '#FFFBF1' },
   inParkBtns: { flexDirection: 'row', gap: 8 },
   stampBtn: {
-    flex: 1, height: 50, borderRadius: 25,
+    flex: 1, minHeight: 50, paddingVertical: 6, borderRadius: 25,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   stampText: { fontSize: 16, fontWeight: '700', color: '#FFFBF1' },

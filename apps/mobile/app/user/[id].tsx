@@ -785,7 +785,7 @@ const styles = StyleSheet.create({
 
   friendRow: { flexDirection: 'row', gap: 10 },
   friendBtn: {
-    height: 46, borderRadius: 23,
+    minHeight: 46, paddingVertical: 6, borderRadius: 23,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   friendNeutral: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },

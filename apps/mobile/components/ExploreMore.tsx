@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
   // right, and 6 from the text (Dan, Dec 11). Its glyph has about 3.5 of
   // empty box on each side, which the margin and gap take back.
   fillBtn: {
-    marginTop: 8, height: 50, borderRadius: 25, paddingHorizontal: 22, alignSelf: 'flex-start',
+    marginTop: 8, minHeight: 50, paddingVertical: 6, borderRadius: 25, paddingHorizontal: 22, alignSelf: 'flex-start',
     flexDirection: 'row', alignItems: 'center', gap: 2,
   },
   fillBtnIcon: { marginLeft: -3.5 },

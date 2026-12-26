@@ -124,10 +124,10 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
         <Animated.View style={[styles.buttons, up(buttons)]}>
           <TouchableOpacity accessibilityRole="button" style={styles.shareBtn} onPress={onShare} activeOpacity={0.8}>
             <Ionicons name="share-outline" size={19} color={CREAM} />
-            <Text style={styles.shareText}>Share</Text>
+            <Text style={styles.shareText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Share</Text>
           </TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
-            <Text style={styles.doneText}>{more > 0 ? 'Next badge' : 'Keep exploring'}</Text>
+            <Text style={styles.doneText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{more > 0 ? 'Next badge' : 'Keep exploring'}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -151,11 +151,11 @@ const styles = StyleSheet.create({
   rare: { fontSize: 13, color: '#8E8676', marginTop: 10 },
   buttons: { flexDirection: 'row', gap: 10, width: '100%', maxWidth: 420 },
   shareBtn: {
-    flex: 1, height: 52, borderRadius: 26, flexDirection: 'row', gap: 7,
+    flex: 1, minHeight: 52, paddingVertical: 6, borderRadius: 26, flexDirection: 'row', gap: 7,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,251,241,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.2)',
   },
   shareText: { fontSize: 16, fontWeight: '700', color: CREAM },
-  doneBtn: { flex: 1.4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
+  doneBtn: { flex: 1.4, minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
   doneText: { fontSize: 16, fontWeight: '800', color: '#12110E' },
 });
