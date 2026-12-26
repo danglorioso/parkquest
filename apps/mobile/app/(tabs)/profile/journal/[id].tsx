@@ -678,7 +678,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   caption: { fontSize: 17, lineHeight: 24, color: C.ink },
   strip: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 12, paddingVertical: 2 },
   stripCell: { gap: 2 },
-  stripValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30 },
+  stripValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30 },
   stripValue: { fontSize: 26, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6, color: C.ink, fontVariant: ['tabular-nums'] },
   stripLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
   // The highlight as a pull quote on one left edge.
@@ -691,7 +691,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
     marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 16,
     borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
   },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, marginBottom: 12 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
   sectionAside: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   block: { marginHorizontal: 16, marginBottom: 12 },

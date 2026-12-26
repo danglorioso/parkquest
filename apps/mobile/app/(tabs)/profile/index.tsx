@@ -588,7 +588,9 @@ export default function ProfileScreen() {
   // passport" over "You" said the same thing twice (Dan, Dec 11).
   const pageHeader = (
     <View style={[styles.pageHeader, { top: HEADER_TOP, left: headerInset, right: headerInset }]} pointerEvents="box-none">
-      <Text accessibilityRole="header" style={styles.pageTitle}>Your passport</Text>
+      {/* The header is a fixed 56pt tall, so at larger text sizes the title
+          shrinks to fit beside the bell and gear instead of running under them. */}
+      <Text accessibilityRole="header" style={[styles.pageTitle, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Your passport</Text>
       {/* The bell here too (Dan, Dec 5), as on Explore and Feed. */}
       <View style={styles.headerBtns}>
         <NotificationBell style={styles.gearBtn} />

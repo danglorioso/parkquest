@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import {
   FoilText, PASSPORT_INK, PassportMrz, PassportTicks,
   type PassportFaceParts, type PassportFaceStat, type PassportStatsRect,
@@ -179,6 +180,11 @@ export function PassportOpenStats({
   onHeight?: (h: number) => void;
 }) {
   const rootRef = useRef<View>(null);
+  // At the accessibility text sizes the stats go two to a row, and their
+  // names get two lines, so "PARK AREAS" and "FRIENDS" stay whole.
+  const large = useLargeText();
+  const labelLines = large ? 2 : 1;
+  const rowStyle = large ? [st.row, st.rowWrap] : st.row;
   const nodes = useRef<Record<string, View | null>>({});
   const refFor = useCallback((key: string) => (v: View | null) => { nodes.current[key] = v; }, []);
   // Stable per key, so the movers' refs don't churn every render.
@@ -226,7 +232,7 @@ export function PassportOpenStats({
         {np ? (
           <Tap onPress={np.onPress} label={statLabel(np.label, np.value, np.of)}>
             <Mover progress={progress} from={label(0)} to={open.label0} nodeRef={refs.label0}>
-              <Text style={[st.label, st.labelBig]} numberOfLines={1}>{np.label}</Text>
+              <Text style={[st.label, st.labelBig]} numberOfLines={labelLines}>{np.label}</Text>
             </Mover>
             <Mover progress={progress} from={value(0)} to={open.value0} nodeRef={refs.value0}>
               <View style={st.valueRow}>
@@ -248,11 +254,11 @@ export function PassportOpenStats({
           </Mover>
         </View>
 
-        <View style={[st.row, st.rowMid]} pointerEvents="box-none">
+        <View style={[rowStyle, st.rowMid]} pointerEvents="box-none">
           {[1, 2, 3].map(i => stats[i] ? (
-            <Tap key={stats[i].label} onPress={stats[i].onPress} style={st.cell} label={statLabel(stats[i].label, stats[i].value)}>
+            <Tap key={stats[i].label} onPress={stats[i].onPress} style={large ? st.half : st.cell} label={statLabel(stats[i].label, stats[i].value)}>
               <Mover progress={progress} from={label(i)} to={open[`label${i}`]} nodeRef={[refs.label1, refs.label1, refs.label2, refs.label3][i]}>
-                <Text style={[st.label, st.labelMid]} numberOfLines={1}>{stats[i].label}</Text>
+                <Text style={[st.label, st.labelMid]} numberOfLines={labelLines}>{stats[i].label}</Text>
               </Mover>
               <Mover progress={progress} from={value(i)} to={open[`value${i}`]} nodeRef={[refs.value1, refs.value1, refs.value2, refs.value3][i]}>
                 <View style={st.valueRow}>
@@ -266,10 +272,10 @@ export function PassportOpenStats({
         {/* The columns line up with the row above: with Friends there it
             has three, and so does this one (Days in parks, Visits, States);
             without it, Days takes the left half and the others share the right. */}
-        <Arrive progress={progress} style={[st.row, st.rowSmall]}>
+        <Arrive progress={progress} style={[rowStyle, st.rowSmall]}>
           {small.map((f, i) => (
-            <Tap key={f.label} onPress={f.onPress} style={i === 0 || stats.length >= 4 ? st.cell : st.quarter} label={statLabel(f.label, f.value)}>
-              <Text style={[st.label, st.labelSmall]} numberOfLines={1}>{f.label}</Text>
+            <Tap key={f.label} onPress={f.onPress} style={large ? st.half : i === 0 || stats.length >= 4 ? st.cell : st.quarter} label={statLabel(f.label, f.value)}>
+              <Text style={[st.label, st.labelSmall]} numberOfLines={labelLines}>{f.label}</Text>
               <View style={st.valueRow}>
                 <FoilText style={st.valueSmall}>{f.value}</FoilText>
               </View>
@@ -278,10 +284,10 @@ export function PassportOpenStats({
         </Arrive>
 
         {stamps.length > 0 ? (
-          <Arrive progress={progress} style={[st.row, st.rowStamps]}>
+          <Arrive progress={progress} style={[rowStyle, st.rowStamps]}>
             {stamps.map(s => (
-              <View key={s.label} style={st.cell} accessible accessibilityLabel={`${s.label}, ${s.park}, ${s.date}`}>
-                <Text style={[st.label, st.labelSmall]} numberOfLines={1}>{s.label}</Text>
+              <View key={s.label} style={large ? st.half : st.cell} accessible accessibilityLabel={`${s.label}, ${s.park}, ${s.date}`}>
+                <Text style={[st.label, st.labelSmall]} numberOfLines={labelLines}>{s.label}</Text>
                 <Text style={st.stampPark} numberOfLines={2}>{s.park}</Text>
                 <Text style={st.stampDate} numberOfLines={1}>{s.date}</Text>
               </View>
@@ -311,6 +317,9 @@ const st = StyleSheet.create({
   // Half the row, or a quarter: the left edges fall at 0, 50% and 75%.
   cell: { flex: 2, paddingRight: 8 },
   quarter: { flex: 1, paddingRight: 8 },
+  // Two to a row at the accessibility text sizes.
+  rowWrap: { flexWrap: 'wrap', rowGap: 18 },
+  half: { width: '50%', paddingRight: 8 },
   ticks: { marginTop: 12 },
   spacer: { flex: 1, minHeight: 24 },
   // Document-style caps, as on the card.

@@ -192,14 +192,17 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
       <View style={styles.postHeader}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.postPark} numberOfLines={2}>{entry.park_name ?? entry.park_code.toUpperCase()}</Text>
+          {/* Wraps at larger text sizes, keeping who can see it in one piece. */}
           <View style={styles.postMetaRow}>
-            <Text style={styles.postMeta} numberOfLines={1}>
+            <Text style={styles.postMeta}>
               {when ?? 'No date'}
               {days > 1 ? ` · ${days} days` : ''}
               {' ·'}
             </Text>
-            <Ionicons name={visIcon as any} size={11} color={C.inkMute} style={{ opacity: 0.75 }} />
-            <Text style={styles.postMeta}>{visLabel}</Text>
+            <View style={styles.postVis}>
+              <Ionicons name={visIcon as any} size={11} color={C.inkMute} style={{ opacity: 0.75 }} />
+              <Text style={styles.postMeta}>{visLabel}</Text>
+            </View>
           </View>
         </View>
         <MenuView
@@ -361,7 +364,8 @@ const styles = StyleSheet.create({
   watermark: { position: 'absolute', top: -30, right: -36, transform: [{ rotate: '-14deg' }] },
   postHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12 },
   postPark: { fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, lineHeight: 22 },
-  postMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  postMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 2 },
+  postVis: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   postMeta: { fontSize: 13, lineHeight: 17, color: C.inkMute, flexShrink: 1 },
   postMenuBtn: { width: 30, height: 30, marginTop: -4, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
   postStory: { paddingHorizontal: 16, paddingBottom: 12, gap: 4 },

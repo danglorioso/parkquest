@@ -14,7 +14,7 @@ import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { YOU_COLUMN } from '@/lib/responsive';
+import { YOU_COLUMN, useLargeText } from '@/lib/responsive';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { REGIONS, regionsOf } from '@/lib/regions';
 import { fullStateName } from '@/lib/stateNames';
@@ -256,8 +256,11 @@ function StampYears({ stamps, width, wide, onOpen }: {
   onOpen: (s: YouStamp) => void;
 }) {
   const isDark = useColorScheme() === 'dark';
-  const free = width - H_PAD * 2 - YEAR_COL - YEAR_GAP;
-  const perRow = wide ? Math.max(3, Math.min(5, Math.floor(free / WIDE_CELL_MIN))) : 3;
+  // At the accessibility text sizes the year goes above its stamps (a 54pt
+  // column split "2026" in two), two to a row so their names fit.
+  const large = useLargeText();
+  const free = width - H_PAD * 2 - (large ? 0 : YEAR_COL + YEAR_GAP);
+  const perRow = large ? 2 : wide ? Math.max(3, Math.min(5, Math.floor(free / WIDE_CELL_MIN))) : 3;
   const cellW = (free - 6 * (perRow - 1)) / perRow;
 
   // Newest year first; within a year, in the order they were stamped.
@@ -278,8 +281,8 @@ function StampYears({ stamps, width, wide, onOpen }: {
   return (
     <View>
       {years.map(({ year, stamps: list }) => (
-        <View key={year} style={styles.yearRow}>
-          <View style={styles.yearCol}>
+        <View key={year} style={[styles.yearRow, large && styles.yearRowStacked]}>
+          <View style={[styles.yearCol, large && styles.yearColStacked]}>
             <Text style={styles.year} accessibilityRole="header">{year}</Text>
             <Text style={styles.yearCount}>{list.length === 1 ? '1 park' : `${list.length} parks`}</Text>
           </View>
@@ -301,7 +304,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
                   idSuffix="-you"
                   dark={isDark}
                 />
-                <Text style={styles.stampName} numberOfLines={2}>{s.name}</Text>
+                <Text style={styles.stampName} numberOfLines={large ? 3 : 2}>{s.name}</Text>
                 <Text style={styles.stampDate}>
                   {new Date(s.visited_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </Text>
@@ -552,6 +555,8 @@ const styles = StyleSheet.create({
     width: YEAR_COL,
     paddingTop: 6,
   },
+  yearRowStacked: { flexDirection: 'column' },
+  yearColStacked: { width: undefined, paddingTop: 0, flexDirection: 'row', alignItems: 'baseline', columnGap: 10, flexWrap: 'wrap' },
   year: {
     fontSize: 19,
     fontWeight: '800',

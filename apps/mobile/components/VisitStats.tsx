@@ -323,7 +323,8 @@ const styles = StyleSheet.create({
   meterValue: { fontSize: 13, fontWeight: '700' },
   facts: { gap: 10 },
   statsStrip: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
+    // Wraps at larger text sizes rather than running stats into each other.
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', columnGap: 16, rowGap: 8,
     // Explicit — space-between has nothing to distribute if this row ever
     // shrink-wraps instead of stretching (e.g. nested a couple levels deep
     // inside a ScrollView's content container, as in the log-visit preview,
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   stat: { gap: 1 },
-  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 20 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 20 },
   statValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: C.ink },
   statLabel: { fontSize: 12, fontWeight: '500', color: C.inkMute },
   details: { fontSize: 13.5, color: C.inkSoft, lineHeight: 20 },

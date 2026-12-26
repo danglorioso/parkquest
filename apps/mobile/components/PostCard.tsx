@@ -2015,7 +2015,7 @@ const styles = StyleSheet.create({
   // Story, details, chips, meters, hike card: one left edge, 12 apart.
   body: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   stat: { gap: 1 },
-  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 20 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 20 },
   statValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: C.ink },
   statLabel: { fontSize: 12, fontWeight: '500', color: C.inkMute },
   details: { fontSize: 13.5, color: C.inkSoft, lineHeight: 20 },
