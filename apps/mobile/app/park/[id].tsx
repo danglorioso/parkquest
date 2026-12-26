@@ -1694,6 +1694,11 @@ export function ParkProfileScreen({
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
   const heroBase = heroBaseFor(inSheet, winW, winH);
   const heroMax = heroBase + (sidePanel ? 0 : insets.top);
+  // iPad's side panel: the park's full page, opened from its name.
+  const openFullPage = () => router.push({
+    pathname: '/park/[id]',
+    params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
+  } as never);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
   // from headerTop instead of that flat constant so the collapsed banner
@@ -2657,8 +2662,10 @@ export function ParkProfileScreen({
           bottom, never both at once), so the title stays the same distance
           from the image's bottom edge in both directions without ever
           scaling itself. */}
+      {/* Only the park's name takes taps here (in the sheet), so the rest
+          of the cover still opens the photos under it. */}
       <Animated.View
-        pointerEvents="none"
+        pointerEvents={inSheet && !titleCollapsed ? 'box-none' : 'none'}
         style={{
           position: 'absolute', top: 0, left: 0, right: 0, zIndex: 6,
           height: heroMax, transform: [{ translateY: heroTitleTranslateY }],
@@ -2668,13 +2675,36 @@ export function ParkProfileScreen({
             mounted so the fade actually animates (same native-driver
             mid-flight-mount caveat as the frozen title). */}
         <Animated.View
+          pointerEvents="box-none"
           style={[styles.heroContent, {
             position: 'absolute', left: 0, right: 0, bottom: 0,
             opacity: barAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
           }]}
         >
-          <Text style={styles.heroDesignation}>{stateName}</Text>
-          <Text style={styles.heroName} accessibilityRole="header">{park.name}</Text>
+          <View pointerEvents="none">
+            <Text style={styles.heroDesignation}>{stateName}</Text>
+          </View>
+          {/* In the sheet the name is a link (Dan, Dec 25): on iPad's side
+              panel it opens the park's full page (it replaced an expand
+              button that ran into the collapsed title); in the half sheet
+              it opens the sheet full. */}
+          {inSheet ? (
+            // The cover's own drag handling on a parent of the link, so a
+            // drag that starts on the name still moves the sheet or the
+            // photos; a plain tap stays the link's.
+            <View {...heroPan.panHandlers} style={{ alignSelf: 'flex-start' }}>
+              <TouchableOpacity
+                onPress={sidePanel ? openFullPage : () => snapSheetTo(0)}
+                activeOpacity={0.7}
+                accessibilityRole="header"
+                accessibilityHint={sidePanel ? 'Opens the park’s full page' : 'Opens the sheet full'}
+              >
+                <Text style={styles.heroName}>{park.name}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.heroName} accessibilityRole="header">{park.name}</Text>
+          )}
           {/* Which photo is showing (v2.1 redesign): a short dash each, the
               current one long and white. Nine at most; past that the row
               slides with the current photo. */}
@@ -2687,7 +2717,7 @@ export function ParkProfileScreen({
               Shenandoah National Park did). The row's negative margins keep
               the name where the dashes alone put it. */}
           {((nps === null ? cachedStripCount !== 0 : totalImgs > 1) || lightboxImages.length > 0) && (
-            <View style={styles.heroFoot}>
+            <View style={styles.heroFoot} pointerEvents="none">
               {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) ? (() => {
                 const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
                 const idx = nps === null ? 0 : heroIdx;
@@ -2811,20 +2841,6 @@ export function ParkProfileScreen({
             />
           )}
         </GlassButton>
-        {/* iPad's side panel: open the park's full page (Dan, Dec 5: there
-            was no clear way to it from the panel). */}
-        {sidePanel && (
-          <GlassButton
-            style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
-            onPress={() => router.push({
-              pathname: '/park/[id]',
-              params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
-            } as never)}
-            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)"
-            accessibilityLabel="Open full page">
-            <Ionicons name="expand" size={19} color={backInk} />
-          </GlassButton>
-        )}
       </Animated.View>
 
       {/* Expanded actions — full-size buttons shown over the cover photo.
