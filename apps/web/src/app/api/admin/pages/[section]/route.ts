@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ sect
 
   switch (section) {
     case 'activity':
-      return NextResponse.json(await getActivity(range, ACTIVITY_FILTERS.some(f => f.key === filter) ? filter : 'all', page, 80));
+      return NextResponse.json(await getActivity(range, ACTIVITY_FILTERS.some(f => f.key === filter) ? filter : 'all', page, 40));
     case 'users':
       return NextResponse.json(await getAdminUsers(range));
     case 'posts': {
