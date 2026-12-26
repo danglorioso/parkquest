@@ -776,8 +776,12 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
 
   // Fit the frame inside the available space (below the header, above the ratio
   // chips + hint) while honoring the selected aspect ratio.
-  const maxFrameW = winW - 48;
-  const maxFrameH = winH * 0.52;
+  // The middle area is whatever the header and footer leave (both grow with
+  // the text size, and a landscape iPad window is short), measured below; the
+  // frame never outgrows it, so the ratio chips always stay on screen.
+  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  const maxFrameW = Math.max(80, Math.min(winW, area?.w ?? winW) - 48);
+  const maxFrameH = Math.max(80, Math.min(winH * 0.52, area ? area.h - 24 : Infinity));
   let frameW = maxFrameW;
   let frameH = frameW / effectiveRatio;
   if (frameH > maxFrameH) { frameH = maxFrameH; frameW = frameH * effectiveRatio; }
@@ -891,7 +895,13 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
           </TouchableOpacity>
         </View>
 
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+          onLayout={e => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            setArea(a => (a && Math.abs(a.w - w) < 1 && Math.abs(a.h - h) < 1 ? a : { w, h }));
+          }}
+        >
           <View style={[styles.cropFrame, { width: frameW, height: frameH }]} {...panResponder.panHandlers}>
             {uri && imgSize && (
               <Image
@@ -3080,7 +3090,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', gap: 14, paddingBottom: 48, paddingTop: 20,
   },
   ratioRow: {
-    flexDirection: 'row', gap: 8,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 16,
   },
   ratioChip: {
     paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100,
@@ -3091,7 +3101,7 @@ const styles = StyleSheet.create({
     fontSize: 13, fontWeight: '700', color: 'rgba(255,251,241,0.85)',
   },
   cropHint: {
-    fontSize: 12.5, color: 'rgba(255,251,241,0.6)',
+    fontSize: 12.5, color: 'rgba(255,251,241,0.6)', textAlign: 'center', paddingHorizontal: 20,
   },
 
 
