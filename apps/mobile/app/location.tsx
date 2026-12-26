@@ -1,14 +1,17 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { MoreBelowArrow, useMoreBelow } from '@/components/MoreBelowArrow';
 import { STATIC as C, useColors } from '@/lib/palette';
+import { useFitSheetMaxHeight } from '@/lib/sheets';
 import { finishLocationPrimer, type PrimerMode } from '@/lib/locationPrimer';
 
 // The location primer sheet (v2.1 redesign), opened by
 // ensureLocationPermission() in lib/locationPrimer.ts. A small native sheet
-// sized to its content (SHEET.fit).
+// sized to its content (SHEET.fit). With a larger text size the words scroll
+// and the buttons stay below them (see useFitSheetMaxHeight).
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -42,6 +45,13 @@ export default function LocationPrimer() {
   const { primary } = useColors();
   const { mode } = useLocalSearchParams<{ mode?: PrimerMode }>();
   const denied = mode === 'denied';
+  const maxHeight = useFitSheetMaxHeight();
+  const scrollRef = useRef<ScrollView>(null);
+  const { moreBelow, scrollDown, scrollProps } = useMoreBelow(scrollRef);
+  // The buttons grow with the text size, so the footer is measured.
+  const [footerHeight, setFooterHeight] = useState(0);
+  const footer = footerHeight || FOOTER_GAP + 52 + 8 + 46 + BOTTOM_PAD;
+  const maxWordsHeight = Math.max(140, maxHeight - TOP_PAD - footer);
 
   // However the sheet closes, the caller gets an answer (a swipe down is "not now").
   useEffect(() => () => finishLocationPrimer(false), []);
@@ -65,14 +75,31 @@ export default function LocationPrimer() {
 
   return (
     <View style={styles.sheet} collapsable={false} onAccessibilityEscape={() => router.back()}>
-      <PinOverPeaks />
-      <Text accessibilityRole="header" style={styles.title}>{denied ? 'Location is off' : 'See what’s close'}</Text>
-      <Text style={styles.body}>
-        {denied
-          ? 'To sort by distance and see yourself on the map, turn on location for ParkQuest in Settings. Choose “While using the app”.'
-          : 'ParkQuest uses your location to sort parks by distance and show where you are on the map. It’s never shared with anyone.'}
-      </Text>
-      <View style={styles.buttons}>
+      {/* Top padding as its own view, to keep the ScrollView off the
+          first-child chain (see useFitSheetMaxHeight). */}
+      <View style={{ height: TOP_PAD }} collapsable={false} />
+      <ScrollView
+        ref={scrollRef}
+        style={[styles.words, { maxHeight: maxWordsHeight }]}
+        contentContainerStyle={styles.content}
+        {...scrollProps}
+      >
+        <PinOverPeaks />
+        <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.6}>{denied ? 'Location is off' : 'See what’s close'}</Text>
+        <Text style={styles.body}>
+          {denied
+            ? 'To sort by distance and see yourself on the map, turn on location for ParkQuest in Settings. Choose “While using the app”.'
+            : 'ParkQuest uses your location to sort parks by distance and show where you are on the map. It’s never shared with anyone.'}
+        </Text>
+      </ScrollView>
+      <View
+        style={styles.buttons}
+        onLayout={e => {
+          const h = Math.ceil(e.nativeEvent.layout.height);
+          if (h !== footerHeight) setFooterHeight(h);
+        }}
+      >
+        <MoreBelowArrow visible={moreBelow} onPress={scrollDown} />
         <TouchableOpacity accessibilityRole="button" style={[styles.primary, { backgroundColor: primary }]} onPress={allow} activeOpacity={0.85}>
           <Text style={styles.primaryText}>{denied ? 'Open Settings' : 'Allow location'}</Text>
         </TouchableOpacity>
@@ -84,17 +111,19 @@ export default function LocationPrimer() {
   );
 }
 
+const TOP_PAD = 30;
+const FOOTER_GAP = 20;
+const BOTTOM_PAD = 34;
+
 const styles = StyleSheet.create({
-  sheet: {
-    backgroundColor: C.bg,
-    paddingTop: 30, paddingHorizontal: 22, paddingBottom: 34,
-    alignItems: 'center', gap: 10,
-  },
+  sheet: { backgroundColor: C.bg },
+  words: { flexGrow: 0 },
+  content: { paddingHorizontal: 22, alignItems: 'center', gap: 10 },
   title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5, color: C.ink, textAlign: 'center' },
   body: { fontSize: 15, lineHeight: 21, color: C.inkSoft, textAlign: 'center', maxWidth: 310 },
-  buttons: { alignSelf: 'stretch', gap: 8, marginTop: 10 },
-  primary: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
-  secondary: { height: 46, alignItems: 'center', justifyContent: 'center' },
-  secondaryText: { fontSize: 15, fontWeight: '600', color: C.inkMute },
+  buttons: { gap: 8, paddingTop: FOOTER_GAP, paddingHorizontal: 22, paddingBottom: BOTTOM_PAD },
+  primary: { minHeight: 52, paddingVertical: 12, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1', textAlign: 'center' },
+  secondary: { minHeight: 46, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  secondaryText: { fontSize: 15, fontWeight: '600', color: C.inkMute, textAlign: 'center' },
 });

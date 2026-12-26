@@ -1,4 +1,6 @@
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
+import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STATIC } from '@/lib/palette';
 
 // Native iOS sheets (UISheetPresentationController): drag physics, detent
@@ -50,3 +52,18 @@ export const SHEET = {
     contentStyle: { backgroundColor: STATIC.bg, bottom: 0 },
   },
 } satisfies Record<string, NativeStackNavigationOptions>;
+
+/**
+ * The tallest a SHEET.fit screen's content can be: the screen's height less
+ * both safe areas (iOS leaves the bottom one out of a sheet's height). The
+ * sheet clips anything taller, which a larger text size easily reaches, so
+ * these screens cap a ScrollView with it and keep their buttons below it
+ * (app/whats-new.tsx, app/location.tsx). Keep that ScrollView off the
+ * first-child chain (a spacer view first): react-native-screens stretches a
+ * ScrollView it finds there to the whole sheet.
+ */
+export function useFitSheetMaxHeight() {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return height - insets.top - insets.bottom;
+}
