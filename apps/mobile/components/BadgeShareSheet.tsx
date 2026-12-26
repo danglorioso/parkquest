@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity,
+  View,
   useColorScheme,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
@@ -136,10 +137,16 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} accessible={false} />
 
-        <View style={styles.card}>
+        {/* Capped to the room on screen (above the keyboard): the badge and
+            its words scroll; who sees it, the caption, and the button stay
+            in view (a small iPhone or a landscape iPad with the keyboard up
+            had pushed the button off). */}
+        <View style={[styles.card, { maxHeight: '100%' }]}>
           <GlassButton style={styles.close} onPress={onClose} accessibilityLabel="Close">
             <Ionicons name="close" size={20} color={C.ink} />
           </GlassButton>
+
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} bounces={false} keyboardShouldPersistTaps="handled">
 
           {/* The patch with a soft glow in its own color, as in the badge popup. */}
           <View style={styles.patchWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -151,6 +158,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           {badge.description ? (
             <Text style={styles.desc} numberOfLines={3}>{badge.description}</Text>
           ) : null}
+          </ScrollView>
 
           <Text style={styles.label}>Who can see it</Text>
           <GlassScrubTabs
