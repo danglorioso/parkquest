@@ -1,8 +1,9 @@
 import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, FlatList, TextInput,
-  Modal, Dimensions, Alert, ActivityIndicator, Share,
+  Modal, Alert, ActivityIndicator, Share,
   StyleSheet, Pressable, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
+  useWindowDimensions,
   InteractionManager, type AccessibilityActionEvent,
 } from 'react-native';
 import { MenuView } from '@react-native-menu/menu';
@@ -273,6 +274,7 @@ export function ReportSheet({
   onClose: () => void;
   onSubmitted: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const C = useColors();
   const freshToken = useFreshToken();
   const reasons = REPORT_REASONS[targetType];
@@ -314,18 +316,22 @@ export function ReportSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={dismiss}>
+      {/* Capped to the room above the keyboard: the reasons scroll, and the
+          details box and Submit stay in view (a small iPhone or a landscape
+          iPad with the keyboard up had pushed the top off the screen). */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 12 }} collapsable={false} onAccessibilityEscape={dismiss}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
         <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: slide }] }]}>
+        <Animated.View style={[styles.sheet, { flexShrink: 1, transform: [{ translateY: slide }] }]}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle} accessibilityRole="header" accessibilityLabel={targetType === 'comment' ? 'Report comment' : targetType === 'user' ? 'Report user' : 'Report post'}>
             {targetType === 'comment' ? 'REPORT COMMENT' : targetType === 'user' ? 'REPORT USER' : 'REPORT POST'}
           </Text>
 
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} bounces={false} keyboardShouldPersistTaps="handled">
           {reasons.map(r => (
             <TouchableOpacity accessibilityRole="button"
               key={r.key}
@@ -341,6 +347,7 @@ export function ReportSheet({
               />
             </TouchableOpacity>
           ))}
+          </ScrollView>
 
           <TextInput
             value={details}
@@ -368,7 +375,6 @@ export function ReportSheet({
 
 // ── PhotoCarousel ─────────────────────────────────────────────────────────────
 
-const SCREEN_H = Dimensions.get('window').height;
 
 const CAROUSEL_CHROME_FADE_DELAY = 1200;
 
@@ -708,6 +714,7 @@ function CommentsSheet({
   const router = useRouter();
   const C = useColors();
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
   const freshToken = useFreshToken();
   const [rows, setRows] = useState<CommentRow[]>(initialRows ?? []);
   const [draft, setDraft] = useState('');
@@ -826,15 +833,18 @@ function CommentsSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={dismiss}>
+      {/* Capped to the room above the keyboard, so the list gives way and
+          the header's close button stays on screen (a small iPhone or a
+          landscape iPad with the keyboard up had pushed it off the top). */}
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + 12 }} collapsable={false} onAccessibilityEscape={dismiss}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
         <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ maxHeight: '100%', flexShrink: 1 }}>
           <Animated.View
-            style={[styles.commentsSheet, { paddingBottom: insets.bottom || 12, transform: [{ translateY: Animated.add(slide, panY) }] }]}
+            style={[styles.commentsSheet, { flexShrink: 1, paddingBottom: insets.bottom || 12, transform: [{ translateY: Animated.add(slide, panY) }] }]}
             {...panResponder.panHandlers}
           >
             <View>
@@ -851,7 +861,7 @@ function CommentsSheet({
               ref={scrollRef}
               data={rows}
               keyExtractor={c => String(c.id)}
-              style={{ maxHeight: SCREEN_H * 0.52 }}
+              style={{ maxHeight: winH * 0.52 }}
               contentContainerStyle={{ paddingVertical: 4 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
