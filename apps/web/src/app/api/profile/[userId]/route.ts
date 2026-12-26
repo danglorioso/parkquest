@@ -118,6 +118,7 @@ export async function GET(
 
     const viewerFriendSet = new Set(viewerFriends.map((r) => r.friend_id));
     const mutualIds = targetFriends.map((r) => r.friend_id).filter((fid) => viewerFriendSet.has(fid));
+    // All of them: the line opens a list. The faces and name use the first few.
     const mutualPreview = mutualIds.length > 0
       ? await db
           .select({
@@ -127,7 +128,8 @@ export async function GET(
             avatar_url:    userProfiles.avatar_url,
           })
           .from(userProfiles)
-          .where(inArray(userProfiles.clerk_user_id, mutualIds.slice(0, 3)))
+          .where(inArray(userProfiles.clerk_user_id, mutualIds))
+          .orderBy(userProfiles.display_name, userProfiles.username)
       : [];
 
     let friendship_status: 'none' | 'pending_sent' | 'pending_received' | 'accepted' = 'none';
@@ -198,7 +200,7 @@ export async function GET(
       // v2.1 redesign: a private profile the viewer isn't friends with. Only
       // the passport totals come back for it.
       is_locked: isLocked,
-      mutual_friends: mutualIds.length,
+      mutual_friends: mutualPreview.length,
       mutual_preview: mutualPreview,
       friend_count: friendCountRow.count,
       friendship_status,

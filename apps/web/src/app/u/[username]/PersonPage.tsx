@@ -14,11 +14,12 @@ import { APP_STORE_URL } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
 import { isMobileBrowser } from "@/lib/device";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
-import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
+import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, type LightboxStamp, type LightboxVisit } from "@/components/passport/StampLightbox";
 import { BadgeGrid, type WebBadge } from "@/components/badges/BadgeGrid";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
+import { PeopleDialog } from "@/components/PeopleDialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ToastProvider";
 import { npsSized, shortPark } from "@/components/explore/format";
@@ -119,6 +120,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [tab, setTab] = useState<Tab>("stamps");
   const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
   const [friendBusy, setFriendBusy] = useState(false);
+  const [mutualsOpen, setMutualsOpen] = useState(false);
   const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -339,7 +341,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
   return (
     <Shell signedOut={signedOut} username={person?.username ?? username} name={name}>
-      <div style={{ padding: "20px 32px 56px", maxWidth: 1120 }}>
+      <div style={{ padding: "20px 32px 56px", maxWidth: 1120, margin: "0 auto" }}>
         {/* Back · @handle · Joined … · friend button · ··· */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, minHeight: 40 }}>
           {!signedOut && <button onClick={goBack} style={{
@@ -403,12 +405,14 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640 }}>
+        {/* The passport grows to end level with the card beside it, so the tabs sit right under both. */}
+        <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+          <div style={{ flex: "0 1 640px", minWidth: 0, width: "100%", maxWidth: 640, display: "flex", flexDirection: "column" }}>
             {!person ? (
-              <div style={{ height: 360, borderRadius: 24, background: "#2F4430", opacity: 0.85 }} />
+              <PassportCardSkeleton />
             ) : (
               <PassportCard
+                fill
                 avatarUrl={person.avatar_url}
                 name={name}
                 username={person.username}
@@ -425,19 +429,25 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
             )}
             {/* Friends in common. Left out entirely when there are none. */}
             {person && !isOwn && person.mutual_friends > 0 && person.mutual_preview.length > 0 && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-                <div style={{ display: "flex" }}>
+              <button
+                type="button"
+                className="pq-mutuals"
+                onClick={() => setMutualsOpen(true)}
+                style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14, padding: 0, border: 0, background: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", alignSelf: "flex-start" }}
+              >
+                <style>{`.pq-mutuals:hover > span:last-of-type { text-decoration: underline; text-underline-offset: 3px }`}</style>
+                <span style={{ display: "flex" }}>
                   {person.mutual_preview.slice(0, 3).map((m, i) => (
-                    <Link key={m.clerk_user_id} href={m.username ? `/u/${m.username}` : "#"} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", border: "2px solid var(--bg)", display: "block" }}>
+                    <span key={m.clerk_user_id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", border: "2px solid var(--bg)", display: "block" }}>
                       <Face url={m.avatar_url} name={m.display_name ?? m.username ?? "?"} size={26} />
-                    </Link>
+                    </span>
                   ))}
-                </div>
+                </span>
                 <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
                   Friends with <b style={{ color: "var(--ink)" }}>{shortName(person.mutual_preview[0])}</b>
                   {person.mutual_friends > 1 ? ` and ${person.mutual_friends - 1} other${person.mutual_friends > 2 ? "s" : ""}` : ""}
                 </span>
-              </div>
+              </button>
             )}
           </div>
 
@@ -535,7 +545,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
         {person && !locked && (
           <>
-            <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "30px 0 20px" }}>
+            <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "24px 0 20px" }}>
               {(["stamps", "journal", "badges"] as Tab[]).map(t => {
                 const on = tab === t;
                 return (
@@ -649,6 +659,9 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
           onClose={() => setReportOpen(false)}
           onSubmitted={() => { setReported(true); toast("Report submitted. We'll review it."); }}
         />
+      )}
+      {person && (
+        <PeopleDialog open={mutualsOpen} onOpenChange={setMutualsOpen} title="Friends in common" groups={[{ people: person.mutual_preview }]} />
       )}
       <ConfirmDialog
         open={confirm === "cancel"}
