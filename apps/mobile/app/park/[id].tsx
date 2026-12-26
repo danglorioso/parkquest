@@ -610,7 +610,10 @@ export function ParkProfileScreen({
   // them back to a different tab).
   const [journalTabOverride, setJournalTabOverride] = useState<'you' | 'community' | null>(null);
   // 2-up at iPad width — see renderJournalYou/renderJournalCommunity below.
-  const columns = useFeedColumns();
+  // Not in iPad's side panel: at 440pt two cards were cramped, names cut
+  // short and the save pill clipped (Dan, Dec 25).
+  const feedColumns = useFeedColumns();
+  const columns = sidePanel ? 1 : feedColumns;
   // Top-of-page Info/Community switcher — see GlassScrubTabs. Always
   // opens on Info; the "Visits" stat cell below can jump straight to
   // Community (see its onPress).
