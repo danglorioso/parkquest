@@ -57,8 +57,11 @@ export async function checkUsername(
   const [reserved, taken] = await Promise.all([reservedAmong([u]), takenUsernames([u], userId)]);
   // An admin can reserve a name someone already has. They keep it, so their
   // own name still checks as available to them.
-  if (reserved.has(u) && !(await hasUsername(userId, u))) return { available: false, reason: 'reserved' };
-  if (!taken.has(u)) return { available: true };
+  const blocked = reserved.has(u) && !(await hasUsername(userId, u));
+  // Only the built-in names say they're reserved. One an admin reserved reads
+  // as taken, so nobody can tell it's being held.
+  if (blocked && isReservedUsername(u)) return { available: false, reason: 'reserved' };
+  if (!blocked && !taken.has(u)) return { available: true };
 
   let firstName = sanitizeUsername(first ?? '');
   let lastName = sanitizeUsername(last ?? '');
