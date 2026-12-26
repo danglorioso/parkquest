@@ -252,9 +252,12 @@ export function welcomeEmail({ firstName, nationalParks, parkAreas, badges }: We
   const subject = 'Welcome to ParkQuest';
   const name = firstName?.trim();
   const reason = 'You’re getting this because you created a ParkQuest account.';
-  const intro = 'Your passport is ready. Here’s how to start filling it.';
+  const title = name ? `Welcome to ParkQuest, ${name}!` : 'Welcome to ParkQuest!';
+  const intro =
+    'Thanks so much for joining. We’re really glad you’re here, and your passport is ready for its first stamp.';
+  const closing = 'We can’t wait to see where your passport takes you. Happy trails!';
   const replyLead = 'Questions or ideas?';
-  const reply = 'Reply to this email. It comes straight to us.';
+  const reply = 'Just reply to this email. It comes straight to us, and we’d love to hear from you.';
 
   const stat = (value: number, label: string) =>
     `<td width="32%" align="center" valign="top" class="box" style="padding:12px 4px;border-radius:12px;background-color:${c.box}"><span class="ink" style="color:${c.ink};${FONT};font-size:22px;line-height:28px;font-weight:800">${value}</span><br><span class="mute" style="color:${c.mute};${FONT};font-size:12px;line-height:16px">${label}</span></td>`;
@@ -271,8 +274,8 @@ export function welcomeEmail({ firstName, nationalParks, parkAreas, badges }: We
     subject,
     html: renderHtml({
       subject,
-      preheader: 'Your passport is ready. Here’s how to start filling it.',
-      title: name ? `${subject}, ${escapeHtml(name)}` : subject,
+      preheader: 'Thanks for joining! Your passport is ready for its first stamp.',
+      title: escapeHtml(title),
       intro,
       reason,
       content: `${gap(20)}
@@ -285,14 +288,17 @@ ${gap(26)}
 <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="border-radius:24px;background-color:${emailColors.button}"><a href="${SITE}" style="display:inline-block;padding:13px 26px;color:${emailColors.buttonText};${FONT};font-size:15px;line-height:20px;font-weight:800;text-decoration:none">Open ParkQuest</a></td></tr></table>
 ${gap(12)}
 <p class="mute" style="margin:0;text-align:center;color:${c.mute};${FONT};font-size:13px;line-height:19px">On iPhone? <a class="ink" href="${WELCOME_APP_LINK}" style="color:${c.ink};text-decoration:underline">Get the app</a></p>
-${gap(22)}${footnote(`${bold(replyLead, 'soft')} ${reply}`)}`,
+${gap(24)}
+<p class="soft" style="margin:0;color:${c.soft};${FONT};font-size:15px;line-height:22px">${closing}</p>
+${gap(20)}${footnote(`${bold(replyLead, 'soft')} ${reply}`)}`,
     }),
     text: [
-      name ? `${subject}, ${name}` : subject,
+      title,
       intro,
       `${nationalParks} National Parks · ${parkAreas} Park Areas · ${badges} badges`,
       `Getting started\n\n${WELCOME_STEPS.map(({ lead, body }, i) => `${i + 1}. ${lead} ${body}`).join('\n\n')}`,
       `Open ParkQuest: ${SITE}\nOn iPhone? Get the app: ${WELCOME_APP_LINK}`,
+      closing,
       `${replyLead} ${reply}`,
       footerText(reason),
     ].join('\n\n'),
