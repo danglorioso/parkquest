@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import Svg, {
   Circle, Defs, Ellipse, G, Line, Path as SvgPath, RadialGradient, Stop, Text as SvgText, TextPath,
 } from 'react-native-svg';
-import { stampImagePath } from '@parkquest/types';
+import { isDrawnStampVersion, stampImagePath } from '@parkquest/types';
 import { useResolvedScheme } from '@/lib/palette';
 import { stampImageUri, useStampVersions } from '@/lib/stampVersions';
 
@@ -194,7 +194,8 @@ export function ParkStamp({
       to read. Drawn stamps (no full stamp) aren't blurred. */
   blur?: boolean;
   /** Draw the ring stamp if the full stamp's image can't load (no signal and
-      not saved on the phone), rather than leave the space empty. */
+      not saved on the phone), rather than leave the space empty. Parks with
+      no uploaded art always do. */
   drawnFallback?: boolean;
   /** Called once the stamp is on screen: its image has loaded (or failed),
       or it's a drawn stamp. The stamp popup waits for it to press it in. */
@@ -219,7 +220,8 @@ export function ParkStamp({
   const uri = version
     ? fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur })
     : null;
-  if (uri && !(drawnFallback && failedUri === uri)) {
+  const canDraw = drawnFallback || (!!version && isDrawnStampVersion(version));
+  if (uri && !(canDraw && failedUri === uri)) {
     return (
       <View style={{ transform: [{ rotate }], width: size, height: size }}>
         <Image

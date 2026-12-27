@@ -2,11 +2,13 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { parseHexColor, recolorStampSvg, stampInk, stampPngWidth } from '@parkquest/types';
 import { db } from '@/lib/db';
-import { parkStamps } from '@/lib/db/schema';
+import { parks, parkStamps } from '@/lib/db/schema';
+import { drawnStampInk, drawnStampSvg, drawnStampVersion } from '@/lib/drawnStamp';
 import { stampViewBoxWidth } from '@/lib/stampSvg';
 
 // GET /api/parks/[park_code]/stamp — a park's full stamp as an image, inked
-// for where it's shown. Public: stamps show on signed-out pages too.
+// for where it's shown: its uploaded art, or the stamp the server draws for a
+// park without any (drawnStamp.ts). Public: stamps show on signed-out pages too.
 //   ?t=light|dark  ink for that theme (stampInk), from the stamp's own color
 //   ?ink=RRGGBB    an exact ink instead, e.g. gold foil on a passport cover
 //   ?f=png&w=512   a PNG for the app (expo-image caches it); SVG otherwise
@@ -17,11 +19,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ park
   const { park_code } = await params;
   const url = new URL(request.url);
 
-  const [row] = await db
-    .select({ svg: parkStamps.svg, ink: parkStamps.ink, version: parkStamps.version })
-    .from(parkStamps)
-    .where(eq(parkStamps.park_code, park_code));
-  if (!row) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
+  const [park] = await db
+    .select({
+      park_code: parks.park_code, name: parks.name, states: parks.states, designation: parks.designation,
+      svg: parkStamps.svg, ink: parkStamps.ink, version: parkStamps.version,
+    })
+    .from(parks)
+    .leftJoin(parkStamps, eq(parkStamps.park_code, parks.park_code))
+    .where(eq(parks.park_code, park_code));
+  if (!park) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
+
+  const row = {
+    svg: park.svg ?? drawnStampSvg(park),
+    ink: park.ink ?? drawnStampInk(park.park_code),
+    version: park.version ?? drawnStampVersion(park),
+  };
 
   const inkParam = url.searchParams.get('ink');
   const theme = url.searchParams.get('t') === 'dark' ? 'dark' : 'light';

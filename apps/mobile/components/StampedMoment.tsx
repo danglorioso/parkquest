@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
+import { isDrawnStampVersion } from '@parkquest/types';
 import { fullStampUri, ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
 import { useFocusOnMount } from '@/lib/a11y';
@@ -43,11 +44,14 @@ function typedDate(d: StampedData['date']): string {
   return `ENTERED · ${when}`.toUpperCase();
 }
 
-/** Saves every park's stamp in this page's red ink to disk, so a visit logged
- *  with no signal still stamps its own art (lib/outbox.ts). */
+/** Saves every uploaded stamp in this page's red ink to disk, so a visit logged
+ *  with no signal still stamps its own art (lib/outbox.ts). The ~260 the
+ *  server draws would be a lot to download on every phone, so with no signal
+ *  those parks get the ring stamp. */
 export function prefetchMomentStamps(versions: Record<string, string>) {
-  const uris = Object.entries(versions).map(([code, version]) =>
-    fullStampUri(code, version, { size: ONE_STAMP, dark: false, inkColor: INK }));
+  const uris = Object.entries(versions)
+    .filter(([, version]) => !isDrawnStampVersion(version))
+    .map(([code, version]) => fullStampUri(code, version, { size: ONE_STAMP, dark: false, inkColor: INK }));
   if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
 
