@@ -8,6 +8,7 @@ import {
 } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { BadgePatch } from "@/components/badges/BadgePatch";
+import { ReleaseChoice, releaseFields, releaseFrom, releaseMissing, releaseText } from "@/components/admin/ReleaseChoice";
 import type { AdminBadge } from "@/lib/adminBadges";
 import { describeCondition } from "@/lib/badges";
 import { RuleEditor, fieldStyle, ruleMissing, type CollectionOption, type ParkOption } from "./editorShared";
@@ -27,9 +28,6 @@ const LEVEL_LABEL: Record<BadgeLevel, [string, string]> = {
   2: ["Stitched", "Takes some work"],
   3: ["Foil rim", "The hardest ones"],
 };
-
-// One choice in the form, two columns in the database: enabled + release_at.
-type Live = "now" | "date" | "off";
 
 /** The tier older app versions show: unchanged if it already implies this level. */
 function tierFor(level: BadgeLevel, current: string) {
@@ -59,14 +57,6 @@ const picked = (on: boolean): React.CSSProperties => ({
   background: on ? "color-mix(in srgb, var(--primary) 8%, var(--surface))" : "var(--surface)", color: on ? "var(--ink)" : "var(--ink-soft)",
 });
 
-/** An ISO time as a datetime-local value, in this browser's time zone. */
-function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 /** "a", "a and b", "a, b, and c" */
 function sentenceList(items: string[]): string {
   if (items.length <= 2) return items.join(" and ");
@@ -92,49 +82,36 @@ export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: A
   const [level, setLevel] = useState<BadgeLevel>(badgeLevel(badge?.tier ?? "bronze", badge));
   const [family, setFamily] = useState<BadgeColorFamily>(badge?.color_family ?? "forest");
   const [rules, setRules] = useState<BadgeCondition[]>(badge?.conditions ?? [{ type: "parks_visited", count: 5 }]);
-  const [live, setLive] = useState<Live>(() => {
-    if (badge && !badge.enabled) return "off";
-    return badge?.release_at && new Date(badge.release_at).getTime() > openedAt ? "date" : "now";
-  });
-  const [releaseAt, setReleaseAt] = useState(toLocalInput(badge?.release_at ?? null));
+  const [release, setRelease] = useState(() => releaseFrom(badge, "now"));
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [armed, setArmed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const form = JSON.stringify([name, description, icon, level, family, rules, live, releaseAt]);
+  const form = JSON.stringify([name, description, icon, level, family, rules, release]);
   const [opened] = useState(form);
   const dirty = form !== opened;
+  const live = release.live;
 
   const close = () => router.push(closeHref, { scroll: false });
   /** Close, unless that would lose changes: then the footer asks first. */
   const tryClose = () => { if (dirty) setLeaving(true); else close(); };
 
-  const release = releaseAt ? new Date(releaseAt) : null;
-  const upcoming = release != null && release.getTime() > openedAt;
   const missing = [
     !name.trim() && "a name",
     !description.trim() && "a description",
     ...rules.map(ruleMissing),
     isNew && !icon && "an icon",
-    live === "date" && !release && "a release date",
-    live === "date" && release && !upcoming && "a release date that hasn’t passed",
+    releaseMissing(release, openedAt),
   ].filter((m): m is string => !!m);
   const blocked = busy != null || missing.length > 0;
-
-  const releaseIso = (): string | null => {
-    if (live === "date") return release!.toISOString();
-    // Out now: a date already in the past stays as the day it came out.
-    if (live === "now") return badge?.release_at && new Date(badge.release_at).getTime() <= openedAt ? badge.release_at : null;
-    return release ? release.toISOString() : null;
-  };
 
   const save = async () => {
     setBusy("save");
     setError(null);
     const body = {
-      name, description, icon, level, color_family: family, conditions: rules, enabled: live !== "off",
-      release_at: releaseIso(),
+      name, description, icon, level, color_family: family, conditions: rules,
+      ...releaseFields(release, badge?.release_at ?? null, openedAt),
       tier: tierFor(level, badge?.tier ?? "bronze"),
       colors: badge?.colors ?? null,
       ...(badge ? { emoji: badge.emoji } : {}),
@@ -170,14 +147,10 @@ export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: A
     const t = ruleMissing(c) ? "Finish the rule" : describeCondition(c, parkNames, collectionNames);
     return i ? t.charAt(0).toLowerCase() + t.slice(1) : t;
   });
-  const releaseText = release?.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-  const status = live === "off" ? "Off" : live === "date" ? (upcoming ? `Goes live ${releaseText}` : "Needs a release date") : isNew ? "Goes live when you create it" : badge.enabled && !(badge.release_at && new Date(badge.release_at).getTime() > openedAt) ? "Live now" : "Goes live when you save";
-
-  const LIVE: { key: Live; title: string; text: string }[] = [
-    { key: "now", title: "Live", text: "Everyone can see it and earn it now." },
-    { key: "date", title: "On a date", text: "Hidden until then, then it goes live by itself." },
-    { key: "off", title: "Off", text: badge?.earned ? "Nobody new can earn it. People who have it keep it." : "Saved here only. Nobody can earn it." },
-  ];
+  const wasLive = badge?.enabled && !(badge.release_at && new Date(badge.release_at).getTime() > openedAt);
+  const status = live === "off" ? "Off"
+    : live === "date" ? (releaseMissing(release, openedAt) ? "Needs a release date" : `Goes live ${releaseText(release)}`)
+    : isNew ? "Goes live when you create it" : wasLive ? "Live now" : "Goes live when you save";
 
   return (
     <Dialog open onOpenChange={o => !o && tryClose()}>
@@ -279,21 +252,11 @@ export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: A
             </Section>
 
             <Section title="When it goes live">
-              <div role="radiogroup" aria-label="When it goes live" className="grid gap-2 sm:grid-cols-3">
-                {LIVE.map(o => (
-                  <button key={o.key} type="button" role="radio" aria-checked={live === o.key} onClick={() => setLive(o.key)}
-                    style={{ ...picked(live === o.key), padding: "12px 14px", borderRadius: 12, textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "flex-start", gap: 3 }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 700 }}>{o.title}</span>
-                    <span style={{ fontSize: 13, lineHeight: 1.4, color: "var(--ink-mute)" }}>{o.text}</span>
-                  </button>
-                ))}
-              </div>
-              {live === "date" && (
-                <div>
-                  <label style={label} htmlFor="badge-release">Release date and time</label>
-                  <input id="badge-release" type="datetime-local" style={{ ...fieldStyle, maxWidth: "100%" }} value={releaseAt} onChange={e => setReleaseAt(e.target.value)} />
-                </div>
-              )}
+              <ReleaseChoice value={release} onChange={setRelease} text={{
+                now: { title: "Live", note: "Everyone can see it and earn it now." },
+                date: { title: "On a date", note: "Hidden until then, then it goes live by itself." },
+                off: { title: "Off", note: badge?.earned ? "Nobody new can earn it. People who have it keep it." : "Saved here only. Nobody can earn it." },
+              }} />
               {live !== "off" && <p style={note}>People who already qualify get it the next time they open the app{live === "date" ? " after that" : ""}.</p>}
             </Section>
           </div>

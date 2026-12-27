@@ -91,7 +91,7 @@ export default async function AdminCollectionsPage({ searchParams }: { searchPar
       </div>
 
       {editing && (
-        <CollectionEditor collection={editing === 'new' ? null : editing} parks={d.parks} nextSort={nextSort} closeHref="/admin/collections" />
+        <CollectionEditor key={JSON.stringify(editing)} collection={editing === 'new' ? null : editing} parks={d.parks} nextSort={nextSort} closeHref="/admin/collections" />
       )}
     </>
   );

@@ -127,7 +127,8 @@ export default async function AdminBadgesPage({ searchParams }: { searchParams: 
 
       {editing && (
         <BadgeEditor
-          key={editing === 'new' ? 'new' : editing.id}
+          // Remounts when a refresh brings newer values, so it never shows old ones.
+          key={JSON.stringify(editing)}
           badge={editing === 'new' ? null : editing}
           parks={d.parks}
           collections={d.collections}
