@@ -242,6 +242,9 @@ export const collections = pgTable('collections', {
   enabled: boolean('enabled').default(false).notNull(),
   // When it shows on Explore, for seasonal ones. Null = as soon as it's on.
   release_at: timestamp('release_at'),
+  // The days of the year it's on Explore, as MM-DD (lib/season.ts). Null = all year.
+  season_start: varchar('season_start', { length: 5 }),
+  season_end: varchar('season_end', { length: 5 }),
   sort_order: integer('sort_order').default(0).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),

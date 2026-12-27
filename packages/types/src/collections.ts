@@ -41,14 +41,20 @@ export interface AdminCollection extends Collection {
   enabled: boolean;
   /** ISO time it shows on Explore, or null for as soon as it's on. */
   release_at: string | null;
+  /** The days of the year it's on Explore, as MM-DD, both included. Both null = all year. */
+  season_start: string | null;
+  season_end: string | null;
   sort_order: number;
 }
 
 /**
  * Body for POST /api/admin/collections and PATCH /api/admin/collections/[id].
- * PATCH replaces every field except release_at when it's left out. The slug is set on creation and never changes.
+ * PATCH replaces every field, except release_at and the season when they're left out. The slug is set on creation and never changes.
  */
-export type CollectionInput = Omit<AdminCollection, 'id' | 'slug' | 'release_at'> & {
+export type CollectionInput = Omit<AdminCollection, 'id' | 'slug' | 'release_at' | 'season_start' | 'season_end'> & {
   /** Leave it out to keep the current time. */
   release_at?: string | null;
+  /** Leave both out to keep the current season. */
+  season_start?: string | null;
+  season_end?: string | null;
 };

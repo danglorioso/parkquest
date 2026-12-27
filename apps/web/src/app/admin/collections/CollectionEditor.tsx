@@ -9,6 +9,7 @@ import { LineIcon } from "@/components/LineIcon";
 import { npsSized } from "@/components/explore/format";
 import { ReleaseChoice, releaseFields, releaseFrom, releaseMissing } from "@/components/admin/ReleaseChoice";
 import type { CollectionParkOption } from "@/lib/adminCollections";
+import { SeasonChoice } from "./SeasonChoice";
 import { CollectionTilePreview } from "./CollectionTilePreview";
 
 // v2.1 redesign admin collections editor (session 43): everything Explore shows
@@ -73,6 +74,7 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
   const [kind, setKind] = useState<CollectionKind>(collection?.kind ?? "parks");
   const [codes, setCodes] = useState<string[]>(collection?.park_codes ?? []);
   const [openedAt] = useState(() => Date.now());
+  const [season, setSeason] = useState({ season_start: collection?.season_start ?? null, season_end: collection?.season_end ?? null });
   const [release, setRelease] = useState(() => releaseFrom(collection, "off"));
   const [sortOrder, setSortOrder] = useState(collection?.sort_order ?? nextSort);
   const [query, setQuery] = useState("");
@@ -110,6 +112,7 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
       name, subtitle, description, icon, color_start: colorStart, color_end: colorEnd,
       banner_image: banner.trim() || null, kind, park_codes: kind === "parks" ? codes : [], sort_order: sortOrder,
       ...releaseFields(release, collection?.release_at ?? null, openedAt),
+      ...season,
     };
     const res = await fetch(isNew ? "/api/admin/collections" : `/api/admin/collections/${collection.id}`, {
       method: isNew ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -285,6 +288,7 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
                 date: { title: "On a date", note: "Hidden until then, then it shows by itself." },
                 off: { title: "Hidden", note: "Saved here only. Nobody can see it." },
               }} />
+              {release.live !== "off" && <SeasonChoice value={season} onChange={setSeason} />}
             </div>
 
             {error && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--destructive)" }}>{error}</p>}
