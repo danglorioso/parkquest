@@ -40,10 +40,10 @@ export async function POST(request: Request) {
     slug = `${base}-${i}`;
   }
 
-  const { park_codes, ...fields } = parsed;
+  const { park_codes, release_at, ...fields } = parsed;
   // A batch is one transaction, so the collection and its parks save together.
   await db.batch([
-    db.insert(collections).values({ ...fields, slug }),
+    db.insert(collections).values({ ...fields, slug, release_at: release_at ? new Date(release_at) : null }),
     insertParks(eq(collections.slug, slug), park_codes),
   ]);
 

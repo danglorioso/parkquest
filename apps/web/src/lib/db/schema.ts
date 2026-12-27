@@ -240,6 +240,8 @@ export const collections = pgTable('collections', {
   banner_image: text('banner_image'), // null = placeholder
   kind: varchar('kind', { length: 20 }).$type<import('@parkquest/types').CollectionKind>().notNull().default('parks'),
   enabled: boolean('enabled').default(false).notNull(),
+  // When it shows on Explore, for seasonal ones. Null = as soon as it's on.
+  release_at: timestamp('release_at'),
   sort_order: integer('sort_order').default(0).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),

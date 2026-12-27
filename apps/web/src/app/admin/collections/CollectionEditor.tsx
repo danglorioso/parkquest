@@ -7,6 +7,7 @@ import { LINE_ICONS, type AdminCollection, type CollectionKind } from "@parkques
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LineIcon } from "@/components/LineIcon";
 import { npsSized } from "@/components/explore/format";
+import { ReleaseChoice, releaseFields, releaseFrom, releaseMissing } from "@/components/admin/ReleaseChoice";
 import type { CollectionParkOption } from "@/lib/adminCollections";
 import { CollectionTilePreview } from "./CollectionTilePreview";
 
@@ -71,7 +72,8 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
   const [banner, setBanner] = useState(collection?.banner_image ?? "");
   const [kind, setKind] = useState<CollectionKind>(collection?.kind ?? "parks");
   const [codes, setCodes] = useState<string[]>(collection?.park_codes ?? []);
-  const [enabled, setEnabled] = useState(collection?.enabled ?? false);
+  const [openedAt] = useState(() => Date.now());
+  const [release, setRelease] = useState(() => releaseFrom(collection, "off"));
   const [sortOrder, setSortOrder] = useState(collection?.sort_order ?? nextSort);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
@@ -97,7 +99,8 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
   });
 
   const missing = !name.trim() ? "a name" : !subtitle.trim() ? "a subtitle" : !description.trim() ? "a description"
-    : kind === "parks" && enabled && codes.length === 0 ? "at least one park before it shows" : null;
+    : kind === "parks" && release.live !== "off" && codes.length === 0 ? "at least one park before it shows"
+    : releaseMissing(release, openedAt);
 
   const save = async () => {
     if (missing) return;
@@ -105,7 +108,8 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
     setError(null);
     const body = {
       name, subtitle, description, icon, color_start: colorStart, color_end: colorEnd,
-      banner_image: banner.trim() || null, kind, park_codes: kind === "parks" ? codes : [], enabled, sort_order: sortOrder,
+      banner_image: banner.trim() || null, kind, park_codes: kind === "parks" ? codes : [], sort_order: sortOrder,
+      ...releaseFields(release, collection?.release_at ?? null, openedAt),
     };
     const res = await fetch(isNew ? "/api/admin/collections" : `/api/admin/collections/${collection.id}`, {
       method: isNew ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -268,14 +272,19 @@ export function CollectionEditor({ collection, parks, nextSort, closeHref }: {
 
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--ink)" }}>
-                <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
-                Show on Explore
-              </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--ink)" }}>
                 Position
                 <input type="number" min={0} max={10000} value={sortOrder} onChange={e => setSortOrder(Math.max(0, Math.min(10000, Math.round(Number(e.target.value) || 0))))} style={{ ...field, width: 80, padding: "5px 8px" }} />
                 <span style={{ fontSize: 12.5, color: "var(--ink-mute)" }}>lower shows first</span>
               </label>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <span style={{ ...label, marginBottom: 0 }}>When it shows on Explore</span>
+              <ReleaseChoice value={release} onChange={setRelease} text={{
+                now: { title: "Live", note: "Everyone can see it now." },
+                date: { title: "On a date", note: "Hidden until then, then it shows by itself." },
+                off: { title: "Hidden", note: "Saved here only. Nobody can see it." },
+              }} />
             </div>
 
             {error && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--destructive)" }}>{error}</p>}

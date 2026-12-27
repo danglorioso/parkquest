@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type { AdminCollection, Collection, CollectionDetail } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { collectionParks, collections, parks } from '@/lib/db/schema';
@@ -14,6 +14,13 @@ const publicColumns = {
   banner_image: collections.banner_image,
   kind: collections.kind,
 };
+
+// On, and released: no release time, or one that has passed. release_at is
+// stored as UTC without a time zone, so it's compared with now in UTC.
+const visible = and(
+  eq(collections.enabled, true),
+  or(isNull(collections.release_at), lte(collections.release_at, sql`(now() at time zone 'utc')`)),
+);
 
 const displayOrder = [asc(collections.sort_order), asc(collections.id)];
 
@@ -40,7 +47,7 @@ export async function getCollections(): Promise<Collection[]> {
     db
       .select({ id: collections.id, ...publicColumns })
       .from(collections)
-      .where(eq(collections.enabled, true))
+      .where(visible)
       .orderBy(...displayOrder),
     parkCodesByCollection(),
   ]);
@@ -55,13 +62,18 @@ export async function getAdminCollections(): Promise<AdminCollection[]> {
         id: collections.id,
         ...publicColumns,
         enabled: collections.enabled,
+        release_at: collections.release_at,
         sort_order: collections.sort_order,
       })
       .from(collections)
       .orderBy(...displayOrder),
     parkCodesByCollection(),
   ]);
-  return rows.map((row) => ({ ...row, park_codes: parkCodes.get(row.id) ?? [] }));
+  return rows.map((row) => ({
+    ...row,
+    release_at: row.release_at?.toISOString() ?? null,
+    park_codes: parkCodes.get(row.id) ?? [],
+  }));
 }
 
 /** One visible collection with its parks, or null if it doesn't exist or is hidden. */
@@ -69,7 +81,7 @@ export async function getCollection(slug: string): Promise<CollectionDetail | nu
   const [found] = await db
     .select({ id: collections.id, ...publicColumns })
     .from(collections)
-    .where(and(eq(collections.slug, slug), eq(collections.enabled, true)));
+    .where(and(eq(collections.slug, slug), visible));
   if (!found) return null;
 
   const { id, ...collection } = found;
