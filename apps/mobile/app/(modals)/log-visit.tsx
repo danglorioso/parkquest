@@ -2122,8 +2122,12 @@ export default function LogVisitModal() {
   // asks Save draft / Discard / Keep editing (v2.1 redesign: it no longer saves
   // a draft silently). iOS finishes a swipe-dismiss before JS can stop it.
   const blockSwipe = isEditing || (mode === 'past' && past.dirty);
-  const blockSwipeRef = useRef(blockSwipe);
-  blockSwipeRef.current = blockSwipe;
+  // Off while a date sheet is open too: swiping its month and year wheels down
+  // was dragging the whole screen closed. Kept apart from blockSwipe, which
+  // also decides whether leaving asks first.
+  const swipeOff = blockSwipe || openPicker !== null || pastDatePick !== null;
+  const swipeOffRef = useRef(swipeOff);
+  swipeOffRef.current = swipeOff;
   // Also freezes the step ScrollView while a slider drag is live — a slightly
   // off-horizontal swipe on a slider was scrolling the content vertically.
   const [controlDragging, setControlDragging] = useState(false);
@@ -2131,14 +2135,14 @@ export default function LogVisitModal() {
     activeSliderDrags.current = Math.max(0, activeSliderDrags.current + (dragging ? 1 : -1));
     setControlDragging(activeSliderDrags.current > 0);
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipeRef.current,
+      gestureEnabled: activeSliderDrags.current === 0 && !swipeOffRef.current,
     });
   }, [navigation]);
   useEffect(() => {
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipe,
+      gestureEnabled: activeSliderDrags.current === 0 && !swipeOff,
     });
-  }, [navigation, blockSwipe]);
+  }, [navigation, swipeOff]);
 
   // The list follows saves here, and drafts from the server (another device
   // or the web) as they arrive.
