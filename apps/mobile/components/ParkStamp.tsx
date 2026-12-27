@@ -237,7 +237,7 @@ export function ParkStamp({
     );
   }
 
-  const c         = inkColor ?? stampColor(colorIdx, dark ?? false);
+  const c         = inkColor ?? stampColor(colorIdx, dark ?? (!!uri && scheme === 'dark'));
   const sc        = stateCode(states);
   // "National Park" is implied by the stamp itself (ring text/compass motif) —
   // drop it so e.g. "Wrangell-St. Elias National Park & Preserve" leaves room
