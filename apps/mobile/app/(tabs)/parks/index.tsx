@@ -730,7 +730,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       }
     } else {
       try {
-        const parksData = await fetch(`${BASE}/api/parks`).then(r => r.json()) as Park[];
+        const parksRes = await fetch(`${BASE}/api/parks`);
+        const parksData = await parksRes.json() as Park[];
+        // An error body isn't the park list: drawing it crashed Explore, and
+        // saving it would replace the good offline copy.
+        if (!parksRes.ok || !Array.isArray(parksData)) throw new Error(`HTTP ${parksRes.status}`);
         setParks(parksData);
         setOfflineFetchedAt(null);
         hasLoadedRef.current = true;
