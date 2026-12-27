@@ -170,7 +170,7 @@ function ParkCard({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
       } as never)}
-      style={[styles.card, { flex: 1 }]}
+      style={[styles.card, { flex: 1 }, park.is_national_park && [styles.npCard, { borderColor: primary }]]}
       activeOpacity={0.85}
     >
       <View style={[styles.cardImg, { backgroundColor: g1 }]}>
@@ -277,7 +277,7 @@ function ParkListRow({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
       } as never)}
-      style={styles.listCard}
+      style={[styles.listCard, park.is_national_park && [styles.npCard, { borderColor: primary }]]}
       activeOpacity={0.85}
     >
       <View style={[styles.listCardImg, { backgroundColor: g1 }]}>
@@ -1455,6 +1455,8 @@ const styles = StyleSheet.create({
     borderColor: C.hairline,
     overflow: 'hidden',
   },
+  // National Parks get a border in the theme's color, as on the web's cards.
+  npCard: { borderWidth: 1.5 },
   cardImg: {
     height: 120,
     position: 'relative',
