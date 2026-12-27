@@ -397,8 +397,7 @@ function ParksPageContent() {
     ]).then(([a, t]) => {
       setActivitiesMap(a);
       setTopicsMap(t);
-      setFiltersLoading(false);
-    });
+    }).catch(() => {}).finally(() => setFiltersLoading(false));
   }, [isLoaded, isSignedIn]);
 
   const toggleActivity = (activity: string) => {

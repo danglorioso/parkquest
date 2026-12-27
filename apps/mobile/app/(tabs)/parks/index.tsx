@@ -959,6 +959,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           <ExploreSections
             parks={parks}
             visits={visits}
+            loaded={firstLoadDone}
             userLocation={userLocation}
             primary={primary}
             onVisitsChanged={() => loadDataRef.current()}

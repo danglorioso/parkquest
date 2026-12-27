@@ -23,7 +23,7 @@ import {
   type InterestsState,
 } from '@/lib/interests';
 import { parkHook, pickParks } from '@/lib/picks';
-import { useParkTags } from '@/lib/parkTags';
+import { cachedParkTags, loadParkTags, useParkTags } from '@/lib/parkTags';
 
 // Explore's middle (v2.1 redesign), between the top card and the park list:
 // the one-time interests check-in, Picked for you, and the Collections row.
@@ -200,11 +200,15 @@ function CollectionTile({ collection, codes, visited, onOpen, width }: {
   );
 }
 
+const TAGS_WAIT_MS = 4000;
+
 // ── Sections ──────────────────────────────────────────────────────────────────
 
-export function ExploreSections({ parks, visits, userLocation, primary, onVisitsChanged }: {
+export function ExploreSections({ parks, visits, loaded, userLocation, primary, onVisitsChanged }: {
   parks: ExploreSectionPark[];
   visits: ExploreVisit[];
+  /** False until your visits load: the picks depend on them. */
+  loaded: boolean;
   userLocation: { lat: number; lng: number } | null;
   primary: string;
   /** Called after a bucket-list change, to reload your visits. */
@@ -254,6 +258,15 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
   const activeKey = active.join();
   // NPS tags for the newer interests (Camping, Climbing…).
   const parkTags = useParkTags();
+  // The sections wait for the tags too, so the picks don't show and then
+  // change, but not for long on a weak signal.
+  const [tagsSettled, setTagsSettled] = useState(() => cachedParkTags() !== null);
+  useEffect(() => {
+    const settle = () => setTagsSettled(true);
+    const t = setTimeout(settle, TAGS_WAIT_MS);
+    loadParkTags().then(settle);
+    return () => clearTimeout(t);
+  }, []);
   const taste = useMemo(
     () => (collections ? buildTaste({ collections, tags: parkTags, interests: active, trips: visits, now }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -311,7 +324,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
     [parks, userLocation],
   );
 
-  const ready = !!collections && parks.length > 0 && interestsLoaded;
+  const ready = !!collections && parks.length > 0 && interestsLoaded && loaded && tagsSettled;
   if (!ready) return null;
 
   return (

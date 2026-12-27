@@ -93,6 +93,8 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
   // Everything you haven't been to, for "See all": the All parks list's Not yet filter.
   const notYet = useMemo(() => parks.filter(p => !visited.has(p.park_code)).length, [parks, visited]);
 
+  // Without the tags the picks would show, then change.
+  const picksReady = loaded && !!tags;
   const showCheckIn = !!interests && interests.saved === null
     && !interests.checkInDismissed && interests.suggested.length > 0;
   const answerCheckIn = async (looksGood: boolean) => {
@@ -134,7 +136,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
         </div>
       )}
 
-      {!loaded && (
+      {!picksReady && (
         <section aria-busy="true" aria-label="Loading picks">
           <SectionTitle>Picked for you</SectionTitle>
           <Bone w={260} h={14} r={6} style={{ margin: "6px 0 14px" }} />
@@ -153,7 +155,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
         </section>
       )}
 
-      {loaded && picks.length > 0 && (
+      {picksReady && picks.length > 0 && (
         <section>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
             <SectionTitle>Picked for you</SectionTitle>
