@@ -10,7 +10,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { VisitChips, VisitStatsStrip, hasVisitChips, type VisitStatsInput } from '@/components/VisitStats';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { dayCount, fmtRange } from '@/lib/dates';
+import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
 import { usePhotoInk } from '@/lib/photoInk';
@@ -121,8 +121,10 @@ function Stars({ value, size = 11 }: { value: number; size?: number }) {
 
 // ── Entry card ────────────────────────────────────────────────────────────────
 
-export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
+export function JournalEntryCard({ entry, onPress, onEdit, onDelete, showLogged = false }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
+  /** Sorted by when visits were logged: the card says when that was. */
+  showLogged?: boolean;
 }) {
   // The v2.1 redesign's journal entry (Dan, Dec 23): laid out like your own
   // post (PostCard), with the park's stamp watermark, the park and dates as
@@ -137,6 +139,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   const visIcon = visKey === 'public' ? 'globe-outline' : visKey === 'friends' ? 'people-outline' : 'lock-closed-outline';
   const visLabel = visKey === 'public' ? 'Public' : visKey === 'friends' ? 'Friends' : 'Only you';
   const when = entry.visited_date ? fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision) : null;
+  const logged = showLogged && entry.created_at ? `Logged ${fmtDate(entry.created_at)}` : null;
   // The date is in the header, so the strip carries how it went.
   const strip: VisitStatsInput = {
     visit_rating: entry.rating,
@@ -157,6 +160,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
     entry.park_name ?? entry.park_code.toUpperCase(),
     when ?? 'No date',
     days > 1 ? `${days} days` : null,
+    logged,
     visLabel,
     entry.title,
     story,
@@ -206,6 +210,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
               <Text style={styles.postMeta}>{visLabel}</Text>
             </View>
           </View>
+          {logged ? <Text style={styles.postMeta}>{logged}</Text> : null}
         </View>
         <MenuView
           onPressAction={({ nativeEvent }) => {
@@ -260,8 +265,10 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
 // Compact 2-column variant for grid view — photo-forward, just enough text
 // to identify the trip; the full facts line lives in list view instead.
 
-export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
+export function JournalGridCard({ entry, onPress, onEdit, onDelete, showLogged = false }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
+  /** Sorted by when visits were logged: that date shows in place of the trip's. */
+  showLogged?: boolean;
 }) {
   const T = useColors();
   const router = useRouter();
@@ -275,7 +282,9 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
     ? 'globe-outline' : visKey === 'friends'
     ? 'people-outline' : 'lock-closed-outline';
 
-  const date = fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision);
+  const date = showLogged && entry.created_at
+    ? `Logged ${fmtDate(entry.created_at)}`
+    : fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision);
   const n = entry.photos?.length ?? 0;
   const a11yLabel = [
     entry.park_name ?? entry.park_code.toUpperCase(),

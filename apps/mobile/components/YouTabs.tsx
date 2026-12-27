@@ -4,6 +4,7 @@ import { Text } from '@/components/Text';
 import { useContentWidth } from '@/lib/tabBar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { MenuView } from '@react-native-menu/menu';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { EmptyState } from '@/components/EmptyState';
@@ -18,6 +19,7 @@ import { YOU_COLUMN, useLargeText } from '@/lib/responsive';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { REGIONS, regionsOf } from '@/lib/regions';
 import { fullStateName } from '@/lib/stateNames';
+import { byLoggedDate, byVisitDate, type JournalSort } from '@/lib/journalSort';
 import { WaitingVisits } from '@/components/WaitingVisits';
 
 // The You page's Stamps · Journal · Badges switcher (v2.1 redesign). Plans
@@ -93,10 +95,17 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
   );
 }
 
-function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
+const SORTS: { id: JournalSort; title: string }[] = [
+  { id: 'visited', title: 'Visit date' },
+  { id: 'logged', title: 'Date logged' },
+];
+
+function JournalFilterBar({ entries, filters, onChange, sort, onSort, onSearchFocus }: {
   entries: Visit[];
   filters: JournalFilterState;
   onChange: (f: JournalFilterState) => void;
+  sort: JournalSort;
+  onSort: (s: JournalSort) => void;
   /** The search box got focus; its top on screen, so the page can scroll it up. */
   onSearchFocus?: (windowY: number) => void;
 }) {
@@ -160,6 +169,23 @@ function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
             accessibilityLabel="Search your visits"
           />
         </View>
+        <MenuView
+          title="Sort by"
+          onPressAction={({ nativeEvent }) => onSort(nativeEvent.event as JournalSort)}
+          actions={SORTS.map(s => ({ ...s, state: sort === s.id ? 'on' as const : 'off' as const }))}
+        >
+          <GlassButton
+            style={styles.filterPill}
+            radius={FILTER_PILL_H / 2}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort, ${sort === 'logged' ? 'date logged' : 'visit date'}`}
+            accessibilityHint="Choose visit date or date logged"
+          >
+            <View style={styles.filterIcon}>
+              <Ionicons name="swap-vertical-outline" size={19} color={C.inkSoft} />
+            </View>
+          </GlassButton>
+        </MenuView>
         {/* The Filters button, as on Explore's All parks: tinted with a
             count while any filter is on. */}
         <GlassButton
@@ -367,11 +393,12 @@ export function YouTabs({
   }, [askedTab, at]);
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);
+  const [journalSort, setJournalSort] = useState<JournalSort>('visited');
   const entries = useMemo(
     () => visits
       .filter(v => !v.is_bucket_list && v.visited_date)
-      .sort((a, b) => (b.visited_date ?? '').localeCompare(a.visited_date ?? '')),
-    [visits],
+      .sort(journalSort === 'logged' ? byLoggedDate : byVisitDate),
+    [visits, journalSort],
   );
   const [journalFilters, setJournalFilters] = useState<JournalFilterState>(NO_FILTERS);
   const shownEntries = useMemo(() => filterJournal(entries, journalFilters), [entries, journalFilters]);
@@ -379,7 +406,7 @@ export function YouTabs({
     || journalFilters.years !== null || journalFilters.regions.length > 0;
   // A search or filter can match more than the preview: show them 20 at a time.
   const [journalMax, setJournalMax] = useState(JOURNAL_PREVIEW);
-  useEffect(() => { setJournalMax(JOURNAL_PREVIEW); }, [journalFilters]);
+  useEffect(() => { setJournalMax(JOURNAL_PREVIEW); }, [journalFilters, journalSort]);
   const panelW = width - H_PAD * 2;
   const skelW = (panelW - 16) / 3;
 
@@ -431,6 +458,8 @@ export function YouTabs({
                 entries={entries}
                 filters={journalFilters}
                 onChange={setJournalFilters}
+                sort={journalSort}
+                onSort={setJournalSort}
                 onSearchFocus={onSearchFocus}
               />
               {shownEntries.length === 0 && (
@@ -445,6 +474,7 @@ export function YouTabs({
                 <JournalEntryCard
                   key={e.id}
                   entry={e}
+                  showLogged={journalSort === 'logged'}
                   onPress={() => router.push(`/profile/journal/${e.id}` as never)}
                   onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(e.id) } } as never)}
                   onDelete={() => confirmDeleteJournalEntry(e, getToken, onChanged)}
@@ -463,10 +493,10 @@ export function YouTabs({
                   <Ionicons name="chevron-down" size={15} color={T.primary} />
                 </TouchableOpacity>
               )}
-              {/* The full journal has sort, the grid view and every visit. */}
+              {/* The full journal has more sorts, the grid view and every visit. */}
               <TouchableOpacity accessibilityRole="button"
                 style={styles.seeAll}
-                onPress={() => router.push('/profile/journal' as never)}
+                onPress={() => router.push({ pathname: '/profile/journal', params: journalSort === 'logged' ? { sort: 'logged' } : {} } as never)}
                 activeOpacity={0.6}
               >
                 <Text style={[styles.seeAllText, { color: T.primary }]}>

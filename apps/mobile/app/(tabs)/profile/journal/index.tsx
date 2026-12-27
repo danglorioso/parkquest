@@ -15,6 +15,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import {
   JournalEntryCard, JournalGridCard, JournalSkeletonCard, confirmDeleteJournalEntry, type JournalEntry,
 } from '@/components/JournalEntryCard';
+import { byLoggedDate, byVisitDate } from '@/lib/journalSort';
 import { WaitingVisits } from '@/components/WaitingVisits';
 import { onOutboxResult } from '@/lib/outbox';
 import { loadPassportCache, savePassportCache } from '@/lib/passportCache';
@@ -30,7 +31,7 @@ export default function JournalScreen() {
   const tabBarSpace = useTabBarSpace();
   const router = useRouter();
   const T = useColors();
-  const { parkCode, parkName } = useLocalSearchParams<{ parkCode?: string; parkName?: string }>();
+  const { parkCode, parkName, sort } = useLocalSearchParams<{ parkCode?: string; parkName?: string; sort?: string }>();
 
   const [entries,    setEntries]    = useState<JournalEntry[]>([]);
   const [loading,    setLoading]    = useState(true);
@@ -38,7 +39,7 @@ export default function JournalScreen() {
   const [failed,     setFailed]     = useState(false);
   const [query,      setQuery]      = useState('');
   const [yearFilter, setYearFilter] = useState<number | null>(null);
-  const [sortBy,     setSortBy]     = useState<'newest' | 'oldest' | 'rating'>('newest');
+  const [sortBy,     setSortBy]     = useState<'newest' | 'oldest' | 'logged' | 'rating'>(sort === 'logged' ? 'logged' : 'newest');
   const [viewMode,      setViewMode]      = useState<'grid' | 'list'>('list');
   const [showViewMenu,  setShowViewMenu]  = useState(false);
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
@@ -104,12 +105,12 @@ export default function JournalScreen() {
     }
     if (sortBy === 'oldest')  return [...list].sort((a, b) => (a.visited_date ?? '').localeCompare(b.visited_date ?? ''));
     if (sortBy === 'rating')  return [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
-    return [...list].sort((a, b) => (b.visited_date ?? '').localeCompare(a.visited_date ?? ''));
+    return [...list].sort(sortBy === 'logged' ? byLoggedDate : byVisitDate);
   }, [entries, query, yearFilter, sortBy, parkFilter]);
 
   const totalPhotos = useMemo(() => entries.reduce((n, e) => n + (e.photos?.length ?? 0), 0), [entries]);
-  const SORT_LABELS: Record<typeof sortBy, string> = { newest: 'Newest first', oldest: 'Oldest first', rating: 'Top rated' };
-  const SORT_LABELS_SHORT: Record<typeof sortBy, string> = { newest: 'Newest', oldest: 'Oldest', rating: 'Top rated' };
+  const SORT_LABELS: Record<typeof sortBy, string> = { newest: 'Newest visits first', oldest: 'Oldest visits first', logged: 'Date logged', rating: 'Top rated' };
+  const SORT_LABELS_SHORT: Record<typeof sortBy, string> = { newest: 'Newest', oldest: 'Oldest', logged: 'Logged', rating: 'Top rated' };
 
   const ListHeader = (
     <View>
@@ -180,7 +181,7 @@ export default function JournalScreen() {
           </View>
           <MenuView
             onPressAction={({ nativeEvent }) => setSortBy(nativeEvent.event as typeof sortBy)}
-            actions={(['newest', 'oldest', 'rating'] as const).map(s => ({
+            actions={(['newest', 'oldest', 'logged', 'rating'] as const).map(s => ({
               id: s, title: SORT_LABELS[s], state: sortBy === s ? 'on' : 'off',
             }))}
           >
@@ -255,6 +256,7 @@ export default function JournalScreen() {
           viewMode === 'grid' ? (
             <View style={{ flex: 1, marginBottom: 10 }}>
               <JournalGridCard
+                showLogged={sortBy === 'logged'}
                 entry={item}
                 onPress={() => router.push(`/profile/journal/${item.id}` as never)}
                 onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(item.id) } } as never)}
@@ -264,6 +266,7 @@ export default function JournalScreen() {
           ) : (
             <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
               <JournalEntryCard
+                showLogged={sortBy === 'logged'}
                 entry={item}
                 onPress={() => router.push(`/profile/journal/${item.id}` as never)}
                 onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(item.id) } } as never)}
