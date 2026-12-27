@@ -1,3 +1,4 @@
+import { stampSeed } from '@/components/ParkStamp';
 import {
   ActivityIndicator, Alert, Share, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
@@ -148,8 +149,8 @@ function PassportShareInner() {
         if (!v.is_bucket_list && v.visited_date) visitedMap.set(v.park_code, v.visited_date);
       });
 
-      // Share card mirrors the passport screen: National Parks only (the
-      // curated 64), not every park area the app tracks.
+      // Share card mirrors the passport screen: its count is National
+      // Parks only (the curated 64), not every park area the app tracks.
       const nationalParks = (parks ?? []).filter(p => p.is_national_park);
       // AREAS stat below is the one exception — it covers every designation
       // the app tracks, not just the curated 64 (mirrors passport.tsx's own
@@ -165,13 +166,14 @@ function PassportShareInner() {
           .map(p => (visitedMap.has(p.park_code) ? 'visited' : bucketSet.has(p.park_code) ? 'bucket' : 'none')),
       );
 
+      // The first and latest stamps are of any park, as on the passport.
       const visitedStamps: ExportStamp[] = [];
-      nationalParks.forEach((p, idx) => {
+      (parks ?? []).forEach(p => {
         const date = visitedMap.get(p.park_code);
         if (date) {
           visitedStamps.push({
             park_code: p.park_code, name: p.name, states: p.states,
-            colorIdx: idx, visited_date: date,
+            colorIdx: stampSeed(p.park_code), visited_date: date,
           });
         }
       });
@@ -180,7 +182,7 @@ function PassportShareInner() {
       const allBadges = badgesRes?.badges ?? badgesRes ?? [];
       const name = profile?.display_name ?? profile?.username ?? 'Explorer';
       const username = profile?.username ?? user?.username ?? '';
-      const visitedCount = visitedStamps.length;
+      const visitedCount = nationalParks.filter(p => visitedMap.has(p.park_code)).length;
       const [mrzLine1, mrzLine2] = buildMrzLines({
         name, username, userId: userId ?? null,
         createdAt: user?.createdAt ?? null, visitedCount,

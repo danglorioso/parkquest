@@ -8,7 +8,7 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { stampInk, stampSpecks } from '@parkquest/types';
+import { parkKind, stampInk, stampSpecks } from '@parkquest/types';
 import { fullStampUri, ParkStamp, stampAngle, stampColor, stampSeed } from '@/components/ParkStamp';
 import { useStampInks } from '@/lib/stampVersions';
 import { GlassButton } from '@/components/GlassButton';
@@ -138,7 +138,7 @@ export interface StampOwner {
 }
 
 export function StampLightbox({
-  stamp, visits = [], designation = 'National Park', owner, unearned, onClose, onViewPark, onLogVisit, onOpenVisit,
+  stamp, visits = [], designation = parkKind(stamp.name), owner, unearned, onClose, onViewPark, onLogVisit, onOpenVisit,
 }: {
   stamp: StampLightboxStamp;
   /** Your visits to this park, any order. Not used for someone else's stamp. */

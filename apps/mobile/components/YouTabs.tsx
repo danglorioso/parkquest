@@ -6,6 +6,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { filterStamps, shortParkName, stampFilterOptions, type StampFilter } from '@parkquest/types';
+import { StampFilterPills } from '@/components/StampFilterPills';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { EmptyState } from '@/components/EmptyState';
 import {
@@ -32,6 +34,7 @@ export interface YouStamp {
   name: string;
   states: string;
   visited_date: string;
+  is_national_park: boolean;
 }
 
 type Visit = JournalEntry & { is_national_park?: boolean; designation?: string | null };
@@ -254,12 +257,12 @@ function JournalFilterBar({ entries, filters, onChange, sort, onSort, onSearchFo
   );
 }
 
-// One stamp per National Park, from its first visit. Visits from an older API
+// One stamp per park, from its first visit. Visits from an older API
 // without is_national_park count as National Parks rather than vanishing.
 export function stampsFromVisits(visits: Visit[]): YouStamp[] {
   const first = new Map<string, Visit>();
   for (const v of visits) {
-    if (v.is_bucket_list || !v.visited_date || v.is_national_park === false) continue;
+    if (v.is_bucket_list || !v.visited_date) continue;
     const cur = first.get(v.park_code);
     if (!cur || v.visited_date.localeCompare(cur.visited_date ?? '') < 0) first.set(v.park_code, v);
   }
@@ -268,6 +271,7 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
     name: v.park_name ?? v.park_code,
     states: v.states ?? '',
     visited_date: v.visited_date!,
+    is_national_park: v.is_national_park !== false,
   }));
 }
 
@@ -330,7 +334,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
                   idSuffix="-you"
                   dark={isDark}
                 />
-                <Text style={styles.stampName} numberOfLines={large ? 3 : 2}>{s.name}</Text>
+                <Text style={styles.stampName} numberOfLines={large ? 3 : 2}>{shortParkName(s.name)}</Text>
                 <Text style={styles.stampDate}>
                   {new Date(s.visited_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </Text>
@@ -393,6 +397,10 @@ export function YouTabs({
   }, [askedTab, at]);
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);
+  const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
+  // Back to All if there's nothing left to pick between.
+  const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
+  const shownStamps = useMemo(() => filterStamps(stamps, stampFilter), [stamps, stampFilter]);
   const [journalSort, setJournalSort] = useState<JournalSort>('visited');
   const entries = useMemo(
     () => visits
@@ -430,11 +438,14 @@ export function YouTabs({
             <EmptyState
               icon="book-outline"
               title="No stamps yet"
-              subtitle="Log a visit to a National Park to get its stamp."
+              subtitle="Every park you visit gets a stamp here."
               action={{ label: 'Log a visit', onPress: () => router.push('/(modals)/log-visit' as never) }}
             />
           ) : (
-            <StampYears stamps={stamps} width={width} wide={wide} onOpen={onOpenStamp} />
+            <>
+              <StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} />
+              <StampYears stamps={shownStamps} width={width} wide={wide} onOpen={onOpenStamp} />
+            </>
           )
         )}
 

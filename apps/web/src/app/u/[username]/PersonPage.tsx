@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
-import { hiddenStampsLine, hiddenStampsMoreLine, profileUrl, type DatePrecision, type HiddenStamps } from "@parkquest/types";
+import {
+  filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
+  type DatePrecision, type HiddenStamps, type StampFilter,
+} from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
@@ -13,7 +16,8 @@ import { OpenInAppOverlay } from "@/components/OpenInAppOverlay";
 import { APP_STORE_URL } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
 import { isMobileBrowser } from "@/lib/device";
-import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { ParkStamp, stampSeed } from "@/components/desktop/ParkStamp";
+import { StampFilterPills } from "@/components/passport/StampFilterPills";
 import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, type LightboxStamp, type LightboxVisit } from "@/components/passport/StampLightbox";
 import { BadgeGrid, type WebBadge } from "@/components/badges/BadgeGrid";
@@ -84,7 +88,7 @@ interface Person {
   hidden_stamps?: HiddenStamps;
 }
 interface MyVisit extends LightboxVisit { park_code: string; is_bucket_list: boolean }
-interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null }
+interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null; is_national_park: boolean }
 
 const COLS = 6;
 
@@ -185,23 +189,32 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const name = person?.display_name ?? person?.username ?? username;
   const first = name.split(/\s+/)[0] || name;
 
-  // Their National Park stamps, one per park from its first visit, newest first.
+  // Their stamps, one per park from its first visit, newest first.
   const stamps = useMemo((): Stamp[] => {
     const byPark = new Map<string, VisitedPark>();
     for (const v of person?.visited_parks ?? []) {
-      if (!v.visited_date || v.is_national_park === false) continue;
+      if (!v.visited_date) continue;
       const cur = byPark.get(v.park_code);
       if (!cur || v.visited_date.localeCompare(cur.visited_date ?? "") < 0) byPark.set(v.park_code, v);
     }
     return [...byPark.values()]
       .map(v => ({
         park_code: v.park_code, name: v.name, states: v.states,
-        colorIdx: npIndex.get(v.park_code) ?? 0, image_url: v.image_url ?? null,
+        colorIdx: npIndex.get(v.park_code) ?? stampSeed(v.park_code), image_url: v.image_url ?? null,
         visited_date: v.visited_date!, precision: v.visited_date_precision,
+        is_national_park: v.is_national_park !== false,
       }))
       .sort((a, b) => b.visited_date.localeCompare(a.visited_date));
   }, [person, npIndex]);
 
+  const [pickedStamps, setPickedStamps] = useState<StampFilter>("all");
+  const stampFilter = stampFilterOptions(stamps) ? pickedStamps : "all";
+  const shownStamps = filterStamps(stamps, stampFilter);
+
+  // Every park you've been to, and for You and {name}, only the National Parks.
+  const mineAll = useMemo(() => new Set(
+    myVisits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code),
+  ), [myVisits]);
   const mineVisited = useMemo(() => new Set(
     myVisits.filter(v => !v.is_bucket_list && v.visited_date && npIndex.has(v.park_code)).map(v => v.park_code),
   ), [myVisits, npIndex]);
@@ -209,8 +222,9 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
     bucketOverrides[code] ?? myVisits.some(v => v.park_code === code && v.is_bucket_list),
   [bucketOverrides, myVisits]);
 
-  const shared = stamps.filter(s => mineVisited.has(s.park_code));
-  const theirsOnly = stamps.filter(s => !mineVisited.has(s.park_code));
+  const npStamps = stamps.filter(s => s.is_national_park);
+  const shared = npStamps.filter(s => mineVisited.has(s.park_code));
+  const theirsOnly = npStamps.filter(s => !mineVisited.has(s.park_code));
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
@@ -582,9 +596,10 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
               </p>
             ) : (
               <>
+                <div style={{ marginBottom: 20 }}><StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} /></div>
                 <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
-                {stamps.map(s => {
-                  const been = !isOwn && mineVisited.has(s.park_code);
+                {shownStamps.map(s => {
+                  const been = !isOwn && mineAll.has(s.park_code);
                   return (
                     <button key={s.park_code} onClick={() => setStampOpen(s)} className="pq-person-stamp" style={{
                       display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit",
@@ -598,9 +613,9 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                   );
                 })}
                 </div>
-                {/* The passport total counts these too, so say why the grid is shorter. */}
-                {!isOwn && (() => {
-                  const more = hiddenStampsMoreLine(person.hidden_stamps, stamps.length, person.parks_visited);
+                {/* The passport total counts these too, so say why the grid is shorter. Only National Parks are counted. */}
+                {!isOwn && stampFilter !== "other" && (() => {
+                  const more = hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited);
                   return more ? <p style={{ ...empty, fontSize: 14, marginTop: 20 }}>{more}</p> : null;
                 })()}
               </>
@@ -649,7 +664,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
           name: first,
           stampedOn: stampOpen.visited_date,
           precision: stampOpen.precision,
-          youveBeen: mineVisited.has(stampOpen.park_code),
+          youveBeen: mineAll.has(stampOpen.park_code),
           bucketListed: isBucketed(stampOpen.park_code),
           onToggleBucket: () => toggleBucket(stampOpen),
         } : undefined}

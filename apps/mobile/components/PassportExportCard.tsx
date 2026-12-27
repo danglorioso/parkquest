@@ -5,6 +5,7 @@ import { HolographicShine } from '@/components/HolographicShine';
 import {
   PASSPORT_COVER, PASSPORT_INK, PASSPORT_LINES, PassportFace, passportSeal,
 } from '@/components/PassportFace';
+import { shortParkName } from '@parkquest/types';
 import { ParkStamp } from '@/components/ParkStamp';
 import { stampDateStr } from '@/lib/passport';
 
@@ -145,10 +146,7 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
   );
 }
 
-// "Joshua Tree National Park" → "Joshua Tree".
-function shortPark(name: string) {
-  return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
-}
+const shortPark = shortParkName;
 
 const st = StyleSheet.create({
   card: { overflow: 'hidden', backgroundColor: PASSPORT_COVER },

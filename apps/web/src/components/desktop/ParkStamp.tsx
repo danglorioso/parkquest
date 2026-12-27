@@ -145,6 +145,13 @@ export function stateCode(states: string): string {
 
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
+/** A park's own seed for its stamp's tilt and ink (colorIdx), when it has no place among the National Parks. */
+export function stampSeed(parkCode: string): number {
+  let h = 7;
+  for (const ch of parkCode) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  return h;
+}
+
 export function ParkStamp({
   parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark, blur = false,
 }: {

@@ -4,13 +4,14 @@ import { useUser } from "@clerk/nextjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import type { DatePrecision } from "@parkquest/types";
+import { filterStamps, shortParkName, type DatePrecision, type StampFilter } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { ParkStamp, stampSeed } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, fmtVisitDates, type LightboxStamp } from "@/components/passport/StampLightbox";
+import { StampFilterPills } from "@/components/passport/StampFilterPills";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
 
@@ -19,8 +20,8 @@ import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
 // Dec 11: "Your passport" over "You" said it twice); the landscape passport card
 // (the app's, components/passport/PassportCard.tsx) with, beside it, only the
 // stats the card doesn't show (This year, Bucket list, Journal entries,
-// Photos) and the Next up badge. Below, the National Park stamps on paper
-// pages, each opening the stamp lightbox. The old scrolling codes, US route
+// Photos) and the Next up badge. Below, every park's stamp on paper pages (the National
+// Parks still to go last, and a filter by kind), each opening the stamp lightbox. The old scrolling codes, US route
 // map and Lantern UV mode are gone.
 
 const PAPER = "#FAF3E0";
@@ -45,9 +46,9 @@ interface Visit {
   notes?: string | null;
   photos?: string[] | null;
 }
-interface StampItem extends LightboxStamp { visited: boolean; visited_date: string | null; precision?: DatePrecision }
+interface StampItem extends LightboxStamp { visited: boolean; is_national_park: boolean; visited_date: string | null; precision?: DatePrecision }
 
-const shortName = (n: string) => n.replace(/ National Park.*$/, "");
+const shortName = shortParkName;
 
 function StampCell({ item, onPress }: { item: StampItem; onPress: () => void }) {
   return (
@@ -110,22 +111,28 @@ export default function PassportPage() {
   const logged = useMemo(() => visits.filter(v => !v.is_bucket_list && v.visited_date), [visits]);
   const nationalParks = useMemo(() => allParks.filter(p => p.is_national_park), [allParks]);
 
-  // National Parks: stamped first (oldest first, as in a passport), then the rest.
+  // Every park stamped, oldest first as in a passport, then the National Parks to go.
   const stamps = useMemo((): StampItem[] => {
     const first = new Map<string, Visit>();
     [...logged].sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""))
       .forEach(v => { if (!first.has(v.park_code)) first.set(v.park_code, v); });
-    const items = nationalParks.map((p, idx): StampItem => {
+    const others = allParks.filter(p => !p.is_national_park && first.has(p.park_code));
+    const items = [...nationalParks, ...others].map((p, idx): StampItem => {
       const v = first.get(p.park_code);
       return {
-        park_code: p.park_code, name: p.name, states: p.states, colorIdx: idx,
-        visited: !!v, visited_date: v?.visited_date ?? null, precision: v?.visited_date_precision,
+        park_code: p.park_code, name: p.name, states: p.states, colorIdx: p.is_national_park ? idx : stampSeed(p.park_code),
+        is_national_park: !!p.is_national_park, visited: !!v, visited_date: v?.visited_date ?? null, precision: v?.visited_date_precision,
       };
     });
     return [...items.filter(s => s.visited).sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? "")), ...items.filter(s => !s.visited)];
-  }, [nationalParks, logged]);
+  }, [allParks, nationalParks, logged]);
+  const visitedStamps = stamps.filter(s => s.visited);
+  const [stampFilter, setStampFilter] = useState<StampFilter>("all");
+  // Without stamps of both kinds there's no filter, so nothing to keep to.
+  const shownStamps = visitedStamps.some(s => s.is_national_park) && visitedStamps.some(s => !s.is_national_park)
+    ? filterStamps(stamps, stampFilter) : stamps;
 
-  const stamped = stamps.filter(s => s.visited).length;
+  const stamped = visitedStamps.filter(s => s.is_national_park).length;
   const areas = new Set(logged.map(v => v.park_code)).size;
   const earnedBadges = badges.filter(b => b.earned).length;
   const thisYear = new Date().getFullYear();
@@ -214,7 +221,10 @@ export default function PassportPage() {
           </div>
         </div>
 
-        <h2 style={{ fontSize: 21, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: "34px 0 12px" }}>Stamps</h2>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, margin: "34px 0 12px" }}>
+          <h2 style={{ fontSize: 21, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: 0 }}>Stamps</h2>
+          <StampFilterPills stamps={visitedStamps} value={stampFilter} onChange={setStampFilter} />
+        </div>
         <div style={{ position: "relative", borderRadius: 20, overflow: "hidden", background: PAPER, border: "0.5px solid var(--hairline)", boxShadow: "0 8px 22px rgba(58,42,18,0.10)", padding: "18px 20px 24px" }}>
           <PassportWatermark />
           <div style={{ position: "relative", display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${CELL_W}px, 1fr))`, justifyItems: "center" }}>
@@ -224,7 +234,7 @@ export default function PassportPage() {
                   <div style={{ width: STAMP_D, height: STAMP_D, borderRadius: STAMP_D / 2, background: "rgba(58,46,28,0.08)" }} />
                 </div>
               ))
-              : stamps.map((item, i) => (
+              : shownStamps.map((item, i) => (
                 <Fragment key={item.park_code}>
                   {i > 0 && i % PER_PAGE === 0 && (
                     <div style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, padding: "10px 0", width: "100%" }}>

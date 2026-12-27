@@ -11,11 +11,15 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, type BadgeDesign, type HiddenStamps } from '@parkquest/types';
+import {
+  filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, stampFilterOptions,
+  type BadgeDesign, type HiddenStamps, type StampFilter,
+} from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { StampFilterPills } from '@/components/StampFilterPills';
 import { BadgePatch } from '@/components/BadgePatch';
 import { StampLightbox } from '@/components/StampLightbox';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
@@ -103,6 +107,7 @@ interface Stamp {
   states: string;
   image_url: string | null;
   visited_date: string;
+  is_national_park: boolean;
 }
 
 /** "Maya Rivera" → "Maya R."; falls back to @handle. */
@@ -194,11 +199,11 @@ export default function UserProfileScreen() {
   const name = person?.display_name ?? person?.username ?? 'Explorer';
   const first = name.split(/\s+/)[0] || name;
 
-  // Their National Park stamps we can see, one per park from its first visit, newest first.
+  // Their stamps we can see, one per park from its first visit, newest first.
   const stamps = useMemo((): Stamp[] => {
     const byPark = new Map<string, VisitedPark>();
     for (const v of person?.visited_parks ?? []) {
-      if (!v.visited_date || v.is_national_park === false) continue;
+      if (!v.visited_date) continue;
       const cur = byPark.get(v.park_code);
       if (!cur || v.visited_date.localeCompare(cur.visited_date ?? '') < 0) byPark.set(v.park_code, v);
     }
@@ -206,10 +211,19 @@ export default function UserProfileScreen() {
       .map(v => ({
         park_code: v.park_code, name: v.name, states: v.states,
         image_url: v.image_url ?? null, visited_date: v.visited_date!,
+        is_national_park: v.is_national_park !== false,
       }))
       .sort((a, b) => b.visited_date.localeCompare(a.visited_date));
   }, [person]);
 
+  const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
+  const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
+  const shownStamps = filterStamps(stamps, stampFilter);
+
+  // Every park you've been to, and for You and {name}, only the National Parks.
+  const mineAll = useMemo(() => new Set(
+    myVisits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code),
+  ), [myVisits]);
   const mineVisited = useMemo(() => new Set(
     myVisits.filter(v => !v.is_bucket_list && v.visited_date && v.is_national_park !== false).map(v => v.park_code),
   ), [myVisits]);
@@ -217,8 +231,9 @@ export default function UserProfileScreen() {
     bucketOverrides[code] ?? myVisits.some(v => v.park_code === code && v.is_bucket_list),
   [bucketOverrides, myVisits]);
 
-  const shared = stamps.filter(s => mineVisited.has(s.park_code));
-  const theirsOnly = stamps.filter(s => !mineVisited.has(s.park_code));
+  const npStamps = stamps.filter(s => s.is_national_park);
+  const shared = npStamps.filter(s => mineVisited.has(s.park_code));
+  const theirsOnly = npStamps.filter(s => !mineVisited.has(s.park_code));
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
@@ -605,9 +620,10 @@ export default function UserProfileScreen() {
             </Text>
           ) : (
             <>
+              <StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} />
               <View style={styles.grid}>
-              {stamps.map(s => {
-                const been = mineVisited.has(s.park_code);
+              {shownStamps.map(s => {
+                const been = mineAll.has(s.park_code);
                 return (
                   <TouchableOpacity accessibilityRole="button" key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
                     <ParkStamp
@@ -623,9 +639,10 @@ export default function UserProfileScreen() {
                 );
               })}
               </View>
-              {/* The passport total counts these too, so say why the grid is shorter. */}
-              {(() => {
-                const more = hiddenStampsMoreLine(person.hidden_stamps, stamps.length, person.parks_visited);
+              {/* The passport total counts these too, so say why the grid is
+                  shorter. Only National Parks are counted. */}
+              {stampFilter !== 'other' && (() => {
+                const more = hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited);
                 return more ? <Text style={styles.moreHidden}>{more}</Text> : null;
               })()}
             </>
@@ -726,7 +743,7 @@ export default function UserProfileScreen() {
           owner={isOwnProfile ? undefined : {
             name: first,
             stampedOn: stampOpen.visited_date,
-            youveBeen: mineVisited.has(stampOpen.park_code),
+            youveBeen: mineAll.has(stampOpen.park_code),
             bucketListed: isBucketed(stampOpen.park_code),
             onToggleBucket: () => toggleBucket(stampOpen),
           }}
