@@ -1247,8 +1247,7 @@ function stripTime(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onPick, onClose }: {
-  visible: boolean;
+interface DateSheetProps {
   title: string;
   value: Date;
   exact: boolean;
@@ -1256,7 +1255,15 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   maximumDate: Date;
   onPick: (d: Date, exact: boolean) => void;
   onClose: () => void;
-}) {
+}
+
+// Mounted fresh each time it opens, so the picker starts on the date it was
+// given. Kept mounted, it drew the last date first and then jumped.
+function DateSheet({ visible, ...props }: DateSheetProps & { visible: boolean }) {
+  return visible ? <OpenDateSheet {...props} /> : null;
+}
+
+function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, onClose }: DateSheetProps) {
   const C = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
@@ -1273,21 +1280,14 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   const [unknownDay, setUnknownDay] = useState(!exact);
 
   useEffect(() => {
-    if (visible) {
-      closing.current = false;
-      setPending(value);
-      setUnknownDay(!exact);
-      slide.setValue(400);
-      backdropOpacity.setValue(0);
-      Animated.parallel([
-        Animated.spring(slide, {
-          toValue: 0, useNativeDriver: true,
-          damping: 26, mass: 0.8, stiffness: 220,
-        }),
-        Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, exact, slide, backdropOpacity]);
+    Animated.parallel([
+      Animated.spring(slide, {
+        toValue: 0, useNativeDriver: true,
+        damping: 26, mass: 0.8, stiffness: 220,
+      }),
+      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+    ]).start();
+  }, [slide, backdropOpacity]);
 
   // Mirror of the entrance: slide the sheet down + fade the backdrop, THEN
   // tell the parent to unmount — a bare onClose() would pop it off mid-frame.
@@ -1312,8 +1312,6 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   // render the sheet's bottom strip semi-transparent (some compositor quirk
   // verified in the Xcode view debugger — the layer itself, not any child),
   // which read as a permanent gray band. In-window rendering is clean.
-  if (!visible) return null;
-
   return (
     // Drawn over the screen, so VoiceOver is kept inside it here; escape
     // (two-finger Z) keeps the date, as a tap outside does.
@@ -2093,7 +2091,9 @@ export default function LogVisitModal() {
     getToken: getFreshToken,
     onOpenDate: (p, cur: PastDate | undefined, onPick) => setPastDatePick({
       title: p.name,
-      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year' ? new Date(cur.year, 5, 1) : new Date(),
+      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year'
+        // The middle of the year, or today if that's still to come.
+        ? new Date(Math.min(new Date(cur.year, 5, 1).getTime(), Date.now())) : new Date(),
       exact: cur?.kind === 'date' ? cur.exact : false,
       onPick,
     }),
