@@ -39,11 +39,16 @@ export interface CollectionDetail extends Collection {
 export interface AdminCollection extends Collection {
   id: number;
   enabled: boolean;
+  /** ISO time it shows on Explore, or null for as soon as it's on. */
+  release_at: string | null;
   sort_order: number;
 }
 
 /**
  * Body for POST /api/admin/collections and PATCH /api/admin/collections/[id].
- * PATCH replaces every field. The slug is set on creation and never changes.
+ * PATCH replaces every field except release_at when it's left out. The slug is set on creation and never changes.
  */
-export type CollectionInput = Omit<AdminCollection, 'id' | 'slug'>;
+export type CollectionInput = Omit<AdminCollection, 'id' | 'slug' | 'release_at'> & {
+  /** Leave it out to keep the current time. */
+  release_at?: string | null;
+};

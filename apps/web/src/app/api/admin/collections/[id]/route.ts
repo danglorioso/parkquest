@@ -37,10 +37,14 @@ export async function PATCH(request: Request, context: Params) {
     return NextResponse.json({ error: `Unknown park codes: ${unknown.join(', ')}` }, { status: 400 });
   }
 
-  const { park_codes, ...fields } = parsed;
+  const { park_codes, release_at, ...fields } = parsed;
   // A batch is one transaction, so either everything saves or nothing does.
   await db.batch([
-    db.update(collections).set({ ...fields, updated_at: new Date() }).where(eq(collections.id, id)),
+    db.update(collections).set({
+      ...fields,
+      ...(release_at !== undefined ? { release_at: release_at ? new Date(release_at) : null } : {}),
+      updated_at: new Date(),
+    }).where(eq(collections.id, id)),
     db.delete(collectionParks).where(eq(collectionParks.collection_id, id)),
     insertParks(eq(collections.id, id), park_codes),
   ]);
