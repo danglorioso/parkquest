@@ -290,8 +290,8 @@ export function ImageLightboxView({
   // caller with its own carousel (e.g. PostCard) can stay in sync instead of
   // resetting to wherever it was before the lightbox opened.
   onClose: (index: number) => void;
-  // Park photos wrap around (there's no natural "last" one); a user's own
-  // post/upload strip has a definite end and shouldn't loop back to the start.
+  // Park photos and a journal entry's photos wrap around; a post's photos
+  // and the ones being added to a visit stop at each end.
   loop?: boolean;
 }) {
   const insets = useSafeAreaInsets();

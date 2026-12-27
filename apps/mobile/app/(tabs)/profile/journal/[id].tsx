@@ -118,16 +118,32 @@ function JournalHero({ photos, cover, parkPhoto, color, park, title, height, wid
   const n = photos.length;
   const shown = photos[idx] ?? parkPhoto;
   useEffect(() => { onPhoto(shown); }, [shown, onPhoto]);
-  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} });
+  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, onClose: () => {} });
+
+  // Swiping past either end carries on around (Dan, Dec 27). A copy of the
+  // last photo sits before the first, and of the first after the last;
+  // landing on a copy jumps, unseen, to the real one. So photo i is page i + 1.
+  const wraps = n > 1;
+  const lead = wraps ? 1 : 0;
+  const pages = wraps ? [photos[n - 1], ...photos, photos[0]] : photos;
 
   const show = useCallback((i: number) => {
-    heroRef.current?.scrollTo({ x: i * width, y: 0, animated: true });
+    heroRef.current?.scrollTo({ x: (i + lead) * width, y: 0, animated: true });
+    setIdx((i + n) % n);
+  }, [width, lead, n]);
+
+  // iOS calls this after a swipe and after show()'s own scroll.
+  const onSettle = (x: number) => {
+    if (!wraps) return;
+    const page = Math.round(x / width);
+    const i = (page - 1 + n) % n;
+    if (page !== i + 1) heroRef.current?.scrollTo({ x: (i + 1) * width, y: 0, animated: false });
     setIdx(i);
-  }, [width]);
+  };
 
   useEffect(() => {
     if (n < 2) return;
-    const tid = setInterval(() => show((idxRef.current + 1) % n), HERO_CYCLE_MS);
+    const tid = setInterval(() => show(idxRef.current + 1), HERO_CYCLE_MS);
     return () => clearInterval(tid);
   }, [n, show, epoch]);
 
@@ -158,20 +174,27 @@ function JournalHero({ photos, cover, parkPhoto, color, park, title, height, wid
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
-            contentOffset={{ x: start * width, y: 0 }}
+            contentOffset={{ x: (start + lead) * width, y: 0 }}
             onScrollBeginDrag={() => setEpoch(e => e + 1)}
-            onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
+            onMomentumScrollEnd={e => onSettle(e.nativeEvent.contentOffset.x)}
           >
-            {photos.map((uri, i) => (
+            {pages.map((uri, page) => {
+              const i = (page - lead + n) % n;
+              const copy = page !== i + lead;
+              return (
               <Pressable
-                key={i}
+                key={page}
                 onPress={() => open(i)}
+                accessible={!copy}
+                accessibilityElementsHidden={copy}
+                importantForAccessibility={copy ? 'no-hide-descendants' : 'auto'}
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Photo ${i + 1} of ${n}`}
               >
                 <Image source={{ uri }} style={{ width, height }} contentFit="cover" cachePolicy="memory-disk" />
               </Pressable>
-            ))}
+              );
+            })}
           </ScrollView>
         )}
         <LinearGradient
@@ -601,7 +624,7 @@ export default function JournalEntryScreen() {
                 {photos.map((uri, i) => (
                   <Pressable
                     key={uri + i}
-                    onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} })}
+                    onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, onClose: () => {} })}
                     accessibilityRole="imagebutton"
                     accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
                   >
