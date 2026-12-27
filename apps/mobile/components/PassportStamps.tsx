@@ -26,12 +26,14 @@ export function PassportStamps({ items, small, onOpen }: {
   small?: boolean;
   onOpen: (stamp: YouStamp) => void;
 }) {
+  // Only a first stamp: it sits in the middle of the row, as wide as its words.
+  const one = items.length === 1;
   return (
-    <View style={[st.row, small && st.rowSmall]} pointerEvents="box-none">
+    <View style={[st.row, small && st.rowSmall, one && st.rowOne]} pointerEvents="box-none">
       {items.map(({ label, stamp, park, date }) => (
         <TouchableOpacity
           key={label}
-          style={st.item}
+          style={one ? st.itemOne : st.item}
           onPress={() => onOpen(stamp)}
           activeOpacity={0.7}
           accessibilityRole="button"
@@ -46,10 +48,10 @@ export function PassportStamps({ items, small, onOpen }: {
             idSuffix={`-cover-${label}`}
             inkColor={PASSPORT_INK.gold}
           />
-          <View style={st.words}>
-            <Text style={st.label} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
-            <Text style={[st.park, small && st.parkSmall]} numberOfLines={3} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{park}</Text>
-            <Text style={st.date} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit minimumFontScale={0.8}>{date}</Text>
+          <View style={one ? st.wordsOne : st.words}>
+            <Text style={st.label} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit={!one} minimumFontScale={0.8}>{label}</Text>
+            <Text style={[st.park, small && st.parkSmall]} numberOfLines={3} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit={!one} minimumFontScale={0.85}>{park}</Text>
+            <Text style={st.date} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE} adjustsFontSizeToFit={!one} minimumFontScale={0.8}>{date}</Text>
           </View>
         </TouchableOpacity>
       ))}
@@ -61,8 +63,11 @@ const st = StyleSheet.create({
   // 20 in from the card's edges, as the face's own rows.
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingBottom: 22 },
   rowSmall: { paddingBottom: 14 },
+  rowOne: { justifyContent: 'center' },
   item: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  itemOne: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   words: { flex: 1, minWidth: 0 },
+  wordsOne: { flexShrink: 1 },
   label: { fontSize: 11, fontWeight: '600', color: PASSPORT_INK.soft },
   park: { fontSize: 13, lineHeight: 16, fontWeight: '700', color: PASSPORT_INK.cream, letterSpacing: -0.2, marginTop: 1 },
   parkSmall: { fontSize: 12, lineHeight: 15 },
