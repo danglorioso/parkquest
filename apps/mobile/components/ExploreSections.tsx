@@ -12,6 +12,7 @@ import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
+import { bucketInk, usePhotoInk } from '@/lib/photoInk';
 import { rowActions } from '@/lib/a11y';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
@@ -30,6 +31,7 @@ import { cachedParkTags, loadParkTags, useParkTags } from '@/lib/parkTags';
 
 const H_PAD = 20;
 const PICK_W = 272;
+const PICK_PHOTO_H = 168;
 const PICK_GAP = 12;
 const TILE_W = 150;
 const TILE_GAP = 10;
@@ -96,6 +98,7 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
 }) {
   const { primary } = useColors();
   const img = npsImage(park.image_url);
+  const [ink] = usePhotoInk(img, { width: PICK_W, height: PICK_PHOTO_H }, [{ x: PICK_W - 32, y: 32 }]);
   return (
     <TouchableOpacity
       style={styles.pick}
@@ -126,8 +129,8 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
             name="bookmark"
             size={18}
             strokeWidth={1.9}
-            color={bucketed ? '#F0C27A' : CREAM}
-            fill={bucketed ? '#F0C27A' : 'none'}
+            color={bucketed ? bucketInk(ink) : ink}
+            fill={bucketed ? bucketInk(ink) : 'none'}
           />
         </GlassButton>
         <View style={styles.pickNameWrap}>
@@ -441,7 +444,7 @@ const styles = StyleSheet.create({
     width: PICK_W, borderRadius: 24, overflow: 'hidden',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
-  pickPhoto: { height: 168 },
+  pickPhoto: { height: PICK_PHOTO_H },
   pickBucket: {
     position: 'absolute', top: 10, right: 10,
     width: 36, height: 36, borderRadius: 18, overflow: 'hidden',

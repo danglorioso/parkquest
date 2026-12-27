@@ -19,6 +19,7 @@ import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/pale
 import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
 import { loadPassportCache } from '@/lib/passportCache';
 import { HikeStatsCard } from '@/components/HikeStatsCard';
 import { Avatar } from '@/components/Avatar';
@@ -97,9 +98,11 @@ const HERO_CYCLE_MS = 5000;
 const THUMB_W = 110;
 const THUMB_GAP = 8;
 
-function JournalHero({ photos, cover, parkPhoto, color, park, title, height, width, onPark }: {
+function JournalHero({ photos, cover, parkPhoto, color, park, title, height, width, onPark, onPhoto }: {
   photos: string[]; cover: string | null; parkPhoto: string | null; color: string; park: string; title: string;
   height: number; width: number; onPark: () => void;
+  /** The photo showing now, for the buttons over it. */
+  onPhoto: (url: string | null) => void;
 }) {
   const s = useThemedStyles(makeStyles);
   const start = Math.max(0, cover ? photos.indexOf(cover) : 0);
@@ -113,6 +116,8 @@ function JournalHero({ photos, cover, parkPhoto, color, park, title, height, wid
   // moves the photo right after you picked one.
   const [epoch, setEpoch] = useState(0);
   const n = photos.length;
+  const shown = photos[idx] ?? parkPhoto;
+  useEffect(() => { onPhoto(shown); }, [shown, onPhoto]);
   const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} });
 
   const show = useCallback((i: number) => {
@@ -294,6 +299,15 @@ export default function JournalEntryScreen() {
   const heroH = heroHeightFor(winW, winH) + topInset;
   const bodyPad = Math.max(0, (winW - BODY_MAX) / 2);
 
+  // The buttons over the photo: dark icons on a bright part of it, light on a
+  // dark one, each on its own (lib/photoInk).
+  const [heroPhoto, setHeroPhoto] = useState<string | null>(null);
+  const [backInk, editInk, logInk] = usePhotoInk(
+    heroPhoto,
+    { width: winW, height: heroH },
+    [38, winW - 90, winW - 38].map(x => ({ x, y: topInset + 30 })),
+  );
+
   const [entry,   setEntry]   = useState<JournalEntry | null>(null);
   // undefined until known; null when the entry has no post.
   const [post,    setPost]    = useState<EntryPost | null | undefined>(undefined);
@@ -387,7 +401,7 @@ export default function JournalEntryScreen() {
       style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
       onPress={() => router.back()}
       hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Back">
-      <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
+      <Ionicons name="chevron-back" size={22} color={backInk} />
     </GlassButton>
   );
 
@@ -478,7 +492,7 @@ export default function JournalEntryScreen() {
           style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
           onPress={editEntry}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Edit">
-          <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
+          <Ionicons name="pencil-outline" size={19} color={editInk} />
         </GlassButton>
         <GlassButton
           style={[s.floatBtn, { top: topInset + 8, right: 16 }]}
@@ -487,7 +501,7 @@ export default function JournalEntryScreen() {
             params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
           } as never)}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Log another visit">
-          <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
+          <Ionicons name="checkmark-outline" size={22} color={logInk} />
         </GlassButton>
       </View>
 
@@ -502,6 +516,7 @@ export default function JournalEntryScreen() {
           title={title}
           height={heroH}
           width={winW}
+          onPhoto={setHeroPhoto}
           onPark={() => router.push(`/park/${entry.park_code}` as never)}
         />
 

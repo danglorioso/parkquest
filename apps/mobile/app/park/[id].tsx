@@ -25,7 +25,6 @@ import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
-import { liquidGlassAvailable } from '@/lib/glass';
 import { MAP_PANEL_W, useCardScale, useFeedColumns, useLargeText } from '@/lib/responsive';
 import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
@@ -41,6 +40,7 @@ import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
+import { bucketInk, usePhotoInk, visitedInk } from '@/lib/photoInk';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
 import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 import { useDistanceUnit } from '@/lib/distance';
@@ -76,67 +76,14 @@ const PHOTO_STRIP_HEIGHT = 96;
 const STRIP_ITEM_W = 110;
 const STRIP_MAX = 12;
 
-// Local luminance of an image at a normalized (x, y) point, decoded from a
-// spatial blurhash by evaluating the full DCT — no pixel access and no new
-// dependencies. Lets each header button pick its ink from the region of the
-// cover actually behind it instead of the whole-image average (a bright sky
-// on the right shouldn't force dark ink on a button over dark trees on the
-// left). Positions are approximate — the hash is in source-image space and
-// the hero is cover-cropped — but blurhash is so low-pass it doesn't matter.
-const B83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
-function srgbToLinear(c: number): number {
-  const v = c / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
-function linearToSrgb(v: number): number {
-  const c = Math.max(0, Math.min(1, v));
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-}
-// Hero photo url → a detailed blurhash of a tiny copy, for the session (see
-// headerLight).
-const heroHashCache = new Map<string, string>();
 // Each park's "who's visited", from this session (see visitors).
 const visitorsCache = new Map<string, ParkVisitorsSummary>();
-// The tiny copy of a hero photo the header reads its brightness from:
-// nps.gov resizes on request, so this is a few KB and quick to encode.
-// Any other host uses the photo itself.
-const inkSampleUrl = (url: string) =>
-  /[?&]width=\d+/.test(url) ? url.replace(/([?&]width=)\d+/, '$1200') : url;
 // The hero's height before the status bar: 320 on phones and in the map's
 // sheet. On wide screens (iPad) 30% of the window's height, 260 to 380: a
 // full-width photo that tall showed little of itself and pushed the page
 // below the fold (Dan, Dec 11), so the strip, the stats and Info show at once.
 const heroBaseFor = (inSheet: boolean, winW: number, winH: number) =>
   inSheet || winW < 600 ? HERO_MAX : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
-
-function blurhashLumaAt(hash: string, x: number, y: number): number {
-  const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
-  const sizeFlag = B83.indexOf(hash[0]);
-  const numX = (sizeFlag % 9) + 1;
-  const numY = Math.floor(sizeFlag / 9) + 1;
-  const maxAc = (B83.indexOf(hash[1]) + 1) / 166;
-  // AC values are quantized to 19 levels per channel with a signed-square curve
-  const ac = (q: number) => { const t = (q - 9) / 9; return Math.sign(t) * t * t * maxAc; };
-  let r = 0, g = 0, b = 0;
-  for (let j = 0; j < numY; j++) {
-    for (let i = 0; i < numX; i++) {
-      const basis = Math.cos(Math.PI * i * x) * Math.cos(Math.PI * j * y);
-      const idx = i + j * numX;
-      if (idx === 0) {
-        const v = b83(hash.slice(2, 6));
-        r += srgbToLinear((v >> 16) & 255) * basis;
-        g += srgbToLinear((v >> 8) & 255) * basis;
-        b += srgbToLinear(v & 255) * basis;
-      } else {
-        const v = b83(hash.slice(4 + idx * 2, 6 + idx * 2));
-        r += ac(Math.floor(v / 361)) * basis;
-        g += ac(Math.floor(v / 19) % 19) * basis;
-        b += ac(v % 19) * basis;
-      }
-    }
-  }
-  return 0.299 * linearToSrgb(r) + 0.587 * linearToSrgb(g) + 0.114 * linearToSrgb(b);
-}
 
 // Hero collapses down to `barHeight` (derived from headerTop below, near
 // the other hero interpolations) as the page scrolls, and stretches taller
@@ -946,69 +893,16 @@ export function ParkProfileScreen({
     ? [-1, 0, 1].map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
     : heroImage ? [{ v: heroV, url: heroImage }] : [];
 
-  // Header icons flip to dark ink over bright covers (sky-heavy photos) —
-  // the glass itself is untouched. Each button samples the cover region
-  // behind its own center from a 4x3 spatial blurhash (see blurhashLumaAt
-  // above), so a button over bright sky can go dark while one over dark
-  // cliffs stays light. Slots: back (left), then the right-side trio's
-  // three 44pt-plus-8-gap positions. Only meaningful where real Liquid
-  // Glass renders; the fallback circle is a fixed dark fill, so light ink
-  // stays correct there.
-  // Redone Dec 5 (Dan: often unreadable). It read a 4×3 blurhash of the full
-  // photo at a fixed 320pt height, ignoring the cover crop, so a bright sky
-  // corner blended with the rock beside it came out "dark". Now: a 7×5 hash
-  // of a tiny copy, each button's spot mapped through the real hero size and
-  // cover crop (from the photo's own size), averaged over the button's area,
-  // with a lower cutoff for dark ink.
-  const [headerLight, setHeaderLight] = useState({ back: false, slot1: false, slot2: false, slot3: false });
-  // Each photo's real size, by URL: the strip loads the photos either side
-  // of the one shown too (see heroSlots).
-  const [heroSizes, setHeroSizes] = useState<Record<string, { w: number; h: number }>>({});
-  useEffect(() => {
-    let cancelled = false;
-    if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
-    const sampleUrl = inkSampleUrl(heroImage);
-    // Kept per photo: the hero rotates every 5 seconds through the same few.
-    const cached = heroHashCache.get(sampleUrl);
-    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(sampleUrl, [7, 5]))
-      .then(hash => {
-        if (!hash) return;
-        heroHashCache.set(sampleUrl, hash);
-        if (cancelled) return;
-        // The hero box, and where the photo sits in it (cover, top-aligned).
-        const boxW = sidePanel ? MAP_PANEL_W : winW;
-        const boxH = heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top);
-        const nat = heroSizes[heroImage] ?? { w: 3, h: 2 };
-        const scale = Math.max(boxW / nat.w, boxH / nat.h);
-        const dispW = nat.w * scale, dispH = nat.h * scale;
-        const offX = (dispW - boxW) / 2;
-        const cy = headerTop + 22; // button centers
-        // Average brightness over a button's area (44pt round).
-        const brightAt = (cx: number) => {
-          let sum = 0, n = 0;
-          for (const dx of [-14, 0, 14]) for (const dy of [-14, 0, 14]) {
-            const u = Math.min(Math.max((cx + dx + offX) / dispW, 0), 1);
-            const v = Math.min(Math.max((cy + dy) / dispH, 0), 1);
-            sum += blurhashLumaAt(hash, u, v); n++;
-          }
-          return sum / n > 0.52;
-        };
-        setHeaderLight({
-          back:  brightAt(38),
-          slot1: brightAt(boxW - 142),
-          slot2: brightAt(boxW - 90),
-          slot3: brightAt(boxW - 38),
-        });
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroImage, heroSizes, insets.top, headerTop, winW, sidePanel]);
-  const inkFor = (light: boolean) => light && liquidGlassAvailable ? '#26231C' : '#FFFBF1';
-  const backInk = inkFor(headerLight.back);
-  const slot1Ink = inkFor(headerLight.slot1);
-  const slot2Ink = inkFor(headerLight.slot2);
-  const slot3Ink = inkFor(headerLight.slot3);
+  // Each header button's icon goes dark over a bright part of the photo and
+  // light over a dark one (lib/photoInk). Back on the left, then the three
+  // 44pt buttons on the right, 8pt apart.
+  const inkBoxW = sidePanel ? MAP_PANEL_W : winW;
+  const inkY = headerTop + 22;
+  const [backInk, slot1Ink, slot2Ink, slot3Ink] = usePhotoInk(
+    heroImage,
+    { width: inkBoxW, height: heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top), position: 'top' },
+    [38, inkBoxW - 142, inkBoxW - 90, inkBoxW - 38].map(x => ({ x, y: inkY })),
+  );
   // "..." context-menu icon tint — menu surface follows the system scheme.
   const menuInk = isDark ? '#FFFBF1' : '#26231C';
 
@@ -2624,12 +2518,7 @@ export function ParkProfileScreen({
                 // magnifies a screen-sized decode and reads as blur. Full-res
                 // decode keeps the overscroll zoom sharp.
                 allowDownscaling={false}
-                onLoad={e => {
-                  if (!heroLoaded) setHeroLoaded(true);
-                  // Its real size, for the header icons' colors (headerLight).
-                  const { width: w, height: h } = e.source;
-                  setHeroSizes(prev => prev[url]?.w === w && prev[url]?.h === h ? prev : { ...prev, [url]: { w, h } });
-                }}
+                onLoad={() => { if (!heroLoaded) setHeroLoaded(true); }}
               />
             ))}
           </Animated.View>
@@ -2907,7 +2796,7 @@ export function ParkProfileScreen({
               <Ionicons
                 name="checkmark-outline"
                 size={25}
-                color={parkStatus === 'visited' ? (ink === '#FFFBF1' ? '#7CD99B' : '#2F7A4A') : ink}
+                color={parkStatus === 'visited' ? visitedInk(ink) : ink}
               />
             </GlassButton>
           );
@@ -2931,7 +2820,7 @@ export function ParkProfileScreen({
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot1Ink} />
               ) : (
-                <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? C.bucket : slot1Ink} />
+                <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? bucketInk(slot1Ink) : slot1Ink} />
               )}
             </GlassButton>
           );

@@ -1,4 +1,5 @@
 import type { DatePrecision } from '@parkquest/types';
+import { useState } from 'react';
 import { Alert, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
@@ -12,6 +13,7 @@ import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { dayCount, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
 import { rowActions, starsLabel } from '@/lib/a11y';
 
 // Journal entry cards, shared by the full journal screen
@@ -264,6 +266,9 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
   const T = useColors();
   const router = useRouter();
   const cover  = entry.cover_photo ?? entry.photos?.[0] ?? null;
+  // The photo is square; its ... button sits in the top right corner.
+  const [photoW, setPhotoW] = useState(0);
+  const [menuInk] = usePhotoInk(cover, { width: photoW, height: photoW }, [{ x: photoW - 20, y: 20 }]);
   const visKey = (entry.visibility ?? 'private').toLowerCase();
   const visColor = visKey === 'public' ? C.visited : visKey === 'friends' ? T.primary : C.inkMute;
   const visIcon  = visKey === 'public'
@@ -294,7 +299,7 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
           { name: 'delete', label: 'Delete visit', run: onDelete },
         ])}
       >
-        <View style={[styles.gridPhoto, { backgroundColor: parkColor(entry.park_code) }]}>
+        <View onLayout={e => setPhotoW(Math.round(e.nativeEvent.layout.width))} style={[styles.gridPhoto, { backgroundColor: parkColor(entry.park_code) }]}>
           {cover ? (
             <Image
               source={{ uri: cover }}
@@ -345,7 +350,7 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
           ]}
         >
           <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)" accessibilityLabel="Entry options">
-            <Ionicons name="ellipsis-horizontal" size={13} color="#FFFBF1" />
+            <Ionicons name="ellipsis-horizontal" size={13} color={menuInk} />
           </GlassButton>
         </MenuView>
       </View>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Share, StyleSheet, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Share, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
 import { Text } from '@/components/Text';
@@ -20,6 +20,7 @@ import { TopFade } from '@/components/TopFade';
 import { shortPark } from '@/components/ExploreTop';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
 import { rowActions } from '@/lib/a11y';
@@ -59,12 +60,12 @@ function PlaceholderBanner({ from, to }: { from: string; to: string }) {
   );
 }
 
-// Cream over the banner, ink once the page's top fade is behind the buttons.
-function TwoTone({ fade, render }: { fade: Animated.AnimatedInterpolation<number>; render: (color: ColorValue) => React.ReactNode }) {
+// Light or dark to suit the banner (`over`), ink once the page's top fade is behind the buttons.
+function TwoTone({ fade, over, render }: { fade: Animated.AnimatedInterpolation<number>; over: string; render: (color: ColorValue) => React.ReactNode }) {
   return (
     <View>
       <Animated.View style={{ opacity: fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-        {render('#FFFBF1')}
+        {render(over)}
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>{render(C.ink)}</Animated.View>
     </View>
@@ -86,6 +87,12 @@ export default function CollectionScreen() {
 
   const [collection, setCollection] = useState<Collection | null>(
     () => cachedCollections()?.find(c => c.slug === slug) ?? null,
+  );
+  // The buttons over the banner: 42pt, 16 from each side, under its light fade.
+  const { width: winW } = useWindowDimensions();
+  const [backInk, shareInk] = usePhotoInk(
+    collection?.banner_image, { width: winW, height: BANNER_H, dim: 0.1 },
+    [38, winW - 38].map(x => ({ x, y: topInset + 26 })),
   );
   const [parks, setParks] = useState<CollectionPark[] | null>(null);
   const [missing, setMissing] = useState(false);
@@ -362,11 +369,11 @@ export default function CollectionScreen() {
 
       <View style={[styles.topBar, { top: topInset + 4 }]} pointerEvents="box-none">
         <GlassButton style={styles.glassBtn} onPress={() => router.back()} accessibilityLabel="Back" onMedia>
-          <TwoTone fade={fadeIn} render={color => <LineIcon name="chevLeft" size={22} strokeWidth={2} color={color} />} />
+          <TwoTone fade={fadeIn} over={backInk} render={color => <LineIcon name="chevLeft" size={22} strokeWidth={2} color={color} />} />
         </GlassButton>
         {collection && (
           <GlassButton style={styles.glassBtn} onPress={share} accessibilityLabel="Share collection" onMedia>
-            <TwoTone fade={fadeIn} render={color => <LineIcon name="share" size={20} color={color} />} />
+            <TwoTone fade={fadeIn} over={shareInk} render={color => <LineIcon name="share" size={20} color={color} />} />
           </GlassButton>
         )}
       </View>
