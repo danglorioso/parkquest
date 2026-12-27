@@ -52,9 +52,10 @@ const pressure = noise(50), mottle = noise(8), tooth = noise(1.5), grain = noise
 const px = Buffer.alloc(N * N * 2);
 for (let i = 0; i < N * N; i++) {
   const light = 1 - pressure[i];
-  let alpha = 1 - 0.2 * light - 0.12 * (1 - mottle[i]) - 0.14 * (1 - tooth[i]);
-  const cut = 0.05 + 0.13 * light;
-  alpha *= 1 - 0.8 * (1 - smoothstep(cut - 0.05, cut + 0.06, 0.6 * tooth[i] + 0.4 * grain[i]));
+  let alpha = 1 - 0.16 * light - 0.1 * (1 - mottle[i]) - 0.11 * (1 - tooth[i]);
+  // Flecks only where the press was light, and few of them (Dan, Dec 27).
+  const cut = -0.045 + 0.1 * light;
+  alpha *= 1 - 0.72 * (1 - smoothstep(cut - 0.05, cut + 0.06, 0.6 * tooth[i] + 0.4 * grain[i]));
   // 32 levels keep the file small.
   px[i * 2 + 1] = Math.round((Math.round(alpha * 31) / 31) * 255);
 }
