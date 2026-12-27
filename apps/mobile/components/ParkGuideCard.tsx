@@ -11,7 +11,8 @@ import { useTaste } from '@/lib/taste';
 
 // The park page's guide card (v2.1 redesign), on the Info tab:
 // - "N% match · Big hikes, Like Zion": how well the park fits your interests
-//   and trips (packages/types/src/taste.ts). Left out when it doesn't.
+//   and trips (packages/types/src/taste.ts). Left out when it doesn't,
+//   and once you've stamped the park, as on the web.
 // - A line for where you stand with the park.
 // - "When people visit": NPS visitor counts by month (Dan, Dec 4: busy
 //   season for now; the curated "best time to go" score is in the backlog),
@@ -66,7 +67,10 @@ export function ParkGuideCard({ parkCode, status, trips }: {
   }, [parkCode]);
 
   const taste = useTaste(trips);
-  const match = useMemo(() => parkMatch(taste?.fit(parkCode) ?? null), [taste, parkCode]);
+  const match = useMemo(
+    () => (status === 'visited' ? null : parkMatch(taste?.fit(parkCode) ?? null)),
+    [status, taste, parkCode],
+  );
 
   const months = visitation?.months ?? null;
   const now = new Date().getMonth();
