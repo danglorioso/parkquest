@@ -107,6 +107,8 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 
 ## Seeing your Park Areas  (owner request, Nov 26, 2026; "another time")
 
+**Built for 2.1.1 (Dec 27):** the Stamps tab shows every park you've visited, with an All · National Parks · Other areas filter, on your passport and other people's, in the app and on the web. Park areas have their own illustrated stamps. **Still to do:** the list view and the tappable passport stats.
+
 **Problem:** the passport shows "Park Areas 7", but nowhere lists *which* Park Areas you've visited. The Stamps tab shows National Parks only, and the Map's "All Park Areas" list shows every unit, not just yours.
 
 **Proposal (approved in principle, not built):**
