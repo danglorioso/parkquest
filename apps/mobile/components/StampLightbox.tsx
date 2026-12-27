@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  AccessibilityInfo, Animated, Easing, Image as RNImage, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
 import { Text } from '@/components/Text';
+import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
@@ -60,6 +61,28 @@ export function prefetchLightboxStamps(
   // Not Image.prefetch itself: it downloads again every time (lib/imagePrefetch).
   if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
+// Worn ink over a stamp you have: a mask of uneven pressure and bare flecks
+// (apps/web/scripts/make-stamp-wear.mjs), so up close it reads as ink pressed
+// into paper. Turned and flipped by the park's seed, so stamps don't all wear
+// alike, and the same park always looks the same.
+function WornInk({ seed, onReady, children }: { seed: number; onReady: () => void; children: ReactNode }) {
+  return (
+    <MaskedView
+      style={{ width: STAMP, height: STAMP }}
+      maskElement={
+        <RNImage
+          source={require('@/assets/stamp-wear.png')}
+          style={{ width: STAMP, height: STAMP, transform: [{ rotate: `${(seed % 4) * 90}deg` }, { scaleX: seed % 8 < 4 ? 1 : -1 }] }}
+          fadeDuration={0}
+          onLoadEnd={onReady}
+        />
+      }
+    >
+      {children}
+    </MaskedView>
+  );
+}
+
 const GOLD_STARS = '#D4A93F';
 
 function stars(rating: number) {
@@ -151,8 +174,15 @@ export function StampLightbox({
   // opens at once; the stamp presses in only once its image is in, or it
   // played on an empty space (Dan, Dec 18). A slow network gets 600ms.
   const [reduce, setReduce] = useState<boolean | null>(null);
+  // The worn-ink mask counts too: the stamp can't be seen until it's in.
   const [stampReady, setStampReady] = useState(false);
-  const onStampReady = useCallback(() => setStampReady(true), []);
+  const loaded = useRef({ stamp: false, wear: !!unearned });
+  const onLoaded = useCallback((part: 'stamp' | 'wear') => {
+    loaded.current[part] = true;
+    if (loaded.current.stamp && loaded.current.wear) setStampReady(true);
+  }, []);
+  const onStampReady = useCallback(() => onLoaded('stamp'), [onLoaded]);
+  const onWearReady = useCallback(() => onLoaded('wear'), [onLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -283,6 +313,23 @@ export function StampLightbox({
     ],
   };
 
+  const stampArt = (
+    <ParkStamp
+      parkCode={stamp.park_code}
+      name={stamp.name}
+      states={stamp.states}
+      colorIdx={stampSeed(stamp.park_code)}
+      size={STAMP}
+      rotated={false}
+      idSuffix="-lightbox"
+      dark={isDark}
+      inkColor={unearned ? unearnedInk(isDark) : undefined}
+      // The art stays a blur until your first visit (Dan, Dec 17).
+      blur={!!unearned}
+      onReady={onStampReady}
+    />
+  );
+
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => leave(onClose)} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]}>
@@ -328,20 +375,7 @@ export function StampLightbox({
               </View>
               <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
                 <Animated.View style={[{ flex: 1 }, pokeStyle]}>
-                <ParkStamp
-                  parkCode={stamp.park_code}
-                  name={stamp.name}
-                  states={stamp.states}
-                  colorIdx={stampSeed(stamp.park_code)}
-                  size={STAMP}
-                  rotated={false}
-                  idSuffix="-lightbox"
-                  dark={isDark}
-                  inkColor={unearned ? unearnedInk(isDark) : undefined}
-                  // The art stays a blur until your first visit (Dan, Dec 17).
-                  blur={!!unearned}
-                  onReady={onStampReady}
-                />
+                {unearned ? stampArt : <WornInk seed={stampSeed(stamp.park_code)} onReady={onWearReady}>{stampArt}</WornInk>}
                 </Animated.View>
               </Animated.View>
               </Pressable>
