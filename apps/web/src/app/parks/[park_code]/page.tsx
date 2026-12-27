@@ -51,6 +51,10 @@ interface VisitData {
   notes: string | null;
   photos: string[] | null;
   visibility: string | null;
+  park_name?: string | null;
+  rating?: number | null;
+  would_return?: string | null;
+  activities?: string[] | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -957,6 +961,7 @@ function ParkInfoContent({
   forecast,
   allParks,
   visits,
+  trips,
   visitsLoaded,
   isSignedIn,
   activitiesExpanded,
@@ -976,6 +981,8 @@ function ParkInfoContent({
   forecast: WeatherForecast | null;
   allParks: ParkData[];
   visits: VisitData[];
+  /** Your visits to every park; null while they load. */
+  trips: VisitData[] | null;
   visitsLoaded: boolean;
   isSignedIn: boolean | null | undefined;
   activitiesExpanded: boolean;
@@ -1169,8 +1176,7 @@ function ParkInfoContent({
       </div>
       <ParkGuide
         parkCode={park.park_code}
-        showMatch={!!isSignedIn && status !== "visited"}
-        tags={nps ? [...nps.activities, ...nps.topics] : undefined}
+        trips={isSignedIn && status !== "visited" ? trips : null}
         frame={(guide) => (
           <div style={{ padding: "0 32px 24px" }}>
             <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
@@ -1473,6 +1479,7 @@ export default function ParkDetailPage({
 
   const [park, setPark]       = useState<ParkData | null>(null);
   const [visits, setVisits]   = useState<VisitData[]>([]);
+  const [trips, setTrips]     = useState<VisitData[] | null>(null);
   // Until /api/visits answers, Status and Visits show a loading bar, not a
   // guessed "Not yet" and 0 that then jump (Dan, Dec 19).
   const [visitsLoaded, setVisitsLoaded] = useState(false);
@@ -1529,6 +1536,7 @@ export default function ParkDetailPage({
       .then((allVisits) => {
         const parkVisits = (allVisits as VisitData[]).filter((v) => v.park_code === park_code);
         setVisits(parkVisits);
+        setTrips(allVisits as VisitData[]);
         setJournalOpen(parkVisits.some((v) => !v.is_bucket_list && v.visited_date));
       })
       .catch(console.error)
@@ -1553,6 +1561,7 @@ export default function ParkDetailPage({
     if (!res.ok) return;
     const all = await res.json();
     setVisits((all as VisitData[]).filter((v) => v.park_code === park_code));
+    setTrips(all as VisitData[]);
   };
 
   // Opens the edit modal for a visit referenced by a post (e.g. from the
@@ -1591,6 +1600,7 @@ export default function ParkDetailPage({
     forecast,
     allParks,
     visits,
+    trips,
     visitsLoaded,
     isSignedIn,
     activitiesExpanded,

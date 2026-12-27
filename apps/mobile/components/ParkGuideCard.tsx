@@ -3,18 +3,15 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Text } from '@/components/Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
-import { useAuth } from '@clerk/clerk-expo';
 import {
-  INTERESTS, busyLevel, parkSuitsInterest, busyRanges, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
+  busyLevel, busyRanges, parkMatch, type BusyLevel, type ParkVisitation, type TasteTrip,
 } from '@parkquest/types';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { activeInterests, cachedInterests, loadInterests } from '@/lib/interests';
-import { cachedCollections, loadCollections } from '@/lib/collections';
+import { useTaste } from '@/lib/taste';
 
 // The park page's guide card (v2.1 redesign), on the Info tab:
-// - "N% match · Big hikes": your interests this park suits, as a share of
-//   all your interests (Dan, Dec 4: a rough %; parks have no tags, so suiting
-//   comes from the interest collections). Left out when none match.
+// - "N% match · Big hikes, Like Zion": how well the park fits your interests
+//   and trips (packages/types/src/taste.ts). Left out when it doesn't.
 // - A line for where you stand with the park.
 // - "When people visit": NPS visitor counts by month (Dan, Dec 4: busy
 //   season for now; the curated "best time to go" score is in the backlog),
@@ -38,18 +35,13 @@ const LINES: Record<Status, string> = {
   notVisited: "Not stamped yet. Here's when it's busy, to help you pick a time.",
 };
 
-export function ParkGuideCard({ parkCode, status, tags }: {
+export function ParkGuideCard({ parkCode, status, trips }: {
   parkCode: string; status: Status;
-  /** The park's NPS activity and topic names, for the newer interests. */
-  tags?: string[];
+  /** All of your visits, to every park; null while they load. */
+  trips: readonly TasteTrip[] | null;
 }) {
   const T = useColors();
-  const { getToken } = useAuth();
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
-  const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
-  const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
   // The month whose visitor count shows: none by default (Dan, Dec 5). A
   // tapped month stays until it's tapped again or the card is tapped off
   // it; a slide shows each month under the finger and, on release, goes
@@ -70,28 +62,11 @@ export function ParkGuideCard({ parkCode, status, tags }: {
         .then(v => { if (v) visitationCache.set(parkCode, v); if (!cancelled) setVisitation(v); })
         .catch(() => {});
     }
-    if (!collections) loadCollections().then(c => { if (!cancelled && c) setCollections(c); });
-    getTokenRef.current().then(tok => {
-      if (tok) loadInterests(tok).then(s => { if (!cancelled) setInterests(activeInterests(s)); });
-    });
     return () => { cancelled = true; };
-  // Once per park.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parkCode]);
 
-  const match = useMemo(() => {
-    if (!interests.length || !collections) return null;
-    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
-    const tagSet = new Set((tags ?? []).map(t => t.toLowerCase()));
-    const hits = interests.filter(id => parkSuitsInterest(id, parkCode, bySlug, tagSet));
-    if (!hits.length) return null;
-    return {
-      pct: Math.round((hits.length / interests.length) * 100),
-      labels: hits.slice(0, 2).map(id => INTERESTS.find(i => i.id === id)?.label ?? id).join(', '),
-    };
-    // `tags` is a new array on every render of the park page; its contents are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interests, collections, parkCode, tags?.join('|')]);
+  const taste = useTaste(trips);
+  const match = useMemo(() => parkMatch(taste?.fit(parkCode) ?? null), [taste, parkCode]);
 
   const months = visitation?.months ?? null;
   const now = new Date().getMonth();
@@ -160,7 +135,7 @@ export function ParkGuideCard({ parkCode, status, tags }: {
       {match && (
         <Text style={styles.match}>
           <Text style={[styles.pct, { color: T.primary }]}>{match.pct}%</Text>
-          {'  '}match · {match.labels}
+          {'  '}{['match', match.reasons.join(', ')].filter(Boolean).join(' · ')}
         </Text>
       )}
       <Text style={styles.line}>{LINES[status]}</Text>

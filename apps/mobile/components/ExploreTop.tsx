@@ -68,6 +68,11 @@ export interface ExploreVisit {
   park_code: string;
   is_bucket_list: boolean;
   visited_date: string | null;
+  // For how well other parks fit you (packages/types/src/taste.ts).
+  park_name?: string | null;
+  rating?: number | null;
+  would_return?: string | null;
+  activities?: string[] | null;
 }
 
 export const shortPark = shortParkName;

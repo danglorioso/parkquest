@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bookmark, X } from "lucide-react";
-import { pickParks, parkHook, parkSuitsInterest, type Collection } from "@parkquest/types";
+import { buildTaste, parkHook, parkMatch, pickParks, type Collection } from "@parkquest/types";
 import { LineIcon } from "@/components/LineIcon";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -49,14 +49,20 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
   );
   const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
   const active = activeInterests(interests);
+  const activeKey = active.join();
   const now = useMemo(() => new Date(), []);
+  const taste = useMemo(
+    () => (collections ? buildTaste({ collections, tags, interests: active, trips: visits, now }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collections, tags, activeKey, visits, now],
+  );
   const picks = useMemo(
-    () => (collections && parks.length
-      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: tags ?? undefined })
+    () => (collections && taste && parks.length
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: tags ?? undefined, taste })
       : []),
     // `active` is rebuilt every render; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collections, parks, active.join(), visited, bucket, now, tags],
+    [collections, parks, activeKey, visited, bucket, now, tags, taste],
   );
 
   // The bookmark on each pick, ahead of the server (as in the app).
@@ -84,17 +90,6 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
     }
   }, [isBucketed, toast]);
 
-  // "90% match": the share of your interests a park suits (the park guide's rule).
-  const matchPct = useMemo(() => {
-    if (!active.length || !collections) return (_code: string) => null as number | null;
-    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
-    return (code: string) => {
-      const tagSet = new Set([...(tags?.get(code) ?? [])].map(t => t.toLowerCase()));
-      const hits = active.filter(id => parkSuitsInterest(id, code, bySlug, tagSet)).length;
-      return hits ? Math.round((hits / active.length) * 100) : null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active.join(), collections, tags]);
   // Everything you haven't been to, for "See all": the All parks list's Not yet filter.
   const notYet = useMemo(() => parks.filter(p => !visited.has(p.park_code)).length, [parks, visited]);
 
@@ -170,7 +165,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
           </div>
           <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 2, marginBottom: 12, display: "flex", gap: 4, minWidth: 0 }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-              {active.length ? `Based on ${basedOnLine(active)}` : "Tailor these to you"}
+              {active.length ? `Based on ${basedOnLine(active)}` : taste?.hasTrips ? "Based on your trips" : "Tailor these to you"}
             </span>
             <span>·</span>
             <button onClick={() => openInterestsDialog()} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--ink)", fontFamily: "inherit", flexShrink: 0 }}>
@@ -181,7 +176,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
             {picks.map(p => (
               <PickCard
                 key={p.park.park_code} park={p.park} why={p.why} season={p.season}
-                match={matchPct(p.park.park_code)}
+                match={parkMatch(taste?.fit(p.park.park_code) ?? null)?.pct ?? null}
                 bucketed={isBucketed(p.park.park_code)}
                 onBucket={() => toggleBucket(p.park)}
               />

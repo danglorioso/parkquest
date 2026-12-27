@@ -12,6 +12,7 @@ export * from './people';
 export * from './links';
 export * from './statsRanks';
 export * from './mostVisited';
+export * from './taste';
 export * from './picks';
 export * from './greetingPick';
 export * from './lineIcons';

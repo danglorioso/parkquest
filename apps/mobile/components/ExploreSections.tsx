@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import type { Collection, InterestId } from '@parkquest/types';
+import { buildTaste, type Collection, type InterestId } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
@@ -251,15 +251,21 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
   );
 
   const active = activeInterests(interests);
+  const activeKey = active.join();
   // NPS tags for the newer interests (Camping, Climbing…).
   const parkTags = useParkTags();
+  const taste = useMemo(
+    () => (collections ? buildTaste({ collections, tags: parkTags, interests: active, trips: visits, now }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collections, parkTags, activeKey, visits, now],
+  );
   const picks = useMemo(
-    () => (collections && parks.length
-      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: parkTags ?? undefined })
+    () => (collections && taste && parks.length
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: parkTags ?? undefined, taste })
       : []),
     // `active` is rebuilt every render; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collections, parks, active.join(), visited, bucket, now, parkTags],
+    [collections, parks, activeKey, visited, bucket, now, parkTags, taste],
   );
 
   const showCheckIn = !!interests && interests.saved === null
@@ -330,7 +336,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
               // Edit sits outside the line, so it's never the part cut off.
               <View style={styles.basedOnRow}>
                 <Text style={[styles.basedOn, styles.basedOnText]} numberOfLines={1}>
-                  {active.length ? `Based on ${basedOn(active)}` : 'Tailor these to you'}
+                  {active.length ? `Based on ${basedOn(active)}` : taste?.hasTrips ? 'Based on your trips' : 'Tailor these to you'}
                 </Text>
                 <Text style={styles.basedOn}> · </Text>
                 <Text style={[styles.basedOn, styles.link]} onPress={() => openInterests()} suppressHighlighting>

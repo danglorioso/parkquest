@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useUser } from "@clerk/nextjs";
-import type { MapShow, MapView } from "@parkquest/types";
+import type { MapShow, MapView, TasteTrip } from "@parkquest/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -70,6 +70,7 @@ function SignedInMap() {
   const router = useRouter();
 
   const [parks, setParks] = useState<ParkForMap[]>([]);
+  const [trips, setTrips] = useState<TasteTrip[] | null>(null);
   const [npsCache, setNpsCache] = useState<Record<string, NpsSummary>>({});
   const [logVisitOpen, setLogVisitOpen] = useState(false);
   const [logVisitDraft, setLogVisitDraft] = useState<Partial<VisitDraft> | undefined>(undefined);
@@ -155,7 +156,12 @@ function SignedInMap() {
           notes: string | null;
           photos: string[] | null;
           visibility: string | null;
+          park_name: string | null;
+          rating: number | null;
+          would_return: string | null;
+          activities: string[] | null;
         }> = await visitsResponse.json();
+        setTrips(visitsData);
 
         visitsData.forEach(visit => {
           if (visit.is_bucket_list) {
@@ -412,6 +418,7 @@ function SignedInMap() {
             <MapRightPanel
               key={selectedPark.park_code}
               park={selectedPark}
+              trips={trips}
               prefetchedNps={npsCache[selectedPark.park_code]}
               onClose={deselectPark}
               onMarkVisited={() => handleMarkVisited(selectedPark.park_code)}

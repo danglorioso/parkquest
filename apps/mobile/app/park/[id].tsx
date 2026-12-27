@@ -618,6 +618,8 @@ export function ParkProfileScreen({
   // `parkStatus` below knows when to stop trusting `seedStatus` and defer
   // to the authoritative (possibly different) `visits` array instead.
   const [visitsLoaded, setVisitsLoaded] = useState(false);
+  // Your visits to every park, for the guide card's match; null while they load.
+  const [trips, setTrips] = useState<Visit[] | null>(null);
   const [myParkPosts,  setMyParkPosts]  = useState<FeedPost[]>([]);
   // Friends' AND public strangers' posts about this park (everyone in the
   // /api/feed?park=X result except the current user) — the Journal
@@ -734,6 +736,8 @@ export function ParkProfileScreen({
       // there's no offline cache for it (unlike the park content above), so it
       // just stays hidden while offline rather than showing stale mutuals.
       setVisitors(null);
+      // Visits aren't cached here either, so the match goes by interests alone.
+      setTrips([]);
       setLoading(false);
       return;
     }
@@ -793,6 +797,7 @@ export function ParkProfileScreen({
       setOfflineFetchedAt(staleAt);
 
       const allVisits = visitsData.status === 'fulfilled' ? visitsData.value : [];
+      setTrips(allVisits);
       const parkVisits = allVisits.filter((v: Visit) => v.park_code === id && !v.is_bucket_list && v.visited_date);
       setVisits(parkVisits);
       setOnBucket(allVisits.some((v: Visit) => v.park_code === id && v.is_bucket_list));
@@ -2237,7 +2242,7 @@ export function ParkProfileScreen({
         <ParkGuideCard
           parkCode={id}
           status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
-          tags={nps ? [...(nps.activities ?? []), ...(nps.topics ?? [])] : undefined}
+          trips={trips}
         />
         {/* ── About ─────────────────────────────────────────────────────────── */}
         {/* Shows the section (spinner inside) as soon as we know it's

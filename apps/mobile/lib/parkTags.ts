@@ -9,6 +9,8 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 let cached: Map<string, Set<string>> | null = null;
 let loading: Promise<Map<string, Set<string>> | null> | null = null;
 
+export const cachedParkTags = () => cached;
+
 export function loadParkTags(): Promise<Map<string, Set<string>> | null> {
   if (cached) return Promise.resolve(cached);
   if (loading) return loading;

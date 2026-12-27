@@ -13,6 +13,7 @@ import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
 import { MONTHS, fmtDate } from '@/lib/dates';
 import { activeInterests, cachedInterests, onInterestsChange } from '@/lib/interests';
+import { useTaste } from '@/lib/taste';
 import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
@@ -95,7 +96,7 @@ export function ExploreMore({ parks, visits, rail = false }: {
   return (
     <View style={rail ? styles.railWrap : styles.wrap}>
       <RecentTrips trips={logged} byCode={byCode} rail={rail} />
-      <GreatNowSection byCode={byCode} rail={rail} />
+      <GreatNowSection visits={visits} byCode={byCode} rail={rail} />
       <Trending byCode={byCode} rail={rail} />
       {!rail && parkCount < FILL_UNTIL && <FillPassport />}
     </View>
@@ -201,12 +202,13 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
 
 let greatCache: GreatNow | null = null;
 
-function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: boolean }) {
+function GreatNowSection({ visits, byCode, rail }: { visits: TripVisit[]; byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
   const fmtTemp = useFormatTemp();
   const { accent } = useColors();
   const [data, setData] = useState<GreatNow | null>(greatCache);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
+  const taste = useTaste(visits);
 
   useEffect(() => onInterestsChange(() => setInterests(activeInterests(cachedInterests()))), []);
   useEffect(() => {
@@ -220,8 +222,8 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
   }, []);
 
   const picks = useMemo(
-    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests) : []),
-    [data, byCode, interests],
+    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests, taste) : []),
+    [data, byCode, interests, taste],
   );
   const large = useLargeText();
   if (picks.length < 2) return null;
