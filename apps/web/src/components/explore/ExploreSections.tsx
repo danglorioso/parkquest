@@ -16,6 +16,7 @@ import { cachedCollections, loadCollections } from "@/lib/collections.client";
 import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 import { Bone } from "@/components/explore/Bone";
+import { CardRail } from "@/components/explore/CardRail";
 
 // The middle of the web Explore (v2.1 redesign, session 33), under the
 // Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
@@ -174,7 +175,8 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
               {active.length ? "Edit" : "Pick interests"}
             </button>
           </div>
-          <div className="pq-rail" style={{ display: "flex", gap: 14, overflowX: "auto", scrollSnapType: "x mandatory", marginTop: -4, paddingTop: 4, paddingBottom: 6 }}>
+          {/* The arrows sit beside the middle of the photos. */}
+          <CardRail label="parks" arrowTop={84}>
             {picks.map(p => (
               <PickCard
                 key={p.park.park_code} park={p.park} why={p.why} season={p.season}
@@ -183,7 +185,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
                 onBucket={() => toggleBucket(p.park)}
               />
             ))}
-          </div>
+          </CardRail>
         </section>
       )}
 
@@ -197,8 +199,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
           </div>
         </section>
       )}
-      <style>{`.pq-rail::-webkit-scrollbar { display: none } .pq-rail { scrollbar-width: none }
-        .pq-lift { transition: transform 160ms, box-shadow 160ms } .pq-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.12) }`}</style>
+      <style>{`.pq-lift { transition: transform 160ms, box-shadow 160ms } .pq-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.12) }`}</style>
     </div>
   );
 }
