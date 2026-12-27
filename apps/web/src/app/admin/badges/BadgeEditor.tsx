@@ -2,30 +2,34 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   BADGE_FAMILIES, BADGE_ICONS, badgeLevel, type BadgeColorFamily, type BadgeCondition, type BadgeLevel,
 } from "@parkquest/types";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import type { AdminBadge } from "@/lib/adminBadges";
-import { ConditionEditor, fieldClass, type CollectionOption, type ParkOption } from "./editorShared";
+import { describeCondition } from "@/lib/badges";
+import { RuleEditor, fieldStyle, ruleMissing, type CollectionOption, type ParkOption } from "./editorShared";
 
-// The v2.1 redesign's badge editor (session 43): the patch's line icon from
-// the badge icon set in place of the emoji, its level (how detailed the
-// finish is; never shown to people) and its color family, with a live patch.
-// The tier and emoji are kept for older app versions: the tier follows the
-// level, and a new badge's emoji is a plain medal.
+// The badge editor: the patch and a plain summary of the badge stay in view on
+// the left while the form scrolls through what it's called, how it's earned,
+// how it looks, and when it goes live. The tier and emoji are kept for older
+// app versions: the tier follows the level, and a new badge's emoji is a
+// plain medal.
 
 const FAMILY_LABEL: Record<BadgeColorFamily, string> = {
   forest: "Forest", canyon: "Canyon", glacier: "Glacier", gold: "Gold", ember: "Ember", legend: "Legend",
 };
 const FAMILIES = Object.keys(BADGE_FAMILIES) as BadgeColorFamily[];
-const LEVEL_NOTE: Record<BadgeLevel, string> = {
-  1: "Merrow edge and chain stitch",
-  2: "Adds a ring of running stitches",
-  3: "Adds a foil rim once earned",
+const LEVEL_LABEL: Record<BadgeLevel, [string, string]> = {
+  1: ["Simple", "Easy to earn"],
+  2: ["Stitched", "Takes some work"],
+  3: ["Foil rim", "The hardest ones"],
 };
+
+// One choice in the form, two columns in the database: enabled + release_at.
+type Live = "now" | "date" | "off";
 
 /** The tier older app versions show: unchanged if it already implies this level. */
 function tierFor(level: BadgeLevel, current: string) {
@@ -44,9 +48,15 @@ export function IconGlyph({ name, size = 22 }: { name: string; size?: number }) 
 }
 
 const label: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 650, color: "var(--ink-soft)", marginBottom: 6 };
+const note: React.CSSProperties = { margin: 0, fontSize: 13, lineHeight: 1.45, color: "var(--ink-mute)" };
+const input: React.CSSProperties = { ...fieldStyle, width: "100%" };
 const btn = (primary = false): React.CSSProperties => ({
-  display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 10, fontSize: 14, fontWeight: 650, cursor: "pointer",
+  display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 10, fontSize: 14, fontWeight: 650, cursor: "pointer",
   border: primary ? "none" : "0.5px solid var(--hairline)", background: primary ? "var(--primary)" : "var(--surface)", color: primary ? "#fff" : "var(--ink-soft)",
+});
+const picked = (on: boolean): React.CSSProperties => ({
+  cursor: "pointer", border: "none", boxShadow: on ? "inset 0 0 0 2px var(--primary)" : "inset 0 0 0 1px var(--hairline)",
+  background: on ? "color-mix(in srgb, var(--primary) 8%, var(--surface))" : "var(--surface)", color: on ? "var(--ink)" : "var(--ink-soft)",
 });
 
 /** An ISO time as a datetime-local value, in this browser's time zone. */
@@ -57,30 +67,74 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** "a", "a and b", "a, b, and c" */
+function sentenceList(items: string[]): string {
+  if (items.length <= 2) return items.join(" and ");
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+function Section({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {title && <h3 style={{ margin: 0, fontSize: 17, fontWeight: 750, color: "var(--ink)" }}>{title}</h3>}
+      {children}
+    </section>
+  );
+}
+
 export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: AdminBadge | null; parks: ParkOption[]; collections: CollectionOption[]; closeHref: string }) {
   const router = useRouter();
   const isNew = !badge;
+  const [openedAt] = useState(() => Date.now());
   const [name, setName] = useState(badge?.name ?? "");
   const [description, setDescription] = useState(badge?.description ?? "");
   const [icon, setIcon] = useState<string | null>(badge?.icon ?? null);
   const [level, setLevel] = useState<BadgeLevel>(badgeLevel(badge?.tier ?? "bronze", badge));
   const [family, setFamily] = useState<BadgeColorFamily>(badge?.color_family ?? "forest");
-  const [conditions, setConditions] = useState<BadgeCondition[]>(badge?.conditions ?? [{ type: "parks_visited", count: 1 }]);
-  const [enabled, setEnabled] = useState(badge?.enabled ?? true);
-  // Empty = live as soon as it's saved and on.
+  const [rules, setRules] = useState<BadgeCondition[]>(badge?.conditions ?? [{ type: "parks_visited", count: 5 }]);
+  const [live, setLive] = useState<Live>(() => {
+    if (badge && !badge.enabled) return "off";
+    return badge?.release_at && new Date(badge.release_at).getTime() > openedAt ? "date" : "now";
+  });
   const [releaseAt, setReleaseAt] = useState(toLocalInput(badge?.release_at ?? null));
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [armed, setArmed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const form = JSON.stringify([name, description, icon, level, family, rules, live, releaseAt]);
+  const [opened] = useState(form);
+  const dirty = form !== opened;
+
   const close = () => router.push(closeHref, { scroll: false });
+  /** Close, unless that would lose changes: then the footer asks first. */
+  const tryClose = () => { if (dirty) setLeaving(true); else close(); };
+
+  const release = releaseAt ? new Date(releaseAt) : null;
+  const upcoming = release != null && release.getTime() > openedAt;
+  const missing = [
+    !name.trim() && "a name",
+    !description.trim() && "a description",
+    ...rules.map(ruleMissing),
+    isNew && !icon && "an icon",
+    live === "date" && !release && "a release date",
+    live === "date" && release && !upcoming && "a release date that hasn’t passed",
+  ].filter((m): m is string => !!m);
+  const blocked = busy != null || missing.length > 0;
+
+  const releaseIso = (): string | null => {
+    if (live === "date") return release!.toISOString();
+    // Out now: a date already in the past stays as the day it came out.
+    if (live === "now") return badge?.release_at && new Date(badge.release_at).getTime() <= openedAt ? badge.release_at : null;
+    return release ? release.toISOString() : null;
+  };
 
   const save = async () => {
     setBusy("save");
     setError(null);
     const body = {
-      name, description, icon, level, color_family: family, conditions, enabled,
-      release_at: releaseAt ? new Date(releaseAt).toISOString() : null,
+      name, description, icon, level, color_family: family, conditions: rules, enabled: live !== "off",
+      release_at: releaseIso(),
       tier: tierFor(level, badge?.tier ?? "bronze"),
       colors: badge?.colors ?? null,
       ...(badge ? { emoji: badge.emoji } : {}),
@@ -108,148 +162,170 @@ export function BadgeEditor({ badge, parks, collections, closeHref }: { badge: A
     router.refresh();
   };
 
-  const design = { level, color_family: family, icon };
+  const tier = tierFor(level, badge?.tier ?? "bronze");
+  const emoji = badge?.emoji ?? "🏅";
+  const parkNames = new Map(parks.map(p => [p.park_code, p.name]));
+  const collectionNames = new Map(collections.map(c => [c.slug, c.name]));
+  const earnedBy = rules.map((c, i) => {
+    const t = ruleMissing(c) ? "Finish the rule" : describeCondition(c, parkNames, collectionNames);
+    return i ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  });
+  const releaseText = release?.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const status = live === "off" ? "Off" : live === "date" ? (upcoming ? `Goes live ${releaseText}` : "Needs a release date") : isNew ? "Goes live when you create it" : badge.enabled && !(badge.release_at && new Date(badge.release_at).getTime() > openedAt) ? "Live now" : "Goes live when you save";
+
+  const LIVE: { key: Live; title: string; text: string }[] = [
+    { key: "now", title: "Live", text: "Everyone can see it and earn it now." },
+    { key: "date", title: "On a date", text: "Hidden until then, then it goes live by itself." },
+    { key: "off", title: "Off", text: badge?.earned ? "Nobody new can earn it. People who have it keep it." : "Saved here only. Nobody can earn it." },
+  ];
 
   return (
-    <Dialog open onOpenChange={o => !o && close()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl bg-[var(--surface)] border-[var(--hairline)]">
-        <DialogTitle style={{ fontSize: 22, fontWeight: 800, color: "var(--ink)" }}>{isNew ? "New badge" : `Edit ${badge.name}`}</DialogTitle>
-        <DialogDescription style={{ fontSize: 13.5, color: "var(--ink-mute)", marginTop: -8 }}>
-          People earn it automatically once they meet every condition.{badge && badge.earned > 0 ? ` ${badge.earned} ${badge.earned === 1 ? "person has" : "people have"} it.` : ""}
-        </DialogDescription>
+    <Dialog open onOpenChange={o => !o && tryClose()}>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-4xl bg-[var(--surface)] border-[var(--hairline)]">
+        <header style={{ padding: "18px 56px 16px 24px", borderBottom: "0.5px solid var(--hairline)" }}>
+          <DialogTitle style={{ fontSize: 21, fontWeight: 800, color: "var(--ink)" }}>{isNew ? "New badge" : `Edit ${badge.name}`}</DialogTitle>
+          <DialogDescription style={{ ...note, marginTop: 3 }}>
+            {badge && badge.earned > 0
+              ? `${badge.earned} ${badge.earned === 1 ? "person has" : "people have"} it.`
+              : "People get it automatically once they’ve done what it asks."}
+          </DialogDescription>
+        </header>
 
-        <div className="grid gap-6 md:grid-cols-[180px_minmax(0,1fr)]">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-            <BadgePatch emoji={badge?.emoji ?? "🏅"} tier={tierFor(level, badge?.tier ?? "bronze")} design={design} earned size={150} />
-            <div style={{ fontSize: 15, fontWeight: 750, color: "var(--ink)", textAlign: "center" }}>{name || "Badge name"}</div>
-            <div style={{ fontSize: 12.5, color: "var(--ink-mute)", textAlign: "center" }}>Level {level} · {FAMILY_LABEL[family]}</div>
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[250px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+          <aside className="p-6 md:overflow-y-auto" style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", background: "var(--surface-alt)" }}>
+            <BadgePatch emoji={emoji} tier={tier} design={{ level, color_family: family, icon }} earned size={156} />
+            <div style={{ marginTop: 16, fontSize: 18, fontWeight: 750, color: "var(--ink)", overflowWrap: "anywhere" }}>{name.trim() || "Badge name"}</div>
+            <div style={{ marginTop: 3, fontSize: 14, lineHeight: 1.4, color: "var(--ink-soft)", overflowWrap: "anywhere" }}>{description.trim() || "Description"}</div>
+            <dl style={{ alignSelf: "stretch", margin: "20px 0 0", paddingTop: 16, borderTop: "0.5px solid var(--hairline)", textAlign: "left", fontSize: 13.5, lineHeight: 1.45 }}>
+              <dt style={{ color: "var(--ink-mute)" }}>To earn it</dt>
+              <dd style={{ margin: "1px 0 12px", color: "var(--ink)" }}>{sentenceList(earnedBy)}</dd>
+              <dt style={{ color: "var(--ink-mute)" }}>Status</dt>
+              <dd style={{ margin: "1px 0 0", color: "var(--ink)" }}>{status}</dd>
+            </dl>
+          </aside>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-6 md:overflow-y-auto" style={{ display: "flex", flexDirection: "column", gap: 32, minWidth: 0 }}>
+            <Section>
               <div>
                 <label style={label} htmlFor="badge-name">Name</label>
-                <input id="badge-name" className={fieldClass} value={name} maxLength={100} onChange={e => setName(e.target.value)} placeholder="Desert Rat" />
+                <input id="badge-name" style={input} value={name} maxLength={100} onChange={e => setName(e.target.value)} placeholder="Desert Rat" />
               </div>
               <div>
                 <label style={label} htmlFor="badge-desc">Description</label>
-                <input id="badge-desc" className={fieldClass} value={description} onChange={e => setDescription(e.target.value)} placeholder="Visit 5 desert parks" />
+                <input id="badge-desc" style={input} value={description} onChange={e => setDescription(e.target.value)} placeholder="Visited 5 desert parks" />
+                <p style={{ ...note, marginTop: 6 }}>One short line. People see it under the name.</p>
               </div>
-            </div>
+            </Section>
 
-            <div>
-              <span style={label}>Icon</span>
-              <div role="radiogroup" aria-label="Icon" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(40px, 1fr))", gap: 6 }}>
-                {Object.keys(BADGE_ICONS).map(n => {
-                  const on = icon === n;
-                  return (
-                    <button key={n} type="button" role="radio" aria-checked={on} title={n.replace(/_/g, " ")} onClick={() => setIcon(n)}
-                      style={{
-                        height: 40, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-                        border: on ? "2px solid var(--admin-gold)" : "0.5px solid var(--hairline)",
-                        background: on ? "color-mix(in srgb, var(--admin-gold) 22%, var(--surface))" : "var(--surface)",
-                        color: on ? "var(--admin-gold-ink)" : "var(--ink-soft)",
-                      }}>
-                      <IconGlyph name={n} />
-                    </button>
-                  );
-                })}
-              </div>
-              {!icon && <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-mute)" }}>No icon yet, so the patch shows {badge ? `its emoji (${badge.emoji})` : "a plain medal"}.</p>}
-            </div>
+            <Section title="How to earn it">
+              {rules.map((c, i) => (
+                <div key={i} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {i > 0 && <span style={{ fontSize: 13.5, fontWeight: 650, color: "var(--ink-soft)" }}>and also</span>}
+                  <RuleEditor rule={c} parks={parks} collections={collections}
+                    onChange={next => setRules(rs => rs.map((old, j) => (j === i ? next : old)))}
+                    onRemove={rules.length > 1 ? () => setRules(rs => rs.filter((_, j) => j !== i)) : undefined} />
+                </div>
+              ))}
+              <button type="button" onClick={() => setRules(rs => [...rs, { type: "parks_visited", count: 1 }])} style={{ ...btn(), alignSelf: "flex-start" }}>
+                <Plus style={{ width: 15, height: 15 }} /> Add another rule
+              </button>
+            </Section>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <Section title="Look">
               <div>
-                <span style={label}>Level</span>
-                <div role="radiogroup" aria-label="Level" style={{ display: "inline-flex", padding: 3, borderRadius: 11, background: "var(--surface-alt)", border: "0.5px solid var(--hairline)" }}>
-                  {([1, 2, 3] as BadgeLevel[]).map(l => (
-                    <button key={l} type="button" role="radio" aria-checked={level === l} onClick={() => setLevel(l)}
-                      style={{ padding: "5px 16px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 13.5, fontWeight: level === l ? 700 : 500,
-                        background: level === l ? "var(--surface)" : "transparent", color: level === l ? "var(--ink)" : "var(--ink-mute)", boxShadow: level === l ? "0 1px 3px rgba(0,0,0,0.10)" : "none" }}>
-                      {l}
+                <span style={label}>Icon</span>
+                <div role="radiogroup" aria-label="Icon" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(46px, 1fr))", gap: 6 }}>
+                  {Object.keys(BADGE_ICONS).map(n => (
+                    <button key={n} type="button" role="radio" aria-checked={icon === n} aria-label={n.replace(/_/g, " ")} title={n.replace(/_/g, " ")} onClick={() => setIcon(n)}
+                      style={{ ...picked(icon === n), height: 46, borderRadius: 11, display: "grid", placeItems: "center" }}>
+                      <IconGlyph name={n} size={24} />
                     </button>
                   ))}
                 </div>
-                <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-mute)" }}>{LEVEL_NOTE[level]}. People never see the level.</p>
+                <p style={{ ...note, marginTop: 6 }}>
+                  {icon ? <>Picked: {icon.replace(/_/g, " ")}</> : badge ? `Nothing picked, so the patch shows its emoji (${badge.emoji}).` : "Pick one."}
+                </p>
               </div>
+
               <div>
-                <span style={label}>Color family</span>
-                <div role="radiogroup" aria-label="Color family" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <span style={label}>Color</span>
+                <div role="radiogroup" aria-label="Color" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                   {FAMILIES.map(f => {
                     const [c1, c2] = BADGE_FAMILIES[f];
-                    const on = family === f;
                     return (
-                      <button key={f} type="button" role="radio" aria-checked={on} aria-label={FAMILY_LABEL[f]} title={FAMILY_LABEL[f]} onClick={() => setFamily(f)}
-                        style={{ width: 30, height: 30, borderRadius: 99, cursor: "pointer", background: `linear-gradient(160deg, ${c1}, ${c2})`,
-                          border: "none", outline: on ? "2px solid var(--ink)" : "none", outlineOffset: 2 }} />
+                      <button key={f} type="button" role="radio" aria-checked={family === f} onClick={() => setFamily(f)}
+                        style={{ ...picked(family === f), padding: "10px 4px 8px", borderRadius: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }}>
+                        <span style={{ width: 28, height: 28, borderRadius: 99, background: `linear-gradient(160deg, ${c1}, ${c2})` }} />
+                        {FAMILY_LABEL[f]}
+                      </button>
                     );
                   })}
                 </div>
-                <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-mute)" }}>{FAMILY_LABEL[family]}</p>
               </div>
-            </div>
 
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-                <span style={{ ...label, marginBottom: 0 }}>Conditions (all of them)</span>
-                <button type="button" onClick={() => setConditions(c => [...c, { type: "parks_visited", count: 1 }])}
-                  style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, fontWeight: 650, color: "var(--primary)" }}>
-                  Add condition
-                </button>
+              <div>
+                <span style={label}>Finish</span>
+                <div role="radiogroup" aria-label="Finish" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+                  {([1, 2, 3] as BadgeLevel[]).map(l => (
+                    <button key={l} type="button" role="radio" aria-checked={level === l} onClick={() => setLevel(l)}
+                      style={{ ...picked(level === l), padding: "12px 6px 10px", borderRadius: 12, display: "flex", flexDirection: "column", alignItems: "center" }}>
+                      <BadgePatch emoji={emoji} tier={tierFor(l, "bronze")} design={{ level: l, color_family: family, icon }} earned size={64} />
+                      <span style={{ marginTop: 8, fontSize: 13.5, fontWeight: 650 }}>{LEVEL_LABEL[l][0]}</span>
+                      <span style={{ fontSize: 12.5, color: "var(--ink-mute)" }}>{LEVEL_LABEL[l][1]}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {conditions.map((c, i) => (
-                  <ConditionEditor key={i} condition={c} parks={parks} collections={collections}
-                    onChange={next => setConditions(cs => cs.map((old, j) => (j === i ? next : old)))}
-                    onRemove={() => setConditions(cs => cs.filter((_, j) => j !== i))}
-                    removable={conditions.length > 1} />
+            </Section>
+
+            <Section title="When it goes live">
+              <div role="radiogroup" aria-label="When it goes live" className="grid gap-2 sm:grid-cols-3">
+                {LIVE.map(o => (
+                  <button key={o.key} type="button" role="radio" aria-checked={live === o.key} onClick={() => setLive(o.key)}
+                    style={{ ...picked(live === o.key), padding: "12px 14px", borderRadius: 12, textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "flex-start", gap: 3 }}>
+                    <span style={{ fontSize: 14.5, fontWeight: 700 }}>{o.title}</span>
+                    <span style={{ fontSize: 13, lineHeight: 1.4, color: "var(--ink-mute)" }}>{o.text}</span>
+                  </button>
                 ))}
               </div>
-            </div>
-
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--ink)" }}>
-              <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
-              On (people can earn it and see it)
-            </label>
-
-            {/* Scheduled release: hidden and not earned until then, so a
-                few new badges can come out together. */}
-            <div>
-              <label style={label} htmlFor="badge-release">Release</label>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                <input id="badge-release" type="datetime-local" className={`${fieldClass} w-auto`} value={releaseAt} onChange={e => setReleaseAt(e.target.value)} />
-                {releaseAt ? (
-                  <button type="button" onClick={() => setReleaseAt("")} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, fontWeight: 650, color: "var(--primary)" }}>
-                    Release now instead
-                  </button>
-                ) : (
-                  <span style={{ fontSize: 13, color: "var(--ink-mute)" }}>Empty: out as soon as it&apos;s saved. Pick a time to schedule it.</span>
-                )}
-              </div>
-              {releaseAt && (
-                <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--ink-mute)" }}>
-                  Hidden until then. When it comes out, everyone who already qualifies gets it the next time they open the app.
-                </p>
+              {live === "date" && (
+                <div>
+                  <label style={label} htmlFor="badge-release">Release date and time</label>
+                  <input id="badge-release" type="datetime-local" style={{ ...fieldStyle, maxWidth: "100%" }} value={releaseAt} onChange={e => setReleaseAt(e.target.value)} />
+                </div>
               )}
-            </div>
-
-            {error && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: "var(--destructive)" }}>{error}</p>}
-
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              <button type="button" disabled={busy != null || !name.trim() || !description.trim()} onClick={save} style={{ ...btn(true), opacity: busy || !name.trim() || !description.trim() ? 0.55 : 1 }}>
-                {busy === "save" ? "Saving…" : isNew ? "Create badge" : "Save changes"}
-              </button>
-              <button type="button" onClick={close} style={btn()}>Cancel</button>
-              {badge && (
-                <button type="button" disabled={busy != null} onClick={remove}
-                  style={{ ...btn(), marginLeft: "auto", color: armed ? "#fff" : "var(--destructive)", background: armed ? "var(--destructive)" : "var(--surface)", border: armed ? "none" : "0.5px solid color-mix(in srgb, var(--destructive) 40%, transparent)" }}>
-                  <Trash2 style={{ width: 15, height: 15 }} />
-                  {busy === "delete" ? "Deleting…" : armed ? `Click again: removes it and its share posts from ${badge.earned} ${badge.earned === 1 ? "person" : "people"}` : "Delete badge"}
-                </button>
-              )}
-            </div>
+              {live !== "off" && <p style={note}>People who already qualify get it the next time they open the app{live === "date" ? " after that" : ""}.</p>}
+            </Section>
           </div>
         </div>
+
+        <footer style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "14px 24px", borderTop: "0.5px solid var(--hairline)" }}>
+          {leaving ? (
+            <>
+              <span style={{ marginRight: "auto", fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>Leave without saving your changes?</span>
+              <button type="button" onClick={() => setLeaving(false)} style={btn()}>Keep editing</button>
+              <button type="button" onClick={close} style={{ ...btn(true), background: "var(--destructive)" }}>Discard changes</button>
+            </>
+          ) : (
+            <>
+              {badge && (
+                <button type="button" disabled={busy != null} onClick={remove}
+                  style={{ ...btn(), color: armed ? "#fff" : "var(--destructive)", background: armed ? "var(--destructive)" : "var(--surface)" }}>
+                  <Trash2 style={{ width: 15, height: 15 }} />
+                  {busy === "delete" ? "Deleting…" : armed ? `Click again: removes it and its share posts from ${badge.earned} ${badge.earned === 1 ? "person" : "people"}` : "Delete"}
+                </button>
+              )}
+              <span role="status" className="order-first w-full empty:hidden sm:order-none sm:w-auto sm:flex-1 sm:text-right sm:empty:block"
+                style={{ fontSize: 13, color: missing.length === 0 ? "var(--destructive)" : "var(--ink-mute)", fontWeight: missing.length === 0 ? 600 : 400 }}>
+                {missing.length > 0 ? `Still needs ${sentenceList(missing)}` : error}
+              </span>
+              <button type="button" onClick={tryClose} className="ml-auto sm:ml-0" style={btn()}>Cancel</button>
+              <button type="button" disabled={blocked} onClick={save} style={{ ...btn(true), opacity: blocked ? 0.55 : 1, cursor: blocked ? "default" : "pointer" }}>
+                {busy === "save" ? "Saving…" : !isNew ? "Save changes" : live === "date" ? "Schedule badge" : "Create badge"}
+              </button>
+            </>
+          )}
+        </footer>
       </DialogContent>
     </Dialog>
   );
