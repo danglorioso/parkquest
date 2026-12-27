@@ -689,7 +689,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
           </div>
 
           {/* Body */}
-          <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "22px 24px 110px" }}>
+          <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: `22px 24px ${mode === "past" && past.step === 2 ? 186 : 110}px` }}>
             {mode === "past" ? past.content : oneVisit}
           </div>
 

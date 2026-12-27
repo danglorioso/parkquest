@@ -80,6 +80,8 @@ export type PastTripDate = { kind: 'year'; year: number } | { kind: 'date'; date
 export interface PastTripsDraftData {
   picked: string[];
   dates: Record<string, PastTripDate>;
+  /** Who can see the trips, if it was changed from the default. */
+  visibility?: 'private' | 'friends' | 'public';
 }
 
 /**
