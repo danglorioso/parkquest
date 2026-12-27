@@ -15,7 +15,7 @@ import { getDefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
-import { shortParkName } from '@parkquest/types';
+import { shortParkName, type DatePrecision } from '@parkquest/types';
 
 // Add past trips (v2.1 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": a search field first (every Park Area), then
@@ -75,8 +75,8 @@ function draftAge(iso: string) {
 export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   parks: PastPark[];
   getToken: () => Promise<string | null>;
-  /** Opens the sheet's date picker for one park; `onPick` gets the date chosen. */
-  onOpenDate: (park: PastPark, current: PastDate | undefined, onPick: (d: Date, exact: boolean) => void) => void;
+  /** Opens the sheet's date picker for one park, on a day, a month, or just a year; `onPick` gets what's chosen. */
+  onOpenDate: (park: PastPark, value: Date, precision: DatePrecision, onPick: (d: Date, precision: DatePrecision) => void) => void;
   /** Called after the parks are stamped. */
   onDone: () => void;
 }) {
@@ -324,14 +324,27 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
         const p = byCode.get(code);
         if (!p) return null;
         const d = dates[code];
-        const pickDate = () => onOpenDate(p, d, (date, exact) =>
-          setDates(prev => ({ ...prev, [code]: { kind: 'date', date: date.toISOString(), exact } })));
+        // Opens on what's picked. With nothing picked, a day starts at today,
+        // and Earlier at the year before the chips'.
+        const pickDate = (precision: DatePrecision) => {
+          const before = years[years.length - 1] - 1;
+          const year = d?.kind === 'year' ? (precision === 'year' ? Math.min(d.year, before) : d.year) : precision === 'year' ? before : null;
+          const value = d?.kind === 'date' ? new Date(d.date)
+            // The middle of the year, or today if that's still to come.
+            : year != null ? new Date(Math.min(new Date(year, 5, 1).getTime(), Date.now())) : new Date();
+          onOpenDate(p, value, precision, (date, picked) => setDates(prev => ({
+            ...prev,
+            [code]: picked === 'year'
+              ? { kind: 'year', year: date.getFullYear() }
+              : { kind: 'date', date: date.toISOString(), exact: picked === 'day' },
+          })));
+        };
         return (
           <View key={code} style={styles.whenCard}>
             <View style={styles.whenHead}>
               <View style={[styles.whenDot, { backgroundColor: parkColor(code) }]} />
               <Text style={styles.whenName} numberOfLines={1}>{shortPark(p.name)}</Text>
-              <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={styles.exactBtn} activeOpacity={0.7}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => pickDate('day')} style={styles.exactBtn} activeOpacity={0.7}>
                 <Ionicons name="calendar-outline" size={14} color={T.primary} />
                 <Text style={[styles.exactText, { color: T.primary }]}>Exact date</Text>
               </TouchableOpacity>
@@ -351,13 +364,13 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
                 );
               })}
               {d?.kind === 'date' || (d?.kind === 'year' && !years.includes(d.year)) ? (
-                <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => pickDate(d.kind === 'year' ? 'year' : d.exact ? 'day' : 'month')} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
                   <Text style={[styles.chipText, { color: '#FFFBF1' }]}>
                     {d.kind === 'date' ? fmtDate(d.date, d.exact ? 'day' : 'month') : String(d.year)}
                   </Text>
                 </TouchableOpacity>
               ) : (
-                <TouchableOpacity accessibilityRole="button" onPress={pickDate} style={styles.chip} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => pickDate('year')} style={styles.chip} activeOpacity={0.8}>
                   <Text style={styles.chipText}>Earlier</Text>
                 </TouchableOpacity>
               )}

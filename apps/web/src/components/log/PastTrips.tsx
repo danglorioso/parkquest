@@ -9,6 +9,7 @@ import { getDefaultVisibility } from "@/lib/settings";
 import { npsSized, shortPark } from "@/components/explore/format";
 import { badgeOutcome, showMoment } from "@/lib/moments.client";
 import { MonthCalendar, fmtDay } from "@/components/log/fields";
+import type { DatePrecision } from "@parkquest/types";
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from "@/lib/drafts.client";
 
 // Add past trips on the web (v2.1 redesign, session 37), the other mode of the
@@ -72,7 +73,8 @@ export function usePastTrips({ open, parks, onDone }: {
   const [drafts, setDrafts] = useState<PastDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
-  const [calendarFor, setCalendarFor] = useState<string | null>(null);
+  // Whose calendar is open, and whether on a day, a month, or just a year.
+  const [calendarFor, setCalendarFor] = useState<{ code: string; opensOn: DatePrecision } | null>(null);
   const [draftId, setDraftId] = useState(newId);
 
   // Fresh each time the dialog opens.
@@ -285,9 +287,18 @@ export function usePastTrips({ open, parks, onDone }: {
         const calendar = (
           <MonthCalendar
             value={d?.kind === "date" ? new Date(d.date) : d?.kind === "year" ? new Date(d.year, 0, 1, 12) : null}
-            exact={d?.kind === "date" ? d.exact : false}
+            precision={d?.kind === "date" ? (d.exact ? "day" : "month") : d?.kind === "year" ? "year" : "day"}
+            opensOn={calendarFor?.opensOn}
             max={new Date()}
-            onPick={(date, exact) => { setDates(prev => ({ ...prev, [code]: { kind: "date", date: date.toISOString(), exact } })); setCalendarFor(null); }}
+            onPick={(date, precision) => {
+              setDates(prev => ({
+                ...prev,
+                [code]: precision === "year"
+                  ? { kind: "year", year: date.getFullYear() }
+                  : { kind: "date", date: date.toISOString(), exact: precision === "day" },
+              }));
+              setCalendarFor(null);
+            }}
           />
         );
         return (
@@ -298,7 +309,7 @@ export function usePastTrips({ open, parks, onDone }: {
                 ? <img src={npsSized(p.image_url, 200)!} alt="" style={{ width: 30, height: 30, borderRadius: 8, objectFit: "cover" }} />
                 : <span style={{ width: 30, height: 30, borderRadius: 8, background: "var(--surface-alt)" }} />}
               <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shortPark(p.name)}</span>
-              <Popover open={calendarFor === code} onOpenChange={o => setCalendarFor(o ? code : null)}>
+              <Popover open={calendarFor?.code === code} onOpenChange={o => setCalendarFor(o ? { code, opensOn: "day" } : null)}>
                 <PopoverTrigger asChild>
                   <button type="button" style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, color: "var(--primary)" }}>
                     <Calendar size={14} /> Exact date
@@ -314,7 +325,7 @@ export function usePastTrips({ open, parks, onDone }: {
                   <button key={y} type="button" aria-pressed={on} onClick={() => setDates(prev => ({ ...prev, [code]: { kind: "year", year: y } }))} style={chip(on)}>{y}</button>
                 );
               })}
-              <button type="button" aria-pressed={custom} onClick={() => setCalendarFor(code)} style={chip(custom)}>
+              <button type="button" aria-pressed={custom} onClick={() => setCalendarFor({ code, opensOn: d?.kind === "date" ? (d.exact ? "day" : "month") : "year" })} style={chip(custom)}>
                 {d?.kind === "date" ? fmtDay(new Date(d.date), d.exact) : custom && d?.kind === "year" ? String(d.year) : "Earlier"}
               </button>
             </div>

@@ -39,7 +39,7 @@ import { relTime } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
 import { fmtDuration } from '@/lib/hikeStats';
 import { useDistanceUnit } from '@/lib/distance';
-import { fmtDistance, fmtElevation } from '@parkquest/types';
+import { fmtDistance, fmtElevation, type DatePrecision } from '@parkquest/types';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -1250,12 +1250,21 @@ function stripTime(d: Date): number {
 interface DateSheetProps {
   title: string;
   value: Date;
-  exact: boolean;
+  /** What it opens on: a day, a month and year, or just a year. */
+  precision: DatePrecision;
+  /** An end date is a day or a month: only a start can be just a year. */
+  allowYear?: boolean;
   minimumDate?: Date;
   maximumDate: Date;
-  onPick: (d: Date, exact: boolean) => void;
+  onPick: (d: Date, precision: DatePrecision) => void;
   onClose: () => void;
 }
+
+const DATE_CHOICES: { key: DatePrecision; label: string }[] = [
+  { key: 'day', label: 'Exact day' },
+  { key: 'month', label: 'Month' },
+  { key: 'year', label: 'Year' },
+];
 
 // Mounted fresh each time it opens, so the picker starts on the date it was
 // given. Kept mounted, it drew the last date first and then jumped.
@@ -1263,7 +1272,7 @@ function DateSheet({ visible, ...props }: DateSheetProps & { visible: boolean })
   return visible ? <OpenDateSheet {...props} /> : null;
 }
 
-function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, onClose }: DateSheetProps) {
+function OpenDateSheet({ title, value, precision: opensOn, allowYear = true, minimumDate, maximumDate, onPick, onClose }: DateSheetProps) {
   const C = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
@@ -1277,7 +1286,7 @@ function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, 
   // a day was actually chosen. Track the picker's live value here instead and
   // only hand it to the parent (and close) on an explicit Done/backdrop tap.
   const [pending, setPending] = useState(value);
-  const [unknownDay, setUnknownDay] = useState(!exact);
+  const [precision, setPrecision] = useState(opensOn);
 
   useEffect(() => {
     Animated.parallel([
@@ -1304,9 +1313,10 @@ function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, 
   // both Done and the outside-tap, so a day picked via the wheel isn't lost
   // just because the sheet was dismissed by tapping the backdrop.
   const confirm = useCallback(() => {
-    onPick(pending, !unknownDay);
+    // A year is saved as its January 1 at noon, as Add past trips' years are.
+    onPick(precision === 'year' ? new Date(pending.getFullYear(), 0, 1, 12) : pending, precision);
     dismiss();
-  }, [pending, unknownDay, onPick, dismiss]);
+  }, [pending, precision, onPick, dismiss]);
 
   // Plain in-screen overlay, deliberately NOT an RN <Modal>: modal windows
   // render the sheet's bottom strip semi-transparent (some compositor quirk
@@ -1337,9 +1347,20 @@ function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, 
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.primary }}>Done</Text>
           </TouchableOpacity>
         </View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+          <GlassScrubTabs
+            segments={allowYear ? DATE_CHOICES : DATE_CHOICES.slice(0, 2)}
+            active={precision}
+            onChange={next => {
+              setPrecision(next);
+              if (next === 'month') setPending(d => new Date(d.getFullYear(), d.getMonth(), 1));
+            }}
+          />
+        </View>
         <View style={{ paddingHorizontal: 12, paddingTop: 4, alignItems: 'center' }}>
-          {unknownDay ? (
+          {precision !== 'day' ? (
             <MonthYearWheel
+              yearOnly={precision === 'year'}
               value={pending}
               minimumDate={minimumDate}
               maximumDate={maximumDate}
@@ -1380,22 +1401,6 @@ function OpenDateSheet({ title, value, exact, minimumDate, maximumDate, onPick, 
             />
           )}
         </View>
-
-        <TouchableOpacity accessibilityRole="button"
-          onPress={() => {
-            Haptics.selectionAsync();
-            setUnknownDay(u => {
-              const next = !u;
-              if (next) setPending(d => new Date(d.getFullYear(), d.getMonth(), 1));
-              return next;
-            });
-          }}
-          style={{ alignItems: 'center', paddingTop: 10 }}
-        >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: C.primary, textDecorationLine: 'underline' }}>
-            {unknownDay ? 'I know the exact date' : 'I don’t know the exact date'}
-          </Text>
-        </TouchableOpacity>
       </Animated.View>
     </View>
   );
@@ -1644,10 +1649,10 @@ function StepWhere({
 
             <PressableScale
               onPress={() => onOpenPicker('end')}
-              disabled={!draft.startDate}
+              disabled={!draft.startDate || draft.startYearOnly}
               accessibilityLabel={`End date, ${draft.endDate ? fmtDate(draft.endDate, draft.endDateExact) : 'optional'}`}
               {...rowActions([!!draft.endDate && { name: 'clear', label: 'Clear end date', run: () => set('endDate', null) }])}
-              style={[styles.dateRow, { opacity: draft.startDate ? 1 : 0.4 }]}
+              style={[styles.dateRow, { opacity: draft.startDate && !draft.startYearOnly ? 1 : 0.4 }]}
             >
               <View style={styles.dateIcon}>
                 <Ionicons name="calendar-outline" size={16} color={C.inkMute} />
@@ -2051,7 +2056,7 @@ export default function LogVisitModal() {
   const [openPicker, setOpenPicker] = useState<'start' | 'end' | null>(null);
   // Add past trips borrows the date sheet and the park search.
   const [pastDatePick, setPastDatePick] = useState<{
-    title: string; value: Date; exact: boolean; onPick: (d: Date, exact: boolean) => void;
+    title: string; value: Date; precision: DatePrecision; onPick: (d: Date, precision: DatePrecision) => void;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(isEdit);
@@ -2089,14 +2094,7 @@ export default function LogVisitModal() {
   const past = usePastTrips({
     parks,
     getToken: getFreshToken,
-    onOpenDate: (p, cur: PastDate | undefined, onPick) => setPastDatePick({
-      title: p.name,
-      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year'
-        // The middle of the year, or today if that's still to come.
-        ? new Date(Math.min(new Date(cur.year, 5, 1).getTime(), Date.now())) : new Date(),
-      exact: cur?.kind === 'date' ? cur.exact : false,
-      onPick,
-    }),
+    onOpenDate: (p, value, precision, onPick) => setPastDatePick({ title: p.name, value, precision, onPick }),
     onDone: () => { leavingViaAction.current = true; router.back(); },
   });
 
@@ -2857,9 +2855,9 @@ export default function LogVisitModal() {
           visible={pastDatePick !== null}
           title={pastDatePick?.title ?? ''}
           value={pastDatePick?.value ?? new Date()}
-          exact={pastDatePick?.exact ?? false}
+          precision={pastDatePick?.precision ?? 'day'}
           maximumDate={new Date()}
-          onPick={(d, exact) => pastDatePick?.onPick(d, exact)}
+          onPick={(d, precision) => pastDatePick?.onPick(d, precision)}
           onClose={() => setPastDatePick(null)}
         />
 
@@ -2871,19 +2869,23 @@ export default function LogVisitModal() {
         value={openPicker === 'end'
           ? (draft.endDate ?? draft.startDate ?? new Date())
           : (draft.startDate ?? new Date())}
-        exact={(openPicker === 'end' ? draft.endDateExact : draft.startDateExact) ?? true}
+        precision={openPicker === 'end'
+          ? (draft.endDateExact === false ? 'month' : 'day')
+          : draft.startYearOnly ? 'year' : draft.startDateExact === false ? 'month' : 'day'}
+        allowYear={openPicker !== 'end'}
         minimumDate={openPicker === 'end' ? (draft.startDate ?? undefined) : undefined}
         maximumDate={new Date()}
-        onPick={(d, exact) => {
+        onPick={(d, precision) => {
           if (openPicker === 'end') {
             set('endDate', d);
-            set('endDateExact', exact);
+            set('endDateExact', precision === 'day');
           } else {
             set('startDate', d);
-            set('startDateExact', exact);
-            set('startYearOnly', false);
-            // Keep the range valid — an end date before the new start is stale
-            if (draft.endDate && stripTime(draft.endDate) < stripTime(d)) set('endDate', null);
+            set('startDateExact', precision === 'day');
+            set('startYearOnly', precision === 'year');
+            // Keep the range valid — an end date before the new start is stale,
+            // and one after just a year says nothing about how long the trip was.
+            if (draft.endDate && (precision === 'year' || stripTime(draft.endDate) < stripTime(d))) set('endDate', null);
           }
         }}
         onClose={() => setOpenPicker(null)}

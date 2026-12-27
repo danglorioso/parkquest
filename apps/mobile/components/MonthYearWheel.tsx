@@ -56,8 +56,8 @@ function rowStyle(dist: number, disabled: boolean, ink: ColorValue, inkMute: Col
   };
 }
 
-function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minValidIndex = 0, maxValidIndex }: {
-  items: string[]; selectedIndex: number; onSelect: (i: number) => void;
+function WheelColumn({ label, items, selectedIndex, onSelect, width, ink, inkMute, minValidIndex = 0, maxValidIndex }: {
+  label: string; items: string[]; selectedIndex: number; onSelect: (i: number) => void;
   width: number; ink: ColorValue; inkMute: ColorValue;
   // Indices outside [minValidIndex, maxValidIndex] render dimmer and can't be
   // scrolled to — e.g. months later in the year than maximumDate. Defaults to
@@ -104,7 +104,20 @@ function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minV
   const last = Math.min(items.length - 1, Math.max(0, center) + DRAWN_ROWS);
 
   return (
-    <View style={{ height: ITEM_H * VISIBLE_ROWS, width, overflow: 'hidden' }}>
+    // VoiceOver: one adjustable element, since a pick needs a drag.
+    <View
+      style={{ height: ITEM_H * VISIBLE_ROWS, width, overflow: 'hidden' }}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: items[selectedIndex] }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={e => {
+        const step = e.nativeEvent.actionName === 'increment' ? 1 : e.nativeEvent.actionName === 'decrement' ? -1 : 0;
+        const next = Math.max(minValidIndex, Math.min(maxIdx, selectedIndex + step));
+        if (next !== selectedIndex) onSelect(next);
+      }}
+    >
       <ScrollView
         ref={listRef}
         showsVerticalScrollIndicator={false}
@@ -145,8 +158,10 @@ function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minV
   );
 }
 
-export function MonthYearWheel({ value, minimumDate, maximumDate, onChange, highlightColor, ink, inkMute }: {
+export function MonthYearWheel({ value, yearOnly = false, minimumDate, maximumDate, onChange, highlightColor, ink, inkMute }: {
   value: Date;
+  /** Just the year column, for when the month isn't known either. */
+  yearOnly?: boolean;
   minimumDate?: Date;
   maximumDate: Date;
   onChange: (d: Date) => void;
@@ -183,14 +198,16 @@ export function MonthYearWheel({ value, minimumDate, maximumDate, onChange, high
         position: 'absolute', top: PAD, left: 0, right: 0, height: ITEM_H,
         borderRadius: 12, backgroundColor: highlightColor,
       }} />
-      <View style={{ flexDirection: 'row', gap: COL_GAP }}>
-        <WheelColumn
+      <View style={{ flexDirection: 'row', gap: COL_GAP, justifyContent: 'center' }}>
+        {!yearOnly && <WheelColumn
+          label="Month"
           items={MONTH_NAMES} selectedIndex={month} width={MONTH_COL_W}
           ink={ink} inkMute={inkMute}
           minValidIndex={minMonthIdx} maxValidIndex={maxMonthIdx}
           onSelect={idx => clampAndEmit(year, idx)}
-        />
+        />}
         <WheelColumn
+          label="Year"
           items={years} selectedIndex={year - minYear} width={YEAR_COL_W}
           ink={ink} inkMute={inkMute}
           onSelect={idx => clampAndEmit(minYear + idx, month)}
