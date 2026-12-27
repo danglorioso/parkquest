@@ -139,7 +139,14 @@ function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
   );
 }
 
-export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
+  visible: boolean;
+  onClose: () => void;
+  /** The overlay is on screen, covering the page behind it. */
+  onShown?: () => void;
+  /** The page behind is about to show again: search is closing, or being dragged down. The keyboard has already been told to go. */
+  onReveal?: () => void;
+}) {
   const T = useColors();
   const { getToken, userId } = useAuth();
   // clerk-expo returns a new getToken every render — keep it out of dep arrays.
@@ -200,6 +207,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onRevealRef = useRef(onReveal);
+  onRevealRef.current = onReveal;
   const finishClose = useCallback(() => { onCloseRef.current(); }, []);
 
   // Runs once per open, however many ways it's closed at the same time.
@@ -208,6 +217,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
+    onRevealRef.current?.();
     const left = Math.max(0, windowH - ty.value);
     const duration = speed > 0
       ? Math.min(320, Math.max(140, (left / Math.max(speed, 1400)) * 1000))
@@ -240,6 +250,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const putKeyboardAway = useCallback(() => {
     dragHidKeyboard.current = true;
     Keyboard.dismiss();
+    onRevealRef.current?.();
   }, []);
   const onDragEnd = useCallback((close: boolean, speed: number, hadKeyboardAway: boolean) => {
     sheetDragging.current = false;
@@ -471,7 +482,10 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
       transparent
       animationType="none"
       onRequestClose={close}
-      onShow={() => { if (!closing.current) inputRef.current?.focus(); }}
+      onShow={() => {
+        onShown?.();
+        if (!closing.current) inputRef.current?.focus();
+      }}
       statusBarTranslucent
     >
       {/* A modal is its own native root, so gestures need their own root view. */}
