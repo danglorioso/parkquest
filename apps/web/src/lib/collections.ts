@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type { AdminCollection, Collection, CollectionDetail } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { collectionParks, collections, parks } from '@/lib/db/schema';
+import { inSeason } from '@/lib/season';
 
 const publicColumns = {
   slug: collections.slug,
@@ -41,17 +42,23 @@ async function parkCodesByCollection(): Promise<Map<number, string[]>> {
   return byId;
 }
 
-/** Visible collections, in display order. */
+/** Collections on Explore today, in display order: visible and in season. */
 export async function getCollections(): Promise<Collection[]> {
   const [rows, parkCodes] = await Promise.all([
     db
-      .select({ id: collections.id, ...publicColumns })
+      .select({
+        id: collections.id,
+        season: { season_start: collections.season_start, season_end: collections.season_end },
+        ...publicColumns,
+      })
       .from(collections)
       .where(visible)
       .orderBy(...displayOrder),
     parkCodesByCollection(),
   ]);
-  return rows.map(({ id, ...row }) => ({ ...row, park_codes: parkCodes.get(id) ?? [] }));
+  return rows.flatMap(({ id, season, ...row }) =>
+    !season || inSeason(season) ? [{ ...row, park_codes: parkCodes.get(id) ?? [] }] : [],
+  );
 }
 
 /** Every collection, including hidden ones. For admins only. */
@@ -63,6 +70,8 @@ export async function getAdminCollections(): Promise<AdminCollection[]> {
         ...publicColumns,
         enabled: collections.enabled,
         release_at: collections.release_at,
+        season_start: collections.season_start,
+        season_end: collections.season_end,
         sort_order: collections.sort_order,
       })
       .from(collections)
@@ -76,7 +85,10 @@ export async function getAdminCollections(): Promise<AdminCollection[]> {
   }));
 }
 
-/** One visible collection with its parks, or null if it doesn't exist or is hidden. */
+/**
+ * One visible collection with its parks, or null if it doesn't exist or is
+ * hidden. It opens out of season too, so shared links work all year.
+ */
 export async function getCollection(slug: string): Promise<CollectionDetail | null> {
   const [found] = await db
     .select({ id: collections.id, ...publicColumns })

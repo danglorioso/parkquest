@@ -1,4 +1,5 @@
 import type { CollectionInput, CollectionKind } from '@parkquest/types';
+import { isMonthDay } from '@/lib/season';
 
 const KINDS: CollectionKind[] = ['parks', 'near_you'];
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -70,10 +71,20 @@ export function validateCollection(body: unknown): CollectionInput | string {
     else return 'Release time must be a date and time';
   }
 
+  // Both days, or neither for all year. Left out = unchanged.
+  let season: { season_start: string | null; season_end: string | null } | undefined;
+  if ('season_start' in b || 'season_end' in b) {
+    const { season_start = null, season_end = null } = b;
+    if (season_start === null && season_end === null) season = { season_start, season_end };
+    else if (isMonthDay(season_start) && isMonthDay(season_end)) season = { season_start, season_end };
+    else return 'A season needs a first and last day, like 09-09 and 11-15';
+  }
+
   return {
     name, subtitle, description, icon, color_start, color_end, banner_image,
     kind, park_codes, enabled: b.enabled, sort_order: sort_order as number,
     ...(release_at !== undefined ? { release_at } : {}),
+    ...season,
   };
 }
 

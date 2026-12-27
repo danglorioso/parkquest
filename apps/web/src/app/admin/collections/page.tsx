@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
 import { getAdminCollectionsData } from '@/lib/adminCollections';
 import { AdminPageHeader, StatTile, StatStrip, StatusPill, Meter, fmt } from '@/components/admin/kit';
+import { inSeason, monthDayText } from '@/lib/season';
 import { CollectionTilePreview } from './CollectionTilePreview';
 import { CollectionEditor } from './CollectionEditor';
 
@@ -19,7 +20,7 @@ export default async function AdminCollectionsPage({ searchParams }: { searchPar
   const d = await getAdminCollectionsData();
   // On, but its release time hasn't come yet.
   const scheduled = (c: { enabled: boolean; release_at: string | null }) => c.enabled && !!c.release_at && new Date(c.release_at) > new Date();
-  const shown = d.collections.filter(c => c.enabled && !scheduled(c));
+  const shown = d.collections.filter(c => c.enabled && !scheduled(c) && inSeason(c));
   const covered = new Set(d.collections.flatMap(c => c.park_codes)).size;
   const editing = sp.edit === 'new' ? 'new' : sp.edit ? d.collections.find(c => String(c.id) === sp.edit) : undefined;
   const nextSort = d.collections.reduce((m, c) => Math.max(m, c.sort_order + 1), 0);
@@ -56,7 +57,7 @@ export default async function AdminCollectionsPage({ searchParams }: { searchPar
             {d.collections.map(c => (
               <Link key={c.id} href={`/admin/collections?edit=${c.id}`} scroll={false} className="pq-lift"
                 style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 10, borderRadius: 24, background: 'var(--surface)', border: '0.5px solid var(--hairline)', textDecoration: 'none' }}>
-                <CollectionTilePreview c={{ ...c, total: c.park_codes.length }} dim={!c.enabled || scheduled(c)} />
+                <CollectionTilePreview c={{ ...c, total: c.park_codes.length }} dim={!c.enabled || scheduled(c) || !inSeason(c)} />
                 <div style={{ padding: '0 4px 4px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>
@@ -66,6 +67,8 @@ export default async function AdminCollectionsPage({ searchParams }: { searchPar
                       <StatusPill tone="plain">
                         Out {new Date(c.release_at!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}
                       </StatusPill>
+                    ) : c.enabled && !inSeason(c) ? (
+                      <StatusPill tone="plain">Back {monthDayText(c.season_start!)}</StatusPill>
                     ) : (
                       <StatusPill tone={c.enabled ? 'good' : 'plain'}>{c.enabled ? 'Shown' : 'Hidden'}</StatusPill>
                     )}
