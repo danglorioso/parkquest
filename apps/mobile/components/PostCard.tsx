@@ -431,7 +431,6 @@ function PhotoCarousel({ photos, parkCode, route }: {
   const openAt = (k: number) => openImageLightbox({
     images: photos.filter(Boolean).map(url => ({ url })),
     initialIndex: k,
-    loop: false,
     onClose: finalIndex => {
       setActiveIdx(finalIndex);
       scrollRef.current?.scrollTo({ x: finalIndex * w, animated: false });

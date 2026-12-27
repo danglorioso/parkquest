@@ -359,8 +359,8 @@ function Lightbox({ photos, startIdx, onClose }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") setIdx(i => Math.min(i + 1, n - 1));
-      if (e.key === "ArrowLeft")  setIdx(i => Math.max(i - 1, 0));
+      if (e.key === "ArrowRight") setIdx(i => (i + 1) % n);
+      if (e.key === "ArrowLeft")  setIdx(i => (i - 1 + n) % n);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -416,9 +416,9 @@ function Lightbox({ photos, startIdx, onClose }: {
       />
 
       {/* Prev */}
-      {idx > 0 && (
+      {n > 1 && (
         <button
-          onClick={e => { e.stopPropagation(); setIdx(idx - 1); }}
+          onClick={e => { e.stopPropagation(); setIdx((idx - 1 + n) % n); }}
           style={{
             position: "absolute", left: 18, top: "50%", transform: "translateY(-50%)",
             width: 48, height: 48, borderRadius: "50%",
@@ -432,9 +432,9 @@ function Lightbox({ photos, startIdx, onClose }: {
       )}
 
       {/* Next */}
-      {idx < n - 1 && (
+      {n > 1 && (
         <button
-          onClick={e => { e.stopPropagation(); setIdx(idx + 1); }}
+          onClick={e => { e.stopPropagation(); setIdx((idx + 1) % n); }}
           style={{
             position: "absolute", right: 18, top: "50%", transform: "translateY(-50%)",
             width: 48, height: 48, borderRadius: "50%",
