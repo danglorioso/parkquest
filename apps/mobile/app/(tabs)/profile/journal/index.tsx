@@ -3,7 +3,7 @@ import {
   TextInput, TouchableOpacity, View, useColorScheme,
 } from 'react-native';
 import { Text } from '@/components/Text';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
@@ -16,6 +16,8 @@ import {
   JournalEntryCard, JournalGridCard, JournalSkeletonCard, confirmDeleteJournalEntry, type JournalEntry,
 } from '@/components/JournalEntryCard';
 import { WaitingVisits } from '@/components/WaitingVisits';
+import { onOutboxResult } from '@/lib/outbox';
+import { loadPassportCache, savePassportCache } from '@/lib/passportCache';
 
 export type { JournalEntry };
 
@@ -24,7 +26,7 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 export default function JournalScreen() {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
   const tabBarSpace = useTabBarSpace();
   const router = useRouter();
   const T = useColors();
@@ -32,6 +34,8 @@ export default function JournalScreen() {
 
   const [entries,    setEntries]    = useState<JournalEntry[]>([]);
   const [loading,    setLoading]    = useState(true);
+  // The visits couldn't load and none were saved: not the same as having none.
+  const [failed,     setFailed]     = useState(false);
   const [query,      setQuery]      = useState('');
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [sortBy,     setSortBy]     = useState<'newest' | 'oldest' | 'rating'>('newest');
@@ -45,21 +49,34 @@ export default function JournalScreen() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
+  // Set once the server's visits are showing, so the saved ones can't replace them.
+  const live = useRef(false);
+
+  // The visits Explore and the You tab saved on the phone draw first, and
+  // stay if there's no signal (lib/passportCache.ts).
   const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) return;
-    setLoading(true);
+    const show = (data: JournalEntry[]) => setEntries(data.filter(e => !e.is_bucket_list && e.visited_date));
+    const saved = userId && !live.current ? (await loadPassportCache(userId))?.visits : null;
+    if (Array.isArray(saved) && !live.current) { show(saved); setLoading(false); }
+    let ok = false;
     try {
-      const res = await fetch(`${BASE}/api/visits`, { headers: { Authorization: `Bearer ${tok}` } });
-      if (res.ok) {
-        const data = await res.json();
-        setEntries(data.filter((e: JournalEntry) => !e.is_bucket_list && e.visited_date));
+      const tok = await getTokenRef.current();
+      const res = tok ? await fetch(`${BASE}/api/visits`, { headers: { Authorization: `Bearer ${tok}` } }) : null;
+      if (res?.ok) {
+        const data: JournalEntry[] = await res.json();
+        live.current = true;
+        ok = true;
+        show(data);
+        if (userId) savePassportCache(userId, { visits: data });
       }
-    } catch { /* ignore */ }
-    finally { setLoading(false); }
-  }, []);
+    } catch { /* no signal: what's showing stays */ }
+    setFailed(!ok && !live.current && !Array.isArray(saved));
+    setLoading(false);
+  }, [userId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  // A visit that was waiting for signal has posted: its card goes, the entry comes.
+  useEffect(() => onOutboxResult(r => { if (r.kind === 'posted') load(); }), [load]);
 
   const confirmDeleteEntry = useCallback((entry: JournalEntry) => {
     confirmDeleteJournalEntry(entry, () => getTokenRef.current(), () => {
@@ -124,7 +141,7 @@ export default function JournalScreen() {
             </GlassButton>
           </MenuView>
         </View>
-        {!loading && (
+        {!loading && !failed && (
           <Text style={styles.subtitle}>
             <Text style={{ fontWeight: '700', color: C.ink }}>{entries.length}</Text>
             {' '}{entries.length === 1 ? 'visit' : 'visits'}
@@ -208,10 +225,12 @@ export default function JournalScreen() {
             <Ionicons name="journal-outline" size={22} color={C.inkMute} />
           </View>
           <Text style={styles.emptyTitle}>
-            {entries.length === 0 ? 'No visits yet' : 'No matching visits'}
+            {failed ? 'Can’t load your visits' : entries.length === 0 ? 'No visits yet' : 'No matching visits'}
           </Text>
           <Text style={styles.emptySub}>
-            {entries.length === 0
+            {failed
+              ? 'They’ll be here once you’re back online.'
+              : entries.length === 0
               ? 'Log a visit to get started.'
               : 'Try adjusting your search or filters.'}
           </Text>

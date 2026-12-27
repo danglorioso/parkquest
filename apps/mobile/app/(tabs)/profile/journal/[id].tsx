@@ -19,6 +19,7 @@ import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/pale
 import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
+import { loadPassportCache } from '@/lib/passportCache';
 import { HikeStatsCard } from '@/components/HikeStatsCard';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
@@ -280,7 +281,7 @@ function LinkRow({ children, onPress, label }: { children: React.ReactNode; onPr
 
 export default function JournalEntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
   const tabBarSpace = useTabBarSpace();
   // Under the status bar.
   const topInset = useTopInset();
@@ -304,14 +305,24 @@ export default function JournalEntryScreen() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
+  // Set once the server has answered, so the saved visit can't replace it.
+  const live = useRef(false);
+
+  // The visit saved on the phone draws first, and stays if there's no signal
+  // (lib/passportCache.ts).
   const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) return;
-    setToken(tok);
+    const saved = userId && !live.current
+      ? (await loadPassportCache(userId))?.visits?.find((e: JournalEntry) => String(e.id) === String(id))
+      : null;
+    if (saved && !live.current) { setEntry(saved); setLoading(false); }
     try {
+      const tok = await getTokenRef.current();
+      if (!tok) return;
+      setToken(tok);
       const res = await fetch(`${BASE}/api/visits`, { headers: { Authorization: `Bearer ${tok}` } });
       if (!res.ok) return;
       const all: JournalEntry[] = await res.json();
+      live.current = true;
       const found = all.find(e => String(e.id) === String(id));
       if (!found) { setEntry(null); return; }
       setEntry(found);
@@ -340,7 +351,7 @@ export default function JournalEntryScreen() {
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, [id]);
+  }, [id, userId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -362,8 +373,8 @@ export default function JournalEntryScreen() {
             const res = await fetch(
               `${BASE}/api/visits?park_code=${encodeURIComponent(entry.park_code)}`,
               { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
-            );
-            if (res.ok) router.back();
+            ).catch(() => null);
+            if (res?.ok) router.back();
             else Alert.alert('Delete failed', 'Could not delete this visit.');
           },
         },
