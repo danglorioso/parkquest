@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PixelRatio, View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, {
@@ -171,7 +171,7 @@ export function stampAngle(colorIdx: number): number {
 }
 
 export function ParkStamp({
-  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false, onReady,
+  parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = '', inkColor, dark, blur = false, drawnFallback = false, onReady,
 }: {
   parkCode: string;
   name: string;
@@ -193,6 +193,9 @@ export function ParkStamp({
   /** A stamp not earned yet: a soft smudge of its full stamp's shape, no art
       to read. Drawn stamps (no full stamp) aren't blurred. */
   blur?: boolean;
+  /** Draw the ring stamp if the full stamp's image can't load (no signal and
+      not saved on the phone), rather than leave the space empty. */
+  drawnFallback?: boolean;
   /** Called once the stamp is on screen: its image has loaded (or failed),
       or it's a drawn stamp. The stamp popup waits for it to press it in. */
   onReady?: () => void;
@@ -205,13 +208,18 @@ export function ParkStamp({
   const drawn = versions !== null && !versions[parkCode];
   useEffect(() => { if (drawn) onReadyRef.current?.(); }, [drawn]);
 
+  // The image that couldn't load, so another park or size still gets its try.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+
   // Full stamp (v2.1 redesign): the park's uploaded stamp as a PNG the server
   // inks for the theme; expo-image keeps it on disk. Until the list of
   // stamps is known, hold the space empty rather than flash the drawn stamp.
   if (versions === null) return <View style={{ width: size, height: size }} />;
   const version = versions?.[parkCode];
-  if (version) {
-    const uri = fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur });
+  const uri = version
+    ? fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur })
+    : null;
+  if (uri && !(drawnFallback && failedUri === uri)) {
     return (
       <View style={{ transform: [{ rotate }], width: size, height: size }}>
         <Image
@@ -221,7 +229,7 @@ export function ParkStamp({
           cachePolicy="memory-disk"
           transition={0}
           onLoad={() => onReadyRef.current?.()}
-          onError={() => onReadyRef.current?.()}
+          onError={() => { setFailedUri(uri); onReadyRef.current?.(); }}
         />
       </View>
     );

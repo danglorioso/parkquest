@@ -18,6 +18,7 @@ import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { prefetchLightboxStamps, StampLightbox } from '@/components/StampLightbox';
+import { prefetchMomentStamps } from '@/components/StampedMoment';
 import { shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
@@ -520,6 +521,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
       dark,
     );
   }, [loaded, stampVersions, nationalParks, visited, dark]);
+  // The Stamped moment's too: visits get logged where there's no signal.
+  useEffect(() => {
+    if (loaded && stampVersions) prefetchMomentStamps(stampVersions);
+  }, [loaded, stampVersions]);
 
   // In a National Park right now (only when location is already allowed; the
   // primer that asks comes in its own session).

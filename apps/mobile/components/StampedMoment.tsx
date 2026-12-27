@@ -9,9 +9,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
-import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { fullStampUri, ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
 import { useFocusOnMount } from '@/lib/a11y';
+import { prefetchToDisk } from '@/lib/imagePrefetch';
 import { MONTHS_ABB } from '@/lib/dates';
 import type { StampedMoment as StampedData } from '@/lib/moments';
 
@@ -23,6 +24,8 @@ import type { StampedMoment as StampedData } from '@/lib/moments';
 // another. Share and Done; no confetti. Reduce Motion: fades only.
 
 const INK = '#8E2B2B';
+// The stamp's size when it's the only one on the page.
+const ONE_STAMP = 170;
 const CREAM = '#F2EBDB';
 const MUTED = '#C9C1AF';
 const AMBER = '#E8A13F';
@@ -38,6 +41,14 @@ function typedDate(d: StampedData['date']): string {
     : d.precision === 'month' ? `${MONTHS_ABB[t.getMonth()]} ${t.getFullYear()}`
     : `${MONTHS_ABB[t.getMonth()]} ${t.getDate()} ${t.getFullYear()}`;
   return `ENTERED · ${when}`.toUpperCase();
+}
+
+/** Saves every park's stamp in this page's red ink to disk, so a visit logged
+ *  with no signal still stamps its own art (lib/outbox.ts). */
+export function prefetchMomentStamps(versions: Record<string, string>) {
+  const uris = Object.entries(versions).map(([code, version]) =>
+    fullStampUri(code, version, { size: ONE_STAMP, dark: false, inkColor: INK }));
+  if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
 
 function SlamStamp({ park, size, left, top, rotation, delay, reduceMotion }: {
@@ -76,7 +87,7 @@ function SlamStamp({ park, size, left, top, rotation, delay, reduceMotion }: {
         <ParkStamp
           parkCode={park.park_code} name={park.name} states={park.states}
           colorIdx={stampSeed(park.park_code)} size={size} rotated={false}
-          inkColor={INK} idSuffix="moment"
+          inkColor={INK} idSuffix="moment" drawnFallback
         />
       </Animated.View>
       {!reduceMotion && (
@@ -166,7 +177,7 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
   }, [fade, page]);
 
   const layout = useMemo(() => {
-    if (one) return [{ size: 170, left: (pageW - 170) / 2, top: 46, rot: -6 }];
+    if (one) return [{ size: ONE_STAMP, left: (pageW - ONE_STAMP) / 2, top: 46, rot: -6 }];
     const size = 104;
     const step = (pageW - 40 - size) / 2;
     return shown.map((_, i) => ({
