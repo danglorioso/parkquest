@@ -52,6 +52,9 @@ const ship = (x: number, y: number, s: number, sails: boolean) => {
 };
 /** A row of maples in leaf along `y`. */
 const maples = (y: number, ...all: [number, number][]) => all.map(([x, s]) => tree(x, y, s)).join('');
+/** Spanish moss: thin strands of different lengths hanging from y. */
+const moss = (x: number, y: number, h: number) =>
+  line([0.5, 0.85, 1, 0.7, 0.45].map((f, i) => `M${x - 10 + i * 5} ${y - 6}C${x - 12 + i * 5} ${f1(y + h * f * 0.4)} ${x - 7 + i * 5} ${f1(y + h * f * 0.7)} ${x - 10 + i * 5} ${f1(y + h * f)}`).join(''), 2.8);
 /** A log hut with a stone chimney, its gable to the front. */
 const hut = (x: number, y: number, s: number) =>
   `<g transform="translate(${x} ${y}) scale(${s})">` + lifted('M-34 0V-34H34V0Z', 4) + lifted('M-44 -32L0 -66L44 -32Z', 4) + marks('M-34 -24H34M-34 -14H34M-34 -4H34M-22 -42H22') + holes([-8, -28, 16, 28]) + '</g>';
@@ -178,7 +181,7 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
   // Golden Spike: Jupiter and No. 119, nose to nose.
   gosp: () => sun(200, 128, 30) + range('M0 184C60 166 110 160 160 172C220 156 300 156 400 180', 'M60 176C70 184 74 192 76 200M320 168C314 180 312 188 312 196')
     + line('M62 98C52 84 68 76 80 84C86 72 108 74 110 88M338 98C348 84 332 76 320 84C314 72 292 74 290 88', 4.6)
-    + ink('M0 240H400V274H0Z') + engine(116, 240, 1.02, -1, true) + engine(284, 240, 1.02, 1, false)
+    + ink('M0 240H400V274H0Z') + engine(122, 240, 0.86, -1, true) + engine(278, 240, 0.86, 1, false)
     + marks('M40 249H360') + line(Array.from({ length: 14 }, (_, i) => `M${46 + i * 24} 254V264`).join(''), 6, 'black') + line('M200 228V246M194 226H206', 9, 'black') + line('M200 228V246M194 226H206', 4.6),
 
   // Harpers Ferry: the town on its point, where two rivers meet.
@@ -218,7 +221,7 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
 
   // Independence: the Liberty Bell.
   inde: () => ink('M0 210H400V274H0Z') + house({ x: 40, y: 236, w: 88, sh: 34, bays: 4, roof: 'side', rh: 18, door: -1, ww: 10 }) + house({ x: 272, y: 236, w: 88, sh: 34, bays: 4, roof: 'side', rh: 18, door: -1, ww: 10 })
-    + lifted('M100 94C98 74 116 66 134 70C176 60 224 60 266 70C284 66 302 74 300 94C300 108 286 112 274 108H126C114 112 100 108 100 94Z', 6) + marks('M120 84C160 74 240 74 280 84M126 98H274') + lifted('M182 114V102H218V114Z', 3)
+    + lifted('M106 98V76L150 68H250L294 76V98Z', 5) + marks('M118 87H164M236 87H282') + lifted('M176 116V64H188V116ZM212 116V64H224V116Z', 3)
     + lifted('M200 110C168 110 154 122 152 146C150 182 142 206 122 226C116 234 118 244 128 246H272C282 244 284 234 278 226C258 206 250 182 248 146C246 122 232 110 200 110Z', 7)
     + marks('M160 134C186 128 214 128 240 134M156 148C184 142 216 142 244 148M138 214C176 208 224 208 262 214M126 232C172 226 228 226 274 232')
     + line('M214 246L210 226L216 208L211 190L215 172', 6, 'black') + dot(212, 222, 3) + dot(214, 204, 3) + ink('M190 248H210L206 260H194Z') + marks('M50 262H170M230 262H350'),
@@ -236,7 +239,7 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
     + [76, 332].map(x => lifted(`M${x - 12} 60L${x - 12} 190C${x - 14} 212 ${x - 26} 224 ${x - 34} 234H${x + 34}C${x + 26} 224 ${x + 14} 212 ${x + 12} 190L${x + 12} 60Z`, 5) + marks(`M${x - 2} 90V150M${x + 4} 160V206M${x - 6} 172L${x - 12} 218`)).join('')
     + lifted('M0 40H400V84C370 96 342 88 322 78C296 100 260 92 244 78C214 96 178 92 164 78C140 100 106 96 92 80C66 98 30 94 0 84Z', 4)
     // Spanish moss.
-    + [[52, 90, 44], [104, 90, 60], [120, 92, 38], [150, 84, 50], [184, 88, 34], [208, 88, 26], [236, 80, 42], [262, 90, 64], [282, 92, 40], [304, 84, 56], [354, 90, 48]].map(([x, y, l]) => lifted(`M${x - 6} ${y - 6}C${x - 8} ${y + l * 0.4} ${x - 3} ${y + l * 0.7} ${x} ${y + l}C${x + 4} ${y + l * 0.7} ${x + 8} ${y + l * 0.4} ${x + 6} ${y - 6}Z`, 2)).join('')
+    + [[108, 88, 56], [146, 90, 40], [178, 88, 26], [246, 84, 30], [276, 92, 48], [304, 86, 60]].map(([x, y, l]) => moss(x, y, l)).join('')
     + cut('M0 206C120 200 280 200 400 206V212C280 206 120 206 0 212Z')
     // The alligator.
     + cut('M112 250C132 238 150 232 176 230C182 222 194 222 198 230C222 228 240 232 252 236C258 228 268 228 272 236L316 246C322 250 318 256 310 256H130C122 256 114 254 112 250Z') + dot(264, 238, 2.6) + line('M284 250H308M150 242L156 236M168 238L174 232M206 236L212 231M222 236L228 232', 2.6) + line('M58 262q7 -6 14 0t14 0t14 0M330 262q7 -6 14 0t14 0M168 266q7 -6 14 0t14 0t14 0t14 0t14 0', 3.8, 'black') + grass(54, 246, 24) + grass(346, 244, 26),
@@ -368,7 +371,7 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
     + grass(66, 270, 26) + grass(104, 272, 24) + grass(240, 274, 24) + grass(280, 272, 26) + grass(350, 272, 22),
 
   // Paterson Great Falls: the Passaic going over, under the footbridge.
-  pagr: () => cloud(66, 92, 56) + maples(142, [60, 0.7], [90, 0.56], [320, 0.72], [348, 0.56]) + ink('M0 140L130 136L142 150L138 188L148 226L140 274H0ZM400 138L272 134L262 150L268 186L256 226L262 274H400Z')
+  pagr: () => cloud(180, 80, 56) + maples(142, [60, 0.7], [90, 0.56], [320, 0.72], [348, 0.56]) + ink('M0 140L130 136L142 150L138 188L148 226L140 274H0ZM400 138L272 134L262 150L268 186L256 226L262 274H400Z')
     + marks('M108 150V190M84 158V214M122 170V232M60 150V194M100 206V250M292 150V196M314 160V218M338 150V190M284 206V250M304 230V258M70 230V256')
     + line('M128 134C168 106 234 106 274 134', 5) + line('M120 126H282', 7) + line('M120 112H282', 3) + line(Array.from({ length: 14 }, (_, i) => `M${124 + i * 12} 112V126`).join(''), 2) + line('M150 124V122M176 124V113M200 124V112M226 124V113M250 124V122', 3)
     // The water.
@@ -377,20 +380,20 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
     + lifted('M40 262V216H92V262Z', 4) + lifted('M34 220L66 198L98 220Z', 3) + cut(arched(48, 250, 14, 24) + arched(70, 250, 14, 24)),
 
   // Pecos: the mission church, and a ladder out of a kiva.
-  peco: () => sun(312, 106, 24) + cloud(60, 100, 54) + cloud(250, 86, 40) + range('M0 192C80 176 300 176 400 188')
+  peco: () => sun(312, 106, 24) + cloud(60, 100, 54) + range('M0 192C80 176 300 176 400 188')
     + lifted('M80 230V176L90 170V136L104 128L112 132V122L132 110L150 116V104L178 92L208 96L222 108V126L238 134V160L254 172L258 194L284 204V230Z', 7)
     + holes([116, 146, 24, 22], [186, 122, 22, 24]) + ink(box(116, 142, 24, 4)) + marks('M96 184H120M150 134H172M150 172H176M196 162H218M212 188H240M112 206H140M168 206H196M222 212H246M96 150H106M156 118H168')
     + ground(224) + lifted('M210 246C216 232 306 230 316 246C312 260 218 262 210 246Z', 4) + cut('M222 246C230 238 296 238 304 246C296 254 230 254 222 246Z') + line('M250 250L276 164M268 250L294 164M255 234H273M260 218H278M265 202H283M270 186H288', 8, 'black') + line('M250 250L276 164M268 250L294 164M255 234H273M260 218H278M265 202H283M270 186H288', 3.8)
     + lifted('M44 262V248H150V240H186V262Z', 3) + marks('M56 254H76M90 256H112M124 252H142M156 248H176') + sage(336, 262, 1) + sage(330, 226, 0.6),
 
   // Pu'uhonua o Hōnaunau: the Great Wall, a thatched house, and the cove.
-  puho: () => sun(96, 122, 26) + [[180, 150], [212, 130], [306, 158], [338, 138], [272, 118]].map(([x, h], i) => cabbagePalm(x, 226, h, 20 + (i % 2) * 3)).join('') + ink('M0 220H400V274H0Z')
+  puho: () => sun(96, 122, 26) + [[226, 134], [306, 158], [338, 138], [272, 118]].map(([x, h], i) => cabbagePalm(x, 226, h, 20 + (i % 2) * 3)).join('') + ink('M0 220H400V274H0Z')
     + lifted('M200 232V190H376V232Z', 5) + marks('M212 200H236M248 198H270M284 202H306M320 198H344M222 212H246M260 212H280M296 214H320M334 212H354M208 224H232M246 226H268M284 226H304M322 226H346')
     // The thatched house.
-    + lifted('M82 236L128 144H134L180 236Z', 6) + marks('M126 160L112 190M131 156V190M136 160L150 190M106 200L96 222M120 200L114 226M144 200L148 226M156 200L166 222') + cut(box(120, 206, 22, 30))
+    + lifted('M58 236L84 162H168L194 236Z', 6) + lifted('M78 166V156H174V166Z', 3) + marks('M96 176L88 200M112 176L107 200M126 176V200M140 176L145 200M156 176L164 200M80 210L74 228M98 210L94 228M154 210L158 228M172 210L178 228') + cut(box(114, 206, 24, 30))
     + cut('M0 238C80 230 160 246 240 240C300 236 350 244 400 240V247C340 252 290 244 240 248C160 254 80 238 0 246Z')
     // A canoe drawn up at the landing.
-    + lifted('M206 260C230 270 296 270 326 254L330 260C300 280 224 280 202 266Z', 3) + line('M236 264C232 250 250 246 262 246M292 264C288 250 296 246 304 244M246 246H318', 3.4, 'black') + line('M54 262q7 -6 14 0t14 0t14 0t14 0t14 0t14 0', 3.8, 'black'),
+    + cut('M204 250C232 258 296 258 326 244L332 249C304 268 226 268 200 255Z') + line('M54 262q7 -6 14 0t14 0t14 0t14 0t14 0t14 0', 3.8, 'black'),
 
   // Pullman: the clock tower of the Administration Building.
   pull: () => ground(246) + house({ x: 44, y: 248, w: 118, st: 2, sh: 34, bays: 6, roof: 'side', rh: 24, door: -1, ww: 10 }) + house({ x: 238, y: 248, w: 118, st: 3, sh: 34, bays: 6, roof: 'side', rh: 22, door: -1, ch: [256, 330], ww: 10 })
@@ -401,7 +404,7 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
   // Reconstruction Era: Brick Baptist Church on Saint Helena.
   reer: () => ground(246) + lifted('M126 248V142H272V248Z', 6) + lifted('M112 148L199 92L286 148Z', 5) + marks('M136 142L199 102L262 142') + dot(199, 124, 8, 'black') + dot(199, 124, 4) + marks('M126 196H272M126 156H140M258 156H272M126 230H138M260 230H272')
     + wins([142, 188, 234], 158, 20, 32) + holes([144, 208, 24, 40], [230, 208, 24, 40]) + ink(box(149, 213, 6, 35) + box(157, 213, 6, 35) + box(235, 213, 6, 35) + box(243, 213, 6, 35)) + lifted('M136 212L144 200H168L176 212ZM222 212L230 200H254L262 212Z', 3) + win(190, 210, 18, 24) + steps(156, 258, 32) + steps(242, 258, 32)
-    + [64, 336].map(x => lifted(`M${x - 14} 262C${x - 6} 236 ${x - 6} 200 ${x - 10} 160H${x + 10}C${x + 6} 200 ${x + 6} 236 ${x + 14} 262Z`, 4) + lifted(`M${x - 46} 150C${x - 52} 116 ${x - 22} 96 ${x} 106C${x + 24} 94 ${x + 54} 118 ${x + 46} 148C${x + 34} 164 ${x + 10} 162 ${x} 152C${x - 14} 164 ${x - 38} 162 ${x - 46} 150Z`, 4) + [-34, -22, -8, 8, 20, 34].map((d, i) => lifted(`M${x + d - 4} 150C${x + d - 5} ${166 + (i % 3) * 10} ${x + d - 1} ${178 + (i % 3) * 10} ${x + d} ${186 + (i % 3) * 10}C${x + d + 3} ${176 + (i % 3) * 10} ${x + d + 5} ${166 + (i % 3) * 10} ${x + d + 4} 150Z`, 1.6)).join('')).join('') + marks('M80 268H140M260 268H320'),
+    + [64, 336].map(x => lifted(`M${x - 14} 262C${x - 6} 236 ${x - 6} 200 ${x - 10} 160H${x + 10}C${x + 6} 200 ${x + 6} 236 ${x + 14} 262Z`, 4) + lifted(`M${x - 46} 150C${x - 52} 116 ${x - 22} 96 ${x} 106C${x + 24} 94 ${x + 54} 118 ${x + 46} 148C${x + 34} 164 ${x + 10} 162 ${x} 152C${x - 14} 164 ${x - 38} 162 ${x - 46} 150Z`, 4) + [[-30, 40], [28, 48]].map(([d, l]) => moss(x + d, 158, l)).join('')).join('') + marks('M80 268H140M260 268H320'),
 
   // Rosie the Riveter: a whirley crane over a Liberty ship on the ways.
   rori: () => sun(96, 104, 24) + cloud(230, 84, 50) + ink('M0 206H400V274H0Z')
@@ -427,10 +430,10 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
     + lifted('M280 230V216H400V230Z', 4) + line('M292 230V262M318 230V262M344 230V262', 10, 'black') + line('M292 230V262M318 230V262M344 230V262', 5.4) + line('M286 208H400M296 208V218M320 208V218M344 208V218', 7, 'black') + line('M286 208H400M296 208V218M320 208V218M344 208V218', 3),
 
   // Saint-Gaudens: Aspet, and Mount Ascutney across the river.
-  saga: () => range('M0 170C60 158 100 130 140 104C160 92 178 94 198 108C240 140 310 156 400 166', 'M150 112C158 128 160 142 158 156M176 108C188 122 196 138 200 152M118 130C124 140 126 150 126 158')
+  saga: () => range('M0 170C60 158 100 130 140 104C160 92 178 94 198 108C240 140 310 156 400 166')
     + ground(240) + house({ x: 130, y: 242, w: 146, sh: 46, bays: 5, roof: 'side', rh: 30, ch: [144, 262], dormers: 1, ww: 12 }) + veranda(272, 332, 242, 44, 4) + lifted('M190 206C190 194 216 194 216 206Z', 2)
     // Birches.
-    + [[62, 0], [92, 1], [346, 0]].map(([x, k]) => line(`M${x} 262C${x + 3} 210 ${x - 3} 150 ${x + (k ? 6 : -4)} 84`, 12, 'black') + line(`M${x} 262C${x + 3} 210 ${x - 3} 150 ${x + (k ? 6 : -4)} 84`, 7) + line([240, 218, 196, 174, 152, 130].map((y, i) => `M${x - (i % 2 ? 3 : 0)} ${y}H${x + (i % 2 ? 1 : 4)}`).join(''), 2.6, 'black') + line(`M${x} 150L${x + 20} 118M${x - 1} 136L${x - 18} 106M${x - 1} 118L${x + 14} 92`, 7, 'black') + line(`M${x} 150L${x + 20} 118M${x - 1} 136L${x - 18} 106M${x - 1} 118L${x + 14} 92`, 3)).join('')
+    + [[62, 0], [92, 1], [346, 0]].map(([x, k]) => line(`M${x} 262C${x + 3} 210 ${x - 3} 150 ${x + (k ? 6 : -4)} 84`, 12, 'black') + line(`M${x} 262C${x + 3} 210 ${x - 3} 150 ${x + (k ? 6 : -4)} 84`, 7) + line([240, 218, 196, 174, 152, 130].map((y, i) => `M${x - (i % 2 ? 3 : 0)} ${y}H${x + (i % 2 ? 1 : 4)}`).join(''), 2.6, 'black') + lifted(`M${x - 18} 136C${x - 28} 108 ${x - 14} 78 ${x} 72C${x + 14} 78 ${x + 28} 108 ${x + 18} 136C${x + 8} 146 ${x - 8} 146 ${x - 18} 136Z`, 4) + marks(`M${x - 8} 104V122M${x + 6} 96V114`)).join('')
     + lifted('M116 268V252H188V268ZM218 268V252H322V268Z', 3) + marks('M126 260H176M230 260H310') + cut('M192 248H214L222 274H184Z') + line('M190 256H216M187 265H219', 3),
 
   // San Juan Island: American Camp above the strait, and an orca.
@@ -451,17 +454,17 @@ export const HISTORICAL_PARK_SCENES: Record<string, () => string> = {
     + pine(62, 238, 112) + pine(94, 238, 84) + pine(338, 238, 118) + pine(308, 238, 84) + pine(124, 236, 56) + pine(280, 236, 56) + ground(236) + cannon(98, 272, 0.62, 1) + cannon(302, 272, 0.62, -1) + marks('M170 254H230M180 264H220'),
 
   // Salt River Bay: a kayak among the mangroves.
-  sari: () => sun(292, 108, 24) + cloud(80, 100, 54) + range('M0 184C50 156 100 130 150 134C200 140 230 166 270 168C320 160 360 164 400 176', 'M112 146C122 158 128 170 130 182M156 146C168 158 176 168 180 180')
+  sari: () => sun(292, 108, 24) + range('M0 184C50 156 100 130 150 134C200 140 230 166 270 168C320 160 360 164 400 176', 'M112 146C122 158 128 170 130 182M156 146C168 158 176 168 180 180')
     + lifted('M126 142V122H190V142Z', 3) + lifted('M120 124L132 112H184L196 124Z', 3) + holes([134, 128, 8, 14], [148, 128, 8, 14], [162, 128, 8, 14], [176, 128, 8, 14]) + cabbagePalm(98, 156, 46, 12) + cabbagePalm(216, 158, 44, 12) + sea(190)
     // Mangroves on their stilts.
     + [[62, 1.05], [342, 1.1]].map(([x, s]) => line(`M${x} ${200}L${x - 26 * s} 238M${x} 200L${x - 12 * s} 240M${x} 200L${x + 3} 242M${x} 200L${x + 16 * s} 240M${x} 200L${x + 28 * s} 236`, 9, 'black') + line(`M${x} ${200}L${x - 26 * s} 238M${x} 200L${x - 12 * s} 240M${x} 200L${x + 3} 242M${x} 200L${x + 16 * s} 240M${x} 200L${x + 28 * s} 236`, 4) + lifted(`M${x - 36 * s} 204C${x - 50 * s} 182 ${x - 30 * s} 162 ${x - 12 * s} 170C${x - 2} 154 ${x + 26 * s} 160 ${x + 26 * s} 174C${x + 46 * s} 178 ${x + 44 * s} 204 ${x + 24 * s} 206C${x + 8} 212 ${x - 20 * s} 214 ${x - 36 * s} 204Z`, 4)).join('')
     // The kayak and paddler.
-    + lifted('M116 244C150 254 250 254 288 240C262 266 146 268 116 244Z', 5) + lifted('M188 246L192 220C194 212 210 212 212 220L216 246Z', 3) + dot(202, 204, 11, 'black') + dot(202, 204, 8) + line('M156 206L250 236', 7, 'black') + line('M156 206L250 236', 3.4) + lifted('M148 200L166 204L160 214ZM246 230L262 240L250 244Z', 2) + marks('M140 252H262'),
+    + cut('M112 242C150 250 252 250 292 238C264 266 144 268 112 242Z') + cut('M188 246L192 220C194 212 210 212 212 220L216 246Z') + dot(202, 203, 9, 'black') + line('M152 206L254 237', 9) + line('M152 206L254 237', 3.8, 'black') + cut('M142 199L162 203L156 215ZM248 229L266 239L250 246Z') + line('M144 253H260', 3),
 
   // Sitka: a salmon running, below the spruce.
   sitk: () => sun(208, 98, 24) + ink('M0 168C40 150 90 146 130 156C190 138 280 142 330 152C360 150 380 158 400 164V190H0Z') + [[56, 96], [82, 116], [110, 88], [298, 92], [324, 118], [350, 98], [136, 62], [272, 64]].map(([x, h]) => pine(x, 184, h, 4)).join('') + sea(184)
     // The salmon.
-    + `<path d="M84 236C104 206 152 186 206 188C246 190 276 204 294 218L334 192C330 212 330 228 340 246L298 236C268 256 220 266 176 262C136 260 104 250 84 236Z" fill="white" stroke="black" stroke-width="14" paint-order="stroke" stroke-linejoin="round"/>` + lifted('M186 190L204 172L226 190Z', 2) + lifted('M170 262L184 274H200L196 262Z', 2)
+    + lifted('M180 196L204 164L244 200Z', 7) + `<path d="M84 236C104 206 152 186 206 188C246 190 276 204 294 218L334 192C330 212 330 228 340 246L298 236C268 256 220 266 176 262C136 260 104 250 84 236Z" fill="white" stroke="black" stroke-width="14" paint-order="stroke" stroke-linejoin="round"/>`
     + dot(112, 226, 5, 'black') + dot(112, 226, 2) + line('M138 206C148 220 148 240 138 254M84 238C96 238 108 240 116 244', 3.8, 'black') + line('M156 226C200 220 250 220 292 226', 3, 'black') + [[166, 208], [186, 204], [208, 206], [230, 204], [252, 210], [176, 240], [200, 242], [224, 240], [248, 238]].map(([x, y]) => line(`M${x} ${y - 4}C${x + 6} ${y - 3} ${x + 6} ${y + 3} ${x} ${y + 4}`, 2.8, 'black')).join('') + line('M316 212L328 202M314 224L332 228', 3, 'black'),
 
   // Ste. Geneviève: a French house of upright logs, its porch all around.
