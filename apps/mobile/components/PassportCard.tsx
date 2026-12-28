@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, InteractionManager, StyleSheet, View } from 'react-native';
 import { useContentWidth } from '@/lib/tabBar';
-import { HolographicShine } from '@/components/HolographicShine';
+import { HolographicShine, prepareShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
 
@@ -30,12 +30,39 @@ const CARD_INSET = 16;
 // pattern isn't rebuilt when the card is laid out).
 const CARD_H = 330;
 
+const cardWidth = (width: number) => Math.min(width - CARD_INSET * 2, 560);
+
+/** Works out the card's engraving before a page that opens on it, once this one is idle. */
+export function usePreparePassportCard() {
+  const cardW = cardWidth(useContentWidth());
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() =>
+      prepareShine(cardW, CARD_H, passportSeal(cardW, CARD_H * 0.5), PASSPORT_LINES.fineWaves));
+    return () => task.cancel();
+  }, [cardW]);
+}
+
 const monthYear = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
 
-export function PassportCard({ person, onShare }: { person: PassportPerson; onShare?: () => void }) {
-  const width = useContentWidth();
-  const cardW = Math.min(width - CARD_INSET * 2, 560);
+export function PassportCard({ person, onShare, foilAfter }: {
+  person: PassportPerson; onShare?: () => void;
+  /** Milliseconds to wait before the engraving, which then fades in. It's the
+      slow part to draw, so a page that opens on the card shows everything
+      else first and keeps its entrance smooth. */
+  foilAfter?: number;
+}) {
+  const cardW = cardWidth(useContentWidth());
+  const [foil, setFoil] = useState(!foilAfter);
+  const foilIn = useRef(new Animated.Value(foilAfter ? 0 : 1)).current;
+  useEffect(() => {
+    if (!foilAfter) return;
+    const t = setTimeout(() => setFoil(true), foilAfter);
+    return () => clearTimeout(t);
+  }, [foilAfter]);
+  useEffect(() => {
+    if (foil && foilAfter) Animated.timing(foilIn, { toValue: 1, duration: 450, useNativeDriver: true }).start();
+  }, [foil, foilAfter, foilIn]);
 
   const seal = useMemo(() => passportSeal(cardW, CARD_H * 0.5), [cardW]);
   const name = person.name || person.username || 'Explorer';
@@ -61,13 +88,17 @@ export function PassportCard({ person, onShare }: { person: PassportPerson; onSh
 
   return (
     <View style={[styles.card, { width: cardW, backgroundColor: PASSPORT_COVER }]}>
-      <HolographicShine
-        staticSize={{ w: cardW, h: CARD_H }}
-        seal={seal}
-        edgeLockup={false}
-        wavesAboveSeal
-        {...PASSPORT_LINES}
-      />
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: foilIn }]} pointerEvents="none">
+        {foil ? (
+          <HolographicShine
+            staticSize={{ w: cardW, h: CARD_H }}
+            seal={seal}
+            edgeLockup={false}
+            wavesAboveSeal
+            {...PASSPORT_LINES}
+          />
+        ) : null}
+      </Animated.View>
       <PassportFace
         avatarUrl={person.avatarUrl}
         name={person.name}

@@ -143,6 +143,11 @@ export const unblockUser = (token: string, userId: string) =>
 export interface AdminUsage {
   database: { used_bytes: number; limit_bytes: number; approximate: boolean };
   storage: { used_bytes: number; limit_bytes: number; object_count: number };
+  /** Missing from servers before 2.1.1. ratio is the share of the plan's allowance, null when there's none. */
+  services?: {
+    id: string; name: string; plan: string; problem?: string;
+    meters: { label: string; amount: string; ratio: number | null; detail?: string }[];
+  }[];
 }
 
 export const getAdminUsage = (token: string) =>

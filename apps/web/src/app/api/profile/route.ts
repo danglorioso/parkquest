@@ -93,7 +93,7 @@ export async function PUT(request: Request) {
       // screens show the Taken state; older apps read `error`.
       const check = await checkUsername(username, { userId });
       if (check.reason === 'reserved') {
-        return NextResponse.json({ error: 'That username is reserved.', reason: 'reserved' }, { status: 400 });
+        return NextResponse.json({ error: 'That username isn’t allowed. Try a different one.', reason: 'reserved' }, { status: 400 });
       }
       if (check.reason === 'taken') {
         return NextResponse.json(

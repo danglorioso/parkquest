@@ -325,17 +325,21 @@ export function NotificationCenter({ compact = false, side = "top", align = "end
     } catch { /* silent */ }
   }
 
-  // Poll unread count every 30s
+  // The unread count: every 2 minutes while the tab is showing, and on coming
+  // back to it. A tab left open in the background doesn't ask, because each
+  // request keeps the database awake (and billed) for 5 more minutes.
   useEffect(() => {
     const fetchCount = () => {
+      if (document.visibilityState !== "visible") return;
       fetch("/api/notifications?count=true")
         .then((r) => (r.ok ? r.json() : { unread_count: 0 }))
         .then((d) => setUnreadCount(d.unread_count ?? 0))
         .catch(() => {});
     };
     fetchCount();
-    const id = setInterval(fetchCount, 30_000);
-    return () => clearInterval(id);
+    const id = setInterval(fetchCount, 120_000);
+    document.addEventListener("visibilitychange", fetchCount);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", fetchCount); };
   }, []);
 
   // Fetch list + mark read when panel opens

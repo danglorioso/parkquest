@@ -1,9 +1,11 @@
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Text } from '@/components/Text';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignUp } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import { signUpErrors } from '@parkquest/types';
 import {
   AuthButton, AuthField, AuthHeader, clerkMsg, CodeBoxes, ErrorBox, GlassBack, OAuthButton, OrDivider,
   PasswordMeter, TermsCheckbox, useUsernameCheck,
@@ -11,13 +13,15 @@ import {
 import { dismissPendingSignUp, isUsernameTaken, OneLastThing } from '@/components/OneLastThing';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
+import { enterApp } from '@/lib/enterApp';
 import { markOnboardingPending } from '@/lib/onboarding';
 import { showToast } from '@/lib/toast';
 
 // Create account (v2.1 redesign): Apple or Google side by side, or with email:
 // Email → Password → Verify → One last thing → onboarding. Create account asks
 // only for the email, a password with a strength meter and the Terms checkbox
-// (with "I'm at least 13"). Verify: six code boxes and Resend. Then One last
+// (with "I'm at least 13"). Create account stays gray until those are in, and
+// tapping it then points out what's missing. Verify: six code boxes and Resend. Then One last
 // thing: optional names and the username with its live check. Apple and Google
 // go through the sign-in screen's flow, which ends on the same step.
 
@@ -41,13 +45,31 @@ export default function SignUpScreen() {
   const [error, setError] = useState('');
   const check = useUsernameCheck(username, { first: firstName, last: lastName });
 
-  const canCreate = agreed && /\S+@\S+\.\S+/.test(email.trim()) && password.length >= 8;
+  // What's wrong with the form. The email shows its own once you leave the
+  // field; everything shows after a tap on Create account.
+  const [tried, setTried] = useState(false);
+  const [leftEmail, setLeftEmail] = useState(false);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const wrong = signUpErrors({ email, password, agreed });
+  const canCreate = !wrong.email && !wrong.password && !wrong.terms;
+
+  const showWrong = () => {
+    setTried(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    AccessibilityInfo.announceForAccessibility([wrong.email, wrong.password, wrong.terms].filter(Boolean).join(' '));
+    if (wrong.email) emailRef.current?.focus();
+    else if (wrong.password) passwordRef.current?.focus();
+    // Only the checkbox is left: put the keyboard away so it can be seen.
+    else Keyboard.dismiss();
+  };
 
   const oauth = (provider: 'apple' | 'google') =>
     router.replace({ pathname: '/(auth)/sign-in', params: { oauth: provider } } as never);
 
   const create = async () => {
-    if (!isLoaded || !canCreate) return;
+    if (!canCreate) { showWrong(); return; }
+    if (!isLoaded) return;
     setError('');
     setBusy(true);
     try {
@@ -71,7 +93,7 @@ export default function SignUpScreen() {
     // Pending before the session goes live, so AuthSync sends it there too.
     markOnboardingPending();
     if (sessionId) await setActive!({ session: sessionId });
-    router.replace('/onboarding' as never);
+    enterApp(router);
   };
 
   const verify = async (value = code) => {
@@ -158,13 +180,15 @@ export default function SignUpScreen() {
             <OAuthButton provider="google" compact onPress={() => oauth('google')} />
           </View>
           <OrDivider label="or with email" />
-          <AuthField label="Email" value={email} onChange={setEmail} keyboard="email-address" textContentType="emailAddress" />
-          <AuthField label="Password" value={password} onChange={setPassword} secure textContentType="newPassword" />
+          <AuthField label="Email" value={email} onChange={setEmail} keyboard="email-address" textContentType="emailAddress"
+            inputRef={emailRef} onBlur={() => setLeftEmail(email.trim() !== '')} error={tried || leftEmail ? wrong.email : null} />
+          <AuthField label="Password" value={password} onChange={setPassword} secure textContentType="newPassword"
+            inputRef={passwordRef} error={tried ? wrong.password : null} />
           <PasswordMeter password={password} />
-          {password.length > 0 && password.length < 8 && <Text style={st.hint}>At least 8 characters.</Text>}
-          <TermsCheckbox checked={agreed} onToggle={() => setAgreed(v => !v)} />
+          {!tried && password.length > 0 && wrong.password && <Text style={st.hint}>At least 8 characters.</Text>}
+          <TermsCheckbox checked={agreed} onToggle={() => setAgreed(v => !v)} error={tried ? wrong.terms : null} />
           {error ? <ErrorBox msg={error} /> : null}
-          <AuthButton label="Create account" onPress={create} loading={busy} disabled={!canCreate} />
+          <AuthButton label="Create account" onPress={create} loading={busy} notReady={!canCreate} />
           <Text style={st.switchLine}>
             Already have an account?{' '}
             <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => router.replace('/(auth)/login' as never)}>Sign in</Text>

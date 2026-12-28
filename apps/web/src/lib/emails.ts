@@ -251,6 +251,14 @@ const WELCOME_STEPS: { lead: string; body: string }[] = [
 export const WELCOME_BANNER_URL = `${SITE}/email/welcome-stamps.png`;
 const WELCOME_BANNER_ALT = 'Park stamps for Yellowstone, Grand Canyon, Yosemite, and Acadia';
 
+/**
+ * Opens the app if it's on the phone, and Explore on the website if not. The
+ * app claims this exact link (.well-known/apple-app-site-association), and not
+ * the plain home page, so ordinary links to the site stay in the browser. No
+ * www here: the app only claims links on parkquest.me.
+ */
+const OPEN_LINK = 'https://parkquest.me/parks?open=app';
+
 /** Where the welcome email's iPhone link goes: an install link (see installLinks.ts). */
 const WELCOME_APP_LINK = `${SITE}/iphone`;
 
@@ -294,7 +302,7 @@ ${gap(26)}
 <table ${TABLE}>${steps}
 </table>
 ${gap(26)}
-<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="border-radius:24px;background-color:${emailColors.button}"><a href="${SITE}" style="display:inline-block;padding:13px 26px;color:${emailColors.buttonText};${FONT};font-size:15px;line-height:20px;font-weight:800;text-decoration:none">Open ParkQuest</a></td></tr></table>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="border-radius:24px;background-color:${emailColors.button}"><a href="${OPEN_LINK}" style="display:inline-block;padding:13px 26px;color:${emailColors.buttonText};${FONT};font-size:15px;line-height:20px;font-weight:800;text-decoration:none">Open ParkQuest</a></td></tr></table>
 ${gap(12)}
 <p class="mute" style="margin:0;text-align:center;color:${c.mute};${FONT};font-size:13px;line-height:19px">On iPhone? <a class="ink" href="${WELCOME_APP_LINK}" style="color:${c.ink};text-decoration:underline">Get the app</a></p>
 ${gap(24)}
@@ -306,7 +314,7 @@ ${gap(20)}${footnote(`${bold(replyLead, 'soft')} ${reply}`)}`,
       intro,
       `${nationalParks} National Parks · ${parkAreas} Park Areas · ${badges} badges`,
       `Getting started\n\n${WELCOME_STEPS.map(({ lead, body }, i) => `${i + 1}. ${lead} ${body}`).join('\n\n')}`,
-      `Open ParkQuest: ${SITE}\nOn iPhone? Get the app: ${WELCOME_APP_LINK}`,
+      `Open ParkQuest: ${OPEN_LINK}\nOn iPhone? Get the app: ${WELCOME_APP_LINK}`,
       closing,
       `${replyLead} ${reply}`,
       footerText(reason),

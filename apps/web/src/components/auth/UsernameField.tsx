@@ -86,7 +86,7 @@ export function UsernameMessage({ check, onPick, size = 13 }: { check: UsernameC
   const { state, name, suggestions, retry } = check;
   const line: React.CSSProperties = { fontSize: size, lineHeight: 1.4, margin: 0, color: "var(--ink-mute)" };
   if (state === "available") return <p style={{ ...line, color: GOOD, fontWeight: 600 }}>@{name} is available</p>;
-  if (state === "reserved") return <p style={{ ...line, color: BAD, fontWeight: 600 }}>That username is reserved.</p>;
+  if (state === "reserved") return <p style={{ ...line, color: BAD, fontWeight: 600 }}>That username isn’t allowed. Try a different one.</p>;
   if (state === "taken") {
     return (
       <div>
@@ -122,14 +122,18 @@ export function UsernameMessage({ check, onPick, size = 13 }: { check: UsernameC
  * red border, and the message line. `compact` is Edit profile's smaller size.
  * `quiet` hides the check (Edit profile, while it's still your current name).
  */
-export function UsernameField({ value, onChange, check, autoFocus, compact, quiet }: {
+export function UsernameField({ value, onChange, check, autoFocus, compact, quiet, missing, inputRef }: {
   value: string; onChange: (v: string) => void; check: UsernameCheckState;
   autoFocus?: boolean; compact?: boolean; quiet?: boolean;
+  /** Pressed the button with no username yet: the rule turns red. */
+  missing?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
 }) {
   const id = useId();
   const [focused, setFocused] = useState(false);
   const state = quiet ? "idle" : check.state;
-  const tone = state === "available" ? GOOD : state === "taken" || state === "reserved" ? BAD : null;
+  const flagged = !!missing && state === "idle";
+  const tone = state === "available" ? GOOD : state === "taken" || state === "reserved" || flagged ? BAD : null;
   const font = compact ? 13.5 : 15.5;
   return (
     <div style={{ marginBottom: compact ? 0 : 14 }}>
@@ -147,6 +151,7 @@ export function UsernameField({ value, onChange, check, autoFocus, compact, quie
         <span aria-hidden style={{ fontSize: font, fontWeight: 600, color: "var(--ink-mute)" }}>@</span>
         <input
           id={id}
+          ref={inputRef}
           value={value}
           // A pasted "@Dan.Hikes" becomes "danhikes".
           onChange={e => onChange(sanitizeUsername(e.target.value))}
@@ -158,7 +163,7 @@ export function UsernameField({ value, onChange, check, autoFocus, compact, quie
           autoCorrect="off"
           spellCheck={false}
           placeholder="username"
-          aria-invalid={state === "taken" || state === "reserved" || undefined}
+          aria-invalid={state === "taken" || state === "reserved" || flagged || undefined}
           style={{ flex: 1, minWidth: 0, height: "100%", border: 0, outline: "none", background: "transparent", padding: 0, fontSize: font, fontFamily: "inherit", color: "var(--ink)" }}
         />
         {state === "checking" && <Loader2 size={16} className="animate-spin" style={{ color: "var(--ink-mute)", flexShrink: 0 }} aria-label="Checking" />}
@@ -167,7 +172,9 @@ export function UsernameField({ value, onChange, check, autoFocus, compact, quie
       </div>
       {!quiet && (
         <div style={{ marginTop: 6 }} aria-live="polite">
-          <UsernameMessage check={check} onPick={onChange} size={compact ? 11.5 : 13} />
+          {flagged
+            ? <p style={{ fontSize: 13, lineHeight: 1.4, margin: 0, color: BAD, fontWeight: 600 }}>{USERNAME_RULE}</p>
+            : <UsernameMessage check={check} onPick={onChange} size={compact ? 11.5 : 13} />}
         </div>
       )}
     </div>

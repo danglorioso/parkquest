@@ -7,6 +7,7 @@ import { useSignIn, useSignUp, useUser } from "@clerk/nextjs";
 import { Check, ChevronLeft, Eye, EyeOff } from "lucide-react";
 import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
 import { isUsernameTaken, UsernameField, useUsernameCheck } from "@/components/auth/UsernameField";
+import { signUpErrors } from "@parkquest/types";
 import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAccount";
 
 // Sign-in and create account on the web (v2.1 redesign, session 40), the same
@@ -18,7 +19,8 @@ import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAc
 // - Email sign-in: email or username, password with Show, Forgot password?
 // - Create account: Apple / Google side by side, or with email: email,
 //   password with a strength meter, and the Terms checkbox with "I'm at
-//   least 13".
+//   least 13". The button stays faded until those are in, and pressing it
+//   then points out what's missing.
 // - Verify: six code boxes over one field (so browsers fill the code from
 //   Mail or Messages), a resend countdown, Use a different email.
 // - One last thing (session 48): optional names and the username with its
@@ -87,6 +89,13 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
   const [email, setEmail] = useState("");
   const [newPw, setNewPw] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // The email shows what's wrong once you leave the field; everything does
+  // after a press on Create account.
+  const [tried, setTried] = useState(false);
+  const [leftEmail, setLeftEmail] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const agreeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const l = readLastAccount();
@@ -182,11 +191,17 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
   };
 
   const pwScore = strength(newPw);
-  const canCreate = /\S+@\S+\.\S+/.test(email) && newPw.length >= 8 && agreed;
+  const wrong = signUpErrors({ email, password: newPw, agreed });
+  const canCreate = !wrong.email && !wrong.password && !wrong.terms;
 
   const createAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!suLoaded || !canCreate) return;
+    if (!canCreate) {
+      setTried(true);
+      (wrong.email ? emailRef : wrong.password ? passwordRef : agreeRef).current?.focus();
+      return;
+    }
+    if (!suLoaded || busy) return;
     setBusy("create"); setError(null);
     try {
       // The username comes after Verify (One last thing).
@@ -351,27 +366,32 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
             {codeEntry(verifySignUp, "create")}
           </>
         ) : (
-          <form onSubmit={createAccount}>
+          // noValidate: our own messages, not the browser's.
+          <form onSubmit={createAccount} noValidate>
             <Title title="Create your account" sub="Free, no ads, and your data stays yours." />
             <div style={{ display: "flex", gap: 8 }}>
               <ProviderButton provider="apple" small busy={busy === "apple"} onClick={() => oauth("apple", "signup")} label="Apple" />
               <ProviderButton provider="google" small busy={busy === "google"} onClick={() => oauth("google", "signup")} label="Google" />
             </div>
             <Divider label="or with email" />
-            <Input label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
-            <Input label="Password" type="password" value={newPw} onChange={setNewPw} autoComplete="new-password" hint={newPw ? ["Too short (8+ characters)", "Fair", "Good", "Strong", "Very strong"][pwScore] : "8 or more characters"} />
+            <Input label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" inputRef={emailRef}
+              // A beat late: the message moves the form down, and what you
+              // clicked to leave the field mustn't move from under the click.
+              onBlur={() => setTimeout(() => setLeftEmail(email.trim() !== ""), 250)} error={tried || leftEmail ? wrong.email : null} />
+            <Input label="Password" type="password" value={newPw} onChange={setNewPw} autoComplete="new-password" inputRef={passwordRef} error={tried ? wrong.password : null} hint={newPw ? ["Too short (8+ characters)", "Fair", "Good", "Strong", "Very strong"][pwScore] : "8 or more characters"} />
             {newPw && (
               <div style={{ display: "flex", gap: 4, margin: "-6px 0 14px" }}>
                 {[1, 2, 3, 4].map(i => <span key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: pwScore >= i ? ["#E5484D", "#E5A03F", "var(--visited)", "var(--visited)"][pwScore - 1] : "var(--hairline)" }} />)}
               </div>
             )}
-            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13.5, lineHeight: "19px", color: "var(--ink-soft)", cursor: "pointer", margin: "4px 0 16px" }}>
-              <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 2, accentColor: "var(--primary)", width: 16, height: 16, flexShrink: 0 }} />
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13.5, lineHeight: "19px", color: "var(--ink-soft)", cursor: "pointer", margin: `4px 0 ${tried && wrong.terms ? 4 : 16}px` }}>
+              <AgreeBox checked={agreed} onChange={setAgreed} inputRef={agreeRef} error={tried ? wrong.terms : null} />
               <span>I agree to the <Link href="/terms" style={linkStyle}>Terms</Link> and <Link href="/privacy" style={linkStyle}>Privacy Policy</Link>, and I&apos;m at least 13.</span>
             </label>
+            {tried && wrong.terms && <p id="pq-agree-error" style={{ ...fieldError, margin: "0 0 16px 30px" }}>{wrong.terms}</p>}
             {/* Clerk's bot check mounts here. */}
             <div id="clerk-captcha" />
-            <button type="submit" disabled={!canCreate || busy === "create"} style={{ ...primaryBtn, opacity: canCreate ? 1 : 0.5 }}>
+            <button type="submit" disabled={busy === "create"} aria-disabled={!canCreate} style={{ ...primaryBtn, opacity: canCreate ? 1 : 0.5 }}>
               {busy === "create" ? "Creating…" : "Create account"}
             </button>
             <p style={{ fontSize: 14, color: "var(--ink-soft)", textAlign: "center", margin: "14px 0 0" }}>
@@ -413,9 +433,13 @@ function Title({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-function Input({ label, value, onChange, type = "text", autoComplete, autoFocus, optional, hint, hintTone }: {
+function Input({ label, value, onChange, type = "text", autoComplete, autoFocus, optional, hint, hintTone, error, onBlur, inputRef }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; autoComplete?: string; autoFocus?: boolean;
   optional?: boolean; hint?: string; hintTone?: "good" | "bad";
+  /** What's wrong with it: a red border, and the message in place of the hint. */
+  error?: string | null;
+  onBlur?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
 }) {
   const id = useId();
   return (
@@ -423,14 +447,35 @@ function Input({ label, value, onChange, type = "text", autoComplete, autoFocus,
       <label htmlFor={id} style={{ display: "block", fontSize: 13.5, fontWeight: 700, color: "var(--ink)", marginBottom: 6 }}>
         {label}{optional && <span style={{ fontWeight: 600, color: "var(--ink-mute)" }}> Optional</span>}
       </label>
-      <input id={id} type={type} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} autoFocus={autoFocus}
-        style={{ width: "100%", boxSizing: "border-box", height: 46, borderRadius: 12, padding: "0 13px", fontSize: 15.5, fontFamily: "inherit", color: "var(--ink)", background: "var(--surface)", border: "0.5px solid var(--hairline)", outline: "none" }} />
-      {hint && (
+      <input id={id} ref={inputRef} type={type} onBlur={onBlur} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} autoFocus={autoFocus}
+        style={{ width: "100%", boxSizing: "border-box", height: 46, borderRadius: 12, padding: "0 13px", fontSize: 15.5, fontFamily: "inherit", color: "var(--ink)", background: "var(--surface)", border: error ? "1px solid #E5484D" : "0.5px solid var(--hairline)", outline: "none" }} />
+      {error && <p id={`${id}-error`} role="alert" style={{ ...fieldError, margin: "5px 0 0" }}>{error}</p>}
+      {hint && !error && (
         <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12.5, marginTop: 5, fontWeight: hintTone ? 700 : 500, color: hintTone === "good" ? "var(--visited)" : hintTone === "bad" ? "#E5484D" : "var(--ink-mute)" }}>
           {hintTone === "good" && <Check size={13} strokeWidth={3} />}{hint}
         </div>
       )}
     </div>
+  );
+}
+
+/** The Terms checkbox, drawn darker than the browser's own so it isn't missed. */
+function AgreeBox({ checked, onChange, inputRef, error }: {
+  checked: boolean; onChange: (v: boolean) => void; inputRef?: React.Ref<HTMLInputElement>; error?: string | null;
+}) {
+  return (
+    <span style={{ position: "relative", width: 20, height: 20, flexShrink: 0 }}>
+      <input
+        ref={inputRef} type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)}
+        aria-invalid={error ? true : undefined} aria-describedby={error ? "pq-agree-error" : undefined}
+        style={{
+          appearance: "none", WebkitAppearance: "none", display: "block", width: 20, height: 20, margin: 0, borderRadius: 6, cursor: "pointer",
+          background: checked ? "var(--primary)" : "var(--surface)",
+          border: error ? "2px solid #E5484D" : `1.5px solid ${checked ? "var(--primary)" : "var(--ink-soft)"}`,
+        }}
+      />
+      {checked && <Check size={14} strokeWidth={3.4} aria-hidden style={{ position: "absolute", left: 3, top: 3, color: "#FFFBF1", pointerEvents: "none" }} />}
+    </span>
   );
 }
 
@@ -471,7 +516,8 @@ function ProviderButton({ provider, label, onClick, busy, small }: { provider: "
 /**
  * One last thing (v2.1.1): first and last name (optional, filled in when Apple
  * or Google share them) and the username with its live check. Enter
- * ParkQuest stays off until the name is available. Finishes a sign-up that's
+ * ParkQuest stays faded until the name is available, and pressing it before
+ * then points at the username. Finishes a sign-up that's
  * waiting for its username (email after Verify, or Apple / Google from
  * /onboarding/username), or sets one on a signed-in account that has none.
  */
@@ -484,6 +530,8 @@ export function OneLastThing({ onDone }: { onDone?: () => void }) {
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const usernameRef = useRef<HTMLInputElement>(null);
   const check = useUsernameCheck(username, { first: firstName, last: lastName });
 
   // Names from Apple or Google (or the account), once.
@@ -506,7 +554,8 @@ export function OneLastThing({ onDone }: { onDone?: () => void }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (check.state !== "available" || busy) return;
+    if (busy) return;
+    if (check.state !== "available") { setTried(true); usernameRef.current?.focus(); return; }
     setBusy(true); setError(null);
     const names = {
       ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
@@ -544,8 +593,8 @@ export function OneLastThing({ onDone }: { onDone?: () => void }) {
         <Input label="First name" value={firstName} onChange={setFirstName} autoComplete="given-name" optional />
         <Input label="Last name" value={lastName} onChange={setLastName} autoComplete="family-name" optional />
       </div>
-      <UsernameField value={username} onChange={setUsername} check={check} autoFocus />
-      <button type="submit" disabled={!ready} style={{ ...primaryBtn, marginTop: 4, opacity: ready ? 1 : 0.5, cursor: ready ? "pointer" : "default" }}>
+      <UsernameField value={username} onChange={setUsername} check={check} autoFocus missing={tried} inputRef={usernameRef} />
+      <button type="submit" disabled={busy} aria-disabled={!ready} style={{ ...primaryBtn, marginTop: 4, opacity: ready ? 1 : 0.5, cursor: busy ? "default" : "pointer" }}>
         {busy ? "Finishing…" : "Enter ParkQuest →"}
       </button>
       {error && <div role="alert" style={{ fontSize: 13.5, color: "#E5484D", margin: "10px 0 0" }}>{error}</div>}
@@ -666,6 +715,7 @@ function ResendLine({ onResend, ready, onDifferentEmail }: { onResend: () => Pro
   );
 }
 
+const fieldError: React.CSSProperties = { fontSize: 13, lineHeight: 1.4, fontWeight: 600, color: "#E5484D" };
 const primaryBtn: React.CSSProperties = {
   width: "100%", height: 48, borderRadius: 24, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 15.5, fontWeight: 800,
   background: "var(--primary)", color: "#FFFBF1",

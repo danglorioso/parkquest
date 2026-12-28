@@ -421,9 +421,21 @@ function buildLayers(w: number, h: number, placement?: SealPlacement, fine?: Fin
     ...webBand(sealCx, sealCy, sealR * 1.44, sealR * 1.74, 72, -6),
   ];
   const frameRings = [1.42, 1.76].map(k => sealR * k);
-  const ribbon = ribbonPaths(w, h);
+  const ribbon = ribbonPaths(w, h).join('');
   const seal = sealGeometry(sealCx, sealCy, sealR);
-  return { rowsA, rowsB, sealCx, sealCy, sealR, seal, rosetteCircles, webLines, frameRings, ribbon };
+  // Drawn as one path each wherever that looks the same (opaque ink, or lines
+  // that never cross): every separate line is its own native view and its own
+  // gradient fill on the main thread, and hundreds of them held up whatever
+  // else was on the page (onboarding's text and button, Dec 28). The seal's
+  // resting copy is see-through and overlaps itself, so it stays separate.
+  const n = (v: number) => v.toFixed(2);
+  const rosettePath = rosetteCircles.map(c =>
+    `M${n(c.cx - c.r)} ${n(c.cy)}a${n(c.r)} ${n(c.r)} 0 1 0 ${n(c.r * 2)} 0a${n(c.r)} ${n(c.r)} 0 1 0 ${n(-c.r * 2)} 0`).join('');
+  const webPath = webLines.map(l => `M${n(l.x1)} ${n(l.y1)}L${n(l.x2)} ${n(l.y2)}`).join('');
+  return {
+    wavesA: rowsA.join(' '), wavesB: rowsB.join(' '), sealCx, sealCy, sealR, seal,
+    rosetteCircles, webLines, rosettePath, webPath, frameRings, ribbon,
+  };
 }
 
 const layersCache = new Map<string, ReturnType<typeof buildLayers>>();
@@ -437,6 +449,11 @@ function getCachedLayers(w: number, h: number, placement?: SealPlacement, fine?:
     layersCache.set(key, cached);
   }
   return cached;
+}
+
+/** Works out the pattern for a size ahead of time, so it's ready when it's drawn. */
+export function prepareShine(w: number, h: number, placement?: SealPlacement, fine?: FineWaves) {
+  getCachedLayers(w, h, placement, fine);
 }
 
 // The seal: inner and outer rings with the woven band between them, and the
@@ -690,9 +707,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
   const waveLines = size && layers && [
     waveInk ? (
       <Svg key="ink" width={w} height={h} viewBox={`0 0 ${w} ${h}`} pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {layers.rowsA.map((d, i) => (
-          <Path key={i} d={d} stroke={waveInk} strokeWidth={0.7} fill="none" />
-        ))}
+        <Path d={layers.wavesA} stroke={waveInk} strokeWidth={0.7} fill="none" />
       </Svg>
     ) : null,
     ...Array.from({ length: N_HUES }).map((_, vi) => (
@@ -710,9 +725,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
           </LinearGradient>
         </Defs>
         <G rotation={waveTurn} origin={[w / 2, h / 2]}>
-          {layers.rowsA.map((d, i) => (
-            <Path key={i} d={d} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.8 : 1} fill="none" />
-          ))}
+          <Path d={layers.wavesA} stroke={`url(#hue${vi})`} strokeWidth={fineWaves ? 0.8 : 1} fill="none" />
         </G>
       </Svg>
     </Animated.View>
@@ -741,9 +754,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                 decorative identity text, so the pattern has to stay well behind
                 it in contrast, not compete with it. */}
             <G rotation={TILT_B} origin={[w / 2, h / 2]}>
-              {layers.rowsB.map((d, i) => (
-                <Path key={i} d={d} stroke="rgba(201,169,74,0.007)" strokeWidth={0.6} fill="none" />
-              ))}
+              <Path d={layers.wavesB} stroke="rgba(201,169,74,0.007)" strokeWidth={0.6} fill="none" />
             </G>
 
             {/* Seal + mandala — static base, always visible, drawn on top of
@@ -767,9 +778,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
             {/* Bottom-left corner ribbon mesh — static base copy, faint like
                 the mandala's; the shimmer copy below carries the color. */}
             <G>
-              {layers.ribbon.map((d, i) => (
-                <Path key={i} d={d} stroke="rgba(142,196,166,0.01)" strokeWidth={0.5} fill="none" />
-              ))}
+              <Path d={layers.ribbon} stroke="rgba(142,196,166,0.01)" strokeWidth={0.5} fill="none" />
             </G>
           </Svg>
   );
@@ -803,12 +812,8 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
                   shimmer without dimming the ParkQuest logo lockup below it */}
               <G opacity={0.45}>
                 <SealMark cx={layers.sealCx} cy={layers.sealCy} r={layers.sealR} seal={layers.seal} stroke="url(#holo)" />
-                {layers.rosetteCircles.map((c, i) => (
-                  <Circle key={i} cx={c.cx} cy={c.cy} r={c.r} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
-                ))}
-                {layers.webLines.map((l, i) => (
-                  <Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="url(#holo)" strokeWidth={0.4} />
-                ))}
+                <Path d={layers.rosettePath} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
+                <Path d={layers.webPath} stroke="url(#holo)" strokeWidth={0.4} fill="none" />
                 {layers.frameRings.map((r, i) => (
                   <Circle key={i} cx={layers.sealCx} cy={layers.sealCy} r={r} stroke="url(#holo)" strokeWidth={i === 0 ? 0.8 : 0.5} fill="none" />
                 ))}
@@ -816,9 +821,7 @@ export function HolographicShine({ edgeTextSize, edgeTextSpan, staticSize, lineI
 
               {/* Ribbon mesh shimmer — same holo treatment as the mandala */}
               <G opacity={0.45}>
-                {layers.ribbon.map((d, i) => (
-                  <Path key={i} d={d} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
-                ))}
+                <Path d={layers.ribbon} stroke="url(#holo)" strokeWidth={0.5} fill="none" />
               </G>
 
               {/* ParkQuest logo + wordmark lockup, upright along the right

@@ -7,10 +7,15 @@ import { notifyAdminHealth } from '@/lib/notifyAdmin';
 import { pushAdmins } from '@/lib/adminAlerts';
 
 // App health: checks for the failures that hurt people without showing up as
-// errors anywhere. /api/cron/health runs them every 10 minutes, stores the
-// results (health_checks), and emails support@ (plus a push to admins who
-// turned that on) once a check has failed two runs in a row, again every
-// day it stays failing, and once more when it's back.
+// errors anywhere. /api/cron/health runs them every 10 minutes and emails
+// support@ (plus a push to admins who turned that on) once a check has failed
+// two runs in a row, again every day it stays failing, and once more when it's
+// back.
+//
+// Most runs leave the database alone: Neon bills for the time it's awake, and
+// every query keeps it awake 5 minutes. The checks that need it, and storing
+// the results (health_checks), happen every 3 hours, or right away when
+// another check fails.
 //
 // Written after Dec 12–18, 2026: a Vercel domain setting redirected
 // www.parkquest.me to the apex. The iPhone app calls www, iOS drops the
@@ -34,6 +39,11 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** Runs in a row a check has to fail before anyone is told. */
 const FAILS_BEFORE_ALERT = 2;
+/** A failure older than this wasn't the run just before: that one passed, and passing runs aren't stored. */
+const CONSECUTIVE_MS = 15 * MINUTE;
+/** The checks that read the database. They run hours apart, so one failure is enough. */
+const DATABASE_CHECKS = new Set(['signups', 'database']);
+const DATABASE_EVERY_HOURS = 3;
 /** How often a check that stays failing is mentioned again. */
 const REMIND_EVERY_MS = DAY;
 
@@ -158,7 +168,7 @@ async function checkClerk(): Promise<HealthResult> {
   }
 }
 
-async function checkDatabase(): Promise<HealthResult> {
+async function checkDatabase(retry = true): Promise<HealthResult> {
   const id = 'database';
   const started = Date.now();
   try {
@@ -170,6 +180,11 @@ async function checkDatabase(): Promise<HealthResult> {
       ? { id, status: 'warn', label: 'Database is slow', detail: `A simple query took ${(ms / 1000).toFixed(1)} seconds.` }
       : { id, status: 'ok', label: 'Database answers' };
   } catch (err) {
+    // One failure alerts, so make sure it wasn't a blip.
+    if (retry) {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      return checkDatabase(false);
+    }
     return { id, status: 'bad', label: 'Database is down', detail: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -255,12 +270,30 @@ function sortChecks<T extends HealthResult>(checks: T[]): T[] {
   return [...checks].sort((a, b) => rank[a.status] - rank[b.status] || pos(a.id) - pos(b.id));
 }
 
+/** The checks that never touch the database. */
+const runOutsideChecks = () => Promise.all([
+  checkApi(WWW), checkApi(APEX), checkClerkWebhook(), checkClerk(),
+  checkEmail(), Promise.resolve(checkSettings()), checkNps(),
+]);
+const runDatabaseChecks = () => Promise.all([checkSignups(), checkDatabase()]);
+
 export async function runHealthChecks(): Promise<HealthResult[]> {
-  const results = await Promise.all([
-    checkApi(WWW), checkApi(APEX), checkClerkWebhook(), checkSignups(), checkClerk(),
-    checkDatabase(), checkEmail(), Promise.resolve(checkSettings()), checkNps(),
-  ]);
-  return sortChecks(results);
+  const [outside, database] = await Promise.all([runOutsideChecks(), runDatabaseChecks()]);
+  return sortChecks([...outside, ...database]);
+}
+
+/** The first run of every third hour also checks the database. */
+export const databaseDue = (now: Date) => now.getUTCHours() % DATABASE_EVERY_HOURS === 0 && now.getUTCMinutes() < 10;
+
+/**
+ * The automatic run. `complete` is false when everything passed and the
+ * database was left alone, so there's nothing to store.
+ */
+export async function runScheduledChecks(now = new Date()): Promise<{ results: HealthResult[]; complete: boolean }> {
+  if (databaseDue(now)) return { results: await runHealthChecks(), complete: true };
+  const outside = await runOutsideChecks();
+  if (outside.every(r => r.status !== 'bad')) return { results: sortChecks(outside), complete: false };
+  return { results: sortChecks([...outside, ...await runDatabaseChecks()]), complete: true };
 }
 
 /**
@@ -268,18 +301,30 @@ export async function runHealthChecks(): Promise<HealthResult[]> {
  * just crossed the failure threshold, are due a daily reminder, or are back.
  */
 export async function recordHealthRun(results: HealthResult[], { alert }: { alert: boolean }) {
-  const prev = new Map((await db.select().from(healthChecks)).map(r => [r.id, r]));
   const now = new Date();
+  const stored = await db.select().from(healthChecks).catch(() => null);
+  if (!stored) {
+    // The database is down, so there's no record of what was already sent.
+    // The day in the key keeps it to one email a day (Resend skips repeats).
+    const failing = results.filter(r => r.status === 'bad');
+    if (alert && failing.length) {
+      await notifyAdminHealth({ failing, stillFailing: [], recovered: [] }, `health-no-database/${now.toISOString().slice(0, 10)}`);
+    }
+    return;
+  }
+  const prev = new Map(stored.map(r => [r.id, r]));
   const failing: HealthResult[] = [];
   const stillFailing: HealthResult[] = [];
   const recovered: HealthResult[] = [];
 
   const rows = results.map(r => {
     const p = prev.get(r.id);
-    const failCount = r.status === 'bad' ? (p?.fail_count ?? 0) + 1 : 0;
+    const consecutive = p && now.getTime() - p.checked_at.getTime() < CONSECUTIVE_MS;
+    const failCount = r.status === 'bad' ? (consecutive ? p.fail_count : 0) + 1 : 0;
+    const failsNeeded = DATABASE_CHECKS.has(r.id) ? 1 : FAILS_BEFORE_ALERT;
     let alertedAt = p?.alerted_at ?? null;
     if (alert) {
-      if (r.status === 'bad' && failCount >= FAILS_BEFORE_ALERT) {
+      if (r.status === 'bad' && (alertedAt || failCount >= failsNeeded)) {
         if (!alertedAt) { failing.push(r); alertedAt = now; }
         else if (now.getTime() - alertedAt.getTime() >= REMIND_EVERY_MS) { stillFailing.push(r); alertedAt = now; }
       } else if (r.status !== 'bad' && alertedAt) {

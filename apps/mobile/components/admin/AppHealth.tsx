@@ -23,8 +23,8 @@ const STATUS_ICON: Record<HealthStatus, { name: React.ComponentProps<typeof Ioni
   bad: { name: 'close-circle', color: BAD },
 };
 
-/** Automatic runs are 10 minutes apart; past this they've stopped. */
-const STALE_MS = 30 * 60_000;
+/** Results are stored at least every 3 hours; past this the checks have stopped. */
+const STALE_MS = 3.5 * 60 * 60_000;
 
 function ago(iso: string) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -150,7 +150,7 @@ export function AppHealthTile() {
               <Ionicons name="close" size={19} color={colorStr(C.ink)} />
             </Pressable>
           </View>
-          <Text style={[st.rowMeta, { marginBottom: 10 }]}>Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.</Text>
+          <Text style={[st.rowMeta, { marginBottom: 10 }]}>Checked every 10 minutes, and the database every 3 hours. Failures email support@parkquest.me.</Text>
 
       {stale && (
         <Row first style={{ alignItems: 'flex-start' }}>
@@ -211,7 +211,7 @@ export function AppHealthTile() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.rowTitle}>Notify my phone when something breaks</Text>
           <Text style={st.rowMeta}>
-            Sends you a push notification when a check above fails twice in a row, which takes 10 to 20 minutes, and another when it’s working again. Notifications have to be on in Settings › Notifications. Other admins have their own switch, and support@parkquest.me is emailed either way.
+            Sends you a push notification when a check above keeps failing, usually within 20 minutes (up to 3 hours for the database), and another when it’s working again, which can take 3 hours. Notifications have to be on in Settings › Notifications. Other admins have their own switch, and support@parkquest.me is emailed either way.
           </Text>
         </View>
         <Switch

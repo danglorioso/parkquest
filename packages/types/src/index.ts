@@ -8,6 +8,7 @@ export * from './collections';
 export * from './preferences';
 export * from './drafts';
 export * from './username';
+export * from './signUpForm';
 export * from './greetings';
 export * from './people';
 export * from './links';

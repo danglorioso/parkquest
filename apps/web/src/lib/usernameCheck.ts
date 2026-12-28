@@ -4,11 +4,13 @@ import { USERNAME_MAX, USERNAME_PATTERN, isReservedUsername, sanitizeUsername, t
 import { db } from '@/lib/db';
 import { userProfiles } from '@/lib/db/schema';
 import { reservedAmong } from '@/lib/reservedUsernames';
+import { isVulgarName } from '@/lib/vulgarNames';
 
 // The live username check (design v2.1.1 §2.1.1.4). A username has to be free in
 // both ParkQuest's profiles and Clerk: Settings changes only the profile's,
 // and Clerk's can differ from it. Reserved names (lib/reservedUsernames.ts)
-// are never free, except to someone who already has one. Says only whether a
+// and vulgar ones (lib/vulgarNames.ts) are never free, except to someone who
+// already has one. Says only whether a
 // name is free, never who has it.
 
 /** Which of `names` someone other than `exceptUserId` already has. */
@@ -44,7 +46,7 @@ function candidates(base: string, first: string, last: string): string[] {
     fit(base, rand(2)),
     fit(base, `_${rand(3)}`),
   ];
-  return [...new Set(list.filter((c): c is string => !!c && c !== base && USERNAME_PATTERN.test(c) && !isReservedUsername(c)))];
+  return [...new Set(list.filter((c): c is string => !!c && c !== base && USERNAME_PATTERN.test(c) && !isReservedUsername(c) && !isVulgarName(c)))];
 }
 
 export async function checkUsername(
@@ -57,10 +59,11 @@ export async function checkUsername(
   const [reserved, taken] = await Promise.all([reservedAmong([u]), takenUsernames([u], userId)]);
   // An admin can reserve a name someone already has. They keep it, so their
   // own name still checks as available to them.
-  const blocked = reserved.has(u) && !(await hasUsername(userId, u));
-  // Only the built-in names say they're reserved. One an admin reserved reads
-  // as taken, so nobody can tell it's being held.
-  if (blocked && isReservedUsername(u)) return { available: false, reason: 'reserved' };
+  const notAllowed = isReservedUsername(u) || isVulgarName(u);
+  const blocked = (notAllowed || reserved.has(u)) && !(await hasUsername(userId, u));
+  // Only the built-in and vulgar names say they aren't allowed. One an admin
+  // reserved reads as taken, so nobody can tell it's being held.
+  if (blocked && notAllowed) return { available: false, reason: 'reserved' };
   if (!blocked && !taken.has(u)) return { available: true };
 
   let firstName = sanitizeUsername(first ?? '');

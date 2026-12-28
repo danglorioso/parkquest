@@ -10,7 +10,7 @@ import type { AdminAlertSettings } from '@/lib/adminAlerts';
 
 // App health on the admin dashboard (lib/appHealth.ts): a square tile, green with
 // a check while everything passes and flagged when something doesn't. Clicking it
-// opens the details: each check from the latest automatic run (every 10 minutes),
+// opens the details: each check from the latest stored run (every 3 hours, or when one fails),
 // Check now, and this admin's own push alert switch. The app's admin shows the
 // same details (components/admin/sections/Dashboard.tsx).
 
@@ -20,8 +20,8 @@ const STATUS_ICON: Record<HealthStatus, { icon: typeof CheckCircle2; color: stri
   bad: { icon: XCircle, color: 'var(--destructive)' },
 };
 
-/** Automatic runs are 10 minutes apart; past this they've stopped. */
-const STALE_MS = 30 * 60_000;
+/** Results are stored at least every 3 hours; past this the checks have stopped. */
+const STALE_MS = 3.5 * 60 * 60_000;
 
 function ago(iso: string) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -109,7 +109,7 @@ export function AppHealthTile({ initial, alerts: initialAlerts }: { initial: App
       <DialogContent className="max-h-[86vh] overflow-y-auto rounded-[22px] border-[var(--hairline)] bg-[var(--surface)] p-[22px] sm:max-w-[560px]" style={{ display: 'block' }}>
         <DialogTitle style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, color: 'var(--ink)' }}>App health</DialogTitle>
         <DialogDescription style={{ fontSize: 13, color: 'var(--ink-mute)', margin: '4px 0 14px' }}>
-          Checked automatically every 10 minutes. A check that fails twice in a row emails support@parkquest.me.
+          Checked every 10 minutes, and the database every 3 hours. Failures email support@parkquest.me.
         </DialogDescription>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
           <span style={{ fontSize: 14, fontWeight: 700, color: tone }}>{headline}</span>
@@ -170,7 +170,7 @@ export function AppHealthTile({ initial, alerts: initialAlerts }: { initial: App
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Notify my phone when something breaks</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 2, lineHeight: 1.45 }}>
-              Sends you a push notification when a check above fails twice in a row, which takes 10 to 20 minutes, and another when it’s working again.
+              Sends you a push notification when a check above keeps failing, usually within 20 minutes (up to 3 hours for the database), and another when it’s working again, which can take 3 hours.
               Notifications have to be on for ParkQuest on your phone. Other admins have their own switch, and support@parkquest.me is emailed either way.
             </div>
           </div>
