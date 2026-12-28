@@ -385,7 +385,7 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
   const T = useColors();
   const { state, name, suggestions, retry } = check;
   if (state === 'available') return <Text style={[st.unameMsg, { color: GOOD }]}>@{name} is available</Text>;
-  if (state === 'reserved') return <Text style={[st.unameMsg, { color: BAD }]}>That username is reserved.</Text>;
+  if (state === 'reserved') return <Text style={[st.unameMsg, { color: BAD }]}>That username isn’t allowed. Try a different one.</Text>;
   if (state === 'taken') {
     return (
       <View style={{ gap: 8 }}>

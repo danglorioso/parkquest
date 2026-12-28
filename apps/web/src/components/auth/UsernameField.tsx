@@ -86,7 +86,7 @@ export function UsernameMessage({ check, onPick, size = 13 }: { check: UsernameC
   const { state, name, suggestions, retry } = check;
   const line: React.CSSProperties = { fontSize: size, lineHeight: 1.4, margin: 0, color: "var(--ink-mute)" };
   if (state === "available") return <p style={{ ...line, color: GOOD, fontWeight: 600 }}>@{name} is available</p>;
-  if (state === "reserved") return <p style={{ ...line, color: BAD, fontWeight: 600 }}>That username is reserved.</p>;
+  if (state === "reserved") return <p style={{ ...line, color: BAD, fontWeight: 600 }}>That username isn’t allowed. Try a different one.</p>;
   if (state === "taken") {
     return (
       <div>

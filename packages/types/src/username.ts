@@ -30,6 +30,7 @@ export const isReservedUsername = (u: string) => RESERVED_USERNAMES.has(u);
 /** GET /api/username/check?u= (optional &first=&last= to build suggestions from). */
 export interface UsernameCheck {
   available: boolean;
+  /** 'reserved' also covers vulgar names (apps/web/src/lib/vulgarNames.ts). */
   reason?: 'taken' | 'reserved' | 'invalid';
   /** When taken: up to 3 names that are free right now. */
   suggestions?: string[];
