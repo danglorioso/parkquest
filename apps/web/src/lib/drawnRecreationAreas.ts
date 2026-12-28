@@ -36,7 +36,7 @@ const palm = (x: number, y: number, h: number, lean: number) => {
 };
 
 /** A pale shape: bare paper inside an ink edge. */
-const shape = (d: string) =>
+export const shape = (d: string) =>
   `<path d="${d}" fill="black" stroke="black" stroke-width="13" stroke-linejoin="round"/><path d="${d}" fill="black" stroke="white" stroke-width="4" stroke-linejoin="round"/>`;
 
 /** Points along a curve from `a` to `b`, pulled toward `c`. */
