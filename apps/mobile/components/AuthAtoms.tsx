@@ -38,21 +38,31 @@ export function ErrorBox({ msg }: { msg: string }) {
 // Required acceptance gate shown right before an account is created — Apple
 // Guideline 1.2 requires terms be presented and agreed to before registration,
 // not just linked to in passing.
-export function TermsCheckbox({ checked, onToggle }: { checked: boolean; onToggle: () => void }) {
+export function TermsCheckbox({ checked, onToggle, error }: {
+  checked: boolean; onToggle: () => void;
+  /** Tapped the button without checking the box. */
+  error?: string | null;
+}) {
   const T = useColors();
   return (
-    <TouchableOpacity accessibilityRole="button" onPress={onToggle} style={st.termsRow} activeOpacity={0.7}>
-      <View style={[st.checkbox, checked && { backgroundColor: T.primary, borderColor: T.primary }]}>
-        {checked && <Ionicons name="checkmark" size={13} color={C.onPrimary} />}
-      </View>
-      <Text style={st.termsText}>
-        I agree to the{' '}
-        <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/terms`)}>Terms</Text>
-        {' '}and{' '}
-        <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/privacy`)}>Privacy Policy</Text>
-        , and I&apos;m at least 13.
-      </Text>
-    </TouchableOpacity>
+    <View style={{ gap: 6, marginBottom: 16 }}>
+      <TouchableOpacity
+        accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityHint={error ?? undefined}
+        onPress={onToggle} style={st.termsRow} activeOpacity={0.7}
+      >
+        <View style={[st.checkbox, error ? { borderColor: BAD, borderWidth: 2 } : null, checked && { backgroundColor: T.primary, borderColor: T.primary }]}>
+          {checked && <Ionicons name="checkmark" size={13} color={C.onPrimary} />}
+        </View>
+        <Text style={st.termsText}>
+          I agree to the{' '}
+          <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/terms`)}>Terms</Text>
+          {' '}and{' '}
+          <Text style={{ color: T.primary, fontWeight: '700' }} onPress={() => Linking.openURL(`${WEB}/privacy`)}>Privacy Policy</Text>
+          , and I&apos;m at least 13.
+        </Text>
+      </TouchableOpacity>
+      {error ? <Text style={st.fieldError}>{error}</Text> : null}
+    </View>
   );
 }
 
@@ -80,7 +90,7 @@ export function AppleIcon({ size = 16, color }: { size?: number; color?: string 
 /** A field with its label above (sentence case), and an optional Show toggle. */
 export function AuthField({
   label, value, onChange, secure = false, keyboard, autoFocus = false,
-  autoCapitalize = 'none', textContentType, placeholder, prefix, trailing, onSubmit, tone, inputRef: outerRef,
+  autoCapitalize = 'none', textContentType, placeholder, prefix, trailing, onSubmit, onBlur, tone, error, inputRef: outerRef,
 }: {
   label: string; value: string; onChange: (v: string) => void;
   secure?: boolean; keyboard?: TextInputProps['keyboardType']; autoFocus?: boolean;
@@ -88,19 +98,23 @@ export function AuthField({
   placeholder?: string; prefix?: string; trailing?: React.ReactNode; onSubmit?: () => void;
   /** Green or red border (the username check). */
   tone?: 'good' | 'bad';
+  onBlur?: () => void;
+  /** What's wrong with it: a red border, and the message underneath. */
+  error?: string | null;
   inputRef?: React.RefObject<TextInput | null>;
 }) {
   const T = useColors();
   const ownRef = useRef<TextInput>(null);
   const inputRef = outerRef ?? ownRef;
   const [shown, setShown] = useState(false);
+  const border = error ? 'bad' : tone;
   return (
     <View style={{ gap: 6 }}>
       {/* VoiceOver: the label goes on the field itself, and the box isn't an
           element of its own, so the field and Show are reached one by one. */}
       <Text style={st.authLabel} accessible={false}>{label}</Text>
       <Pressable
-        style={[st.authBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? GOOD : BAD }]}
+        style={[st.authBox, border && { borderWidth: 1, borderColor: border === 'good' ? GOOD : BAD }]}
         onPress={() => inputRef.current?.focus()}
         accessible={false}
       >
@@ -119,6 +133,8 @@ export function AuthField({
           placeholder={placeholder}
           placeholderTextColor={C.inkMute}
           accessibilityLabel={label}
+          accessibilityHint={error ?? undefined}
+          onBlur={onBlur}
           returnKeyType={onSubmit ? 'go' : 'next'}
           onSubmitEditing={onSubmit}
         />
@@ -129,19 +145,22 @@ export function AuthField({
           </TouchableOpacity>
         )}
       </Pressable>
+      {error ? <Text style={st.fieldError}>{error}</Text> : null}
     </View>
   );
 }
 
-/** The full-width pill button. */
-export function AuthButton({ label, onPress, loading = false, disabled = false, icon }: {
-  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; icon?: React.ReactNode;
+/** The full-width pill button. `notReady` is gray like `disabled`, but still
+ *  takes the tap, so the form can point out what's missing. */
+export function AuthButton({ label, onPress, loading = false, disabled = false, notReady = false, icon }: {
+  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; notReady?: boolean; icon?: React.ReactNode;
 }) {
   const T = useColors();
+  const gray = disabled || notReady;
   return (
     <TouchableOpacity
       onPress={onPress} disabled={loading || disabled}
-      style={[st.pill, { backgroundColor: disabled ? C.surfaceAlt : T.primary }]}
+      style={[st.pill, { backgroundColor: gray ? C.surfaceAlt : T.primary }]}
       activeOpacity={0.85}
       accessibilityRole="button"
       accessibilityLabel={label.replace(/\s*[→›]\s*$/, '')}
@@ -150,7 +169,7 @@ export function AuthButton({ label, onPress, loading = false, disabled = false, 
       {loading ? <ActivityIndicator color={C.onPrimary} size="small" /> : (
         <>
           {icon}
-          <Text style={[st.pillText, { color: disabled ? C.inkMute : '#FFFBF1' }]}>{label}</Text>
+          <Text style={[st.pillText, { color: gray ? C.inkMute : '#FFFBF1' }]}>{label}</Text>
         </>
       )}
     </TouchableOpacity>
@@ -397,20 +416,26 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
 }
 
 /** The username field for the auth flow: muted "@", the live check, suggestions. */
-export function UsernameField({ value, onChange, check, autoFocus = false, onSubmit }: {
+export function UsernameField({ value, onChange, check, autoFocus = false, onSubmit, missing = false, inputRef }: {
   value: string; onChange: (v: string) => void; check: UsernameCheckState; autoFocus?: boolean; onSubmit?: () => void;
+  /** Tapped the button with no username yet: the rule turns red. */
+  missing?: boolean;
+  inputRef?: React.RefObject<TextInput | null>;
 }) {
+  const flagged = missing && check.state === 'idle';
   return (
     <View style={{ gap: 8 }}>
       <AuthField
         label="Username" prefix="@" value={value}
         // A pasted "@Dan.Hikes" becomes "danhikes".
         onChange={v => onChange(sanitizeUsername(v))}
-        tone={usernameTone(check.state)}
+        tone={flagged ? 'bad' : usernameTone(check.state)} inputRef={inputRef}
         trailing={<UsernameTrailing state={check.state} />}
         textContentType="username" autoFocus={autoFocus} onSubmit={onSubmit}
       />
-      <UsernameMessage check={check} onPick={onChange} />
+      {flagged
+        ? <Text style={st.fieldError}>{USERNAME_RULE}</Text>
+        : <UsernameMessage check={check} onPick={onChange} />}
     </View>
   );
 }
@@ -467,11 +492,12 @@ const st = StyleSheet.create({
   errorBox:     { backgroundColor: 'rgba(192,64,64,0.08)', borderRadius: 10, borderWidth: 0.5, borderColor: 'rgba(192,64,64,0.25)', padding: 12, marginBottom: 12 },
   errorBoxText: { fontSize: 13, color: '#C04040' },
 
-  termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 16 },
+  fieldError: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: BAD },
+  termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   checkbox: {
-    width: 22, height: 22, borderRadius: 7, marginTop: 0,
-    borderWidth: 1.5, borderColor: C.hairline,
+    width: 24, height: 24, borderRadius: 7, marginTop: -2,
+    borderWidth: 1.5, borderColor: C.inkSoft, backgroundColor: C.surface,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  termsText: { fontSize: 13, color: C.inkMute, lineHeight: 19, flex: 1 },
+  termsText: { fontSize: 14, color: C.inkSoft, lineHeight: 20, flex: 1 },
 });
