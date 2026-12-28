@@ -15,6 +15,7 @@
 export const INSTALL_LINKS = {
   app: { campaign: 'ig-bio', where: 'Instagram profile link' },
   get: { campaign: 'ig-story', where: 'Instagram story link stickers' },
+  x: { campaign: 'x-bio', where: 'X profile link' },
   install: { campaign: 'install', where: 'Original short link' },
   download: { campaign: 'download', where: 'Original short link' },
   'from-home': { campaign: 'site-home', where: 'Website homepage button' },
