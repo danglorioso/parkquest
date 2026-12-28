@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo, Suspense } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo, Suspense } from "react";
+import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
-import { Search, X, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Search, X, ChevronDown, ChevronLeft, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ExploreHeader, SixtyFourCard } from "@/components/explore/ExploreTop";
-import { ExploreSections, SectionTitle } from "@/components/explore/ExploreSections";
+import { ExploreSections } from "@/components/explore/ExploreSections";
+import { ALL_TYPES, ExploreAllParks, ParkRows, ParkTypeTabs, isParkType, parksOfType, typeLabel } from "@/components/explore/AllParks";
 import { ExploreRail } from "@/components/explore/ExploreRail";
 import { FillPassport } from "@/components/explore/FillPassport";
 import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
@@ -26,6 +28,7 @@ interface Park {
   longitude: string | null;
   image_url: string | null;
   is_national_park?: boolean;
+  designation?: string | null;
 }
 
 interface Visit {
@@ -39,7 +42,7 @@ type SortBy = "closest" | "az" | "za";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function milesFrom(from: { lat: number; lng: number }, p: Park): number {
+function milesFrom(from: { lat: number; lng: number }, p: { latitude?: string | null; longitude?: string | null }): number {
   if (!p.latitude || !p.longitude) return Infinity;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const lat2 = parseFloat(p.latitude);
@@ -340,6 +343,21 @@ function ParksPageContent() {
     return t ? [t] : [];
   });
 
+  // Signed in, /parks is Explore, and ?type= (or a linked filter) is the full
+  // list of parks behind its All parks section. Signed out, it's always the list.
+  const typeParam = searchParams.get("type");
+  const linkedStatus = searchParams.get("status");
+  const type = isParkType(typeParam) ? typeParam : ALL_TYPES;
+  const fullList = isParkType(typeParam) || !!(linkedStatus || searchParams.get("activity") || searchParams.get("topic"));
+  const [exploreType, setExploreType] = useState(ALL_TYPES);
+  const [layout, setLayout] = useState<"list" | "grid" | null>(null);
+  const pickType = (key: string) => {
+    setExploreType(key);
+    const p = new URLSearchParams(window.location.search);
+    p.set("type", key);
+    window.history.replaceState(null, "", `${window.location.pathname}?${p}`);
+  };
+
   // Links here from this page too (the footer's "Things to do"), so the
   // filters follow the address, not just the first load.
   const keepFilters = useRef(false);
@@ -347,14 +365,24 @@ function ParksPageContent() {
   const linkedTopic = searchParams.get("topic");
   useEffect(() => {
     if (keepFilters.current) { keepFilters.current = false; return; }
-    const s = searchParams.get("status");
+    const s = linkedStatus;
+    const a = linkedActivity;
+    const t = linkedTopic;
     setStatusFilter(s === "visited" || s === "bucketList" || s === "notVisited" ? s : "all");
-    const a = searchParams.get("activity");
-    const t = searchParams.get("topic");
     setActivityFilters(a ? [a] : []);
     setTopicFilters(t ? [t] : []);
     if (a || t) { setStateFilter("all"); setQuery(""); }
-  }, [searchParams]);
+  }, [linkedStatus, linkedActivity, linkedTopic]);
+
+  // The full list starts at its top with nothing filtered, and leaving it
+  // comes back to the section it opened from.
+  const wasFull = useRef(fullList);
+  useEffect(() => {
+    if (!isSignedIn || wasFull.current === fullList) return;
+    wasFull.current = fullList;
+    document.getElementById("all-parks")?.scrollIntoView({ block: "start" });
+    if (!fullList) { setStatusFilter("all"); setStateFilter("all"); setActivityFilters([]); setTopicFilters([]); setQuery(""); }
+  }, [fullList, isSignedIn]);
 
   // Turning a linked filter off drops it from the address, so the same link
   // works again.
@@ -365,6 +393,7 @@ function ParksPageContent() {
     if ((!a || activityFilters.includes(a)) && (!t || topicFilters.includes(t))) return;
     p.delete("activity");
     p.delete("topic");
+    if (!p.has("type")) p.set("type", ALL_TYPES); // stay on the full list
     keepFilters.current = true;
     window.history.replaceState(null, "", `${window.location.pathname}${p.size ? `?${p}` : ""}`);
   }, [activityFilters, topicFilters]);
@@ -407,8 +436,27 @@ function ParksPageContent() {
   };
 
   // Location is only requested once someone picks "Closest" — never on page
-  // load. If it's refused, fall back to A to Z rather than showing a sort
+  // load, though a browser that already allows it puts the nearest parks first
+  // in Explore's section. If it's refused, fall back to A to Z rather than showing a sort
   // label that isn't actually being applied.
+  useEffect(() => {
+    if (!isSignedIn || !navigator.permissions?.query || !navigator.geolocation) return;
+    let gone = false;
+    navigator.permissions.query({ name: "geolocation" }).then((perm) => {
+      if (perm.state !== "granted" || gone) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { if (!gone) setUserLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude }); },
+        () => {},
+        { maximumAge: 300000, timeout: 10000 }
+      );
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, [isSignedIn]);
+  const milesOf = useCallback((p: { latitude?: string | null; longitude?: string | null }) => {
+    if (!userLoc) return null;
+    const miles = milesFrom(userLoc, p);
+    return Number.isFinite(miles) ? miles : null;
+  }, [userLoc]);
   const handleSortChange = (s: SortBy) => {
     setSortBy(s);
     if (s !== "closest" || userLoc || !navigator.geolocation) return;
@@ -425,8 +473,9 @@ function ParksPageContent() {
     );
   };
 
+  const typeParks = useMemo(() => parksOfType(parks, type), [parks, type]);
   const filtered = useMemo(() => {
-    return parks.filter((p) => {
+    return typeParks.filter((p) => {
       const status = parkStatus(p.park_code, visits);
       if (statusFilter !== "all" && status !== statusFilter) return false;
       if (stateFilter !== "all") {
@@ -456,14 +505,15 @@ function ParksPageContent() {
       }
       return a.name.localeCompare(b.name);
     });
-  }, [parks, visits, activitiesMap, topicsMap, query, statusFilter, stateFilter, activityFilters, topicFilters, sortBy, userLoc]);
+  }, [typeParks, visits, activitiesMap, topicsMap, query, statusFilter, stateFilter, activityFilters, topicFilters, sortBy, userLoc]);
 
-  const visitedCount = useMemo(() => parks.filter((p) => parkStatus(p.park_code, visits) === "visited").length, [parks, visits]);
+  const statuses = useMemo(() => new Map(parks.map((p) => [p.park_code, parkStatus(p.park_code, visits)])), [parks, visits]);
+  const statusOf = useCallback((code: string) => statuses.get(code) ?? "notVisited", [statuses]);
 
   const hasFilter = query || statusFilter !== "all" || stateFilter !== "all" || activityFilters.length > 0 || topicFilters.length > 0;
 
   const filterSidebarProps = {
-    parks,
+    parks: typeParks,
     visits,
     activitiesMap,
     topicsMap,
@@ -508,6 +558,24 @@ function ParksPageContent() {
   // Activities and topics load after the parks; until then a filter on them matches nothing.
   const waiting = loading || (filtersLoading && activityFilters.length + topicFilters.length > 0);
 
+  // Rows when signed in, as in the app; photo cards for people just looking.
+  const asList = (layout ?? (isSignedIn === false ? "grid" : "list")) === "list";
+  const layoutButton = (
+    <button
+      type="button"
+      onClick={() => setLayout(asList ? "grid" : "list")}
+      aria-label={asList ? "Show as photo cards" : "Show as a list"}
+      title={asList ? "Photo cards" : "List"}
+      style={{
+        width: 38, height: 38, flexShrink: 0, borderRadius: 12, cursor: "pointer", padding: 0,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        background: "var(--surface)", color: "var(--ink-soft)", border: "0.5px solid var(--hairline)",
+      }}
+    >
+      {asList ? <LayoutGrid size={16} strokeWidth={2} /> : <List size={17} strokeWidth={2} />}
+    </button>
+  );
+
   const parkGrid = (
     <>
       {hasFilter && !waiting && (
@@ -515,14 +583,18 @@ function ParksPageContent() {
           {filtered.length} {filtered.length === 1 ? "result" : "results"}
         </div>
       )}
-      {waiting ? (
+      {asList && (waiting || filtered.length > 0) ? (
+        <ParkRows
+          parks={filtered} statusOf={statusOf} milesOf={milesOf} showKind={type === ALL_TYPES} bones={waiting ? 18 : 0}
+        />
+      ) : waiting ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
           {Array.from({ length: 18 }).map((_, i) => <CardSkeleton key={i} index={i} />)}
         </div>
       ) : filtered.length > 0 ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
           {filtered.map((park) => (
-            <ParkCard key={park.park_code} park={park} status={parkStatus(park.park_code, visits)} showStatus={isSignedIn} />
+            <ParkCard key={park.park_code} park={park} status={statusOf(park.park_code)} showStatus={isSignedIn} />
           ))}
         </div>
       ) : (
@@ -550,9 +622,9 @@ function ParksPageContent() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const statusCounts = useMemo(() => {
     const c = { visited: 0, bucketList: 0, notVisited: 0 };
-    parks.forEach((p) => { c[parkStatus(p.park_code, visits)]++; });
+    typeParks.forEach((p) => { c[statusOf(p.park_code)]++; });
     return c;
-  }, [parks, visits]);
+  }, [typeParks, statusOf]);
   const rankByUse = (m: Record<string, string[]>, limit: number) => {
     const freq: Record<string, number> = {};
     parks.forEach((p) => (m[p.park_code] ?? []).forEach((x) => { freq[x] = (freq[x] ?? 0) + 1; }));
@@ -660,6 +732,7 @@ function ParksPageContent() {
                 <div className="md:hidden">{filtersButton}</div>
                 {sortSelect}
               </div>
+              <div style={{ margin: "-8px 0 14px" }}><ParkTypeTabs value={type} onChange={pickType} /></div>
 
               {parkGrid}
             </div>
@@ -673,25 +746,22 @@ function ParksPageContent() {
     );
   }
 
-  // Authenticated layout: the v2.1 redesign's Explore (session 33). The date and
-  // greeting, the Sixty-Four card, the interests check-in, Picked for you and
-  // the collections, with Great in {month}, recent trips and trending in the
-  // right rail; then All parks with search, Filters (a dialog like the app's
-  // sheet) and sort.
-  return (
-    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} loaded={!loading} />} railBorder={false}>
-      <div style={{ padding: "28px 32px 40px", maxWidth: 1040, margin: "0 auto" }}>
-        <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
-        <SixtyFourCard parks={parks} visits={visits} loaded={!loading} />
-        <ExploreSections parks={parks} visits={visits} tags={parkTags} loaded={!loading} />
-        <FillPassport visits={visits} loaded={!loading} />
-
-        <div id="all-parks" style={{ marginTop: 34, scrollMarginTop: 20 }}>
-          <SectionTitle>All parks</SectionTitle>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 16px" }}>
+  // Signed in, the full list behind Explore's All parks section.
+  if (fullList) {
+    return (
+      <DesktopShell>
+        <div id="all-parks" style={{ padding: "24px 32px 40px", maxWidth: 1040, margin: "0 auto", scrollMarginTop: 54 }}>
+          <Link href="/parks" style={{ display: "inline-flex", alignItems: "center", gap: 3, marginLeft: -4, fontSize: 14.5, fontWeight: 700, color: "var(--primary)", textDecoration: "none" }}>
+            <ChevronLeft size={17} strokeWidth={2.4} />Explore
+          </Link>
+          <h1 style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.8, color: "var(--ink)", margin: "8px 0 2px" }}>{typeLabel(type)}</h1>
+          <div style={{ fontSize: 15, color: "var(--ink-soft)", minHeight: 22 }}>
+            {!loading && `${typeParks.length} ${typeParks.length === 1 ? "park" : "parks"} · ${statusCounts.visited} visited`}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 8px", flexWrap: "wrap" }}>
             <div
               style={{
-                flex: 1, minWidth: 0, height: 38, boxSizing: "border-box",
+                flex: "1 1 200px", minWidth: 0, height: 38, boxSizing: "border-box",
                 display: "flex", alignItems: "center", gap: 10,
                 background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12,
                 padding: "0 14px",
@@ -716,10 +786,37 @@ function ParksPageContent() {
             </div>
             {filtersButton}
             {sortSelect}
+            {layoutButton}
           </div>
-
+          <div style={{ marginBottom: 14 }}><ParkTypeTabs value={type} onChange={pickType} /></div>
           {parkGrid}
         </div>
+        {filtersDialog([
+          { key: "all", label: "All parks", count: typeParks.length },
+          { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
+          { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
+          { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
+        ])}
+      </DesktopShell>
+    );
+  }
+
+  // Authenticated layout: the v2.1 redesign's Explore (session 33). The date and
+  // greeting, the Sixty-Four card, the interests check-in, Picked for you and
+  // the collections, with Great in {month}, recent trips and trending in the
+  // right rail; then a short All parks section, whose See all is the list above.
+  return (
+    <DesktopShell rightRail={<ExploreRail parks={parks} visits={visits} loaded={!loading} />} railBorder={false}>
+      <div style={{ padding: "28px 32px 40px", maxWidth: 1040, margin: "0 auto" }}>
+        <ExploreHeader parks={parks} visits={visits} loaded={!loading} />
+        <SixtyFourCard parks={parks} visits={visits} loaded={!loading} />
+        <ExploreSections parks={parks} visits={visits} tags={parkTags} loaded={!loading} />
+        <FillPassport visits={visits} loaded={!loading} />
+
+        <ExploreAllParks
+          parks={parks} statusOf={statusOf} milesOf={milesOf} loading={loading}
+          type={exploreType} onType={setExploreType}
+        />
 
         {/* Data attribution */}
         <div style={{ padding: "20px 0 8px", borderTop: "0.5px solid var(--hairline)", marginTop: 28 }}>
@@ -736,13 +833,6 @@ function ParksPageContent() {
           </p>
         </div>
       </div>
-
-      {filtersDialog([
-        { key: "all", label: "All parks", count: parks.length },
-        { key: "visited", label: "Visited", count: statusCounts.visited, dot: "var(--visited)" },
-        { key: "bucketList", label: "Bucket list", count: statusCounts.bucketList, dot: "var(--bucket)" },
-        { key: "notVisited", label: "To explore", count: statusCounts.notVisited, dot: "var(--unvisited)" },
-      ])}
     </DesktopShell>
   );
 }
