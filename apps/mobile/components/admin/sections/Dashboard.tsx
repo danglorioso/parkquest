@@ -14,7 +14,7 @@ import {
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
-import { AppHealthTile } from '@/components/admin/AppHealth';
+import { AppHealthBar } from '@/components/admin/AppHealth';
 import { MembersChart } from '@/components/admin/MembersChart';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 
@@ -55,23 +55,19 @@ export default function Dashboard() {
 
   return (
     <AdminScreen refreshing={dash.refreshing} onRefresh={dash.refresh} loading={dash.loading} error={dash.error}>
+      {/* Outside the range's data, so it shows even when that doesn't load. */}
+      <AppHealthBar />
       <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           <TopTiles d={d} go={go} />
           <NeedsAttention d={d} go={go} />
+          <Members d={d} />
           {wide ? (
-            <>
-              <Split side={<AppHealthTile />}><Members d={d} /></Split>
-              <Split side={<DownloadsByDevice d={d} />}><Funnel d={d} /></Split>
-            </>
+            <Split side={<DownloadsByDevice d={d} />}><Funnel d={d} /></Split>
           ) : (
             <>
-              <Members d={d} />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}><AppHealthTile /></View>
-                <View style={{ flex: 1 }}><DownloadsByDevice d={d} /></View>
-              </View>
+              <DownloadsByDevice d={d} row />
               <Funnel d={d} />
             </>
           )}
@@ -289,12 +285,12 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
   );
 }
 
-function DownloadsByDevice({ d }: { d: AdminDashboard }) {
+function DownloadsByDevice({ d, row = false }: { d: AdminDashboard; row?: boolean }) {
   const parts = d.appStore.devices.map(x => ({ label: x.device, value: x.downloads }));
   return (
     <Panel title="Downloads by device">
       {parts.length > 0
-        ? <Pie parts={parts} label="Downloads by device" narrow />
+        ? <Pie parts={parts} label="Downloads by device" row={row} />
         : <Text style={st.empty}>None reported for this range yet.</Text>}
     </Panel>
   );
