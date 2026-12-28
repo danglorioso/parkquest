@@ -30,7 +30,7 @@ const tower = (t: Tower) =>
   `<path d="${outline(t)}" fill="black" stroke="black" stroke-width="16" stroke-linejoin="round"/>`
   + `<path d="${outline(t)}" fill="black" stroke="white" stroke-width="4.5" stroke-linejoin="round"/>`;
 
-/** Ink from `a` to `b` down the tower, dropping by `lean` across it. */
+/** Ink from `a` to `b` down the tower's left side, dropping by `lean` (or climbing, below 0) across it. */
 const stripe = (t: Tower, a: number, b: number, lean = 0) => {
   const us = Array.from({ length: 13 }, (_, i) => -1 + i / 6);
   const edge = (v: number, list: number[]) => list.map(u => on(t, u, v + (lean * (u + 1)) / 2));
@@ -110,12 +110,12 @@ export const SEASHORE_SCENES: Record<string, () => string> = {
       + grass(92, 266, 40) + grass(116, 268, 26) + grass(330, 268, 34);
   },
 
-  // Cape Hatteras: the spiral stripes, over the surf.
+  // Cape Hatteras: the spiral stripes, climbing left to right as they do, over the surf.
   caha: () => {
     const t: Tower = { x: 206, top: 92, foot: 240, topHalf: 16, footHalf: 26 };
     return cloud(92, 118, 52) + cloud(262, 98, 46) + gull(118, 150, 0.8) + gull(292, 138, 0.8) + gull(268, 158, 0.6)
       + sea(214)
-      + tower(t) + [-0.2, 0.06, 0.32, 0.58, 0.84].map(v => stripe(t, v, v + 0.13, 0.2)).join('')
+      + tower(t) + [0.13, 0.41, 0.69, 0.97, 1.25].map(v => stripe(t, v, v + 0.14, -0.26)).join('')
       + lamp(206, 92, 1.05)
       // Its brick base.
       + lifted('M172 256L176 234H236L240 256Z', 5) + line('M178 245H234M192 236V244M206 236V244M220 236V244M186 247V255M200 247V255M214 247V255M228 247V255', 2.8, 'black')
@@ -126,13 +126,9 @@ export const SEASHORE_SCENES: Record<string, () => string> = {
   // Cape Lookout: the diamonds, across the water with a boat going by.
   calo: () => {
     const t: Tower = { x: 150, top: 96, foot: 238, topHalf: 17, footHalf: 28 };
-    const rows = 4, p = 1 / rows;
-    const diamonds = Array.from({ length: rows * 3 }, (_, i) => {
-      const u = (i % 3) - 1, v = (Math.floor(i / 3) + 0.5) * p;
-      return ink(u === 0
-        ? `M${on(t, 0, v - p / 2)}L${on(t, 0.5, v)}L${on(t, 0, v + p / 2)}L${on(t, -0.5, v)}Z`
-        : `M${on(t, u, v - p / 2)}L${on(t, u * 0.5, v)}L${on(t, u, v + p / 2)}Z`);
-    }).join('');
+    // One black column of them faces you, tip to tip, with white on either side.
+    const diamonds = [0, 0.25, 0.5, 0.75].map(v =>
+      ink(`M${on(t, 0, v)}L${on(t, 0.94, v + 0.125)}L${on(t, 0, v + 0.25)}L${on(t, -0.94, v + 0.125)}Z`)).join('');
     return sun(270, 124, 38) + gull(96, 104, 0.8) + gull(218, 88, 0.8) + gull(76, 134, 0.6)
       + sea(212)
       + tower(t) + diamonds + lamp(150, 96, 1.05)
@@ -229,8 +225,8 @@ export const SEASHORE_SCENES: Record<string, () => string> = {
       + lifted('M0 274V104C30 98 62 104 82 118L112 134L150 172L196 204C214 206 238 204 252 210L262 226L272 240L284 274Z', 6)
       + line('M58 142L68 178L58 220M94 164L100 204L90 246M132 200L136 230L128 258M172 226L176 250M216 222L222 252M246 226L252 254', 4, 'black')
       + `<path d="M70 130${steps}" fill="none" stroke="black" stroke-width="4.5" stroke-linejoin="round"/>`
-      // The squat tower.
-      + lifted('M204 206L208 170H240L244 206Z', 5) + cut(box(218, 180, 12, 14)) + line('M210 200H238', 3, 'black')
+      // The squat white tower.
+      + tower({ x: 224, top: 168, foot: 206, topHalf: 15, footHalf: 19 }) + ink(box(219, 182, 10, 13))
       + lamp(224, 168, 1);
   },
 };
