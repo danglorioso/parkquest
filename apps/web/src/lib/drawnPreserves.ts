@@ -131,15 +131,13 @@ export const PRESERVE_SCENES: Record<string, () => string> = {
     // Antlers: a long sweep back and up, with a small shovel over the brow.
     + [9.5, 5.2].map((w, i) => line('M246 112C222 108 204 92 206 66C207 58 212 52 218 48M206 76L190 66M209 62L198 50M216 96L202 98M254 110C250 92 256 72 276 62M262 78L254 62M270 66L268 52M258 106L274 100L282 106M274 100L280 94', w, i ? 'white' : 'black')).join(''),
 
-  // Tallgrass Prairie: the limestone one-room school on its hill.
-  tapr: () => sun(104, 138, 28) + cloud(212, 74, 50) + cloud(262, 104, 48) + gull(140, 98, 0.7)
-    + ink('M0 224C70 214 130 190 200 186C270 190 330 214 400 224V274H0Z') + line('M56 238C96 230 120 220 146 214M344 238C304 230 280 220 254 214', 3.8, 'black')
-    // The side wall and roof, then the front with its gable and bell.
-    + lifted('M206 206V152H286V206Z', 5) + lifted('M190 154L206 118H274L296 154Z', 5) + lifted('M136 208V152L173 114L210 152V208Z', 5)
-    + lifted('M160 116V96H186V116Z', 3) + lifted('M154 98L173 78L192 98Z', 3) + cut(box(168, 101, 10, 12))
-    + cut(box(164, 170, 18, 38)) + line('M173 172V206', 2.6) + dot(173, 142, 7, 'black')
-    + cut(box(222, 166, 14, 24) + box(254, 166, 14, 24)) + line('M229 166V190M222 178H236M261 166V190M254 178H268', 2.6)
-    + line('M144 160H156M190 160H202M142 178H154M190 178H204M146 196H156M192 196H202M240 196H250M212 198H220M274 196H282', 2.8, 'black')
+  // Tallgrass Prairie: the limestone ranch house on its hill.
+  tapr: () => sun(100, 138, 26) + cloud(268, 104, 50) + gull(130, 98, 0.7) + tree(74, 226, 0.9) + tree(324, 226, 1)
+    + ink('M0 230C70 220 130 206 200 204C270 206 330 220 400 230V274H0Z') + line('M56 244C90 236 116 230 140 226M344 244C310 236 284 230 260 226', 3.8, 'black')
+    // Three storeys, the top one under a mansard roof.
+    + lifted('M162 100V80H176V100ZM224 100V80H238V100Z', 2) + lifted('M138 136L148 96H252L262 136Z', 4) + [168, 200, 232].map(x => lifted(`M${x - 10} 134V114A10 10 0 0 1 ${x + 10} 114V134Z`, 2.6) + cut(box(x - 5, 115, 10, 14))).join('')
+    + lifted('M142 214V138H258V214Z', 4) + [154, 178, 210, 234].map(x => cut(box(x, 147, 12, 20))).join('') + [154, 234].map(x => cut(box(x, 182, 12, 22))).join('') + cut(box(191, 180, 18, 34)) + ink(box(195, 184, 10, 30))
+    + line('M146 154H150M170 150H175M226 158H231M146 194H150M250 190H254', 2.6, 'black') + line('M174 212V180M226 212V180', 9, 'black') + line('M174 212V180M226 212V180', 4.5) + lifted('M166 180V172H234V180Z', 3)
     // Bluestem as tall as you are.
     + [[62, 46], [84, 58], [108, 42], [130, 30], [270, 30], [292, 44], [314, 58], [338, 46]].map(([x, h]) => grass(x, 274, h)).join('')
     + [[160, 24], [184, 18], [214, 18], [242, 24]].map(([x, h]) => grass(x, 274, h)).join(''),

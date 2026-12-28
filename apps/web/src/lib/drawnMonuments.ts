@@ -1,5 +1,6 @@
+import { arched, cannon, drips, ground, holes, house, marks, risers, sage, saguaro, steps, veranda, win, wins } from './drawnPieces';
 import { cabbagePalm, tuft } from './drawnPreserves';
-import { dune, grass, sea } from './drawnSeashores';
+import { grass, sea } from './drawnSeashores';
 import { box, cloud, cut, dot, f1, flag, gull, ink, lifted, line, pine, star, sun, tree } from './drawnStampShapes';
 
 // Scenes for the national monuments, by park code, in place of the buttes and
@@ -26,42 +27,6 @@ export const MONUMENT_INKS: Record<string, string> = {
   sapu: '#A03E22', spra: '#3D4B5C', ston: '#7A2E3E', tica: '#5A2418', till: '#2D4F66', tont: '#8C3F1B', tule: '#3D4B5C',
   tusk: '#8A5A12', tuzi: '#7B3A1F', vicr: '#2D4F66', waca: '#4A5638', waco: '#5A2418', yuho: '#1F5C5C',
 };
-
-// ── Pieces ────────────────────────────────────────────────────────────────────
-
-const ground = (y: number) => dune(`M0 274V${y}C60 ${y - 6} 130 ${y + 4} 200 ${y}C270 ${y - 4} 340 ${y + 4} 400 ${y}V274Z`);
-const marks = (d: string) => line(d, 3.8, 'black');
-/** Dark doors and windows, as [x, y, width, height]. */
-const holes = (...all: [number, number, number, number][]) => cut(all.map(b => box(...b)).join(''));
-/** Sagebrush: a low, ragged clump. */
-const sage = (x: number, y: number, s: number) =>
-  lifted(`M${x - 20 * s} ${y}C${x - 28 * s} ${y - 12 * s} ${x - 14 * s} ${y - 20 * s} ${x - 10 * s} ${y - 16 * s}C${x - 6 * s} ${y - 28 * s} ${x + 8 * s} ${y - 26 * s} ${x + 9 * s} ${y - 17 * s}C${x + 20 * s} ${y - 20 * s} ${x + 27 * s} ${y - 8 * s} ${x + 20 * s} ${y}Z`, 3);
-
-/** A window with its glazing bars. */
-const win = (x: number, y: number, w = 13, h = 20) =>
-  cut(box(x, y, w, h)) + line(`M${x + w / 2} ${y}V${y + h}M${x} ${y + h / 2}H${x + w}`, 2.2);
-const wins = (xs: number[], y: number, w = 13, h = 20) => xs.map(x => win(x, y, w, h)).join('');
-/** An arched opening standing on `y`. */
-const arched = (x: number, y: number, w: number, h: number) =>
-  `M${x} ${y}V${y - h + w / 2}A${w / 2} ${w / 2} 0 0 1 ${x + w} ${y - h + w / 2}V${y}Z`;
-/** A spoked wheel. */
-const wheel = (x: number, y: number, r: number) =>
-  dot(x, y, r + 3.5, 'black') + dot(x, y, r) + dot(x, y, r * 0.74, 'black')
-  + line([0, 1, 2, 3].map(i => { const a = (i * Math.PI) / 4, c = Math.cos(a) * r * 0.8, t = Math.sin(a) * r * 0.8; return `M${f1(x - c)} ${f1(y - t)}L${f1(x + c)} ${f1(y + t)}`; }).join(''), 3) + dot(x, y, r * 0.24);
-/** A field gun pointing right (or left with `d` of -1), its wheel on `y`. */
-const cannon = (x: number, y: number, s: number, d: 1 | -1) =>
-  `<g transform="translate(${x} ${y}) scale(${s * d} ${s})">` + lifted('M-14 -34L-78 -6V2H-68L-8 -20Z', 4)
-  + lifted('M-26 -46C-32 -44 -32 -34 -26 -32L-10 -30L66 -42V-54L-10 -50Z', 4) + wheel(0, -24, 24) + '</g>';
-/** A saguaro standing on `y`. */
-const saguaro = (x: number, y: number, h: number) => [h * 0.16 + 8, h * 0.16].map((w, i) =>
-  line(`M${x} ${y}V${y - h}M${x} ${f1(y - h * 0.36)}H${f1(x - h * 0.24)}V${f1(y - h * 0.68)}M${x} ${f1(y - h * 0.46)}H${f1(x + h * 0.24)}V${f1(y - h * 0.8)}`, w, i ? 'white' : 'black')).join('')
-  + line(`M${x} ${y - 4}V${f1(y - h * 0.95)}`, 2, 'black');
-/** Dripstone hanging from `y`, as [x, width, length]. */
-const drips = (y: number, ...all: [number, number, number][]) =>
-  ink(all.map(([x, w, l]) => `M${x - w / 2} ${y - 4}C${x - w * 0.2} ${y + l * 0.3} ${x - 2} ${y + l * 0.7} ${x} ${y + l}C${x + 2} ${y + l * 0.7} ${x + w * 0.2} ${y + l * 0.3} ${x + w / 2} ${y - 4}Z`).join(''));
-/** Dripstone rising from `y`. */
-const risers = (y: number, ...all: [number, number, number][]) =>
-  ink(all.map(([x, w, l]) => `M${x - w / 2} ${y + 4}C${x - w * 0.3} ${y - l * 0.4} ${x - 5} ${y - l} ${x} ${y - l}C${x + 5} ${y - l} ${x + w * 0.3} ${y - l * 0.4} ${x + w / 2} ${y + 4}Z`).join(''));
 
 // ── Scenes ────────────────────────────────────────────────────────────────────
 
@@ -217,8 +182,8 @@ export const MONUMENT_SCENES: Record<string, () => string> = {
   // Natural Bridges: Owachomo, long and thin.
   nabr: () => sun(200, 184, 26) + cloud(168, 86, 60) + gull(118, 120, 0.7)
     + ink('M0 232L70 222L150 228L250 224L330 230L400 222V274H0Z')
-    + lifted('M0 134L52 126L88 134C130 132 170 138 214 138C254 136 282 126 318 120L400 118V274H290L284 238C288 208 278 176 250 162C220 152 160 152 132 164C104 180 100 210 108 240L100 274H0Z', 6)
-    + marks('M50 140H84M100 146C140 142 180 148 218 148M250 146C280 142 300 134 346 132M52 158L96 160M50 178L88 180M54 200L90 200M50 222L94 224M300 156L348 152M304 176L350 174M302 198L348 198M300 220H348')
+    + lifted('M0 134L52 126L88 134C130 132 170 138 214 138C254 136 282 126 318 120L400 118V274H290L284 238C290 200 284 168 254 156C222 146 158 146 128 157C100 172 96 208 104 240L100 274H0Z', 6)
+    + marks('M50 140H84M100 144C130 140 160 141 180 142M262 146C286 142 304 134 346 132M52 158L96 160M50 178L88 180M54 200L90 200M50 222L94 224M300 156L348 152M304 176L350 174M302 198L348 198M300 220H348')
     + ground(248) + sage(150, 270, 0.7) + sage(248, 270, 0.8) + marks('M180 262H216'),
 
   // Organ Pipe Cactus: the cactus itself, below the Ajo range.
@@ -412,12 +377,12 @@ export const MONUMENT_SCENES: Record<string, () => string> = {
     + lifted('M272 172C252 166 240 172 236 184C224 180 214 186 214 196C222 208 232 206 236 202C244 214 258 212 264 202C276 206 286 198 284 188C284 182 278 178 272 178Z', 4) + line('M250 202V182M250 190L266 186M250 190L232 192', 3, 'black')
     + [114, 250].map(cx => [[-18, 0], [-6, 0], [6, 0], [18, 0], [-12, 11], [0, 11], [12, 11], [-6, 22], [6, 22], [0, 33]].map(([dx, dy]) => dot(cx + dx, 220 + dy, 9.5, 'black')).join('') + [[-18, 0], [-6, 0], [6, 0], [18, 0], [-12, 11], [0, 11], [12, 11], [-6, 22], [6, 22], [0, 33]].map(([dx, dy]) => dot(cx + dx, 220 + dy, 6)).join('')).join(''),
 
-  // Charles Young Buffalo Soldiers: Youngsholm, his house in Wilberforce.
-  chyo: () => flag(322, 104, 156, 50) + tree(66, 264, 1) + lifted('M126 100V78H142V100ZM238 100V78H254V100Z', 3)
-    + ink('M96 132L124 92H256L284 132Z') + marks('M126 106H254M116 118H264') + lifted('M106 260V136H274V260Z', 5) + marks('M112 194H268')
-    + wins([120, 148, 218, 246], 150, 15, 30) + win(182, 150, 16, 30) + wins([120, 246], 208, 15, 32)
-    + lifted('M146 192L190 168L234 192V200H146Z', 4) + cut(box(152, 202, 76, 58)) + line('M156 202V260M174 202V260M206 202V260M224 202V260', 6) + ink(box(183, 212, 14, 48))
-    + lifted('M142 268V258H238V268Z', 3) + ground(262),
+  // Charles Young Buffalo Soldiers: Youngsholm, his house in Wilberforce, and its deep front porch.
+  chyo: () => flag(326, 100, 160, 34) + tree(64, 264, 0.9) + house({ x: 104, y: 256, w: 192, sh: 56, bays: 5, rh: 32, ch: [138, 262] })
+    // Pairs of columns on block piers.
+    + veranda(92, 308, 230, 32, 2) + lifted('M92 258V230H172V258ZM228 258V230H308V258Z', 4) + marks('M96 239H168M96 248H168M232 239H304M232 248H304M118 231V238M146 231V238M132 240V247M254 231V238M282 231V238M268 240V247')
+    + line('M106 230V204M118 230V204M156 230V204M168 230V204M232 230V204M244 230V204M282 230V204M294 230V204', 8, 'black') + line('M106 230V204M118 230V204M156 230V204M168 230V204M232 230V204M244 230V204M282 230V204M294 230V204', 4.5)
+    + steps(200, 262, 44, 4) + ground(262),
 
   // Carlisle: old trees around the empty parade ground.
   cibs: () => dot(200, 184, 38) + [186, 198].map(y => line(`M156 ${y}H244`, 4, 'black')).join('')
@@ -446,13 +411,12 @@ export const MONUMENT_SCENES: Record<string, () => string> = {
     + `<g transform="translate(200 220) scale(0.8) translate(-200 -220)">${cut('M200 190L206 202C222 198 238 206 252 224C238 220 224 222 212 226L220 250H180L188 226C176 222 162 220 148 224C162 206 178 198 194 202Z') + ink('M200 199L204 208C216 206 226 209 236 215C224 214 214 217 205 220L211 244H189L195 220C186 217 176 214 164 215C174 209 184 206 196 208Z')}</g>`
     + [[60, 22], [92, 18], [126, 20], [274, 20], [308, 18], [340, 22]].map(([x, h]) => grass(x, 274, h)).join(''),
 
-  // El Malpais: La Ventana arch, above the lava.
-  elma: () => sun(170, 138, 26) + cloud(96, 108, 40)
-    + ink('M400 88L320 84L290 92L262 88C220 88 172 92 140 116C112 140 100 180 94 230H128C130 190 142 160 170 146C200 134 228 142 238 164C246 186 244 208 246 230H400Z')
-    + marks('M300 104L294 160L298 214M326 100V210M344 120V220M274 104C270 130 264 150 268 212M250 104C210 104 172 112 150 132C130 154 120 186 114 222M250 122C260 130 256 160 258 210')
-    + ink('M0 206L60 200L94 206V232H0Z') + pine(66, 226, 44) + pine(166, 230, 34) + pine(206, 232, 42)
-    + lifted('M0 274V240L48 230L78 240L110 228L146 240L180 230L220 242L258 230L296 240L330 230L400 238V274Z', 6)
-    + marks('M58 252L78 244L96 254M124 246L146 256L168 246M196 256L220 248L244 258M274 246L296 256L322 246M110 264H146M256 266H290'),
+  // El Malpais: the Sandstone Bluffs, over miles of lava.
+  elma: () => sun(280, 112, 26) + cloud(214, 92, 40) + ink('M0 186L90 180L180 172L260 178L330 170L400 180V274H0Z') + marks('M250 194H300M312 206H350M262 220H318M300 234H346')
+    + lifted('M0 274V142L44 136L70 128L88 132L98 120L118 118L128 132L142 134L150 122L170 120L182 134L186 150L202 152L216 168L222 196L236 214L242 274Z', 7)
+    + marks('M66 142L62 176L68 214M98 134L100 168L94 208M124 140L122 186M150 136L154 172L148 216M176 140L174 178M200 164L198 204L204 236M112 200L116 240M76 224L74 252M168 224L172 252M222 208L224 240')
+    + [[88, 132, 28], [138, 134, 34], [160, 122, 24]].map(([x, y, h]) => pine(x, y, h, 2.5)).join('')
+    + lifted('M226 274V250L262 238L290 250L316 236L346 248L400 238V274Z', 5) + marks('M264 258L280 252L292 262M314 254L332 248L344 260'),
 
   // Florissant Fossil Beds: the Big Stump, a redwood turned to stone.
   flfo: () => sun(286, 112, 24) + pine(76, 222, 100) + pine(112, 218, 76) + pine(324, 222, 92) + pine(292, 218, 62) + ink('M0 218C80 208 320 208 400 218V274H0Z')
@@ -489,12 +453,13 @@ export const MONUMENT_SCENES: Record<string, () => string> = {
     + [[134, 188, 1], [122, 166, 0], [98, 138, 1], [88, 120, 0], [66, 92, 1], [58, 78, 0], [38, 52, 1]].map(([r, h, open]) => { const y = 270 - (134 - r) * 0.26, d = `M${200 - r} ${f1(y)}V${f1(y - h + r * 0.5)}C${200 - r} ${f1(y - h - r * 0.32)} ${200 + r} ${f1(y - h - r * 0.32)} ${200 + r} ${f1(y - h + r * 0.5)}V${f1(y)}Z`; return open ? cut(d) : ink(d); }).join('')
     + ink('M66 272L166 244H234L334 272Z') + line('M116 272L178 246M160 272L192 246M200 272V246M240 272L208 246M284 272L222 246', 3, 'black'),
 
-  // Fort Stanwix: the log walls and blockhouse.
-  fost: () => sun(146, 140, 22) + flag(66, 72, 130, 60)
-    + ink('M0 214H400V274H0Z') + lifted('M196 210V152H308V210Z', 5) + lifted('M184 154V108H320V154Z', 5) + lifted('M174 112L200 74H304L330 112Z', 5) + marks('M204 88H300M194 100H310M190 124H314M190 138H314M200 168H304M200 182H304M200 196H304')
-    + holes([208, 126, 14, 9], [244, 126, 16, 9], [282, 126, 14, 9], [240, 170, 24, 40]) + ink(box(245, 175, 14, 35))
-    + lifted(Array.from({ length: 21 }, (_, i) => { const x = 32 + i * 16; return `M${x} 254V200L${x + 8} 188L${x + 16} 200V254Z`; }).join(''), 2) + line(Array.from({ length: 20 }, (_, i) => `M${48 + i * 16} 202V254`).join(''), 3, 'black') + line('M36 222H364', 3.4, 'black')
-    + ground(254),
+  // Fort Stanwix: log walls, and the barracks roofs behind them.
+  fost: () => sun(300, 106, 24) + cloud(216, 88, 52) + flag(112, 62, 120, 62)
+    + lifted('M136 180L150 152H250L264 180Z', 4) + lifted('M56 184L68 162H124L134 184ZM266 184L276 162H334L346 184Z', 4) + marks('M150 162H250M144 172H256M72 172H126M278 172H336') + ink('M168 154V136H182V154ZM220 154V136H234V154Z')
+    + ink('M0 216H400V274H0Z') + lifted('M36 250L50 186H172V250ZM228 250V186H350L364 250Z', 5) + marks('M50 198H168M48 210H168M45 222H168M42 234H168M232 198H350M232 210H352M232 222H355M232 234H358')
+    + cut('M70 186H82V194H70ZM112 186H124V194H112ZM276 186H288V194H276ZM318 186H330V194H318Z')
+    + lifted('M170 250V176H230V250Z', 5) + lifted('M162 178L200 156L238 178Z', 4) + cut(box(180, 190, 40, 60)) + ink(box(185, 195, 13.5, 55) + box(201.5, 195, 13.5, 55)) + line('M185 210H198M202 210H215M185 232H198M202 232H215', 2.6, 'black')
+    + ground(250),
 
   // Fort Union: adobe walls and lone chimneys by the Santa Fe Trail.
   foun: () => sun(296, 104, 28) + cloud(70, 96, 70) + cloud(168, 78, 52) + ink('M0 206L80 194L150 202L260 192L400 204V274H0Z')
@@ -646,13 +611,14 @@ export const MONUMENT_SCENES: Record<string, () => string> = {
     + [[78, 0], [170, 0], [262, 0]].map(([x]) => cut(`M${x} 214H${x + 62}L${x + 66} 246H${x - 4}Z`) + ink(`M${x + 8} 221H${x + 54}L${x + 56} 239H${x + 6}Z`) + line(`M${x + 14} 214V221M${x + 32} 214V221M${x + 48} 214V221M${x + 8} 239V246M${x + 26} 239V246M${x + 44} 239V246M${x} 230H${x + 7}M${x + 56} 230H${x + 64}`, 2.6)).join('')
     + marks('M56 206H100M150 204H206M260 206H330') + [58, 96, 150, 160, 244, 254, 320, 344].map((x, i) => grass(x, 274, 22 + (i % 3) * 4)).join(''),
 
-  // Stonewall: the inn's front on Christopher Street, and the park's tulips.
-  ston: () => ink('M44 250V126H104V250ZM296 250V126H356V250Z') + wins([56, 80, 308, 332], 144, 13, 24) + wins([56, 80, 308, 332], 188, 13, 24)
-    + lifted('M106 252V110H294V252Z', 6) + lifted('M98 114V102H302V114Z', 3) + wins([126, 166, 216, 256], 124, 18, 26) + marks('M112 160H288')
-    // A flag of six stripes.
-    + line('M172 60V102', 4.5) + [0, 1, 2, 3, 4, 5].map(i => line(`M174 ${f1(63 + i * 5.4)}C188 ${f1(58 + i * 5.4)} 204 ${f1(68 + i * 5.4)} 222 ${f1(62 + i * 5.4)}`, 3.4)).join('')
-    + cut(arched(122, 246, 56, 74) + box(222, 176, 54, 70)) + ink(arched(128, 246, 44, 62)) + line('M150 186V246M130 214H170', 3, 'black') + ink(box(228, 182, 42, 64)) + cut(box(234, 188, 30, 26)) + line('M249 214V246', 3, 'black')
-    + ground(250) + [62, 86, 110, 136, 162, 188, 214, 240, 266, 292, 316, 340].map((x, i) => { const y = 256 + (i % 2) * 5; return line(`M${x} ${y}V276`, 3.4, 'black') + cut(`M${x - 6} ${y - 7}L${x - 3} ${y - 3}L${x} ${y - 9}L${x + 3} ${y - 3}L${x + 6} ${y - 7}V${y}C${x + 6} ${y + 6} ${x - 6} ${y + 6} ${x - 6} ${y}Z`); }).join(''),
+  // Stonewall: the gate and arbor of Christopher Park, with a flag of six stripes.
+  ston: () => ink('M44 250V118H92V250ZM308 250V118H356V250ZM98 250V96H142V250ZM258 250V96H302V250Z') + wins([52, 72, 316, 336], 134, 11, 22) + wins([52, 72, 316, 336], 172, 11, 22) + wins([106, 124, 266, 284], 114, 11, 22) + wins([106, 124, 266, 284], 152, 11, 22)
+    + line('M200 60V120', 4.5) + [0, 1, 2, 3, 4, 5].map(i => line(`M202 ${f1(64 + i * 6)}C216 ${f1(58 + i * 6)} 234 ${f1(70 + i * 6)} 252 ${f1(63 + i * 6)}`, 3.8)).join('')
+    // Vines over the arbor, and the iron gates standing open.
+    + lifted('M118 156C108 140 120 124 136 126C140 112 160 108 172 116C182 104 206 102 216 114C230 106 252 110 256 124C274 122 288 138 280 154C290 166 278 178 266 172C240 150 160 150 134 172C120 178 110 168 118 156Z', 5) + marks('M140 142C146 136 152 136 158 142M176 134C182 128 190 128 196 134M214 134C220 128 228 128 234 134M244 144C250 138 256 138 262 144')
+    + lifted('M128 252V168H142V252ZM258 252V168H272V252Z', 4) + line('M62 206H128M62 244H128M272 206H338M272 244H338M70 200V250M84 200V250M98 200V250M112 200V250M288 200V250M302 200V250M316 200V250M330 200V250', 9, 'black') + line('M56 206H128M56 244H128M272 206H344M272 244H344M70 198V250M84 198V250M98 198V250M112 198V250M288 198V250M302 198V250M316 198V250M330 198V250', 3.8)
+    + line('M148 188L178 196M148 244L178 236M148 180V250M158 184V246M168 188V244M178 190V240M252 188L222 196M252 244L222 236M252 180V250M242 184V246M232 188V244M222 190V240', 3.6)
+    + ground(250) + [62, 86, 110, 136, 162, 238, 266, 292, 316, 340].map((x, i) => { const y = 256 + (i % 2) * 5; return line(`M${x} ${y}V276`, 3.4, 'black') + cut(`M${x - 6} ${y - 7}L${x - 3} ${y - 3}L${x} ${y - 9}L${x + 3} ${y - 3}L${x + 6} ${y - 7}V${y}C${x + 6} ${y + 6} ${x - 6} ${y + 6} ${x - 6} ${y}Z`); }).join('') + cut('M184 252H216L228 276H172Z'),
 
   // Timpanogos Cave: the Great Heart, hanging in its chamber.
   tica: () => ink('M0 20H400V274H0Z') + cut('M64 256C56 190 72 128 120 104C160 88 240 88 280 104C328 128 344 190 336 256Z')
