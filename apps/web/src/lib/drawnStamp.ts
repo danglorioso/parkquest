@@ -1,4 +1,5 @@
 import { DRAWN_STAMP_PREFIX } from '@parkquest/types';
+import { REC_AREA_ART_VERSION, REC_AREA_INKS, REC_AREA_SCENES } from './drawnRecreationAreas';
 import { SEASHORE_ART_VERSION, SEASHORE_INKS, SEASHORE_SCENES } from './drawnSeashores';
 import { box, cloud, cut, dot, f1, flag, gull, ink, lifted, line, pine, star, sun, tree } from './drawnStampShapes';
 import { STAMP_GLYPHS } from './stampGlyphs';
@@ -11,7 +12,8 @@ import { STAMP_GLYPHS } from './stampGlyphs';
 //
 // The kind of park picks the scene and the frame. The park's code picks the
 // ink and which way the scene faces, so neighbors don't look stamped from one
-// block. Each national seashore has a scene of its own (drawnSeashores.ts).
+// block. The national seashores and recreation areas
+// each have a scene of their own (drawnSeashores.ts, drawnRecreationAreas.ts).
 //
 // Everything is painted white (ink) and black (bare paper) into one mask over
 // a sheet of ink, which lets a shape in front cut a clean gap around itself.
@@ -240,7 +242,7 @@ const BANDS: Record<Frame, { mid: number; tall: number; wide: number; small: num
   octagon: { mid: 309, tall: 45, wide: 296, small: 354, smallWide: 236 },
   crest: { mid: 302, tall: 35, wide: 284, small: 340, smallWide: 190 },
   round: { mid: 301, tall: 35, wide: 216, small: 341, smallWide: 156 },
-  soft: { mid: 309, tall: 45, wide: 298, small: 353, smallWide: 246 },
+  soft: { mid: 307, tall: 41, wide: 288, small: 354, smallWide: 240 },
 };
 
 // ── Lettering ─────────────────────────────────────────────────────────────────
@@ -286,11 +288,12 @@ function setName(name: string, wide: number, tall: number): { lines: string[]; s
 export interface DrawnStampPark { park_code: string; name: string; states: string | null; designation?: string | null }
 
 export const drawnStampInk = (parkCode: string) =>
-  SEASHORE_INKS[parkCode] ?? INKS[seedOf(parkCode) % INKS.length];
+  SEASHORE_INKS[parkCode] ?? REC_AREA_INKS[parkCode] ?? INKS[seedOf(parkCode) % INKS.length];
 
 /** Changes with the art, or with what's written on this park's stamp. */
 export function drawnStampVersion(p: DrawnStampPark): string {
-  const own = p.park_code in SEASHORE_SCENES ? `|shore${SEASHORE_ART_VERSION}` : '';
+  const own = p.park_code in SEASHORE_SCENES ? `|shore${SEASHORE_ART_VERSION}`
+    : p.park_code in REC_AREA_SCENES ? `|rec${REC_AREA_ART_VERSION}` : '';
   return `${DRAWN_STAMP_PREFIX}${ART_VERSION}-${seedOf(`${p.park_code}|${p.name}|${p.states ?? ''}${own}`).toString(36)}`;
 }
 
@@ -303,7 +306,7 @@ export function drawnStampSvg(p: DrawnStampPark): string {
   const { scene, frame } = lookFor(kind, full, p.states ?? '');
   const shape = FRAMES[frame];
   const band = BANDS[frame];
-  const own = SEASHORE_SCENES[p.park_code];
+  const own = SEASHORE_SCENES[p.park_code] ?? REC_AREA_SCENES[p.park_code];
   const flip = !own && (seedOf(p.park_code) >>> 5) % 2 === 1;
 
   const { lines, size } = setName(name, band.wide, band.tall);
