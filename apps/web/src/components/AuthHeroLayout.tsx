@@ -1,9 +1,10 @@
 "use client";
 
 import { HOME_APP_LINK } from "@/components/AppStoreBadge";
-import { AuthFlow, OneLastThing } from "@/components/auth/AuthFlow";
+import { AuthFlow, OneLastThing, type AuthStep } from "@/components/auth/AuthFlow";
+import { onOpenAuth } from "@/lib/authModal.client";
 import { LandingFooter, LandingSections } from "@/components/landing/LandingSections";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSignIn } from "@clerk/nextjs";
@@ -540,6 +541,14 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
     const raw = new URLSearchParams(window.location.search).get("redirect") ?? "";
     return raw.startsWith("/") && !raw.startsWith("//") ? raw : "";
   });
+  // "Start your passport", further down: there's no header dialog here, so the
+  // page scrolls back up to the sign-in column, on Create account.
+  const columnRef = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState<{ step: AuthStep; n: number } | null>(null);
+  useEffect(() => onOpenAuth(kind => {
+    setAsked(a => ({ step: kind === "signup" ? "create" : "welcome", n: (a?.n ?? 0) + 1 }));
+    columnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }), []);
   const scrollToAbout = () => {
     document.getElementById("about")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -557,6 +566,7 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
           <HeroSection onScroll={scrollToAbout} />
         </div>
         <div
+          ref={columnRef}
           className="w-full md:w-[460px] md:flex-shrink-0 flex flex-col justify-center px-6 py-10 md:px-[52px]"
           style={{ background: "var(--surface)", borderLeft: "0.5px solid var(--hairline)", borderBottom: "0.5px solid var(--hairline)" }}
         >
@@ -564,7 +574,7 @@ export function AuthHeroLayout({ forcedMode }: AuthHeroLayoutProps) {
             // Apple and Google sign-ups: the same step as email sign-ups after Verify.
             <OneLastThing />
           ) : (
-            <AuthFlow redirectTo={redirectTo || undefined} />
+            <AuthFlow key={asked?.n ?? 0} initial={asked?.step} redirectTo={redirectTo || undefined} />
           )}
         </div>
       </div>
