@@ -13,6 +13,7 @@ import {
 import { dismissPendingSignUp, isUsernameTaken, OneLastThing } from '@/components/OneLastThing';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
+import { enterApp } from '@/lib/enterApp';
 import { markOnboardingPending } from '@/lib/onboarding';
 import { showToast } from '@/lib/toast';
 
@@ -92,7 +93,7 @@ export default function SignUpScreen() {
     // Pending before the session goes live, so AuthSync sends it there too.
     markOnboardingPending();
     if (sessionId) await setActive!({ session: sessionId });
-    router.replace('/onboarding' as never);
+    enterApp(router);
   };
 
   const verify = async (value = code) => {

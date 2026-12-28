@@ -36,6 +36,7 @@ import { endOutboxSession, startOutboxSession } from '../lib/outbox';
 import { clearPassportCaches } from '../lib/passportCache';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
+import { enterApp, leftApp } from '../lib/enterApp';
 import { whatsNewToShow } from '../lib/whatsNew';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
 
@@ -100,7 +101,7 @@ function AuthSync() {
   // this device. Visits waiting in the outbox stay on the phone (lib/outbox.ts)
   // and send when that account signs back in.
   useEffect(() => {
-    if (isLoaded && !isSignedIn) { endDraftsSession(); endOutboxSession(); clearPassportCaches(); }
+    if (isLoaded && !isSignedIn) { leftApp(); endDraftsSession(); endOutboxSession(); clearPassportCaches(); }
   }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
@@ -108,7 +109,7 @@ function AuthSync() {
     if (isSignedIn) wasSignedIn.current = true;
     const inAuth = segments[0] === '(auth)';
     // A new account goes to onboarding first (lib/onboarding.ts).
-    if (isSignedIn && inAuth) router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
+    if (isSignedIn && inAuth) enterApp(router);
     if (!isSignedIn && !inAuth && !wasSignedIn.current) router.replace('/(auth)/sign-in');
   }, [isLoaded, isSignedIn, segments]);
 

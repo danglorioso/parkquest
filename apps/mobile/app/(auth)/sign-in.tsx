@@ -18,7 +18,8 @@ import { Avatar } from '@/components/Avatar';
 import { DuskScene } from '@/components/DuskScene';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount, getLastAccount, hasSignedInHere, markLastAuthStrategy, type LastAccount } from '@/lib/lastAccount';
-import { isOnboardingPending, markOnboardingPending } from '@/lib/onboarding';
+import { enterApp } from '@/lib/enterApp';
+import { markOnboardingPending } from '@/lib/onboarding';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
@@ -152,7 +153,7 @@ export default function LandingScreen() {
         markLastAuthStrategy(provider);
         // Use flow's setActive, fall back to the hook's setActive (Apple can omit it).
         await (sa ?? setActive)!({ session: createdSessionId });
-        router.replace('/(tabs)/parks' as never);
+        enterApp(router);
       } else if ((oauthSU as any)?.status === 'missing_requirements') {
         // Store the OAuth sign-up object — useSignUp()'s signUp may not reflect it.
         pendingOAuthSignUpRef.current = oauthSU;
@@ -216,7 +217,7 @@ export default function LandingScreen() {
         setError('Account not ready yet. Please try again.');
         return;
       }
-      router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
+      enterApp(router);
     } catch (e) {
       // Taken since the check: show Taken with fresh suggestions.
       if (isUsernameTaken(e)) check.retry();

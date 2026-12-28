@@ -37,6 +37,8 @@ const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const POPULAR = ['yose', 'zion', 'grca', 'acad', 'yell', 'arch', 'glac', 'grte', 'olym', 'romo', 'jotr', 'grsm'];
 // One left edge with the passport card (its inset is 16).
 const EDGE = 16;
+// How long the passport takes to tilt up into place.
+const TILT_MS = 800;
 const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: THIS_YEAR - 1969 }, (_, i) => THIS_YEAR - i);
 
@@ -107,7 +109,7 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (step !== 'welcome' && step !== 'reveal') return;
     tilt.setValue(0);
-    Animated.timing(tilt, { toValue: 1, duration: 800, easing: Easing.out(Easing.back(1.1)), useNativeDriver: true }).start();
+    Animated.timing(tilt, { toValue: 1, duration: TILT_MS, easing: Easing.out(Easing.back(1.1)), useNativeDriver: true }).start();
   }, [step, tilt]);
 
   useEffect(() => {
@@ -248,7 +250,7 @@ export default function OnboardingScreen() {
     return (
       <View style={[styles.screen, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
         <View style={styles.welcome}>
-          <Animated.View style={cardAnim}><PassportCard person={person} /></Animated.View>
+          <View style={styles.tiltRoom}><Animated.View style={cardAnim}><PassportCard person={person} foilAfter={TILT_MS} /></Animated.View></View>
           <View style={[styles.pad, { marginTop: 30 }]}>
             <Text style={styles.kicker}>Welcome to ParkQuest</Text>
             <Text style={styles.bigTitle}>Here&apos;s your passport.</Text>
@@ -384,7 +386,7 @@ export default function OnboardingScreen() {
       <View style={styles.welcome}>
       <View style={styles.pad}><Text style={styles.kicker}>Step 3 of 3</Text></View>
       <View style={{ marginTop: 12 }}>
-        <Animated.View style={cardAnim}><PassportCard person={person} /></Animated.View>
+        <View style={styles.tiltRoom}><Animated.View style={cardAnim}><PassportCard person={person} foilAfter={TILT_MS} /></Animated.View></View>
         {n > 0 && (
           <View style={styles.stamps} pointerEvents="none">
             {stamped.slice(0, 3).map((p, i) => (
@@ -437,6 +439,10 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
+  // The tilting passport gets a clipped box of its own, with room around it.
+  // Loose on the page, the half tilting away went behind the page's
+  // background, so the passport seemed to load from the bottom up.
+  tiltRoom: { overflow: 'hidden', paddingVertical: 60, marginVertical: -60 },
   welcome: { flex: 1, justifyContent: 'center', paddingBottom: 20 },
   pad: { paddingHorizontal: EDGE, width: '100%', maxWidth: 560, alignSelf: 'center' },
   top: { paddingHorizontal: EDGE, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },

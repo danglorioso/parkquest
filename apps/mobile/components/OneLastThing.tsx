@@ -6,6 +6,7 @@ import {
   AuthButton, AuthField, AuthHeader, ErrorBox, GlassBack, TermsCheckbox, USERNAME_RULE, UsernameField,
   type UsernameCheckState,
 } from '@/components/AuthAtoms';
+import { usePreparePassportCard } from '@/components/PassportCard';
 import { STATIC as C } from '@/lib/palette';
 import { TERMS_ERROR } from '@parkquest/types';
 
@@ -27,6 +28,8 @@ export function OneLastThing({
   error: string; busy: boolean; onSubmit: () => void; onBack?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  // Onboarding opens on their passport, right after this.
+  usePreparePassportCard();
   const ready = check.state === 'available' && (!terms || terms.checked);
   const [tried, setTried] = useState(false);
   const usernameRef = useRef<TextInput>(null);
