@@ -1,4 +1,6 @@
 import { DRAWN_STAMP_PREFIX } from '@parkquest/types';
+import { SEASHORE_ART_VERSION, SEASHORE_INKS, SEASHORE_SCENES } from './drawnSeashores';
+import { box, cloud, cut, dot, f1, flag, gull, ink, lifted, line, pine, star, sun, tree } from './drawnStampShapes';
 import { STAMP_GLYPHS } from './stampGlyphs';
 
 // The stamp for a park with no stamp art of its own: every monument, historic
@@ -9,7 +11,7 @@ import { STAMP_GLYPHS } from './stampGlyphs';
 //
 // The kind of park picks the scene and the frame. The park's code picks the
 // ink and which way the scene faces, so neighbors don't look stamped from one
-// block.
+// block. Each national seashore has a scene of its own (drawnSeashores.ts).
 //
 // Everything is painted white (ink) and black (bare paper) into one mask over
 // a sheet of ink, which lets a shape in front cut a clean gap around itself.
@@ -90,58 +92,6 @@ function seedOf(code: string): number {
   for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
   return (h ^ (h >>> 13)) >>> 0;
 }
-
-// ── Painting ──────────────────────────────────────────────────────────────────
-
-const ink = (d: string) => `<path d="${d}" fill="white"/>`;
-const cut = (d: string) => `<path d="${d}" fill="black"/>`;
-/** A shape with bare paper left around it, so it stands off what's behind. */
-const lifted = (d: string, gap = 7) => `<path d="${d}" fill="white" stroke="black" stroke-width="${gap * 2}" stroke-linejoin="round" paint-order="stroke"/><path d="${d}" fill="white"/>`;
-const line = (d: string, w: number, color = 'white') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const dot = (x: number, y: number, r: number, color = 'white') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
-const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
-
-/** A sun with bands cut from its lower half. */
-const sun = (x: number, y: number, r: number) =>
-  dot(x, y, r) + [0.28, 0.54, 0.78].map((f, i) => line(`M${x - r - 6} ${y + r * f}H${x + r + 6}`, 3 + i * 1.6, 'black')).join('');
-
-const star = (x: number, y: number, r: number) =>
-  ink(Array.from({ length: 10 }, (_, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.42 : r;
-    return `${i ? 'L' : 'M'}${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q).toFixed(1)}`;
-  }).join('') + 'Z');
-
-/** A pine in tiers, its trunk standing on `y`. */
-function pine(x: number, y: number, h: number, gap = 5): string {
-  const tiers = 4, top = y - h, foot = y - h * 0.1, step = (foot - top) / tiers;
-  // One side's corners, top to bottom: out to each tier's tip, then back in.
-  const side: [number, number][] = [];
-  for (let i = 1; i <= tiers; i++) {
-    const half = (h * 0.25 * (i + 0.7)) / (tiers + 0.7), at = top + step * i;
-    side.push([half, at]);
-    if (i < tiers) side.push([half * 0.5, at - step * 0.12]);
-  }
-  const points = [[x, top], ...side.map(([dx, at]) => [x + dx, at]), ...side.reverse().map(([dx, at]) => [x - dx, at])];
-  return lifted(`M${points.map(([px, py]) => `${px.toFixed(1)} ${py.toFixed(1)}`).join('L')}Z`, gap)
-    + ink(box(x - h * 0.03, foot - 1, h * 0.06, h * 0.1 + 1));
-}
-
-/** A round leafy tree. */
-const tree = (x: number, y: number, s: number) =>
-  lifted(`M${x - 4 * s} ${y}V${y - 22 * s}C${x - 34 * s} ${y - 18 * s} ${x - 36 * s} ${y - 48 * s} ${x - 20 * s} ${y - 54 * s}C${x - 18 * s} ${y - 78 * s} ${x + 18 * s} ${y - 78 * s} ${x + 20 * s} ${y - 54 * s}C${x + 36 * s} ${y - 48 * s} ${x + 34 * s} ${y - 18 * s} ${x + 4 * s} ${y - 22 * s}V${y}Z`, 5);
-
-const cloud = (x: number, y: number, w: number) =>
-  line(`M${x} ${y}C${x + w * 0.25} ${y - 9} ${x + w * 0.45} ${y + 7} ${x + w} ${y - 3}`, 4);
-
-const gull = (x: number, y: number, s: number) =>
-  line(`M${x - 15 * s} ${y - 5 * s}Q${x - 6 * s} ${y - 9 * s} ${x} ${y}Q${x + 6 * s} ${y - 9 * s} ${x + 15 * s} ${y - 5 * s}`, 4);
-
-const flag = (x: number, y: number, h: number, w: number) => {
-  const fh = w * 0.62, c = w * 0.3;
-  const cloth = `M${x} ${y}C${x + c} ${y - 9} ${x + w - c} ${y + 9} ${x + w} ${y}V${y + fh}C${x + w - c} ${y + fh + 9} ${x + c} ${y + fh - 9} ${x} ${y + fh}Z`;
-  return line(`M${x} ${y - 6}V${y + h}`, 5) + ink(cloth) + dot(x, y - 8, 4.5)
-    + [0.34, 0.67].map(f => line(`M${x + 5} ${y + fh * f}C${x + c} ${y + fh * f - 9} ${x + w - c} ${y + fh * f + 9} ${x + w} ${y + fh * f}`, 3.4, 'black')).join('');
-};
 
 // ── Scenes, over the band that starts at y 268 ────────────────────────────────
 
@@ -271,7 +221,6 @@ const SCENES: Record<Scene, () => string> = {
 
 // ── Frames ────────────────────────────────────────────────────────────────────
 
-const f1 = (v: number) => v.toFixed(1);
 /** Each frame's outline, pulled in by `i` on every side. */
 const FRAMES: Record<Frame, (i: number) => string> = {
   arch: i => { const l = 22 + i, r = 378 - i, b = 384 - i, t = 178; return `M${l} ${t}A${r - 200} ${156 - i} 0 0 1 ${r} ${t}V${b - 14}Q${r} ${b} ${r - 14} ${b}H${l + 14}Q${l} ${b} ${l} ${b - 14}Z`; },
@@ -290,7 +239,7 @@ const BANDS: Record<Frame, { mid: number; tall: number; wide: number; small: num
   notched: { mid: 309, tall: 44, wide: 298, small: 353, smallWide: 236 },
   octagon: { mid: 309, tall: 45, wide: 296, small: 354, smallWide: 236 },
   crest: { mid: 302, tall: 35, wide: 284, small: 340, smallWide: 190 },
-  round: { mid: 303, tall: 38, wide: 232, small: 341, smallWide: 160 },
+  round: { mid: 301, tall: 35, wide: 216, small: 341, smallWide: 156 },
   soft: { mid: 309, tall: 45, wide: 298, small: 353, smallWide: 246 },
 };
 
@@ -336,11 +285,13 @@ function setName(name: string, wide: number, tall: number): { lines: string[]; s
 
 export interface DrawnStampPark { park_code: string; name: string; states: string | null; designation?: string | null }
 
-export const drawnStampInk = (parkCode: string) => INKS[seedOf(parkCode) % INKS.length];
+export const drawnStampInk = (parkCode: string) =>
+  SEASHORE_INKS[parkCode] ?? INKS[seedOf(parkCode) % INKS.length];
 
 /** Changes with the art, or with what's written on this park's stamp. */
 export function drawnStampVersion(p: DrawnStampPark): string {
-  return `${DRAWN_STAMP_PREFIX}${ART_VERSION}-${seedOf(`${p.park_code}|${p.name}|${p.states ?? ''}`).toString(36)}`;
+  const own = p.park_code in SEASHORE_SCENES ? `|shore${SEASHORE_ART_VERSION}` : '';
+  return `${DRAWN_STAMP_PREFIX}${ART_VERSION}-${seedOf(`${p.park_code}|${p.name}|${p.states ?? ''}${own}`).toString(36)}`;
 }
 
 /** The 400x400 art sits in a slightly larger box, so it comes out the size the uploaded stamps do. */
@@ -352,7 +303,8 @@ export function drawnStampSvg(p: DrawnStampPark): string {
   const { scene, frame } = lookFor(kind, full, p.states ?? '');
   const shape = FRAMES[frame];
   const band = BANDS[frame];
-  const flip = (seedOf(p.park_code) >>> 5) % 2 === 1;
+  const own = SEASHORE_SCENES[p.park_code];
+  const flip = !own && (seedOf(p.park_code) >>> 5) % 2 === 1;
 
   const { lines, size } = setName(name, band.wide, band.tall);
   const cap = size * CAP, step = cap + size * 0.16;
@@ -360,7 +312,7 @@ export function drawnStampSvg(p: DrawnStampPark): string {
   const small = kind.toUpperCase();
   const smallSize = Math.min(23, band.smallWide / widthOf(small, 0.14));
 
-  const art = `<g clip-path="url(#in)"><g${flip ? ' transform="translate(400 0) scale(-1 1)"' : ''}>${SCENES[scene]()}</g>`
+  const art = `<g clip-path="url(#in)"><g${flip ? ' transform="translate(400 0) scale(-1 1)"' : ''}>${(own ?? SCENES[scene])()}</g>`
     + cut('M0 266C50 260 90 272 140 267C190 262 230 272 280 267C330 262 360 270 400 266V400H0Z')
     + ink('M0 274C50 268 90 280 140 275C190 270 230 280 280 275C330 270 360 278 400 274V400H0Z')
     + lines.map((l, i) => lettering(l, first + i * step, size, 0.05)).join('')
