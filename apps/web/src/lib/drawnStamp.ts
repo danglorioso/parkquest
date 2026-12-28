@@ -14,8 +14,8 @@ import { STAMP_GLYPHS } from './stampGlyphs';
 //
 // The kind of park picks the scene and the frame. The park's code picks the
 // ink and which way the scene faces, so neighbors don't look stamped from one
-// block. The national seashores, recreation areas, preserves, and many of the
-// monuments have a scene of their own (drawnSeashores.ts,
+// block. The national seashores, recreation areas, preserves, and
+// monuments each have a scene of their own (drawnSeashores.ts,
 // drawnRecreationAreas.ts, drawnPreserves.ts, drawnMonuments.ts).
 //
 // Everything is painted white (ink) and black (bare paper) into one mask over
@@ -267,8 +267,16 @@ function lettering(text: string, y: number, size: number, spacing: number): stri
   }).join('');
 }
 
+/** Names that read badly where the biggest lettering would split them. */
+const BREAKS: Record<string, string[]> = {
+  chyo: ['CHARLES YOUNG', 'BUFFALO SOLDIERS'],
+  gewa: ['GEORGE WASHINGTON', 'BIRTHPLACE'],
+  memy: ['MEDGAR AND MYRLIE', 'EVERS HOME'],
+  till: ['EMMETT TILL AND', 'MAMIE TILL-MOBLEY'],
+};
+
 /** The name on one line, or on two or three when that makes it bigger. */
-function setName(name: string, wide: number, tall: number): { lines: string[]; size: number } {
+function setName(name: string, wide: number, tall: number, broken?: string[]): { lines: string[]; size: number } {
   const words = name.split(' ');
   let best = { lines: [name], size: 0 };
   const tryLines = (lines: string[]) => {
@@ -278,6 +286,10 @@ function setName(name: string, wide: number, tall: number): { lines: string[]; s
     const size = Math.min(byWidth, byHeight, 74);
     if (size > best.size * (lines.length > best.lines.length ? 1.12 : 1)) best = { lines, size };
   };
+  if (broken?.join(' ') === name) {
+    tryLines(broken);
+    return best;
+  }
   tryLines([name]);
   for (let a = 1; a < words.length; a++) tryLines([words.slice(0, a).join(' '), words.slice(a).join(' ')]);
   for (let a = 1; a < words.length - 1; a++) for (let b = a + 1; b < words.length; b++) {
@@ -314,7 +326,7 @@ export function drawnStampSvg(p: DrawnStampPark): string {
   const own = SEASHORE_SCENES[p.park_code] ?? REC_AREA_SCENES[p.park_code] ?? PRESERVE_SCENES[p.park_code] ?? MONUMENT_SCENES[p.park_code];
   const flip = !own && (seedOf(p.park_code) >>> 5) % 2 === 1;
 
-  const { lines, size } = setName(name, band.wide, band.tall);
+  const { lines, size } = setName(name, band.wide, band.tall, BREAKS[p.park_code]);
   const cap = size * CAP, step = cap + size * 0.16;
   const first = band.mid - ((lines.length - 1) * step) / 2 + cap / 2;
   const small = kind.toUpperCase();

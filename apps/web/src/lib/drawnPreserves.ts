@@ -25,7 +25,7 @@ const cypress = (x: number, y: number, h: number, s: number) =>
     lifted(`M${x + dx - w * s} ${y + dy + 8}C${x + dx - w * 0.8 * s} ${y + dy - 5} ${x + dx - w * 0.3 * s} ${y + dy - 9} ${x + dx} ${y + dy - 9}C${x + dx + w * 0.3 * s} ${y + dy - 9} ${x + dx + w * 0.8 * s} ${y + dy - 5} ${x + dx + w * s} ${y + dy + 8}L${x + dx + w * 0.6 * s} ${y + dy + 3}L${x + dx + w * 0.3 * s} ${y + dy + 9}L${x + dx} ${y + dy + 3}L${x + dx - w * 0.3 * s} ${y + dy + 9}L${x + dx - w * 0.6 * s} ${y + dy + 3}Z`, 2.6)).join('');
 
 /** A Joshua tree's tuft of blades. */
-const tuft = (x: number, y: number, r: number) =>
+export const tuft = (x: number, y: number, r: number) =>
   dot(x, y, r * 0.5)
   + ink(Array.from({ length: 13 }, (_, i) => {
     const a = (i * 2 * Math.PI) / 13, p = (d: number, b: number) => `${f1(x + Math.cos(b) * d)} ${f1(y + Math.sin(b) * d)}`;
@@ -52,7 +52,7 @@ const elk = (x: number, y: number, s: number, d: 1 | -1, antlers = true) =>
   + '</g>';
 
 /** A cabbage palm: a straight trunk and a round head of fans. */
-const cabbagePalm = (x: number, y: number, h: number, r: number) => {
+export const cabbagePalm = (x: number, y: number, h: number, r: number) => {
   const ty = y - h;
   const fans = Array.from({ length: 11 }, (_, i) => {
     const a = Math.PI * 0.86 + (i * Math.PI * 1.28) / 10, p = (d: number, b: number) => `${f1(x + Math.cos(b) * d)} ${f1(ty + Math.sin(b) * d)}`;
