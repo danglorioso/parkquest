@@ -125,6 +125,8 @@ function savedFromEntry(e: CachedDraft): SavedDraft {
   const data = e.draft as VisitDraftData;
   const blank = blankDraft();
   const appOnly = Object.fromEntries(APP_ONLY.filter(k => data[k] != null).map(k => [k, data[k]]));
+  // Photos the app saved with no signal are files on that phone (file://), which a browser can't open.
+  const webPhotos = (data.photos ?? []).filter(p => /^https?:/.test(p));
   return {
     id: e.id,
     savedAt: e.saved_at,
@@ -137,7 +139,7 @@ function savedFromEntry(e: CachedDraft): SavedDraft {
       title: data.title ?? "", rating: data.rating ?? 0, crowd: data.crowd ?? 0, difficulty: data.difficulty ?? 0,
       weather: { conds: data.weather ?? [] }, activities: data.activities ?? [], companions: data.companions ?? [],
       wouldReturn: data.wouldReturn ?? null, highlight: data.highlight ?? "", notes: data.notes ?? "",
-      photos: data.photos ?? [], cover: data.photos?.[0] ?? null, visibility: data.visibility ?? blank.visibility,
+      photos: webPhotos, cover: webPhotos[0] ?? null, visibility: data.visibility ?? blank.visibility,
       caption: data.caption ?? "", shareAsPost: data.shareAsPost,
       ...(e.edit_visit_id != null ? { visitId: e.edit_visit_id, postId: e.edit_post_id } : {}),
       ...(Object.keys(appOnly).length ? { appOnly } : {}),
@@ -531,26 +533,26 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
               open={dateOpen === "start"} onOpenChange={o => setDateOpen(o ? "start" : null)}
             >
               <MonthCalendar
-                value={draft.dates.start} exact={draft.startExact !== false && !draft.yearOnly} max={new Date()}
-                onPick={(d, exact) => {
+                value={draft.dates.start} precision={draft.yearOnly ? "year" : draft.startExact === false ? "month" : "day"} max={new Date()}
+                onPick={(d, precision) => {
                   setDraft(x => ({
-                    ...x, startExact: exact, yearOnly: false,
-                    // Keep the range valid: an end before the new start is dropped.
-                    dates: { start: d, end: x.dates.end && stripTime(x.dates.end) < stripTime(d) ? null : x.dates.end },
+                    ...x, startExact: precision === "day", yearOnly: precision === "year",
+                    // Keep the range valid: an end before the new start is dropped, and any end after just a year.
+                    dates: { start: d, end: precision === "year" || x.dates.end && stripTime(x.dates.end) < stripTime(d) ? null : x.dates.end },
                   }));
                   setDateOpen(null);
                 }}
               />
             </DateRow>
             <DateRow
-              icon="end" label="End" last disabled={!draft.dates.start}
+              icon="end" label="End" last disabled={!draft.dates.start || draft.yearOnly}
               value={draft.dates.end ? fmtDay(draft.dates.end, draft.endExact !== false) : null} placeholder="Optional"
               onClear={() => set("dates", { ...draft.dates, end: null })}
               open={dateOpen === "end"} onOpenChange={o => setDateOpen(o ? "end" : null)}
             >
               <MonthCalendar
-                value={draft.dates.end} exact={draft.endExact !== false} min={draft.dates.start} max={new Date()}
-                onPick={(d, exact) => { setDraft(x => ({ ...x, endExact: exact, dates: { ...x.dates, end: d } })); setDateOpen(null); }}
+                value={draft.dates.end} precision={draft.endExact === false ? "month" : "day"} allowYear={false} min={draft.dates.start} max={new Date()}
+                onPick={(d, precision) => { setDraft(x => ({ ...x, endExact: precision === "day", dates: { ...x.dates, end: d } })); setDateOpen(null); }}
               />
             </DateRow>
           </div>
@@ -687,7 +689,7 @@ export function LogVisitModal({ open, onClose, onPosted, initialDraft, editMode 
           </div>
 
           {/* Body */}
-          <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "22px 24px 110px" }}>
+          <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: `22px 24px ${mode === "past" && past.step === 2 ? 186 : 110}px` }}>
             {mode === "past" ? past.content : oneVisit}
           </div>
 

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import type { FeedbackCategory } from '@parkquest/types';
@@ -69,6 +70,7 @@ export default function FeedbackScreen() {
   // fields above the keyboard itself.
   return (
     <ScrollView
+      onAccessibilityEscape={() => router.back()}
       style={settingsStyles.screen}
       contentContainerStyle={settingsStyles.content}
       keyboardShouldPersistTaps="handled"
@@ -179,6 +181,6 @@ const styles = StyleSheet.create({
   segText: { fontSize: 13, fontWeight: '700', color: C.inkSoft },
   input: { paddingHorizontal: 14, paddingVertical: 14, fontSize: 15, color: C.ink },
   message: { minHeight: 140, paddingTop: 14, textAlignVertical: 'top' },
-  send: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  send: { minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   sendText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
 });

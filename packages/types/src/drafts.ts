@@ -14,8 +14,9 @@ export interface VisitDraftEntry {
   edit_visit_id: number | null;
   edit_post_id: number | null;
   /**
-   * The log form's contents, which the server saves without reading. Include
-   * only uploaded photo URLs: a path on one device won't open on another.
+   * The log form's contents, which the server saves without reading. Photos
+   * are uploaded URLs, except ones the app picked with no signal: those are
+   * file:// paths on that phone, which every other device leaves out.
    */
   draft: Record<string, unknown>;
   /** ISO time, set by the server. */
@@ -79,6 +80,8 @@ export type PastTripDate = { kind: 'year'; year: number } | { kind: 'date'; date
 export interface PastTripsDraftData {
   picked: string[];
   dates: Record<string, PastTripDate>;
+  /** Who can see the trips, if it was changed from the default. */
+  visibility?: 'private' | 'friends' | 'public';
 }
 
 /**

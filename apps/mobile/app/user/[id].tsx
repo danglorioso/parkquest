@@ -1,7 +1,8 @@
 import {
-  ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, ScrollView, Share, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,19 +11,25 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, type BadgeDesign, type HiddenStamps } from '@parkquest/types';
+import {
+  filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, stampFilterOptions,
+  type BadgeDesign, type HiddenStamps, type StampFilter,
+} from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
 import { PassportCard } from '@/components/PassportCard';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { StampFilterPills } from '@/components/StampFilterPills';
 import { BadgePatch } from '@/components/BadgePatch';
 import { StampLightbox } from '@/components/StampLightbox';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
+import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
+import { rowActions } from '@/lib/a11y';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP } from '@/lib/responsive';
 import { ColumnWidthContext } from '@/lib/tabBar';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -100,6 +107,7 @@ interface Stamp {
   states: string;
   image_url: string | null;
   visited_date: string;
+  is_national_park: boolean;
 }
 
 /** "Maya Rivera" → "Maya R."; falls back to @handle. */
@@ -150,6 +158,7 @@ export default function UserProfileScreen() {
   const [tab, setTab] = useState<Tab>('stamps');
   const [stampOpen, setStampOpen] = useState<Stamp | null>(null);
   const [badgeOpen, setBadgeOpen] = useState<ProfileBadge | null>(null);
+  const [mutualsOpen, setMutualsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
   const [reportAfterBlock, setReportAfterBlock] = useState(false);
@@ -190,11 +199,11 @@ export default function UserProfileScreen() {
   const name = person?.display_name ?? person?.username ?? 'Explorer';
   const first = name.split(/\s+/)[0] || name;
 
-  // Their National Park stamps we can see, one per park from its first visit, newest first.
+  // Their stamps we can see, one per park from its first visit, newest first.
   const stamps = useMemo((): Stamp[] => {
     const byPark = new Map<string, VisitedPark>();
     for (const v of person?.visited_parks ?? []) {
-      if (!v.visited_date || v.is_national_park === false) continue;
+      if (!v.visited_date) continue;
       const cur = byPark.get(v.park_code);
       if (!cur || v.visited_date.localeCompare(cur.visited_date ?? '') < 0) byPark.set(v.park_code, v);
     }
@@ -202,10 +211,19 @@ export default function UserProfileScreen() {
       .map(v => ({
         park_code: v.park_code, name: v.name, states: v.states,
         image_url: v.image_url ?? null, visited_date: v.visited_date!,
+        is_national_park: v.is_national_park !== false,
       }))
       .sort((a, b) => b.visited_date.localeCompare(a.visited_date));
   }, [person]);
 
+  const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
+  const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
+  const shownStamps = filterStamps(stamps, stampFilter);
+
+  // Every park you've been to, and for You and {name}, only the National Parks.
+  const mineAll = useMemo(() => new Set(
+    myVisits.filter(v => !v.is_bucket_list && v.visited_date).map(v => v.park_code),
+  ), [myVisits]);
   const mineVisited = useMemo(() => new Set(
     myVisits.filter(v => !v.is_bucket_list && v.visited_date && v.is_national_park !== false).map(v => v.park_code),
   ), [myVisits]);
@@ -213,8 +231,9 @@ export default function UserProfileScreen() {
     bucketOverrides[code] ?? myVisits.some(v => v.park_code === code && v.is_bucket_list),
   [bucketOverrides, myVisits]);
 
-  const shared = stamps.filter(s => mineVisited.has(s.park_code));
-  const theirsOnly = stamps.filter(s => !mineVisited.has(s.park_code));
+  const npStamps = stamps.filter(s => s.is_national_park);
+  const shared = npStamps.filter(s => mineVisited.has(s.park_code));
+  const theirsOnly = npStamps.filter(s => !mineVisited.has(s.park_code));
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
@@ -414,7 +433,7 @@ export default function UserProfileScreen() {
         {!isOwnProfile && (
           status === 'pending_received' ? (
             <View style={styles.friendRow}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.friendBtn, { flex: 1, backgroundColor: T.primary }]}
                 onPress={() => runFriend('POST', 'accepted', `You and ${first} are now friends`)}
                 disabled={friendBusy}
@@ -423,7 +442,7 @@ export default function UserProfileScreen() {
                 <Ionicons name="checkmark" size={18} color="#FFFFFF" />
                 <Text style={[styles.friendText, { color: '#FFFFFF' }]}>Accept</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[styles.friendBtn, styles.friendNeutral, { flex: 1 }]}
                 onPress={() => runFriend('DELETE', 'none')}
                 disabled={friendBusy}
@@ -433,7 +452,7 @@ export default function UserProfileScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.friendBtn, status === 'none' ? { backgroundColor: T.primary } : styles.friendNeutral]}
               onPress={onFriendButton}
               disabled={friendBusy}
@@ -459,7 +478,7 @@ export default function UserProfileScreen() {
 
         {/* Friends in common. Left out entirely when there are none. */}
         {!isOwnProfile && mutualCount > 0 && mutual.length > 0 && (
-          <View style={styles.mutual}>
+          <TouchableOpacity accessibilityRole="button" accessibilityHint="Shows the friends you have in common" activeOpacity={0.7} style={styles.mutual} onPress={() => setMutualsOpen(true)}>
             <View style={{ flexDirection: 'row' }}>
               {mutual.slice(0, 3).map((m, i) => (
                 <View key={m.clerk_user_id} style={[styles.mutualFace, i > 0 && { marginLeft: -8 }]}>
@@ -471,7 +490,7 @@ export default function UserProfileScreen() {
               Friends with {shortName(mutual[0])}
               {mutualCount > 1 ? ` and ${mutualCount - 1} other${mutualCount > 2 ? 's' : ''}` : ''}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
 
         {!locked && (
@@ -496,7 +515,7 @@ export default function UserProfileScreen() {
                 {shared.length > 0 && (
                   <View style={styles.sharedStamps}>
                     {shared.slice(0, 4).map(s => (
-                      <TouchableOpacity key={s.park_code} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
+                      <TouchableOpacity key={s.park_code} onPress={() => setStampOpen(s)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${s.name} stamp`}>
                         <ParkStamp
                           parkCode={s.park_code} name={s.name} states={s.states}
                           colorIdx={stampSeed(s.park_code)} size={64} idSuffix="-shared"
@@ -526,6 +545,13 @@ export default function UserProfileScreen() {
                             key={s.park_code}
                             style={[styles.idea, { backgroundColor: parkColor(s.park_code) }]}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${shortPark(s.name)}, ${statesLabel(s.states)}${added ? ', on your bucket list' : ''}`}
+                            {...rowActions([{
+                              name: 'bucket',
+                              label: added ? 'Remove from your bucket list' : 'Add to your bucket list',
+                              run: () => toggleBucket(s),
+                            }])}
                             onPress={() => router.push({
                               pathname: '/park/[id]',
                               params: { id: s.park_code, name: s.name, states: s.states, imageUrl: s.image_url ?? '' },
@@ -537,7 +563,7 @@ export default function UserProfileScreen() {
                               locations={[0, 0.45, 1]}
                               style={StyleSheet.absoluteFill}
                             />
-                            <TouchableOpacity
+                            <TouchableOpacity accessibilityRole="button"
                               style={[styles.ideaBtn, { backgroundColor: added ? '#2F7A4A' : 'rgba(18,17,14,0.55)' }]}
                               onPress={() => toggleBucket(s)}
                               hitSlop={6}
@@ -594,11 +620,12 @@ export default function UserProfileScreen() {
             </Text>
           ) : (
             <>
+              <StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} />
               <View style={styles.grid}>
-              {stamps.map(s => {
-                const been = mineVisited.has(s.park_code);
+              {shownStamps.map(s => {
+                const been = mineAll.has(s.park_code);
                 return (
-                  <TouchableOpacity key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" key={s.park_code} style={[styles.cell, { width: cellW }]} onPress={() => setStampOpen(s)} activeOpacity={0.7}>
                     <ParkStamp
                       parkCode={s.park_code} name={s.name} states={s.states}
                       colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
@@ -612,9 +639,10 @@ export default function UserProfileScreen() {
                 );
               })}
               </View>
-              {/* The passport total counts these too, so say why the grid is shorter. */}
-              {(() => {
-                const more = hiddenStampsMoreLine(person.hidden_stamps, stamps.length, person.parks_visited);
+              {/* The passport total counts these too, so say why the grid is
+                  shorter. Only National Parks are counted. */}
+              {stampFilter !== 'other' && (() => {
+                const more = hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited);
                 return more ? <Text style={styles.moreHidden}>{more}</Text> : null;
               })()}
             </>
@@ -648,7 +676,7 @@ export default function UserProfileScreen() {
               {person.badges.map(b => {
                 const mine = myBadges.get(b.badge_id);
                 return (
-                  <TouchableOpacity key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
+                  <TouchableOpacity accessibilityRole="button" key={b.badge_id} style={[styles.cell, { width: cellW }]} onPress={() => setBadgeOpen(b)} activeOpacity={0.7}>
                     <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={Math.min(86, cellW - 8)} earned />
                     <Text style={[styles.cellName, { fontSize: 13 }]} numberOfLines={2}>{b.name}</Text>
                     {!isOwnProfile && mine && (
@@ -715,7 +743,7 @@ export default function UserProfileScreen() {
           owner={isOwnProfile ? undefined : {
             name: first,
             stampedOn: stampOpen.visited_date,
-            youveBeen: mineVisited.has(stampOpen.park_code),
+            youveBeen: mineAll.has(stampOpen.park_code),
             bucketListed: isBucketed(stampOpen.park_code),
             onToggleBucket: () => toggleBucket(stampOpen),
           }}
@@ -743,6 +771,10 @@ export default function UserProfileScreen() {
           }}
           onClose={() => setBadgeOpen(null)}
         />
+      )}
+
+      {mutualsOpen && person?.mutual_preview && (
+        <FriendsVisitedSheet friends={person.mutual_preview} title="Friends in common" inCommon onClose={() => setMutualsOpen(false)} />
       )}
 
       {reportOpen && person ? (
@@ -777,7 +809,7 @@ const styles = StyleSheet.create({
 
   friendRow: { flexDirection: 'row', gap: 10 },
   friendBtn: {
-    height: 46, borderRadius: 23,
+    minHeight: 46, paddingVertical: 6, borderRadius: 23,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   friendNeutral: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },

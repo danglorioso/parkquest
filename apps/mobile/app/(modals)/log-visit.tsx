@@ -1,13 +1,16 @@
 import {
   ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
-  Pressable, ScrollView, StyleSheet, Text, TextInput,
+  Pressable, ScrollView, StyleSheet, TextInput,
   Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as DocumentPicker from 'expo-document-picker';
+import { rowActions } from '@/lib/a11y';
 import { fitUnderUploadCap } from '@/lib/uploadImage';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -36,13 +39,17 @@ import { relTime } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
 import { fmtDuration } from '@/lib/hikeStats';
 import { useDistanceUnit } from '@/lib/distance';
-import { fmtDistance, fmtElevation } from '@parkquest/types';
+import { fmtDistance, fmtElevation, type DatePrecision } from '@parkquest/types';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { usePastTrips, type PastDate } from '@/components/PastTrips';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { failedForNoSignal } from '@/lib/network';
+import NetInfo from '@react-native-community/netinfo';
+import { OFFLINE_PHOTO_DIR, keepPhotoOffline, localPhotoExists, queueVisit, resolveOfflinePhoto } from '@/lib/outbox';
+import { loadPassportCache } from '@/lib/passportCache';
+import { loadOfflineParks } from '@/lib/offlineParks';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -195,6 +202,9 @@ function draftFromData(data: VisitDraftData): Draft {
     // Drafts from the web have no names and pictures for companions: the
     // resume fetches them (see resumeDraft).
     companionObjs: (data.companionObjs as CompanionUser[] | undefined) ?? [],
+    // Photos picked with no signal are files on the phone that picked them
+    // (lib/outbox.ts). On another phone, or once deleted, they're dropped.
+    photos: ((data.photos as string[] | undefined) ?? []).map(resolveOfflinePhoto).filter(localPhotoExists),
   };
 }
 
@@ -211,6 +221,37 @@ async function loadDrafts(): Promise<SavedDraft[]> {
     draft: draftFromData(sd.draft as VisitDraftData),
   }));
 }
+
+/** POST/PATCH /api/visits' fields for a draft, without its photos (photoFields). */
+function visitFields(d: Draft): Record<string, unknown> {
+  return {
+    park_code:          d.parkCode,
+    visited_date:       d.startDate?.toISOString() ?? null,
+    end_date:           d.endDate?.toISOString() ?? null,
+    visited_date_exact: d.startDateExact,
+    visited_date_precision: d.startYearOnly ? 'year' : null,
+    end_date_exact:     d.endDate ? d.endDateExact : true,
+    rating:             d.rating  > 0 ? d.rating  : null,
+    crowd:              d.crowd   > 0 ? d.crowd   : null,
+    difficulty:         d.difficulty > 0 ? d.difficulty : null,
+    weather_conditions: d.weather.length > 0 ? d.weather : null,
+    activities:         d.activities.length > 0 ? d.activities : null,
+    companions:         d.companions.length > 0 ? d.companions : null,
+    would_return:       d.wouldReturn ?? null,
+    highlight:          d.highlight || null,
+    title:              d.title || null,
+    notes:              d.notes || null,
+    visibility:         d.visibility.toLowerCase(),
+    distance_meters:       d.distanceMeters,
+    duration_seconds:      d.durationSeconds,
+    elevation_gain_meters: d.elevationGainMeters,
+    route_polyline:        d.routePolyline,
+    external_source:       d.hikeSource,
+    external_activity_id:  null,
+  };
+}
+
+const photoFields = (photos: string[]) => ({ photos: photos.length > 0 ? photos : null, cover_photo: photos[0] ?? null });
 
 async function upsertDraft(
   d: Draft, parkName: string | undefined, id: string,
@@ -596,6 +637,8 @@ function WeatherGrid({ value, onChange }: { value: string[]; onChange: (v: strin
         return (
           <PressableScale
             key={w.id} onPress={() => toggle(w.id)}
+            accessibilityLabel={w.label}
+            accessibilityState={{ selected: on }}
             containerStyle={{ width: '47%' }}
             style={[styles.weatherChip, { backgroundColor: on ? C.primary : C.surfaceAlt, borderColor: on ? C.primary : C.hairline }]}
           >
@@ -620,6 +663,8 @@ function ReturnRow({ value, onChange }: { value: Draft['wouldReturn']; onChange:
           <PressableScale
             key={o.id}
             onPress={() => { Keyboard.dismiss(); Haptics.selectionAsync(); onChange(on ? null : o.id as Draft['wouldReturn']); }}
+            accessibilityLabel={o.label}
+            accessibilityState={{ selected: on }}
             style={[styles.returnBtn, { backgroundColor: on ? o.color : C.surface, borderColor: on ? o.color : C.hairline }]}
           >
             <View style={[styles.returnBadge, { backgroundColor: on ? 'rgba(255,255,255,0.25)' : C.surfaceAlt }]}>
@@ -648,7 +693,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
       {VIS_OPTS.map(o => {
         const on = value === o.v;
         return (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             key={o.v} onPress={() => { Keyboard.dismiss(); onChange(o.v); }} activeOpacity={0.7}
             style={[styles.visRow, { borderColor: on ? C.primary : 'transparent', backgroundColor: on ? C.surface : C.surfaceAlt }]}
           >
@@ -675,7 +720,7 @@ function VisibilityPicker({ value, onChange }: { value: Draft['visibility']; onC
 // vertical room a single scrolling strip left empty — thumb size is computed per
 // device width in PhotoStrip so `cols` fixed columns always fill the row exactly.
 const PHOTO_GRID_COLS = 3;
-const NO_SIGNAL_PHOTOS = "No signal, so your photos weren't added. Try again with service.";
+const NO_SIGNAL_PHOTOS = "No signal, so your photos are saved on your phone. They upload when you post.";
 const PHOTO_GAP = 10;
 const CROP_MAX_ZOOM = 4;
 // Long-edge cap applied at crop time — the happy medium between a crisp full-screen
@@ -733,8 +778,12 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
 
   // Fit the frame inside the available space (below the header, above the ratio
   // chips + hint) while honoring the selected aspect ratio.
-  const maxFrameW = winW - 48;
-  const maxFrameH = winH * 0.52;
+  // The middle area is whatever the header and footer leave (both grow with
+  // the text size, and a landscape iPad window is short), measured below; the
+  // frame never outgrows it, so the ratio chips always stay on screen.
+  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  const maxFrameW = Math.max(80, Math.min(winW, area?.w ?? winW) - 48);
+  const maxFrameH = Math.max(80, Math.min(winH * 0.52, area ? area.h - 24 : Infinity));
   let frameW = maxFrameW;
   let frameH = frameW / effectiveRatio;
   if (frameH > maxFrameH) { frameH = maxFrameH; frameW = frameH * effectiveRatio; }
@@ -839,16 +888,22 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
     <Modal visible={!!uri} animationType="fade" transparent onRequestClose={onCancel}>
       <View style={styles.cropBg}>
         <View style={[styles.cropHeader, { paddingTop: insets.top + 14 }]}>
-          <TouchableOpacity onPress={onCancel} hitSlop={8} style={styles.cropIconBtn}>
+          <TouchableOpacity onPress={onCancel} hitSlop={8} style={styles.cropIconBtn} accessibilityRole="button" accessibilityLabel="Cancel">
             <Ionicons name="close" size={20} color="#FFFBF1" />
           </TouchableOpacity>
-          <Text style={styles.cropHeaderTitle}>{total > 1 ? `PHOTO ${index + 1} OF ${total}` : 'CROP PHOTO'}</Text>
-          <TouchableOpacity onPress={handleDone} disabled={busy} hitSlop={8} style={[styles.cropIconBtn, { backgroundColor: C.primary }]}>
+          <Text style={styles.cropHeaderTitle} accessibilityRole="header" accessibilityLabel={total > 1 ? `Crop photo ${index + 1} of ${total}` : 'Crop photo'}>{total > 1 ? `PHOTO ${index + 1} OF ${total}` : 'CROP PHOTO'}</Text>
+          <TouchableOpacity onPress={handleDone} disabled={busy} hitSlop={8} style={[styles.cropIconBtn, { backgroundColor: C.primary }]} accessibilityRole="button" accessibilityLabel="Done" accessibilityState={{ disabled: busy, busy }}>
             {busy ? <ActivityIndicator size="small" color={C.onPrimary} /> : <Ionicons name="checkmark" size={20} color={C.onPrimary} />}
           </TouchableOpacity>
         </View>
 
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View
+          style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+          onLayout={e => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            setArea(a => (a && Math.abs(a.w - w) < 1 && Math.abs(a.h - h) < 1 ? a : { w, h }));
+          }}
+        >
           <View style={[styles.cropFrame, { width: frameW, height: frameH }]} {...panResponder.panHandlers}>
             {uri && imgSize && (
               <Image
@@ -871,7 +926,7 @@ function PhotoCropModal({ uri, index, total, onCancel, onDone }: {
             {RATIO_OPTIONS.map(opt => {
               const on = ratioId === opt.id;
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={opt.id} onPress={() => changeRatio(opt.id)} activeOpacity={0.8}
                   style={[styles.ratioChip, on && { backgroundColor: C.primary, borderColor: C.primary }]}
                 >
@@ -966,11 +1021,33 @@ function DraggablePhotoThumb({
 
   return (
     <GestureDetector gesture={pan}>
-      <Reanimated.View style={[styles.photoThumb, { width: cellSize, height: cellSize }, animStyle]}>
-        <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={StyleSheet.absoluteFill}>
+      <Reanimated.View
+        style={[styles.photoThumb, { width: cellSize, height: cellSize }, animStyle]}
+        // VoiceOver: one element per photo; dragging to reorder becomes
+        // Move earlier and Move later.
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`Photo ${index + 1} of ${count}${isCover ? ', cover photo' : ''}`}
+        accessibilityHint="Opens it full screen"
+        accessibilityActions={[
+          { name: 'activate' },
+          { name: 'remove', label: 'Remove photo' },
+          ...(index > 0 ? [{ name: 'earlier', label: index === 1 ? 'Make cover photo' : 'Move earlier' }] : []),
+          ...(index < count - 1 ? [{ name: 'later', label: 'Move later' }] : []),
+        ]}
+        onAccessibilityAction={e => {
+          switch (e.nativeEvent.actionName) {
+            case 'activate': onPress(); break;
+            case 'remove': onRemove(); break;
+            case 'earlier': onDragEnd(index, index - 1); break;
+            case 'later': onDragEnd(index, index + 1); break;
+          }
+        }}
+      >
+        <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={onPress} style={StyleSheet.absoluteFill}>
           <Image source={{ uri: url }} style={StyleSheet.absoluteFill as any} resizeMode="cover" />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.photoRemoveBtn} onPress={onRemove} hitSlop={6}>
+        <TouchableOpacity accessibilityRole="button" style={styles.photoRemoveBtn} onPress={onRemove} hitSlop={6}>
           <Ionicons name="close" size={13} color="#FFFBF1" />
         </TouchableOpacity>
         {isCover && (
@@ -1031,15 +1108,21 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
     let tokenError: unknown = null;
     try { tok = await getToken(); } catch (e) { tokenError = e; }
     if (!tok) {
-      showToast(await failedForNoSignal(tokenError)
-        ? NO_SIGNAL_PHOTOS
-        : "Couldn't add your photos. Try again.", 'error');
+      if (await failedForNoSignal(tokenError)) {
+        // No signal (2.1.1): keep them on the phone; Stamp or the outbox uploads them.
+        const kept = keepOffline(items);
+        if (kept.length) onAdd(kept);
+        showToast(NO_SIGNAL_PHOTOS);
+      } else {
+        showToast("Couldn't add your photos. Try again.", 'error');
+      }
       setUploadProgress({ done: 0, total: 0 });
       return;
     }
     const urls: string[] = [];
     let noSignal = false;
-    for (const item of items) {
+    let stoppedAt = items.length;
+    for (const [i, item] of items.entries()) {
       try {
         // Crop step already sized this down to CROP_TARGET_MAX_DIMENSION; this is
         // just the request-body-cap safety net. Server normalizes to JPEG + strips
@@ -1054,23 +1137,31 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
       } catch (e) {
         console.warn('Photo upload failed:', e);
         // The rest would fail the same way, so stop rather than wait on each.
-        if (await failedForNoSignal(e)) { noSignal = true; break; }
+        if (await failedForNoSignal(e)) { noSignal = true; stoppedAt = i; break; }
       } finally {
         setUploadProgress(p => ({ done: p.done + 1, total: p.total }));
       }
     }
-    if (urls.length) onAdd(urls);
+    // No signal partway: the rest stay on the phone and upload later.
+    const kept = noSignal ? keepOffline(items.slice(stoppedAt)) : [];
+    if (urls.length || kept.length) onAdd([...urls, ...kept]);
     setUploadProgress({ done: 0, total: 0 });
     // Failed photos used to vanish without a word, which read as a broken
     // picker. Say what happened, and say "No signal" when that's why.
-    const missed = items.length - urls.length;
-    if (noSignal) showToast(NO_SIGNAL_PHOTOS, 'error');
+    const missed = items.length - urls.length - kept.length;
+    if (noSignal) showToast(NO_SIGNAL_PHOTOS);
     else if (missed > 0) {
       showToast(missed === items.length
         ? "Couldn't add your photos. Try again."
         : `Couldn't add ${missed} of ${items.length} photos. Try again.`, 'error');
     }
   };
+
+  // Copies cropped photos (in the cache, which iOS can clear) into the app's
+  // documents folder, for a form with no signal. Any that fail are skipped.
+  const keepOffline = (list: { uri: string }[]) => list.flatMap(it => {
+    try { return [keepPhotoOffline(it.uri)]; } catch { return []; }
+  });
 
   const advanceCrop = (finalUri: string, mimeType?: string) => {
     const asset = cropQueue[0];
@@ -1125,7 +1216,7 @@ function PhotoStrip({ getToken, photos, onAdd, onRemove, onReorder, onDragActive
           />
         ))}
         {photos.length < 10 && (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={pickAndUpload} disabled={uploading} activeOpacity={0.7}
             style={[styles.photoAdd, { width: cellSize, height: cellSize }]}
           >
@@ -1156,16 +1247,32 @@ function stripTime(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onPick, onClose }: {
-  visible: boolean;
+interface DateSheetProps {
   title: string;
   value: Date;
-  exact: boolean;
+  /** What it opens on: a day, a month and year, or just a year. */
+  precision: DatePrecision;
+  /** An end date is a day or a month: only a start can be just a year. */
+  allowYear?: boolean;
   minimumDate?: Date;
   maximumDate: Date;
-  onPick: (d: Date, exact: boolean) => void;
+  onPick: (d: Date, precision: DatePrecision) => void;
   onClose: () => void;
-}) {
+}
+
+const DATE_CHOICES: { key: DatePrecision; label: string }[] = [
+  { key: 'day', label: 'Exact day' },
+  { key: 'month', label: 'Month' },
+  { key: 'year', label: 'Year' },
+];
+
+// Mounted fresh each time it opens, so the picker starts on the date it was
+// given. Kept mounted, it drew the last date first and then jumped.
+function DateSheet({ visible, ...props }: DateSheetProps & { visible: boolean }) {
+  return visible ? <OpenDateSheet {...props} /> : null;
+}
+
+function OpenDateSheet({ title, value, precision: opensOn, allowYear = true, minimumDate, maximumDate, onPick, onClose }: DateSheetProps) {
   const C = useColors();
   const isDark = useColorScheme() === 'dark';
   const insets = useSafeAreaInsets();
@@ -1179,24 +1286,17 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   // a day was actually chosen. Track the picker's live value here instead and
   // only hand it to the parent (and close) on an explicit Done/backdrop tap.
   const [pending, setPending] = useState(value);
-  const [unknownDay, setUnknownDay] = useState(!exact);
+  const [precision, setPrecision] = useState(opensOn);
 
   useEffect(() => {
-    if (visible) {
-      closing.current = false;
-      setPending(value);
-      setUnknownDay(!exact);
-      slide.setValue(400);
-      backdropOpacity.setValue(0);
-      Animated.parallel([
-        Animated.spring(slide, {
-          toValue: 0, useNativeDriver: true,
-          damping: 26, mass: 0.8, stiffness: 220,
-        }),
-        Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      ]).start();
-    }
-  }, [visible, exact, slide, backdropOpacity]);
+    Animated.parallel([
+      Animated.spring(slide, {
+        toValue: 0, useNativeDriver: true,
+        damping: 26, mass: 0.8, stiffness: 220,
+      }),
+      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+    ]).start();
+  }, [slide, backdropOpacity]);
 
   // Mirror of the entrance: slide the sheet down + fade the backdrop, THEN
   // tell the parent to unmount — a bare onClose() would pop it off mid-frame.
@@ -1213,20 +1313,21 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
   // both Done and the outside-tap, so a day picked via the wheel isn't lost
   // just because the sheet was dismissed by tapping the backdrop.
   const confirm = useCallback(() => {
-    onPick(pending, !unknownDay);
+    // A year is saved as its January 1 at noon, as Add past trips' years are.
+    onPick(precision === 'year' ? new Date(pending.getFullYear(), 0, 1, 12) : pending, precision);
     dismiss();
-  }, [pending, unknownDay, onPick, dismiss]);
+  }, [pending, precision, onPick, dismiss]);
 
   // Plain in-screen overlay, deliberately NOT an RN <Modal>: modal windows
   // render the sheet's bottom strip semi-transparent (some compositor quirk
   // verified in the Xcode view debugger — the layer itself, not any child),
   // which read as a permanent gray band. In-window rendering is clean.
-  if (!visible) return null;
-
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
+    // Drawn over the screen, so VoiceOver is kept inside it here; escape
+    // (two-finger Z) keeps the date, as a tap outside does.
+    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]} accessibilityViewIsModal onAccessibilityEscape={confirm}>
       <Animated.View style={[styles.dateBackdrop, { opacity: backdropOpacity }]} pointerEvents="none" />
-      <Pressable style={StyleSheet.absoluteFillObject} onPress={confirm} />
+      <Pressable style={StyleSheet.absoluteFillObject} onPress={confirm} accessible={false} />
       <Animated.View
         style={[styles.dateSheet, {
           backgroundColor: isDark ? '#201D17' : '#FFFBF1',
@@ -1242,13 +1343,24 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
         <View style={styles.dateSheetHeader}>
           <View style={{ width: 48 }} />
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{title}</Text>
-          <TouchableOpacity onPress={confirm} style={{ width: 48, alignItems: 'flex-end' }}>
+          <TouchableOpacity accessibilityRole="button" onPress={confirm} style={{ width: 48, alignItems: 'flex-end' }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.primary }}>Done</Text>
           </TouchableOpacity>
         </View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+          <GlassScrubTabs
+            segments={allowYear ? DATE_CHOICES : DATE_CHOICES.slice(0, 2)}
+            active={precision}
+            onChange={next => {
+              setPrecision(next);
+              if (next === 'month') setPending(d => new Date(d.getFullYear(), d.getMonth(), 1));
+            }}
+          />
+        </View>
         <View style={{ paddingHorizontal: 12, paddingTop: 4, alignItems: 'center' }}>
-          {unknownDay ? (
+          {precision !== 'day' ? (
             <MonthYearWheel
+              yearOnly={precision === 'year'}
               value={pending}
               minimumDate={minimumDate}
               maximumDate={maximumDate}
@@ -1289,22 +1401,6 @@ function DateSheet({ visible, title, value, exact, minimumDate, maximumDate, onP
             />
           )}
         </View>
-
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.selectionAsync();
-            setUnknownDay(u => {
-              const next = !u;
-              if (next) setPending(d => new Date(d.getFullYear(), d.getMonth(), 1));
-              return next;
-            });
-          }}
-          style={{ alignItems: 'center', paddingTop: 10 }}
-        >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: C.primary, textDecorationLine: 'underline' }}>
-            {unknownDay ? 'I know the exact date' : 'I don’t know the exact date'}
-          </Text>
-        </TouchableOpacity>
       </Animated.View>
     </View>
   );
@@ -1335,7 +1431,7 @@ function Section({ kicker, title, hint, tag, children, mb = 24 }: {
           {(kicker || title) && (
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
               {kicker && <Text style={styles.kicker}>{kicker}</Text>}
-              {title  && <Text style={[styles.sectionTitle, kicker ? { marginTop: 0 } : null]}>{title}{tag && <RequirementTag kind={tag} />}</Text>}
+              {title  && <Text style={[styles.sectionTitle, kicker ? { marginTop: 0 } : null]} accessibilityRole="header">{title}{tag && <RequirementTag kind={tag} />}</Text>}
             </View>
           )}
           {hint && <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 3, lineHeight: 17 }}>{hint}</Text>}
@@ -1373,11 +1469,14 @@ function HeroSlide({ title, subtitle, children }: {
   emoji?: string; title: string; subtitle: string; children: React.ReactNode;
 }) {
   const C = useColors();
+  // At the accessibility text sizes the value goes under the question
+  // instead of being cut off beside it.
+  const large = useLargeText();
   return (
     <View style={styles.question}>
-      <View style={styles.questionHead}>
+      <View style={[styles.questionHead, large && styles.questionHeadWrap]}>
         <Text style={styles.questionTitle}>{title}</Text>
-        <Text style={[styles.questionValue, { color: C.primary }]} numberOfLines={1}>{subtitle}</Text>
+        <Text style={[styles.questionValue, { color: C.primary }, large && { textAlign: 'left' }]} numberOfLines={large ? undefined : 1}>{subtitle}</Text>
       </View>
       {children}
     </View>
@@ -1392,9 +1491,10 @@ function HeroSlide({ title, subtitle, children }: {
 // which Reanimated rejects ("Invalid color value") in animated styles.
 // `containerStyle` lands on the outer touchable — use it for flex-row sizing
 // (e.g. percentage widths in a wrapping grid), which must live on the flex child.
-function PressableScale({ onPress, disabled, style, containerStyle, children }: {
+function PressableScale({ onPress, disabled, style, containerStyle, children, ...a11y }: {
   onPress?: () => void; disabled?: boolean; style?: any; containerStyle?: any; children: React.ReactNode;
-}) {
+} & Pick<React.ComponentProps<typeof TouchableOpacity>,
+  'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState' | 'accessibilityValue' | 'accessibilityActions' | 'onAccessibilityAction'>) {
   const scale = useRef(new Animated.Value(1)).current;
   const springTo = (v: number) =>
     Animated.spring(scale, { toValue: v, speed: 40, bounciness: 5, useNativeDriver: true }).start();
@@ -1406,6 +1506,9 @@ function PressableScale({ onPress, disabled, style, containerStyle, children }: 
       style={containerStyle}
       onPressIn={() => springTo(0.97)}
       onPressOut={() => springTo(1)}
+      accessibilityRole="button"
+      {...a11y}
+      accessibilityState={{ disabled: !!disabled, ...a11y.accessibilityState }}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
     </TouchableOpacity>
@@ -1422,6 +1525,7 @@ function StepWhere({
   onOpenPicker: (which: 'start' | 'end') => void;
 }) {
   const C = useColors();
+  const large = useLargeText();
   const park = parks.find(p => p.park_code === draft.parkCode);
 
   const days = dayCount(draft.startDate, draft.endDate);
@@ -1441,7 +1545,7 @@ function StepWhere({
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 24 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Where & when</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Where & when</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
@@ -1480,9 +1584,10 @@ function StepWhere({
             )}
             <Reanimated.View key={park?.park_code ?? 'empty'} entering={FadeIn.duration(220)}>
               {park ? (
-                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
+                // Change goes under the name at the accessibility text sizes.
+                <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
+                  <View style={large ? { alignSelf: 'stretch' } : { flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={large ? 4 : 2} style={{ fontSize: 19, fontWeight: '800', color: C.onPrimary, letterSpacing: -0.3 }}>{park.name}</Text>
                     <Text style={{ fontSize: 13, color: 'rgba(255,251,241,0.8)', marginTop: 1 }} numberOfLines={1}>{statesLabel(park.states, 30)}</Text>
                   </View>
                   {/* Pill is always light cream, so its ink stays dark in both themes */}
@@ -1515,11 +1620,17 @@ function StepWhere({
       <Reanimated.View
         style={unlockedStyle}
         pointerEvents={park ? 'auto' : 'none'}
+        // Locked until a park is picked: VoiceOver skips it too.
+        accessibilityElementsHidden={!park}
+        importantForAccessibility={park ? 'auto' : 'no-hide-descendants'}
       >
         <Section title="Dates" tag="required" mb={28}>
           <View style={[styles.card, { paddingVertical: 4 }]}>
             <PressableScale
               onPress={() => onOpenPicker('start')}
+              accessibilityLabel={`Start date, required, ${draft.startDate
+                ? (draft.startYearOnly ? String(draft.startDate.getFullYear()) : fmtDate(draft.startDate, draft.startDateExact))
+                : 'not set'}`}
               style={[styles.dateRow, { borderBottomWidth: 0.5, borderBottomColor: C.hairlineSoft }]}
             >
               <View style={styles.dateIcon}>
@@ -1538,8 +1649,10 @@ function StepWhere({
 
             <PressableScale
               onPress={() => onOpenPicker('end')}
-              disabled={!draft.startDate}
-              style={[styles.dateRow, { opacity: draft.startDate ? 1 : 0.4 }]}
+              disabled={!draft.startDate || draft.startYearOnly}
+              accessibilityLabel={`End date, ${draft.endDate ? fmtDate(draft.endDate, draft.endDateExact) : 'optional'}`}
+              {...rowActions([!!draft.endDate && { name: 'clear', label: 'Clear end date', run: () => set('endDate', null) }])}
+              style={[styles.dateRow, { opacity: draft.startDate && !draft.startYearOnly ? 1 : 0.4 }]}
             >
               <View style={styles.dateIcon}>
                 <Ionicons name="calendar-outline" size={16} color={C.inkMute} />
@@ -1551,7 +1664,7 @@ function StepWhere({
                 </Text>
               </View>
               {draft.endDate
-                ? <TouchableOpacity onPress={() => set('endDate', null)} hitSlop={8}><Ionicons name="close-circle" size={16} color={C.inkMute} /></TouchableOpacity>
+                ? <TouchableOpacity accessibilityRole="button" onPress={() => set('endDate', null)} hitSlop={8}><Ionicons name="close-circle" size={16} color={C.inkMute} /></TouchableOpacity>
                 : <Ionicons name="chevron-forward" size={14} color={C.inkMute} />
               }
             </PressableScale>
@@ -1644,12 +1757,12 @@ function StepDifficulty({ draft, set, onSliderDragChange, onClearHike, onPickGpx
                 {draft.elevationGainMeters != null ? ` · ${fmtElevation(draft.elevationGainMeters, distanceUnit)} gain` : ''}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClearHike} hitSlop={8}>
+            <TouchableOpacity accessibilityRole="button" onPress={onClearHike} hitSlop={8}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>Change</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={onPickGpx}
             disabled={gpxLoading}
             style={[styles.card, { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12, opacity: gpxLoading ? 0.5 : 1 }]}
@@ -1714,7 +1827,7 @@ function StepPhotos({ draft, set, getToken, originalPhotos, onDragActiveChange }
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 10 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Add your photos</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Add your photos</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(60).duration(360)} style={{ marginBottom: 24 }}>
@@ -1751,7 +1864,7 @@ function StepJournal({ draft, set, token, npsActivityNames }: {
   return (
     <View>
       <Reanimated.View entering={FadeInDown.duration(360)} style={{ marginBottom: 24 }}>
-        <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Journal</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginTop: 0 }]}>Journal</Text>
       </Reanimated.View>
 
       <Reanimated.View entering={FadeInDown.delay(80).duration(360)}>
@@ -1854,6 +1967,7 @@ function StepShare({ draft, set }: {
 
 export default function LogVisitModal() {
   const router   = useRouter();
+  const largeText = useLargeText();
   const isDark = useColorScheme() === 'dark';
   const navigation = useNavigation();
   const { getToken } = useAuth();
@@ -1870,7 +1984,7 @@ export default function LogVisitModal() {
   const {
     visitId: visitIdParam, postId: postIdParam, parkCode: parkCodeParam,
     parkName: parkNameParam, parkStates: parkStatesParam, parkImageUrl: parkImageUrlParam,
-    share: shareParam,
+    share: shareParam, draftId: draftIdParam,
     tripStart, tripEnd, tripStartExact, tripEndExact, tripPrecision,
     withId, withUsername, withName, withAvatar,
   } = useLocalSearchParams<{
@@ -1878,6 +1992,8 @@ export default function LogVisitModal() {
     parkName?: string; parkStates?: string; parkImageUrl?: string;
     // '1': opened to write up a stamp as a post (journal entry, onboarding).
     share?: string;
+    // A saved draft to open straight away (Edit on a visit waiting for signal).
+    draftId?: string;
     // From a notification that a friend tagged you on their trip: its dates
     // (ISO), and that friend, filled in as who came along.
     tripStart?: string; tripEnd?: string; tripStartExact?: string; tripEndExact?: string; tripPrecision?: string;
@@ -1888,7 +2004,7 @@ export default function LogVisitModal() {
   const isEdit = editVisitId != null && !isNaN(editVisitId);
   // Two modes (v2.1 redesign): the + button opens Add past trips; a park page,
   // an edit or a draft opens Log one visit.
-  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam ? 'one' : 'past'));
+  const [mode, setMode] = useState<'past' | 'one'>(() => (isEdit || parkCodeParam || draftIdParam ? 'one' : 'past'));
 
   const [token,      setToken]      = useState<string | null>(null);
   // Clerk session tokens are short-lived (~60s) — this modal's flow can easily run
@@ -1940,7 +2056,7 @@ export default function LogVisitModal() {
   const [openPicker, setOpenPicker] = useState<'start' | 'end' | null>(null);
   // Add past trips borrows the date sheet and the park search.
   const [pastDatePick, setPastDatePick] = useState<{
-    title: string; value: Date; exact: boolean; onPick: (d: Date, exact: boolean) => void;
+    title: string; value: Date; precision: DatePrecision; onPick: (d: Date, precision: DatePrecision) => void;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(isEdit);
@@ -1978,12 +2094,7 @@ export default function LogVisitModal() {
   const past = usePastTrips({
     parks,
     getToken: getFreshToken,
-    onOpenDate: (p, cur: PastDate | undefined, onPick) => setPastDatePick({
-      title: p.name,
-      value: cur?.kind === 'date' ? new Date(cur.date) : cur?.kind === 'year' ? new Date(cur.year, 5, 1) : new Date(),
-      exact: cur?.kind === 'date' ? cur.exact : false,
-      onPick,
-    }),
+    onOpenDate: (p, value, precision, onPick) => setPastDatePick({ title: p.name, value, precision, onPick }),
     onDone: () => { leavingViaAction.current = true; router.back(); },
   });
 
@@ -2011,8 +2122,12 @@ export default function LogVisitModal() {
   // asks Save draft / Discard / Keep editing (v2.1 redesign: it no longer saves
   // a draft silently). iOS finishes a swipe-dismiss before JS can stop it.
   const blockSwipe = isEditing || (mode === 'past' && past.dirty);
-  const blockSwipeRef = useRef(blockSwipe);
-  blockSwipeRef.current = blockSwipe;
+  // Off while a date sheet is open too: swiping its month and year wheels down
+  // was dragging the whole screen closed. Kept apart from blockSwipe, which
+  // also decides whether leaving asks first.
+  const swipeOff = blockSwipe || openPicker !== null || pastDatePick !== null;
+  const swipeOffRef = useRef(swipeOff);
+  swipeOffRef.current = swipeOff;
   // Also freezes the step ScrollView while a slider drag is live — a slightly
   // off-horizontal swipe on a slider was scrolling the content vertically.
   const [controlDragging, setControlDragging] = useState(false);
@@ -2020,20 +2135,26 @@ export default function LogVisitModal() {
     activeSliderDrags.current = Math.max(0, activeSliderDrags.current + (dragging ? 1 : -1));
     setControlDragging(activeSliderDrags.current > 0);
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipeRef.current,
+      gestureEnabled: activeSliderDrags.current === 0 && !swipeOffRef.current,
     });
   }, [navigation]);
   useEffect(() => {
     navigation.setOptions({
-      gestureEnabled: activeSliderDrags.current === 0 && !blockSwipe,
+      gestureEnabled: activeSliderDrags.current === 0 && !swipeOff,
     });
-  }, [navigation, blockSwipe]);
+  }, [navigation, swipeOff]);
 
   // The list follows saves here, and drafts from the server (another device
   // or the web) as they arrive.
+  const openedDraft = useRef(false);
   useEffect(() => {
     if (isEdit) return;
-    loadDrafts().then(setSavedDrafts);
+    loadDrafts().then(list => {
+      setSavedDrafts(list);
+      // Opened to a particular draft: restore it once.
+      const sd = draftIdParam && !openedDraft.current ? list.find(d => d.id === draftIdParam) : undefined;
+      if (sd) { openedDraft.current = true; resumeDraftRef.current(sd); }
+    });
     syncDrafts();
     return onDraftsChanged(() => { loadDrafts().then(setSavedDrafts); });
   }, [isEdit]);
@@ -2147,6 +2268,7 @@ export default function LogVisitModal() {
     return unsub;
   }, [navigation, promptExit, blockSwipe, draft, parks, mode, past]);
 
+  const resumeDraftRef = useRef<(sd: SavedDraft) => void>(() => {});
   const resumeDraft = (sd: SavedDraft) => {
     const doSwitch = () => {
       setDraftState(sd.draft);
@@ -2214,6 +2336,7 @@ export default function LogVisitModal() {
       },
     ]);
   };
+  resumeDraftRef.current = resumeDraft;
 
   const discardSavedDraft = (sd: SavedDraft) => {
     deleteDraft(sd.id);
@@ -2226,12 +2349,19 @@ export default function LogVisitModal() {
     setSavedDrafts(list => list.filter(s => s.id !== sd.id));
   };
 
+  // The parks Explore saved for offline use first, so the picker works with
+  // no signal (the outbox, 2.1.1); the live list replaces it when it comes.
   useEffect(() => {
+    let live = true;
+    loadOfflineParks().then(c => {
+      if (live && c?.parks.length) setParks(prev => (prev.length > 1 ? prev : c.parks as ParkInfo[]));
+    });
     getFreshToken().then(tok => {
       if (tok) {
-        apiFetch<ParkInfo[]>('/api/parks', tok).then(setParks).catch(() => {});
+        apiFetch<ParkInfo[]>('/api/parks', tok).then(p => { if (live) setParks(p); }).catch(() => {});
       }
     });
+    return () => { live = false; };
   }, [getFreshToken]);
 
   // ── GPX hike import ──────────────────────────────────────────────────────────
@@ -2372,52 +2502,110 @@ export default function LogVisitModal() {
     });
   };
 
+  // The outbox (lib/outbox.ts): queue a new visit stamped with no signal, then
+  // show the Stamped moment from what the phone already knows. Badges wait
+  // until it posts. False if it couldn't be queued (then it's a draft).
+  const queueOffline = async (visitId: number | undefined, photos: string[]): Promise<boolean> => {
+    if (!draft.parkCode || !draft.startDate) return false;
+    const park = parks.find(p => p.park_code === draft.parkCode);
+    // Photos still in the cache move to the documents folder, which iOS keeps.
+    const kept = photos.flatMap(p => {
+      if (!p.startsWith('file:') || p.includes(`/${OFFLINE_PHOTO_DIR}/`)) return [p];
+      try { return [keepPhotoOffline(p)]; } catch { return []; }
+    });
+    const date = {
+      iso: draft.startDate.toISOString(),
+      precision: (draft.startYearOnly ? 'year' : draft.startDateExact ? 'day' : 'month') as 'day' | 'month' | 'year',
+    };
+    const stampedPark = {
+      park_code: draft.parkCode,
+      name: park?.name ?? parkNameParam ?? '',
+      states: park?.states ?? parkStatesParam ?? '',
+      is_national_park: park?.is_national_park,
+    };
+    const item = await queueVisit({
+      park: stampedPark,
+      date,
+      visit: visitFields(draft),
+      caption: draft.caption || null,
+      photos: kept,
+      draft: { ...draftToData(draft), photos: kept } as Record<string, unknown>,
+      draft_id: draftId.current,
+      ...(visitId ? { visit_id: visitId } : {}),
+    });
+    if (!item) return false;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    deleteDraft(draftId.current);
+    // First visit or not, and the National Parks count, from the visits Explore
+    // and the You tab saved for this account, and the parks list.
+    const cache = user?.id ? await loadPassportCache(user.id) : null;
+    const stamped = (cache?.visits ?? []).filter((v: { is_bucket_list?: boolean }) => !v.is_bucket_list) as { park_code?: string }[];
+    const isNp = (code?: string) => !!parks.find(p => p.park_code === code)?.is_national_park;
+    const been = stamped.some(v => v.park_code === draft.parkCode);
+    const newNp = !been && isNp(draft.parkCode) ? 1 : 0;
+    const npTotal = parks.filter(p => p.is_national_park).length;
+    const np = cache?.visits && npTotal
+      ? { visited: new Set(stamped.filter(v => isNp(v.park_code)).map(v => v.park_code)).size, total: npTotal }
+      : cache?.parkScopes?.national_park;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    leavingViaAction.current = true;
+    router.back();
+    showMoment({
+      kind: 'stamped',
+      parks: [stampedPark],
+      date,
+      npVisited: (np?.visited ?? 0) + newNp,
+      npTotal: np?.total ?? 64,
+      newNp,
+      badges: [],
+      waiting: true,
+    });
+    return true;
+  };
+
   const handleSubmit = async () => {
     if (!draft.parkCode || !draft.startDate) return;
     setSubmitting(true);
+    // How far a new visit got, for the outbox if the signal drops partway.
+    let photosNow = [...draft.photos];
+    let visitIdSoFar: number | undefined;
     try {
+      // No signal at all: a new visit goes straight to the outbox (2.1.1)
+      // rather than waiting on requests that can't finish.
+      if (!isEditing) {
+        const net = await NetInfo.fetch().catch(() => null);
+        if (net && (net.isConnected === false || net.isInternetReachable === false)
+          && await queueOffline(undefined, photosNow)) return;
+      }
+
       // Fetch a fresh token right here rather than reusing the one from mount —
       // this flow can easily run past a Clerk session token's ~60s lifetime.
       const tok = await getFreshToken();
       if (!tok) throw new Error('No auth token');
 
+      // Photos picked with no signal are still files on the phone: upload them
+      // first, so the visit and post only ever get real URLs.
+      for (let i = 0; i < photosNow.length; i++) {
+        if (!photosNow[i].startsWith('file:')) continue;
+        if (!localPhotoExists(photosNow[i])) { photosNow.splice(i--, 1); continue; }
+        const { blob, mimeType } = await fitUnderUploadCap(photosNow[i], 'image/jpeg');
+        const { publicUrl } = await apiFetch<{ publicUrl: string }>('/api/upload', tok, {
+          method: 'POST', headers: { 'Content-Type': mimeType }, body: blob,
+        });
+        photosNow = photosNow.map((p, j) => (j === i ? publicUrl : p));
+      }
+
       if (isEditing) {
         await apiFetch(`/api/visits/${activeEditVisitId}`, tok, {
           method: 'PATCH',
-          body: JSON.stringify({
-            park_code:          draft.parkCode,
-            visited_date:       draft.startDate.toISOString(),
-            end_date:           draft.endDate?.toISOString() ?? null,
-            visited_date_exact: draft.startDateExact,
-            visited_date_precision: draft.startYearOnly ? 'year' : null,
-            end_date_exact:     draft.endDate ? draft.endDateExact : true,
-            rating:             draft.rating  > 0 ? draft.rating  : null,
-            crowd:              draft.crowd   > 0 ? draft.crowd   : null,
-            difficulty:         draft.difficulty > 0 ? draft.difficulty : null,
-            weather_conditions: draft.weather.length > 0 ? draft.weather : null,
-            activities:         draft.activities.length > 0 ? draft.activities : null,
-            companions:         draft.companions.length > 0 ? draft.companions : null,
-            would_return:       draft.wouldReturn ?? null,
-            highlight:          draft.highlight || null,
-            title:              draft.title || null,
-            notes:              draft.notes || null,
-            photos:             draft.photos.length > 0 ? draft.photos : null,
-            cover_photo:        draft.photos[0] ?? null,
-            visibility:         draft.visibility.toLowerCase(),
-            distance_meters:       draft.distanceMeters,
-            duration_seconds:      draft.durationSeconds,
-            elevation_gain_meters: draft.elevationGainMeters,
-            route_polyline:        draft.routePolyline,
-            external_source:       draft.hikeSource,
-            external_activity_id:  null,
-          }),
+          body: JSON.stringify({ ...visitFields(draft), ...photoFields(photosNow) }),
         });
         if (activeEditPostId != null) {
           await apiFetch(`/api/posts/${activeEditPostId}`, tok, {
             method: 'PATCH',
             body: JSON.stringify({
               caption:   draft.caption || null,
-              photos:    draft.photos.length > 0 ? draft.photos : null,
+              photos:    photosNow.length > 0 ? photosNow : null,
               park_code: draft.parkCode,
             }),
           });
@@ -2428,14 +2616,14 @@ export default function LogVisitModal() {
             method: 'POST',
             body: JSON.stringify({
               caption:   draft.caption || null,
-              photos:    draft.photos.length > 0 ? draft.photos : null,
+              photos:    photosNow.length > 0 ? photosNow : null,
               park_code: draft.parkCode,
               visit_id:  activeEditVisitId,
             }),
           });
         }
         // Original photos dropped during this edit are no longer referenced anywhere — clean them up.
-        deletePhotos([...originalPhotos.current].filter(p => !draft.photos.includes(p)), tok);
+        deletePhotos([...originalPhotos.current].filter(p => !photosNow.includes(p)), tok);
         // A resumed edit-draft (route-driven edits never have one) is now applied — remove it.
         if (!isEdit) {
           if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -2453,35 +2641,10 @@ export default function LogVisitModal() {
 
       const visitRes = await apiFetch<{ visit: { id: number }; message?: string }>('/api/visits', tok, {
         method: 'POST',
-        body: JSON.stringify({
-          park_code:          draft.parkCode,
-          visited_date:       draft.startDate.toISOString(),
-          end_date:           draft.endDate?.toISOString() ?? null,
-          visited_date_exact: draft.startDateExact,
-            visited_date_precision: draft.startYearOnly ? 'year' : null,
-          end_date_exact:     draft.endDate ? draft.endDateExact : true,
-          rating:             draft.rating  > 0 ? draft.rating  : null,
-          crowd:              draft.crowd   > 0 ? draft.crowd   : null,
-          difficulty:         draft.difficulty > 0 ? draft.difficulty : null,
-          weather_conditions: draft.weather.length > 0 ? draft.weather : null,
-          activities:         draft.activities.length > 0 ? draft.activities : null,
-          companions:         draft.companions.length > 0 ? draft.companions : null,
-          would_return:       draft.wouldReturn ?? null,
-          highlight:          draft.highlight || null,
-          title:              draft.title || null,
-          notes:              draft.notes || null,
-          photos:             draft.photos.length > 0 ? draft.photos : null,
-          cover_photo:        draft.photos[0] ?? null,
-          visibility:         draft.visibility.toLowerCase(),
-          distance_meters:       draft.distanceMeters,
-          duration_seconds:      draft.durationSeconds,
-          elevation_gain_meters: draft.elevationGainMeters,
-          route_polyline:        draft.routePolyline,
-          external_source:       draft.hikeSource,
-          external_activity_id:  null,
-        }),
+        body: JSON.stringify({ ...visitFields(draft), ...photoFields(photosNow) }),
       });
 
+      visitIdSoFar = visitRes.visit?.id;
       // Private visits get a post too: it inherits the visit's visibility, so
       // it shows only in your own feed, Journal and park page (v2.1.1 §2.1.1.5).
       if (visitRes.visit?.id) {
@@ -2489,7 +2652,7 @@ export default function LogVisitModal() {
           method: 'POST',
           body: JSON.stringify({
             caption:   draft.caption || null,
-            photos:    draft.photos.length > 0 ? draft.photos : null,
+            photos:    photosNow.length > 0 ? photosNow : null,
             park_code: draft.parkCode,
             visit_id:  visitRes.visit.id,
           }),
@@ -2524,7 +2687,11 @@ export default function LogVisitModal() {
         badges: outcome.badges,
       });
     } catch (e) {
-      if (e instanceof Error && e.message.includes('409')) {
+      const conflict = e instanceof Error && e.message.includes('409');
+      const noSignal = !conflict && await failedForNoSignal(e);
+      // A new visit with no signal waits in the outbox and posts itself (2.1.1).
+      if (noSignal && !isEditing && await queueOffline(visitIdSoFar, photosNow)) return;
+      if (conflict) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         Alert.alert('Park already logged', 'You already have a visit for that park. Edit that visit instead.');
       } else {
@@ -2535,9 +2702,9 @@ export default function LogVisitModal() {
         const parkName = parks.find(p => p.park_code === draft.parkCode)?.name;
         upsertDraft(draft, parkName, draftId.current, activeEditVisitId ?? undefined, activeEditPostId);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        // Many parks have little or no service. Nothing retries on its own
-        // yet (an outbox is planned for 2.1.1), so tell them where the draft is.
-        if (await failedForNoSignal(e)) {
+        // An edit (or a visit the outbox couldn't take) with no signal is a
+        // draft: tell them where it is.
+        if (noSignal) {
           Alert.alert(
             'No signal',
             'Your visit is saved as a draft. Once you have service, open Log a visit and post it from Saved drafts.',
@@ -2561,6 +2728,8 @@ export default function LogVisitModal() {
     <>
       <ScrollView
         ref={scrollRef}
+        // VoiceOver's escape (two-finger scrub) closes like the X button.
+        onAccessibilityEscape={handleCancel}
         style={{ flex: 1, backgroundColor: C.bg }}
         contentContainerStyle={{ paddingTop: headerH + 6, paddingHorizontal: 20, paddingBottom: footerH + 24 }}
         keyboardShouldPersistTaps="handled"
@@ -2574,18 +2743,19 @@ export default function LogVisitModal() {
           <View style={styles.draftBanner}>
             <Text style={styles.draftBannerTitle}>Saved drafts ({visibleDrafts.length})</Text>
             {visibleDrafts.map((sd, i) => (
-              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder]}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.draftBannerSub} numberOfLines={1}>
+              // Restore and delete go under the name at the accessibility text sizes.
+              <View key={sd.id} style={[styles.draftBannerRow, i > 0 && styles.draftBannerRowBorder, largeText && { flexWrap: 'wrap' }]}>
+                <View style={largeText ? { flexBasis: '100%' } : { flex: 1, minWidth: 0 }}>
+                  <Text style={styles.draftBannerSub} numberOfLines={largeText ? 3 : 1}>
                     {sd.parkName ?? 'No park selected'}
                     {sd.draft.title ? ` — ${sd.draft.title}` : ''}
                   </Text>
                   <Text style={styles.draftBannerAge}>{draftAge(sd.savedAt)}</Text>
                 </View>
-                <TouchableOpacity onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => resumeDraft(sd)} style={[styles.draftResumeBtn, { backgroundColor: C.primary }]} activeOpacity={0.8}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: C.onPrimary }}>Restore</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
+                <TouchableOpacity accessibilityRole="button" onPress={() => discardSavedDraft(sd)} hitSlop={6} style={styles.draftDiscardBtn} activeOpacity={0.7} accessibilityLabel="Delete draft">
                   <Ionicons name="trash-outline" size={16} color={C.inkMute} />
                 </TouchableOpacity>
               </View>
@@ -2624,11 +2794,11 @@ export default function LogVisitModal() {
         </>)}
       </ScrollView>
 
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false} onAccessibilityEscape={handleCancel}>
         <View style={styles.sheetHeader} onLayout={e => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sheetKicker}>{mode === 'past' ? past.kicker : isEditing ? 'Edit visit' : 'Log one visit'}</Text>
-            <Text style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
+            <Text accessibilityRole="header" style={styles.sheetTitle}>{mode === 'past' ? past.title : 'How was it?'}</Text>
           </View>
           <GlassButton onPress={handleCancel} style={styles.modalClose} hitSlop={8} accessibilityLabel="Close">
             <Ionicons name="close" size={22} color={C.inkSoft} />
@@ -2658,7 +2828,7 @@ export default function LogVisitModal() {
           />
           <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
             {mode === 'past' ? past.footer : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={handleSubmit}
               disabled={!canSave || submitting}
               style={[styles.nextBtn, { width: undefined, alignSelf: 'stretch', backgroundColor: canSave ? C.primary : C.surfaceAlt, opacity: canSave ? 1 : 0.6 }]}
@@ -2669,7 +2839,7 @@ export default function LogVisitModal() {
               ) : (
                 <>
                   <Ionicons name="checkmark" size={19} color={canSave ? C.onPrimary : C.inkMute} />
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
+                  <Text style={{ flexShrink: 1, textAlign: 'center', fontSize: 16, fontWeight: '800', color: canSave ? C.onPrimary : C.inkMute }}>
                     {isEditing ? (sharingNow ? 'Save and share' : 'Save changes') : canSave ? 'Stamp my passport' : 'Pick a park and a date'}
                   </Text>
                 </>
@@ -2689,9 +2859,9 @@ export default function LogVisitModal() {
           visible={pastDatePick !== null}
           title={pastDatePick?.title ?? ''}
           value={pastDatePick?.value ?? new Date()}
-          exact={pastDatePick?.exact ?? false}
+          precision={pastDatePick?.precision ?? 'day'}
           maximumDate={new Date()}
-          onPick={(d, exact) => pastDatePick?.onPick(d, exact)}
+          onPick={(d, precision) => pastDatePick?.onPick(d, precision)}
           onClose={() => setPastDatePick(null)}
         />
 
@@ -2703,19 +2873,23 @@ export default function LogVisitModal() {
         value={openPicker === 'end'
           ? (draft.endDate ?? draft.startDate ?? new Date())
           : (draft.startDate ?? new Date())}
-        exact={(openPicker === 'end' ? draft.endDateExact : draft.startDateExact) ?? true}
+        precision={openPicker === 'end'
+          ? (draft.endDateExact === false ? 'month' : 'day')
+          : draft.startYearOnly ? 'year' : draft.startDateExact === false ? 'month' : 'day'}
+        allowYear={openPicker !== 'end'}
         minimumDate={openPicker === 'end' ? (draft.startDate ?? undefined) : undefined}
         maximumDate={new Date()}
-        onPick={(d, exact) => {
+        onPick={(d, precision) => {
           if (openPicker === 'end') {
             set('endDate', d);
-            set('endDateExact', exact);
+            set('endDateExact', precision === 'day');
           } else {
             set('startDate', d);
-            set('startDateExact', exact);
-            set('startYearOnly', false);
-            // Keep the range valid — an end date before the new start is stale
-            if (draft.endDate && stripTime(draft.endDate) < stripTime(d)) set('endDate', null);
+            set('startDateExact', precision === 'day');
+            set('startYearOnly', precision === 'year');
+            // Keep the range valid — an end date before the new start is stale,
+            // and one after just a year says nothing about how long the trip was.
+            if (draft.endDate && (precision === 'year' || stripTime(draft.endDate) < stripTime(d))) set('endDate', null);
           }
         }}
         onClose={() => setOpenPicker(null)}
@@ -2793,6 +2967,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12,
     marginBottom: 14,
   },
+  questionHeadWrap: { flexWrap: 'wrap', rowGap: 2 },
   questionTitle: { flexShrink: 1, fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
   questionValue: { flexShrink: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
   questionGap: { marginBottom: 30 },
@@ -2931,7 +3106,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', gap: 14, paddingBottom: 48, paddingTop: 20,
   },
   ratioRow: {
-    flexDirection: 'row', gap: 8,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 16,
   },
   ratioChip: {
     paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100,
@@ -2942,7 +3117,7 @@ const styles = StyleSheet.create({
     fontSize: 13, fontWeight: '700', color: 'rgba(255,251,241,0.85)',
   },
   cropHint: {
-    fontSize: 12.5, color: 'rgba(255,251,241,0.6)',
+    fontSize: 12.5, color: 'rgba(255,251,241,0.6)', textAlign: 'center', paddingHorizontal: 20,
   },
 
 
@@ -3016,7 +3191,7 @@ const styles = StyleSheet.create({
   },
   nextBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    height: 52, borderRadius: 26,
+    minHeight: 52, paddingVertical: 6, paddingHorizontal: 18, borderRadius: 26,
     width: '100%',
   },
 });

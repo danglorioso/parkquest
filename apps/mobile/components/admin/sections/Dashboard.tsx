@@ -1,27 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { STATIC as C, colorStr, useColors } from '@/lib/palette';
+import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { getAdminUsage, type AdminUsage } from '@/lib/api';
-import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus, type Metric, type TodayStats } from '@/lib/adminPages';
-import { Avatar } from '@/components/Avatar';
+import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
-  bucketLabel, dayLabel, etTime, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
+  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
+  bucketLabel, dayLabel, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
-import { AppHealthPanel } from '@/components/admin/AppHealth';
-import { SIGNUP_PLATFORM_LABEL } from '@parkquest/types';
+import { AppHealthTile } from '@/components/admin/AppHealth';
+import { MembersChart } from '@/components/admin/MembersChart';
+import { ActiveNow } from '@/components/admin/ActiveNow';
 
 // The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
 // data (/api/admin/dashboard) and words. The range control drives every
 // number; each one is compared with the period of the same length before it.
-
 
 const STATUS_ICON: Record<CheckStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -43,6 +42,7 @@ export default function Dashboard() {
   const range = useDashboardRange();
   const dash = useAdminData(tok => getAdminDashboard(tok, range), [range]);
   const d = dash.data;
+  const wide = useIsWide();
 
   // Usage doesn't change with the range: load it once.
   const [usage, setUsage] = useState<AdminUsage | null>(null);
@@ -58,26 +58,36 @@ export default function Dashboard() {
       <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
-          {d.today && <Today t={d.today} go={go} />}
           <TopTiles d={d} go={go} />
-          <ActiveMembers d={d} />
           <NeedsAttention d={d} go={go} />
-          <AppHealthPanel />
-          <Funnel d={d} />
+          {wide ? (
+            <>
+              <Split side={<AppHealthTile />}><Members d={d} /></Split>
+              <Split side={<DownloadsByDevice d={d} />}><Funnel d={d} /></Split>
+            </>
+          ) : (
+            <>
+              <Members d={d} />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}><AppHealthTile /></View>
+                <View style={{ flex: 1 }}><DownloadsByDevice d={d} /></View>
+              </View>
+              <Funnel d={d} />
+            </>
+          )}
           <InstallLinks d={d} />
 
-          {/* Today's own panel already has these, against yesterday by now. */}
-          {!d.today && <>
-            <Text style={st.sectionTitle}>Engagement</Text>
-            <TileGrid>
-              {ENGAGEMENT.map(m => (
-                <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
-                  compare={<Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />}>
-                  <Sparkline values={d.series.map(s => s[m.key])} />
-                </Tile>
-              ))}
-            </TileGrid>
-          </>}
+          <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
+          <TileGrid>
+            {ENGAGEMENT.map(m => (
+              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
+                compare={d.today
+                  ? <Comparison cur={d.today.counts[m.key].cur} prev={d.today.counts[m.key].prev} priorLabel="yesterday by now" />
+                  : <Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />}>
+                {!d.today && <Sparkline values={d.series.map(s => s[m.key])} />}
+              </Tile>
+            ))}
+          </TileGrid>
 
           <Panel title="When people use ParkQuest" sub="Every action and app open in the range, by day and hour (Eastern)">
             <DayHourHeatmap cells={d.heatmap} />
@@ -117,113 +127,110 @@ export default function Dashboard() {
   );
 }
 
-// The Today range's first panel: each number against yesterday up to the same
-// time, so a morning isn't compared with a whole day.
-const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'Email' } as const;
-
-const TODAY_METRICS: { key: Metric; label: string; href: string }[] = [
-  { key: 'signups', label: 'Sign-ups', href: '/admin/users' },
-  { key: 'active', label: 'Active members', href: '/admin/activity' },
-  { key: 'visits', label: 'Visits logged', href: '/admin/visits' },
-  { key: 'posts', label: 'Posts', href: '/admin/posts' },
-  { key: 'likes', label: 'Likes', href: '/admin/activity' },
-  { key: 'comments', label: 'Comments', href: '/admin/activity' },
-  { key: 'friendships', label: 'New friendships', href: '/admin/activity' },
-  { key: 'badges', label: 'Badges earned', href: '/admin/badges' },
-];
-
-function Today({ t, go }: { t: TodayStats; go: (href: string) => void }) {
-  const router = useRouter();
+/** An iPad row: three quarters, and a quarter beside it at the same height. */
+function Split({ children, side }: { children: React.ReactNode; side: React.ReactNode }) {
   return (
-    <Panel title="So far today" sub="Compared with yesterday up to this time">
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
-        {TODAY_METRICS.map(m => (
-          <Pressable key={m.key} onPress={() => go(m.href)} style={{ width: '50%', paddingRight: 10 }}>
-            <Text style={st.tileLabel} numberOfLines={1}>{m.label}</Text>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink, letterSpacing: -0.4, fontVariant: ['tabular-nums'] }}>{fmt(t.counts[m.key].cur)}</Text>
-            <Comparison cur={t.counts[m.key].cur} prev={t.counts[m.key].prev} priorLabel="yesterday by now" />
-          </Pressable>
-        ))}
-      </View>
-      {t.joined.length > 0 && (
-        <View style={{ marginTop: 16 }}>
-          <Text style={[st.rowTitle, { marginBottom: 2 }]}>Joined today</Text>
-          {t.joined.map((j, i) => (
-            <Row key={j.clerk_user_id} first={i === 0} onPress={() => router.push(`/user/${j.clerk_user_id}` as never)}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Avatar url={j.avatar_url} name={j.display_name ?? j.username} size={30} />
-                <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{j.username ? `@${j.username}` : 'No username yet'}</Text>
-                <Text style={st.rowMeta}>
-                  {[j.signup_platform && SIGNUP_PLATFORM_LABEL[j.signup_platform], j.sign_in && SIGN_IN_WORD[j.sign_in], etTime(j.at)].filter(Boolean).join(' · ')}
-                </Text>
-                <Chevron />
-              </View>
-            </Row>
-          ))}
-        </View>
-      )}
-    </Panel>
+    <View style={{ flexDirection: 'row', gap: 16 }}>
+      <View style={{ flex: 3, minWidth: 0 }}>{children}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>{side}</View>
+    </View>
   );
 }
 
+/** "+4 today" under a tile, green when there's something new. */
+function TodayCount({ n, tone = GOOD }: { n: number; tone?: typeof GOOD }) {
+  return n > 0
+    ? <Text style={[st.compare, { color: tone }]}>+{fmt(n)} today</Text>
+    : <Text style={st.compareMute}>None today</Text>;
+}
+
+/** Today counts what's new since midnight Eastern; longer ranges compare with the period before. */
 function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
+  const isToday = d.range === 'today';
   const a = d.appStore;
+  const since = `since ${dayLabel(d.start, true)}`;
+  // Apple hasn't reported today yet, so Today shows its latest complete day.
+  const last = d.appStoreLatest;
+  const lastDay = last && <Text style={st.compareMute} numberOfLines={2}>{dayLabel(last.day)}, Apple’s latest</Text>;
+  const conversion = isToday ? last?.conversion.cur : a.conversion.cur;
+  const open = d.reports.open;
   return (
     <TileGrid>
+      {/* Live, then the range's own total. Today has the last 7 days under it. */}
+      <Tile label="Active members" value={<ActiveNow initial={d.activeNow.m15} />} onPress={() => go('/admin/activity')}
+        compare={isToday
+          ? <>
+              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.activeNow.today)} today</Text>
+              <Text style={st.compareMute}>{fmt(d.activeNow.d7)} in 7 days</Text>
+            </>
+          : <>
+              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.periods.active.cur)} {d.priorLabel ? `in ${d.rangeLabel}` : since}</Text>
+              <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} />
+            </>} />
       <Tile label="Members" value={fmt(d.members.total)} onPress={() => go('/admin/users')}
-        compare={<Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${d.range === 'today' ? 'today' : `since ${dayLabel(d.start, true)}`}`} />} />
-      <Tile label="Downloads" value={fmt(a.downloads.cur)}
-        compare={<Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
-      <Tile label="App Store conversion" value={a.conversion.cur != null ? `${a.conversion.cur.toFixed(1)}%` : '—'}
-        compare={<Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={d.priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
-      <Tile label="Product page views" value={fmt(a.pageViews.cur)}
-        compare={<Comparison cur={a.pageViews.cur} prev={a.pageViews.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
-      <Tile label="Open reports" value={fmt(d.reports.open)} onPress={() => go('/admin/reports')}
-        compare={<Comparison cur={d.reports.added.cur} prev={d.reports.added.prev} priorLabel={d.priorLabel} plus goodWhenUp={false} fallback={`${fmt(d.reports.added.cur)} reported so far`} />} />
+        compare={isToday
+          ? <TodayCount n={d.members.added.cur} />
+          : <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${since}`} />} />
+      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)}
+        compare={isToday
+          ? <>{lastDay}{last && <Comparison cur={last.downloads.cur} prev={last.downloads.prev} priorLabel="the day before" />}</>
+          : <Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
+      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'}
+        compare={isToday
+          ? <>{lastDay}{last && <Comparison cur={last.conversion.cur} prev={last.conversion.prev} priorLabel="the day before" percent />}</>
+          : <Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={d.priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
+      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0}
+        compare={isToday
+          ? <TodayCount n={d.reports.added.cur} tone={BAD} />
+          : <Comparison cur={d.reports.added.cur} prev={d.reports.added.prev} priorLabel={d.priorLabel} plus goodWhenUp={false} fallback={`${fmt(d.reports.added.cur)} reported so far`} />} />
     </TileGrid>
   );
 }
 
-function ActiveMembers({ d }: { d: AdminDashboard }) {
+function Members({ d }: { d: AdminDashboard }) {
+  // Today still shows the last 7 days: one day alone would be a single bar.
+  const isToday = d.range === 'today';
+  const joined = (d.growth ?? []).reduce((n, g) => n + g.signups, 0);
   const side = [
-    { label: 'Now', value: fmt(d.activeNow.m15) },
-    { label: 'Today', value: fmt(d.activeNow.today) },
-    { label: '7 days', value: fmt(d.activeNow.d7) },
-    { label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' },
+    { label: 'Active now', value: fmt(d.activeNow.m15) },
+    { label: 'Active today', value: fmt(d.activeNow.today) },
+    { label: 'In 7 days', value: fmt(d.activeNow.d7) },
+    ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' }]),
   ];
   return (
-    <Panel title="Active members">
-      <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.periods.active.cur)}</Text>
+    <Panel title="Members">
+      <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.members.total)}</Text>
       <View style={{ marginTop: 4 }}>
-        <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />
+        <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
+          fallback={isToday ? (d.growth ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} today`) : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
       </View>
-      <View style={{ flexDirection: 'row', marginTop: 14, marginBottom: 16 }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 10 }}>
         {side.map(s => (
           <View key={s.label} style={{ flex: 1 }}>
-            <Text style={{ fontSize: 13, color: C.inkMute }}>{s.label}</Text>
+            <Text style={{ fontSize: 13, color: C.inkMute }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{s.label}</Text>
             <Text style={{ fontSize: 20, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] }}>{s.value}</Text>
           </View>
         ))}
       </View>
-      <Text style={[st.rowMeta, { marginTop: -6, marginBottom: 14 }]}>Now is the last 15 minutes. Stickiness is the average day’s active members ÷ the range’s.</Text>
-      <BarChart
-        data={d.series.map(s => ({ bucket: s.bucket, value: s.active }))}
-        idle={`Active members each ${d.unit}`}
-        label={(b, v) => `${bucketLabel(b, d.unit)} · ${fmt(v ?? 0)} active member${v === 1 ? '' : 's'}`}
-      />
+      <Text style={[st.rowMeta, { marginTop: 0, marginBottom: 14 }]}>Now is the last 15 minutes.{isToday ? '' : ' Stickiness is the average day’s active members ÷ the range’s.'}</Text>
+      {d.growth
+        ? <MembersChart points={d.growth} unit={d.unit} />
+        : <Text style={st.empty}>The chart shows up once the website is updated.</Text>}
     </Panel>
   );
 }
 
+/** Only what's wrong; nothing at all when every check passes. */
 function NeedsAttention({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
-  const open = d.attention.filter(c => c.status !== 'ok').length;
+  const problems = d.attention.filter(c => c.status !== 'ok');
+  if (problems.length === 0) return null;
   return (
     <Panel
       flush
       title="Needs attention"
-      aside={<Text style={{ fontSize: 14, fontWeight: '600', color: open ? WARN : GOOD }}>{open ? `${open} to check` : 'All clear'}</Text>}
+      aside={<Text style={{ fontSize: 14, fontWeight: '600', color: WARN }}>{problems.length} to check</Text>}
     >
-      {d.attention.map((c, i) => {
+      {problems.map((c, i) => {
         const icon = STATUS_ICON[c.status];
         // Web admin pages the app doesn't have (email health) aren't links here.
         const href = c.href && sectionOf(c.href) ? c.href : null;
@@ -231,8 +238,8 @@ function NeedsAttention({ d, go }: { d: AdminDashboard; go: (href: string) => vo
           <Row key={c.id} first={i === 0} onPress={href ? () => go(href) : undefined} style={{ alignItems: 'flex-start' }}>
             <Ionicons name={icon.name} size={18} color={colorStr(icon.color)} style={{ marginTop: 1 }} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[st.rowText, c.status !== 'ok' && { color: C.ink, fontWeight: '600' }]}>{c.label}</Text>
-              {c.detail && c.status !== 'ok' && <Text style={st.rowMeta}>{c.detail}</Text>}
+              <Text style={[st.rowText, { color: C.ink, fontWeight: '600' }]}>{c.label}</Text>
+              {c.detail && <Text style={st.rowMeta}>{c.detail}</Text>}
             </View>
             {href && <Chevron />}
           </Row>
@@ -272,8 +279,18 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
   );
 }
 
+function DownloadsByDevice({ d }: { d: AdminDashboard }) {
+  const parts = d.appStore.devices.map(x => ({ label: x.device, value: x.downloads }));
+  return (
+    <Panel title="Downloads by device">
+      {parts.length > 0
+        ? <Pie parts={parts} label="Downloads by device" narrow />
+        : <Text style={st.empty}>None reported for this range yet.</Text>}
+    </Panel>
+  );
+}
+
 function Funnel({ d }: { d: AdminDashboard }) {
-  const T = useColors();
   const f = d.funnel;
   const steps = [
     { label: 'Impressions', value: fmt(f.impressions), note: 'Seen on the App Store' },
@@ -284,9 +301,6 @@ function Funnel({ d }: { d: AdminDashboard }) {
       ? { label: 'Back in week 2', value: fmt(f.week2), note: `${pctOf(f.week2, f.week2Eligible)} of ${fmt(f.week2Eligible)} old enough` }
       : { label: 'Back in week 2', value: '—', note: 'Too soon to tell' },
   ];
-  const dev = d.appStore.devices;
-  const devTotal = dev.reduce((a, b) => a + b.downloads, 0);
-  const devColors = [T.primary, T.accent, colorStr(C.bucket), colorStr(C.inkMute)];
   return (
     <Panel
       title="From App Store to active"
@@ -301,22 +315,6 @@ function Funnel({ d }: { d: AdminDashboard }) {
           <Text style={{ fontSize: 22, fontWeight: '800', color: C.ink, fontVariant: ['tabular-nums'] }}>{s.value}</Text>
         </Row>
       ))}
-      <Text style={[st.rowTitle, { fontSize: 14, marginTop: 14, marginBottom: 8 }]}>Downloads by device</Text>
-      {devTotal > 0 ? (
-        <>
-          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
-            {dev.map((x, i) => <View key={x.device} style={{ width: `${(x.downloads / devTotal) * 100}%`, backgroundColor: devColors[i % devColors.length] }} />)}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6, marginTop: 8 }}>
-            {dev.map((x, i) => (
-              <View key={x.device} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: devColors[i % devColors.length] }} />
-                <Text style={{ fontSize: 13, color: C.inkSoft }}>{x.device} <Text style={st.mute}>{fmt(x.downloads)} · {pctOf(x.downloads, devTotal)}</Text></Text>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : <Text style={st.empty}>No downloads in this range yet.</Text>}
     </Panel>
   );
 }
@@ -370,6 +368,9 @@ function DayHourHeatmap({ cells }: { cells: AdminDashboard['heatmap'] }) {
               <Pressable
                 key={h}
                 onPress={() => setPick(on ? null : { d, h })}
+                accessibilityRole="button"
+                accessibilityLabel={`${DOW_LONG[d]}, ${hourSpan(h)}, ${fmt(v)}`}
+                accessibilityState={{ selected: on }}
                 style={{ flex: 1, aspectRatio: 1, borderRadius: 2, backgroundColor: on ? C.ink : lv ? GOOD : C.hairlineSoft, opacity: on ? 1 : lv ? HEAT_OPACITY[lv] : 1 }}
               />
             );
@@ -437,6 +438,9 @@ function Calendar({ d }: { d: AdminDashboard }) {
                 <Pressable
                   key={r}
                   onPress={() => setPick(on ? null : c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${dayLabel(c.day, true)}, ${fmt(c.count)} active`}
+                  accessibilityState={{ selected: on }}
                   style={{ aspectRatio: 1, borderRadius: 2, backgroundColor: on ? C.ink : lv ? GOOD : C.hairlineSoft, opacity: on ? 1 : lv ? HEAT_OPACITY[lv] : 1 }}
                 />
               );

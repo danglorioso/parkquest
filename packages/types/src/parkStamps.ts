@@ -1,7 +1,8 @@
 /**
  * Full park stamps: a complete one-ink stamp SVG per park (frame, art and
  * lettering, 400x400), uploaded at /admin/parks and stored in `park_stamps`.
- * They replace the standard drawn stamp wherever a park has one.
+ * A park with no upload gets one the server draws in the same style
+ * (apps/web/src/lib/drawnStamp.ts), served and cached the same way.
  *
  * The SVG draws everything in `currentColor`, and its root `color` is the
  * park's ink. Clients never inline the file: they load
@@ -21,6 +22,10 @@ export interface StampVersionsResponse {
   /** Each stamp's own ink ("#RRGGBB"); stampInk() fits it to a theme. Missing from older cached copies. */
   inks?: Record<string, string>;
 }
+
+/** Starts the version of a stamp the server drew, for a park with no uploaded art. */
+export const DRAWN_STAMP_PREFIX = 'drawn-';
+export const isDrawnStampVersion = (version: string) => version.startsWith(DRAWN_STAMP_PREFIX);
 
 export type StampTheme = 'light' | 'dark';
 

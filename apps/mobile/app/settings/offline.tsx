@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { SettingsGroup, SettingsSwitch, SettingsTop, settingsStyles } from '@/components/SettingsKit';
@@ -109,7 +110,7 @@ export default function OfflineSettings() {
           <View style={styles.head}>
             <View style={styles.tile}><Ionicons name="download-outline" size={20} color={T.primary} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.title}>Saved for offline</Text>
+              <Text accessibilityRole="header" style={styles.title}>Saved for offline</Text>
               <Text style={styles.line}>{line}</Text>
             </View>
           </View>
@@ -118,7 +119,7 @@ export default function OfflineSettings() {
               <View style={[styles.bar, { width: `${Math.round(fraction * 100)}%`, backgroundColor: T.primary }]} />
             </View>
           ) : (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={update}
               disabled={!isOnline}
               style={[styles.button, !isOnline && { opacity: 0.5 }]}
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '800', color: C.ink },
   line: { fontSize: 13, color: C.inkMute, marginTop: 1 },
   button: {
-    height: 44, borderRadius: 22, backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
+    minHeight: 44, paddingVertical: 6, borderRadius: 22, backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
   buttonText: { fontSize: 15, fontWeight: '700', color: C.ink },

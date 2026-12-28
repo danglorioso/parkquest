@@ -9,8 +9,8 @@ import type { SignupPlatform } from '@parkquest/types';
 
 /**
  * Today is on every screen (Dan, Dec 19), not just the dashboard: since
- * midnight Eastern, with no prior period. The dashboard also opens it with
- * its own panel against yesterday by now.
+ * midnight Eastern, with no prior period. The dashboard's Engagement tiles
+ * compare it with yesterday by now.
  */
 export type AdminRange = 'today' | '7d' | '30d' | '90d' | 'all';
 /** The dashboard's range: the same list now that every screen has Today. */
@@ -110,9 +110,23 @@ export interface AdminDashboard {
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
   latest: LatestEvent[];
   installLinks: InstallLinkRow[];
-  /** Missing from an API older than the Today panel. */
   /** Only for the Today range. */
   today?: TodayStats | null;
+  /** The members chart: each bucket of the range, or the last 7 days for Today. Missing from an older server. */
+  growth?: GrowthPoint[];
+  /** Only for the Today range: Apple's latest complete day (about 2 days behind), against the day before. */
+  appStoreLatest?: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
+}
+
+export interface GrowthPoint {
+  bucket: string;
+  /** Accounts that exist now and were made by the end of the bucket. */
+  members: number;
+  /** People who did something or joined, so the new members are always part of it. */
+  active: number;
+  signups: number;
+  /** Active members a day over the 7 days ending here, or a week over 4 weeks. Null for the last bucket, which isn't over yet. */
+  activeAvg: number | null;
 }
 
 /** Today so far (Eastern, from midnight), whatever the range. */
@@ -143,7 +157,9 @@ export interface InstallLinkRow {
 export type HealthStatus = 'ok' | 'warn' | 'bad';
 export interface HealthCheck { id: string; status: HealthStatus; label: string; detail?: string; since: string; checkedAt: string }
 export interface AppHealth { checks: HealthCheck[]; lastRunAt: string | null }
-export interface AdminAlertSettings { push_signups: boolean; push_health: boolean }
+// push_* are this admin's own; email_signups is shared by every admin (the
+// sign-up email goes to the one support inbox). Servers before Dec 25 don't send it.
+export interface AdminAlertSettings { push_signups: boolean; push_health: boolean; email_signups?: boolean }
 
 // ── Activity ─────────────────────────────────────────────────────────────────
 
@@ -370,6 +386,11 @@ export interface ReportsSummary {
 }
 
 // ── Fetchers ─────────────────────────────────────────────────────────────────
+
+/** Members active in the last 15 minutes. */
+export async function getAdminActiveNow(tok: string): Promise<number> {
+  return (await req<{ now: number }>('/api/admin/active-now', tok)).now;
+}
 
 export const getAdminDashboard = (token: string, range: DashboardRange) =>
   req<AdminDashboard>(`/api/admin/dashboard?range=${range}`, token);

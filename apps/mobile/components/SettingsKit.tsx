@@ -1,7 +1,10 @@
 import { Children, isValidElement, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput,
+  TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +14,7 @@ import { LineIcon } from '@/components/LineIcon';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount } from '@/lib/lastAccount';
 import { flushDrafts, pauseDraftSync } from '@/lib/drafts';
+import { clearOutbox, getOutbox, pauseOutbox } from '@/lib/outbox';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import type { MapShow } from '@parkquest/types';
 
@@ -90,7 +94,7 @@ export function SettingsTop({ title, back, right, onBack }: {
   if (!back) {
     return (
       <View style={st.hubTop}>
-        <Text style={st.hubTitle}>{title}</Text>
+        <Text style={st.hubTitle} accessibilityRole="header">{title}</Text>
         {right ?? <CloseButton onPress={close} />}
       </View>
     );
@@ -100,12 +104,12 @@ export function SettingsTop({ title, back, right, onBack }: {
       <View style={st.pageTop}>
         <GlassButton onPress={onBack ?? (() => router.back())} style={st.backPill} hitSlop={6} accessibilityLabel={`Back to ${back}`} radius={22}>
           <LineIcon name="chevLeft" size={18} color={C.ink} />
-          <Text style={st.backText}>{back}</Text>
+          <Text style={st.backText} numberOfLines={1} maxFontSizeMultiplier={1.35}>{back}</Text>
         </GlassButton>
         <View style={{ flex: 1 }} />
         {right ?? <CloseButton onPress={close} />}
       </View>
-      <Text style={st.pageTitle}>{title}</Text>
+      <Text style={st.pageTitle} accessibilityRole="header">{title}</Text>
     </View>
   );
 }
@@ -119,7 +123,7 @@ export function SettingsGroup({ title, note, children, right }: {
     <View style={st.group}>
       {(title || right) && (
         <View style={st.groupHead}>
-          {title ? <Text style={st.groupTitle}>{title}</Text> : <View />}
+          {title ? <Text style={st.groupTitle} accessibilityRole="header">{title}</Text> : <View />}
           {right}
         </View>
       )}
@@ -143,6 +147,8 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, labelColo
   labelColor?: string;
   chevron?: boolean;
 }) {
+  // More of the subtitle at the accessibility text sizes.
+  const subLines = useLargeText() ? 3 : 1;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.6} style={st.row} accessibilityRole="button">
       {icon && (
@@ -152,7 +158,7 @@ export function SettingsRow({ icon, tint, label, sub, onPress, danger, labelColo
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[st.rowLabel, danger && { color: DANGER }, labelColor != null && { color: labelColor }]}>{label}</Text>
-        {sub ? <Text style={st.rowSub} numberOfLines={1}>{sub}</Text> : null}
+        {sub ? <Text style={st.rowSub} numberOfLines={subLines}>{sub}</Text> : null}
       </View>
       {chevron && <Ionicons name="chevron-forward" size={16} color={C.inkMute} />}
     </TouchableOpacity>
@@ -164,13 +170,23 @@ export function SettingsSwitch({ label, sub, value, onChange, disabled }: {
   label: string; sub?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean;
 }) {
   const T = useColors();
+  // One VoiceOver element for the whole row, as in iOS Settings: "Label,
+  // switch button, on", with the explanation as its hint.
   return (
-    <View style={[st.row, disabled && { opacity: 0.5 }]}>
+    <View
+      style={[st.row, disabled && { opacity: 0.5 }]}
+      accessible
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={sub}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      onAccessibilityTap={disabled ? undefined : () => onChange(!value)}
+    >
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={st.rowLabelBold}>{label}</Text>
         {sub ? <Text style={st.rowSubWrap}>{sub}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: T.primary }} accessibilityLabel={label} />
+      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: T.primary }} />
     </View>
   );
 }
@@ -187,28 +203,50 @@ export function RowButton({ label, onPress, tone = 'plain', busy, disabled }: {
       disabled={disabled || busy}
       style={[st.rowBtn, { borderColor: bd }, (disabled || busy) && { opacity: 0.6 }]}
       activeOpacity={0.6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
     >
-      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]}>{label}</Text>}
+      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[st.rowBtnText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={2}>{label}</Text>}
     </TouchableOpacity>
   );
 }
 
-/** Sign out, after a confirm. */
+/**
+ * Sign out, after a confirm. With visits still waiting for signal
+ * (lib/outbox.ts), it asks whether to keep them on this phone, to post when
+ * this account signs back in, or delete them.
+ */
 export function useSignOut() {
   const { signOut } = useClerk();
   const router = useRouter();
-  return () => Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-    { text: 'Cancel', style: 'cancel' },
-    {
-      text: 'Sign out', style: 'destructive',
-      onPress: async () => {
-        // Unsent drafts reach the server first: signing out deletes this device's copy.
-        await flushDrafts();
-        await signOut();
-        router.replace('/(auth)/sign-in' as never);
-      },
-    },
-  ]);
+  const finish = async (dropWaiting: boolean) => {
+    if (dropWaiting) await clearOutbox();
+    // Unsent drafts reach the server first: signing out deletes this device's copy.
+    await flushDrafts();
+    await signOut();
+    router.replace('/(auth)/sign-in' as never);
+  };
+  return async () => {
+    const waiting = (await getOutbox()).length;
+    if (!waiting) {
+      Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => finish(false) },
+      ]);
+      return;
+    }
+    const one = waiting === 1;
+    Alert.alert(
+      'Sign out',
+      `${one ? "A visit hasn't" : `${waiting} visits haven't`} posted yet. Keep ${one ? 'it' : 'them'} on this phone to post when you sign back in, or delete ${one ? 'it' : 'them'}.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Keep and sign out', onPress: () => finish(false) },
+        { text: `Delete ${one ? 'it' : 'them'} and sign out`, style: 'destructive', onPress: () => finish(true) },
+      ],
+    );
+  };
 }
 
 /** Delete account: typing DELETE confirms it (same flow as before the v2.1 redesign). */
@@ -224,19 +262,22 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
   const confirm = async () => {
     if (input !== 'DELETE') return;
     setBusy(true);
-    // No draft may reach the server once the account is gone.
+    // No draft or waiting visit may reach the server once the account is gone.
     const resumeDrafts = pauseDraftSync();
+    const resumeOutbox = await pauseOutbox();
     try {
       const tok = await getToken();
       if (!tok) throw new Error('Not authenticated');
       const res = await fetch(`${BASE}/api/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${tok}` } });
       if (!res.ok) throw new Error('Failed to delete account');
       onClose();
+      await clearOutbox();
       await clearLastAccount();
       await signOut();
       router.replace('/(auth)/sign-in' as never);
     } catch {
       resumeDrafts();
+      resumeOutbox();
       Alert.alert('Could not delete your account', 'Please try again.');
     } finally {
       setBusy(false);
@@ -245,13 +286,19 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={st.scrim} onPress={close}>
-        <Pressable onPress={() => {}} style={st.dialog}>
-          <Text style={st.dialogTitle}>Delete account</Text>
-          <Text style={st.dialogBody}>
-            This permanently deletes your passport, visits, photos, posts and badges.{' '}
-            <Text style={{ fontWeight: '700', color: C.ink }}>It can&apos;t be undone.</Text>
-          </Text>
+      {/* Above the keyboard, and capped to the room left: the words scroll,
+          the box and the buttons stay in view (the keyboard had covered the
+          buttons on most iPhones). */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <Pressable style={st.scrim} onPress={close} accessible={false} onAccessibilityEscape={close}>
+        <Pressable onPress={() => {}} style={[st.dialog, { maxHeight: '100%' }]} accessible={false}>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} bounces={false}>
+            <Text style={st.dialogTitle} accessibilityRole="header">Delete account</Text>
+            <Text style={st.dialogBody}>
+              This permanently deletes your passport, visits, photos, posts and badges.{' '}
+              <Text style={{ fontWeight: '700', color: C.ink }}>It can&apos;t be undone.</Text>
+            </Text>
+          </ScrollView>
           <Text style={st.dialogLabel}>Type DELETE to confirm</Text>
           <TextInput
             value={input}
@@ -263,19 +310,20 @@ export function DeleteAccountModal({ visible, onClose }: { visible: boolean; onC
             style={[st.dialogInput, input === 'DELETE' && { borderColor: DANGER }]}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <TouchableOpacity onPress={close} disabled={busy} style={st.dialogCancel}>
-              <Text style={st.dialogCancelText}>Cancel</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={close} disabled={busy} style={st.dialogCancel}>
+              <Text style={st.dialogCancelText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={confirm}
               disabled={input !== 'DELETE' || busy}
               style={[st.dialogDelete, (input !== 'DELETE' || busy) && { opacity: 0.4 }]}
             >
-              {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={st.dialogDeleteText}>Delete account</Text>}
+              {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={st.dialogDeleteText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Delete account</Text>}
             </TouchableOpacity>
           </View>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -319,7 +367,7 @@ const st = StyleSheet.create({
   rowSub: { fontSize: 12.5, color: C.inkMute, marginTop: 1 },
   rowSubWrap: { fontSize: 12.5, lineHeight: 17, color: C.inkMute, marginTop: 2 },
   rowBtn: {
-    height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1,
+    minHeight: 32, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 16, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center', minWidth: 64,
   },
   rowBtnText: { fontSize: 13.5, fontWeight: '700' },
@@ -333,10 +381,10 @@ const st = StyleSheet.create({
     fontSize: 16, fontWeight: '700', color: DANGER, backgroundColor: C.bg,
   },
   dialogCancel: {
-    flex: 1, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.hairline,
+    flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, borderWidth: 1, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },
   dialogCancelText: { fontSize: 15, fontWeight: '700', color: C.inkSoft },
-  dialogDelete: { flex: 1, height: 46, borderRadius: 23, backgroundColor: DANGER, alignItems: 'center', justifyContent: 'center' },
+  dialogDelete: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, backgroundColor: DANGER, alignItems: 'center', justifyContent: 'center' },
   dialogDeleteText: { fontSize: 15, fontWeight: '800', color: '#fff' },
 });

@@ -1,6 +1,7 @@
 import type { DatePrecision } from '@parkquest/types';
 import { fmtDate } from '@/lib/dates';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';
@@ -60,7 +61,7 @@ function Stat({ value, label, star, align }: {
   value: string; label: string; star?: boolean; align: 'flex-start' | 'center' | 'flex-end';
 }) {
   return (
-    <View style={[styles.stat, { alignItems: align }]}>
+    <View style={[styles.stat, { alignItems: align }]} accessible accessibilityLabel={`${label}, ${value}${star ? ' stars' : ''}`}>
       <View style={styles.statValueRow}>
         {star && <Ionicons name="star" size={13} color={STAR} />}
         <Text style={styles.statValue} numberOfLines={1}>{value}</Text>
@@ -311,7 +312,7 @@ const styles = StyleSheet.create({
   chipRow: { gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: C.surfaceAlt,
+    minHeight: 32, paddingVertical: 4, paddingHorizontal: 13, borderRadius: 16, backgroundColor: C.surfaceAlt,
   },
   chipText: { fontSize: 14, fontWeight: '500', color: C.ink },
   meters: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 6 },
@@ -322,7 +323,8 @@ const styles = StyleSheet.create({
   meterValue: { fontSize: 13, fontWeight: '700' },
   facts: { gap: 10 },
   statsStrip: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
+    // Wraps at larger text sizes rather than running stats into each other.
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', columnGap: 16, rowGap: 8,
     // Explicit — space-between has nothing to distribute if this row ever
     // shrink-wraps instead of stretching (e.g. nested a couple levels deep
     // inside a ScrollView's content container, as in the log-visit preview,
@@ -331,7 +333,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   stat: { gap: 1 },
-  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 20 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 20 },
   statValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: C.ink },
   statLabel: { fontSize: 12, fontWeight: '500', color: C.inkMute },
   details: { fontSize: 13.5, color: C.inkSoft, lineHeight: 20 },

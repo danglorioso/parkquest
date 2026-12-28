@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { INTERESTS, type InterestId } from '@parkquest/types';
@@ -69,11 +70,11 @@ export default function InterestsSheet() {
   // out without a fixed height, so a flex column with a pinned footer ends up
   // drawn on top of itself. Done follows the tiles instead.
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} onAccessibilityEscape={() => router.back()}>
       <View style={styles.header}>
         {/* No "Settings" kicker: the sheet opens from Explore's Edit as
             well as Settings, so it stands on its own (Dan, Dec 23). */}
-        <Text style={styles.title}>Interests</Text>
+        <Text accessibilityRole="header" style={styles.title}>Interests</Text>
         {/* A ✓, not a ✕ (Dan, Dec 5): closing saves, and this way there's
             no scrolling past every interest to the Done button. */}
         <GlassButton
@@ -90,7 +91,7 @@ export default function InterestsSheet() {
 
       <InterestTiles picked={picked} onToggle={toggle} style={styles.grid} />
 
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.done, { backgroundColor: primary }]}
         onPress={() => router.back()}
         activeOpacity={0.85}
@@ -117,6 +118,6 @@ const styles = StyleSheet.create({
   },
   intro: { paddingTop: 6, paddingHorizontal: 18, fontSize: 14, lineHeight: 20, color: C.inkSoft },
   grid: { padding: 18, paddingTop: 14 },
-  done: { marginHorizontal: 18, marginTop: 4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  done: { marginHorizontal: 18, marginTop: 4, minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   doneText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
 });

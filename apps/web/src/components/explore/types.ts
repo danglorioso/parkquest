@@ -27,6 +27,10 @@ export interface ExploreVisit {
   // For the stamp lightbox's trips.
   end_date?: string | null;
   rating?: number | null;
+  // For how well other parks fit you (packages/types/src/taste.ts).
+  park_name?: string | null;
+  would_return?: string | null;
+  activities?: string[] | null;
   highlight?: string | null;
   notes?: string | null;
 }

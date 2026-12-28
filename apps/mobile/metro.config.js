@@ -21,7 +21,10 @@ config.resolver.extraNodeModules = {
   'expo-application': rootPkg('expo-application'),
   'expo-blur': rootPkg('expo-blur'),
   'expo-clipboard': rootPkg('expo-clipboard'),
+  'expo-crypto': rootPkg('expo-crypto'),
   'expo-document-picker': rootPkg('expo-document-picker'),
+  // Root-hoisted (an expo dependency, already linked natively): the outbox's offline photos.
+  'expo-file-system': rootPkg('expo-file-system'),
   'expo-glass-effect': rootPkg('expo-glass-effect'),
   'expo-haptics': rootPkg('expo-haptics'),
   'expo-image-manipulator': rootPkg('expo-image-manipulator'),

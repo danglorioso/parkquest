@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   X, Check, Bookmark, BookmarkCheck, ArrowRight, Pencil, ChevronLeft, ChevronRight, ChevronDown, Plus, Navigation,
 } from "lucide-react";
+import type { TasteTrip } from "@parkquest/types";
 import { statesLabel } from "@/lib/stateNames";
 import { LightboxModal, type LightboxImage } from "@/components/LightboxModal";
 import { ParkGuide } from "@/components/park/ParkGuide";
@@ -57,6 +58,8 @@ interface Park {
 
 interface Props {
   park: Park;
+  /** Your visits to every park, for the match line; null while they load. */
+  trips?: readonly TasteTrip[] | null;
   onClose: () => void;
   onMarkVisited?: () => void;
   onAddToBucketList?: () => void;
@@ -147,7 +150,7 @@ function FooterBtn({ primary, onClick, href, children, square = false }: {
   return href ? <a href={href} style={style}>{children}</a> : <button onClick={onClick} style={style}>{children}</button>;
 }
 
-export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList, onRemoveFromBucketList, onEditVisit, prefetchedNps, guest }: Props) {
+export function MapRightPanel({ park, trips, onClose, onMarkVisited, onAddToBucketList, onRemoveFromBucketList, onEditVisit, prefetchedNps, guest }: Props) {
   const [fetchedImages, setFetchedImages] = useState<LightboxImage[]>(park.image_url ? [{ url: park.image_url }] : []);
   const [fullNps, setFullNps] = useState<NpsData | null>(null);
   const [imgIdx, setImgIdx] = useState(0);
@@ -195,7 +198,6 @@ export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList,
     : fetchedImages;
   const activities = fullNps?.activities ?? prefetchedNps?.activities ?? [];
   const fees = fullNps?.entranceFees ?? prefetchedNps?.entranceFees ?? null;
-  const tags = [...activities, ...(fullNps?.topics ?? [])];
   const hours = fullNps?.operatingHours?.[0] ?? null;
 
   const heroImage = allImages[imgIdx] ?? null;
@@ -306,8 +308,7 @@ export function MapRightPanel({ park, onClose, onMarkVisited, onAddToBucketList,
           <ParkGuide
             compact
             parkCode={park.park_code}
-            showMatch={!guest && park.status !== "visited"}
-            tags={tags}
+            trips={!guest && park.status !== "visited" ? trips ?? null : null}
             frame={(guide) => <Section>{guide}</Section>}
           />
 

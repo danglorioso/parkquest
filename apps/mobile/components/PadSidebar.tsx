@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  DeviceEventEmitter, Pressable, StyleSheet, Text, View,
+  DeviceEventEmitter, Pressable, ScrollView, StyleSheet, View, useColorScheme,
   type ColorValue, type PressableProps, type StyleProp, type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import { MenuView } from '@react-native-menu/menu';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -19,6 +21,7 @@ import { STATIC, usePalette, useColors } from '@/lib/palette';
 import { theme } from '@/lib/theme';
 import { hasDrafts, onDraftsChanged } from '@/lib/drafts';
 import { refreshSidebarCounts, useSidebarCounts } from '@/lib/sidebarCounts';
+import { openYouMenuItem, youMenuActions, youMenuHint } from '@/lib/youMenu';
 import { RAIL_W, SIDEBAR_HEADER_H, SIDEBAR_HEADER_TOP, SIDEBAR_INSET, SIDEBAR_W, usePadSidebar } from '@/lib/tabBar';
 
 // The iPad sidebar (v2.1 redesign; parkquest-design-details.md, Dan, Dec 11):
@@ -47,6 +50,14 @@ const RETAP_EVENTS: Record<string, string> = {
 
 const RADIUS = 26;
 
+// Large text: the panel stays its width, so its text grows to twice its size
+// at most, each row grows with it, and the places scroll when they don't fit
+// between Log a visit and you at the bottom. The wordmark hardly grows: it's a
+// logo, on a line that sits level with the page's own heading.
+const MAX_ROW = 2;
+const MAX_SMALL = 1.6;
+const MAX_LOGO = 1.15;
+
 export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps & { feedCount: number }) {
   const mode = usePadSidebar() ?? 'full';
   const rail = mode === 'rail';
@@ -61,6 +72,8 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
   const counts = useSidebarCounts(() => getTokenRef.current());
   const unread = useUnreadCount();
   const selected = state.routes[state.index]?.name;
+  const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
+  const isAdmin = user?.publicMetadata?.role === 'admin';
   const tint = theme.primaryText[paletteId];
 
   // Counts can change on any page (a visit logged, a badge earned).
@@ -152,7 +165,7 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
           pressedStyle={{ backgroundColor: C.hairline }}
         >
           <LineIcon name="search" size={18} strokeWidth={2} color={C.inkMute} />
-          {!rail && <Text style={[styles.searchText, { color: C.inkMute }]}>Search</Text>}
+          {!rail && <Text style={[styles.searchText, { color: C.inkMute }]} numberOfLines={1} maxFontSizeMultiplier={MAX_ROW}>Search</Text>}
         </Press>
 
         {/* Log a visit: orange, as on iPhone and the web. */}
@@ -164,13 +177,19 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
                 style={[styles.log, rail && styles.squareButton, pressed && { transform: [{ scale: 0.97 }] }]}
               >
                 <LineIcon name="plus" size={rail ? 22 : 18} strokeWidth={2.5} color="#FFFBF1" />
-                {!rail && <Text style={styles.logText}>Log a visit</Text>}
+                {!rail && <Text style={styles.logText} numberOfLines={1} maxFontSizeMultiplier={1.8}>Log a visit</Text>}
               </LinearGradient>
               {hasDraft && <View style={[styles.draftDot, { borderColor: STATIC.surface }]} />}
             </View>
           )}
         </Pressable>
 
+        <ScrollView
+          style={styles.places}
+          contentContainerStyle={rail && styles.placesRail}
+          showsVerticalScrollIndicator={false}
+          alwaysBounceVertical={false}
+        >
         <View style={styles.tabs}>
           {TABS.map(t => (
             <Row
@@ -187,7 +206,7 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
         </View>
 
         {!rail ? (
-          <Text style={[styles.groupLabel, { color: C.inkMute }]}>Your passport</Text>
+          <Text style={[styles.groupLabel, { color: C.inkMute }]} maxFontSizeMultiplier={MAX_SMALL}>Your passport</Text>
         ) : (
           <View style={[styles.railRule, { backgroundColor: C.hairline }]} />
         )}
@@ -206,26 +225,37 @@ export function PadSidebar({ state, navigation, feedCount }: BottomTabBarProps &
           icon={color => <Ionicons name="trophy-outline" size={19} color={color} />}
         />
 
-        <View style={{ flex: 1 }} />
+        </ScrollView>
 
-        {/* You and the settings gear */}
+        {/* Admins: the admin dashboard, right above you (Dan, Dec 25). */}
+        {isAdmin && (
+          <Row
+            label="Admin"
+            rail={rail}
+            onPress={() => { Haptics.selectionAsync(); router.push('/admin' as never); }}
+            icon={color => <Ionicons name="shield-outline" size={19} color={color} />}
+          />
+        )}
+
+        {/* You (a menu of your own places, as Explore's avatar is on
+            iPhone, with Admin for admins) and the settings gear */}
         <View style={[styles.footer, rail && styles.footerRail]}>
-          <Press
-            onPress={() => goTab('profile')}
-            accessibilityRole="button"
-            accessibilityLabel={`${name}, You`}
-            outerStyle={rail ? undefined : { flex: 1, minWidth: 0 }}
-            style={styles.me}
-            pressedStyle={{ opacity: 0.7 }}
+          <MenuView
+            title={user?.fullName ?? (handle ? `@${handle}` : undefined)}
+            actions={youMenuActions(isAdmin, menuInk)}
+            onPressAction={({ nativeEvent }) => openYouMenuItem(router, nativeEvent.event)}
+            style={rail ? undefined : { flex: 1, minWidth: 0 }}
           >
-            <Avatar url={avatarUrl} name={name} size={rail ? 34 : 38} />
-            {!rail && (
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.meName, { color: C.ink }]} numberOfLines={1}>{name}</Text>
-                {handle ? <Text style={[styles.meHandle, { color: C.inkMute }]} numberOfLines={1}>@{handle}</Text> : null}
-              </View>
-            )}
-          </Press>
+            <View style={styles.me} accessible accessibilityRole="button" accessibilityLabel={`${name}, You`} accessibilityHint={youMenuHint(isAdmin)}>
+              <Avatar url={avatarUrl} name={name} size={rail ? 34 : 38} />
+              {!rail && (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.meName, { color: C.ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SMALL} adjustsFontSizeToFit minimumFontScale={0.65}>{name}</Text>
+                  {handle ? <Text style={[styles.meHandle, { color: C.inkMute }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SMALL} adjustsFontSizeToFit minimumFontScale={0.65}>@{handle}</Text> : null}
+                </View>
+              )}
+            </View>
+          </MenuView>
           <Press
             onPress={openSettings}
             hitSlop={8}
@@ -258,7 +288,8 @@ function Row({ label, icon, count, selected = false, big = false, rail, onPress 
   return (
     <Press
       onPress={onPress}
-      accessibilityRole="tab"
+      // "tab" maps to no iOS trait, so VoiceOver wouldn't say it's a button.
+      accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={count ? `${label}, ${count}` : label}
       style={[
@@ -274,6 +305,9 @@ function Row({ label, icon, count, selected = false, big = false, rail, onPress 
         <Text
           style={[styles.rowLabel, big && styles.rowLabelBig, { color: selected ? tint : C.ink }, selected && styles.rowLabelSelected]}
           numberOfLines={1}
+          maxFontSizeMultiplier={MAX_ROW}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
         >
           {label}
         </Text>
@@ -281,10 +315,10 @@ function Row({ label, icon, count, selected = false, big = false, rail, onPress 
       {count != null && (
         rail ? (
           <View style={[styles.railCount, { backgroundColor: C.inkMute }]}>
-            <Text style={styles.railCountText} numberOfLines={1}>{count.includes('/') ? count.split('/')[0] : count}</Text>
+            <Text style={styles.railCountText} numberOfLines={1} maxFontSizeMultiplier={1}>{count.includes('/') ? count.split('/')[0] : count}</Text>
           </View>
         ) : (
-          <Text style={[styles.count, { color: C.inkMute }]}>{count}</Text>
+          <Text style={[styles.count, { color: C.inkMute }]} maxFontSizeMultiplier={MAX_SMALL}>{count}</Text>
         )
       )}
     </Press>
@@ -314,7 +348,7 @@ function Logo({ color, ink, rail }: { color: ColorValue; ink: ColorValue; rail: 
         <Path d="M3 20L9 9l3 5 3-7 6 13H3z" />
         <Circle cx={20} cy={4} r={3.5} fill="#D89A3A" stroke="none" />
       </Svg>
-      {!rail && <Text style={[styles.logoText, { color: ink }]}>ParkQuest</Text>}
+      {!rail && <Text style={[styles.logoText, { color: ink }]} maxFontSizeMultiplier={MAX_LOGO}>ParkQuest</Text>}
     </View>
   );
 }
@@ -376,7 +410,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 40,
+    minHeight: 40,
+    paddingVertical: 4,
     borderRadius: 12,
     paddingHorizontal: 12,
     marginBottom: 12,
@@ -394,7 +429,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 46,
+    minHeight: 46, paddingVertical: 6,
     borderRadius: 23,
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 14px rgba(197,107,61,0.35)',
   },
@@ -409,18 +444,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5484D',
     borderWidth: 2,
   },
-  tabs: { marginTop: 16, gap: 4 },
+  // Takes the space down to your row at the bottom.
+  places: { flex: 1, alignSelf: 'stretch', marginTop: 12 },
+  placesRail: { alignItems: 'center' },
+  tabs: { marginTop: 4, gap: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    height: 40,
+    minHeight: 40,
+    paddingVertical: 4,
     paddingHorizontal: 12,
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'transparent',
   },
-  rowBig: { height: 46, borderRadius: 23 },
+  rowBig: { minHeight: 46, borderRadius: 23 },
   rowRail: { width: 46, paddingHorizontal: 0, justifyContent: 'center' },
   rowIcon: { width: 22, alignItems: 'center' },
   rowLabel: { flex: 1, fontSize: 16, fontWeight: '500' },

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
 
@@ -21,7 +22,7 @@ export function EmptyState({ icon, title, subtitle, action }: EmptyStateProps) {
       <Text style={s.title}>{title}</Text>
       {subtitle ? <Text style={s.sub}>{subtitle}</Text> : null}
       {action && (
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[s.btn, { backgroundColor: T.primary }]}
           onPress={action.onPress}
           activeOpacity={0.8}

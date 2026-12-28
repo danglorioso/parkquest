@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutAnimation, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LayoutAnimation, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
+import { useCardScale, useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import type { Collection, InterestId } from '@parkquest/types';
+import { buildTaste, type Collection, type InterestId } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
+import { bucketInk, usePhotoInk } from '@/lib/photoInk';
+import { rowActions } from '@/lib/a11y';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
 import { showToast } from '@/lib/toast';
@@ -20,13 +24,14 @@ import {
   type InterestsState,
 } from '@/lib/interests';
 import { parkHook, pickParks } from '@/lib/picks';
-import { useParkTags } from '@/lib/parkTags';
+import { cachedParkTags, loadParkTags, useParkTags } from '@/lib/parkTags';
 
 // Explore's middle (v2.1 redesign), between the top card and the park list:
 // the one-time interests check-in, Picked for you, and the Collections row.
 
 const H_PAD = 20;
 const PICK_W = 272;
+const PICK_PHOTO_H = 168;
 const PICK_GAP = 12;
 const TILE_W = 150;
 const TILE_GAP = 10;
@@ -65,15 +70,15 @@ function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
           </Text>
           <Text style={styles.checkInSub}>These shape your suggestions. Look right?</Text>
         </View>
-        <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel="Dismiss">
+        <TouchableOpacity accessibilityRole="button" onPress={onClose} hitSlop={10} accessibilityLabel="Dismiss">
           <LineIcon name="x" size={20} color={C.inkMute} />
         </TouchableOpacity>
       </View>
       <View style={styles.checkInBtns}>
-        <TouchableOpacity style={[styles.checkInBtn, { backgroundColor: primary }]} onPress={onLooksGood} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.checkInBtn, { backgroundColor: primary }]} onPress={onLooksGood} activeOpacity={0.85}>
           <Text style={[styles.checkInBtnText, { color: CREAM }]}>Looks good</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.checkInBtn, styles.checkInEdit]} onPress={onEdit} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.checkInBtn, styles.checkInEdit]} onPress={onEdit} activeOpacity={0.85}>
           <Text style={styles.checkInBtnText}>Edit</Text>
         </TouchableOpacity>
       </View>
@@ -93,8 +98,21 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
 }) {
   const { primary } = useColors();
   const img = npsImage(park.image_url);
+  const [ink] = usePhotoInk(img, { width: PICK_W, height: PICK_PHOTO_H }, [{ x: PICK_W - 32, y: 32 }]);
   return (
-    <TouchableOpacity style={styles.pick} onPress={onOpen} activeOpacity={0.9}>
+    <TouchableOpacity
+      style={styles.pick}
+      onPress={onOpen}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        `${shortPark(park.name)}, ${statesLabel(park.states)}${bucketed ? ', on your bucket list' : ''}`,
+        parkHook(park.description),
+        why.length ? why.join(', ') : null,
+        season?.label,
+      ].filter(Boolean).join('. ')}
+      {...rowActions([{ name: 'bucket', label: bucketed ? 'Remove from bucket list' : 'Add to bucket list', run: onBucket }])}
+    >
       <View style={[styles.pickPhoto, { backgroundColor: parkColor(park.park_code) }]}>
         {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
         <LinearGradient
@@ -111,8 +129,8 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
             name="bookmark"
             size={18}
             strokeWidth={1.9}
-            color={bucketed ? '#F0C27A' : CREAM}
-            fill={bucketed ? '#F0C27A' : 'none'}
+            color={bucketed ? bucketInk(ink) : ink}
+            fill={bucketed ? bucketInk(ink) : 'none'}
           />
         </GlassButton>
         <View style={styles.pickNameWrap}>
@@ -145,22 +163,25 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
 
 // ── Collections ───────────────────────────────────────────────────────────────
 
-function CollectionTile({ collection, codes, visited, onOpen }: {
+function CollectionTile({ collection, codes, visited, onOpen, width }: {
   collection: Collection;
   /** null = Near you without your location. */
   codes: string[] | null;
   visited: Set<string>;
   onOpen: () => void;
+  /** TILE_W, wider at larger text sizes. */
+  width: number;
 }) {
+  const large = useLargeText();
   const total = codes?.length ?? 0;
   const stamped = codes ? codes.filter(c => visited.has(c)).length : 0;
   return (
-    <TouchableOpacity onPress={onOpen} activeOpacity={0.88} accessibilityLabel={`${collection.name}, ${stamped} of ${total} stamped`}>
+    <TouchableOpacity accessibilityRole="button" onPress={onOpen} activeOpacity={0.88} accessibilityLabel={`${collection.name}, ${stamped} of ${total} stamped`}>
       <LinearGradient
         colors={[collection.color_start, collection.color_end]}
         start={{ x: 0.3, y: 0 }}
         end={{ x: 0.7, y: 1 }}
-        style={styles.tile}
+        style={[styles.tile, { width }]}
       >
         <View style={styles.tileTop}>
           <View style={{ opacity: 0.92 }}>
@@ -171,8 +192,8 @@ function CollectionTile({ collection, codes, visited, onOpen }: {
           )}
         </View>
         <View>
-          <Text style={styles.tileName} numberOfLines={1}>{collection.name}</Text>
-          <Text style={styles.tileSub} numberOfLines={1}>{collection.subtitle}</Text>
+          <Text style={styles.tileName} numberOfLines={large ? 2 : 1}>{collection.name}</Text>
+          <Text style={styles.tileSub} numberOfLines={large ? 2 : 1}>{collection.subtitle}</Text>
           <View style={styles.tileBar}>
             <View style={[styles.tileBarFill, { width: `${total ? (stamped / total) * 100 : 0}%` }]} />
           </View>
@@ -182,17 +203,22 @@ function CollectionTile({ collection, codes, visited, onOpen }: {
   );
 }
 
+const TAGS_WAIT_MS = 4000;
+
 // ── Sections ──────────────────────────────────────────────────────────────────
 
-export function ExploreSections({ parks, visits, userLocation, primary, onVisitsChanged }: {
+export function ExploreSections({ parks, visits, loaded, userLocation, primary, onVisitsChanged }: {
   parks: ExploreSectionPark[];
   visits: ExploreVisit[];
+  /** False until your visits load: the picks depend on them. */
+  loaded: boolean;
   userLocation: { lat: number; lng: number } | null;
   primary: string;
   /** Called after a bucket-list change, to reload your visits. */
   onVisitsChanged: () => void;
 }) {
   const router = useRouter();
+  const tileW = TILE_W * useCardScale();
   const { getToken, isSignedIn } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -232,15 +258,30 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
   );
 
   const active = activeInterests(interests);
+  const activeKey = active.join();
   // NPS tags for the newer interests (Camping, Climbing…).
   const parkTags = useParkTags();
+  // The sections wait for the tags too, so the picks don't show and then
+  // change, but not for long on a weak signal.
+  const [tagsSettled, setTagsSettled] = useState(() => cachedParkTags() !== null);
+  useEffect(() => {
+    const settle = () => setTagsSettled(true);
+    const t = setTimeout(settle, TAGS_WAIT_MS);
+    loadParkTags().then(settle);
+    return () => clearTimeout(t);
+  }, []);
+  const taste = useMemo(
+    () => (collections ? buildTaste({ collections, tags: parkTags, interests: active, trips: visits, now }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collections, parkTags, activeKey, visits, now],
+  );
   const picks = useMemo(
-    () => (collections && parks.length
-      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: parkTags ?? undefined })
+    () => (collections && taste && parks.length
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: parkTags ?? undefined, taste })
       : []),
     // `active` is rebuilt every render; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collections, parks, active.join(), visited, bucket, now, parkTags],
+    [collections, parks, activeKey, visited, bucket, now, parkTags, taste],
   );
 
   const showCheckIn = !!interests && interests.saved === null
@@ -286,7 +327,7 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
     [parks, userLocation],
   );
 
-  const ready = !!collections && parks.length > 0 && interestsLoaded;
+  const ready = !!collections && parks.length > 0 && interestsLoaded && loaded && tagsSettled;
   if (!ready) return null;
 
   return (
@@ -304,14 +345,14 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
       {picks.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Picked for you</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Picked for you</Text>
             {isSignedIn && (
               // Two interests at most, then a count (Dan, Dec 5: with many
               // picked the line ran off the screen and took Edit with it).
               // Edit sits outside the line, so it's never the part cut off.
               <View style={styles.basedOnRow}>
                 <Text style={[styles.basedOn, styles.basedOnText]} numberOfLines={1}>
-                  {active.length ? `Based on ${basedOn(active)}` : 'Tailor these to you'}
+                  {active.length ? `Based on ${basedOn(active)}` : taste?.hasTrips ? 'Based on your trips' : 'Tailor these to you'}
                 </Text>
                 <Text style={styles.basedOn}> · </Text>
                 <Text style={[styles.basedOn, styles.link]} onPress={() => openInterests()} suppressHighlighting>
@@ -345,18 +386,19 @@ export function ExploreSections({ parks, visits, userLocation, primary, onVisits
       {collections && collections.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Collections</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Collections</Text>
           </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            snapToInterval={TILE_W + TILE_GAP}
+            snapToInterval={tileW + TILE_GAP}
             decelerationRate="fast"
             contentContainerStyle={[styles.rail, { gap: TILE_GAP }]}
           >
             {collections.map(c => (
               <CollectionTile
                 key={c.slug}
+                width={tileW}
                 collection={c}
                 codes={c.kind === 'near_you' ? nearYou : c.park_codes}
                 visited={visited}
@@ -394,7 +436,7 @@ const styles = StyleSheet.create({
   checkInTitle: { fontSize: 15, fontWeight: '700', lineHeight: 20, color: C.ink },
   checkInSub: { fontSize: 13, lineHeight: 18, color: C.inkMute, marginTop: 2 },
   checkInBtns: { flexDirection: 'row', gap: 8 },
-  checkInBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  checkInBtn: { flex: 1, minHeight: 40, paddingVertical: 4, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   checkInEdit: { backgroundColor: C.surfaceAlt },
   checkInBtnText: { fontSize: 14, fontWeight: '700', color: C.ink },
 
@@ -402,7 +444,7 @@ const styles = StyleSheet.create({
     width: PICK_W, borderRadius: 24, overflow: 'hidden',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
-  pickPhoto: { height: 168 },
+  pickPhoto: { height: PICK_PHOTO_H },
   pickBucket: {
     position: 'absolute', top: 10, right: 10,
     width: 36, height: 36, borderRadius: 18, overflow: 'hidden',
@@ -419,8 +461,9 @@ const styles = StyleSheet.create({
   chipSeason: { backgroundColor: C.surfaceAlt },
   chipText: { fontSize: 11, fontWeight: '700' },
 
+  // As tall as its text needs, and as tall as the row's tallest.
   tile: {
-    width: TILE_W, height: 136, borderRadius: 20, padding: 13,
+    width: TILE_W, minHeight: 136, flexGrow: 1, borderRadius: 20, padding: 13,
     justifyContent: 'space-between',
   },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },

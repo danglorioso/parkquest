@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text,
-  TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  AccessibilityInfo, Animated, Easing, Image as RNImage, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
+import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { stampInk, stampSpecks } from '@parkquest/types';
+import { parkKind, stampInk, stampSpecks } from '@parkquest/types';
 import { fullStampUri, ParkStamp, stampAngle, stampColor, stampSeed } from '@/components/ParkStamp';
 import { useStampInks } from '@/lib/stampVersions';
 import { GlassButton } from '@/components/GlassButton';
@@ -18,6 +19,7 @@ import { fmtRange } from '@/lib/dates';
 import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
+import { starsLabel } from '@/lib/a11y';
 
 // The v2.1 redesign's stamp lightbox: tapping one of your stamps opens this
 // centered card over a blurred page instead of jumping to the park. The stamp
@@ -59,6 +61,28 @@ export function prefetchLightboxStamps(
   // Not Image.prefetch itself: it downloads again every time (lib/imagePrefetch).
   if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
+// Worn ink over a stamp you have: a mask of uneven pressure and bare flecks
+// (apps/web/scripts/make-stamp-wear.mjs), so up close it reads as ink pressed
+// into paper. Turned and flipped by the park's seed, so stamps don't all wear
+// alike, and the same park always looks the same.
+function WornInk({ seed, onReady, children }: { seed: number; onReady: () => void; children: ReactNode }) {
+  return (
+    <MaskedView
+      style={{ width: STAMP, height: STAMP }}
+      maskElement={
+        <RNImage
+          source={require('@/assets/stamp-wear.png')}
+          style={{ width: STAMP, height: STAMP, transform: [{ rotate: `${(seed % 4) * 90}deg` }, { scaleX: seed % 8 < 4 ? 1 : -1 }] }}
+          fadeDuration={0}
+          onLoadEnd={onReady}
+        />
+      }
+    >
+      {children}
+    </MaskedView>
+  );
+}
+
 const GOLD_STARS = '#D4A93F';
 
 function stars(rating: number) {
@@ -73,8 +97,18 @@ function photoCount(n: number) {
 function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
   const cover = visit.cover_photo ?? visit.photos?.[0] ?? npsImage(visit.park_image_url) ?? null;
   const note = visit.notes?.trim() || visit.highlight?.trim() || visit.title?.trim() || null;
+  const date = fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision);
+  const label = [date, visit.rating ? starsLabel(visit.rating) : null, note, photoCount(visit.photos?.length ?? 0)]
+    .filter(Boolean).join(', ');
   return (
-    <TouchableOpacity style={styles.visit} onPress={onPress} disabled={!onPress} activeOpacity={0.75}>
+    <TouchableOpacity
+      style={styles.visit}
+      onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={label}
+    >
       <View style={[styles.visitPhoto, { backgroundColor: parkColor(visit.park_code) }]}>
         {cover && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
       </View>
@@ -83,9 +117,7 @@ function VisitCard({ visit, onPress }: { visit: Visit; onPress?: () => void }) {
           <Text style={styles.visitDate} numberOfLines={1}>{fmtRange(visit.visited_date, visit.end_date, visit.visited_date_precision)}</Text>
           {visit.rating ? <Text style={styles.visitStars}>{stars(visit.rating)}</Text> : null}
         </View>
-        <Text style={[styles.visitNote, !note && { color: C.inkMute }]} numberOfLines={3}>
-          {note ?? 'No journal notes for this trip yet.'}
-        </Text>
+        {note && <Text style={styles.visitNote} numberOfLines={3}>{note}</Text>}
         <View style={styles.visitPhotos}>
           <Ionicons name="image-outline" size={12} color={C.inkMute} />
           <Text style={styles.visitPhotosText}>{photoCount(visit.photos?.length ?? 0)}</Text>
@@ -106,7 +138,7 @@ export interface StampOwner {
 }
 
 export function StampLightbox({
-  stamp, visits = [], designation = 'National Park', owner, unearned, onClose, onViewPark, onLogVisit, onOpenVisit,
+  stamp, visits = [], designation = parkKind(stamp.name), owner, unearned, onClose, onViewPark, onLogVisit, onOpenVisit,
 }: {
   stamp: StampLightboxStamp;
   /** Your visits to this park, any order. Not used for someone else's stamp. */
@@ -142,8 +174,15 @@ export function StampLightbox({
   // opens at once; the stamp presses in only once its image is in, or it
   // played on an empty space (Dan, Dec 18). A slow network gets 600ms.
   const [reduce, setReduce] = useState<boolean | null>(null);
+  // The worn-ink mask counts too: the stamp can't be seen until it's in.
   const [stampReady, setStampReady] = useState(false);
-  const onStampReady = useCallback(() => setStampReady(true), []);
+  const loaded = useRef({ stamp: false, wear: !!unearned });
+  const onLoaded = useCallback((part: 'stamp' | 'wear') => {
+    loaded.current[part] = true;
+    if (loaded.current.stamp && loaded.current.wear) setStampReady(true);
+  }, []);
+  const onStampReady = useCallback(() => onLoaded('stamp'), [onLoaded]);
+  const onWearReady = useCallback(() => onLoaded('wear'), [onLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -274,22 +313,41 @@ export function StampLightbox({
     ],
   };
 
+  const stampArt = (
+    <ParkStamp
+      parkCode={stamp.park_code}
+      name={stamp.name}
+      states={stamp.states}
+      colorIdx={stampSeed(stamp.park_code)}
+      size={STAMP}
+      rotated={false}
+      idSuffix="-lightbox"
+      dark={isDark}
+      inkColor={unearned ? unearnedInk(isDark) : undefined}
+      // The art stays a blur until your first visit (Dan, Dec 17).
+      blur={!!unearned}
+      onReady={onStampReady}
+    />
+  );
+
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => leave(onClose)} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]}>
         <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.55)' }]} />
       </Animated.View>
-      <Pressable style={styles.center} onPress={() => leave(onClose)} accessibilityLabel="Close">
+      {/* The backdrop and the card's tap-catcher aren't VoiceOver elements,
+          or the whole card would read as one; escape (two-finger Z) closes. */}
+      <Pressable style={styles.center} onPress={() => leave(onClose)} accessible={false} onAccessibilityEscape={() => leave(onClose)}>
         <Animated.View style={[{ width: cardW }, cardStyle]}>
-          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}}>
+          <Pressable style={[styles.card, { maxHeight: height - 100 }]} onPress={() => {}} accessible={false}>
             <ScrollView
               style={{ flexShrink: 1 }}
               showsVerticalScrollIndicator={false}
               bounces={false}
               contentContainerStyle={styles.content}
             >
-              <Pressable onPress={onStampPress} accessibilityRole="button" accessibilityLabel={`${stamp.name} stamp`}>
+              <Pressable onPress={onStampPress} accessibilityRole="image" accessibilityLabel={unearned ? `${stamp.name} stamp, not earned yet` : `${stamp.name} stamp`}>
               {/* Behind the stamp (first child), so the ink spatters out from
                   under it. Always mounted and see-through at rest: a
                   native-driver animation doesn't attach to views mounted
@@ -317,20 +375,7 @@ export function StampLightbox({
               </View>
               <Animated.View style={[{ width: STAMP, height: STAMP }, stampStyle]}>
                 <Animated.View style={[{ flex: 1 }, pokeStyle]}>
-                <ParkStamp
-                  parkCode={stamp.park_code}
-                  name={stamp.name}
-                  states={stamp.states}
-                  colorIdx={stampSeed(stamp.park_code)}
-                  size={STAMP}
-                  rotated={false}
-                  idSuffix="-lightbox"
-                  dark={isDark}
-                  inkColor={unearned ? unearnedInk(isDark) : undefined}
-                  // The art stays a blur until your first visit (Dan, Dec 17).
-                  blur={!!unearned}
-                  onReady={onStampReady}
-                />
+                {unearned ? stampArt : <WornInk seed={stampSeed(stamp.park_code)} onReady={onWearReady}>{stampArt}</WornInk>}
                 </Animated.View>
               </Animated.View>
               </Pressable>
@@ -358,7 +403,7 @@ export function StampLightbox({
                       <Text style={[styles.summaryText, { color: C.visited }]}>You've been here too</Text>
                     </View>
                   ) : (
-                    <TouchableOpacity style={styles.bucketBtn} onPress={owner.onToggleBucket} activeOpacity={0.7}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.bucketBtn} onPress={owner.onToggleBucket} activeOpacity={0.7}>
                       <Ionicons name={owner.bucketListed ? 'checkmark' : 'add'} size={17} color={owner.bucketListed ? C.visited : C.ink} />
                       <Text style={[styles.bucketBtnText, owner.bucketListed && { color: C.visited }]}>
                         {owner.bucketListed ? 'On your bucket list' : 'Add to bucket list'}
@@ -385,32 +430,32 @@ export function StampLightbox({
               )}
               <View style={styles.actions}>
                 {unearned && onLogVisit && (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     style={[styles.primaryBtn, { backgroundColor: T.primary }]}
                     onPress={() => leave(onLogVisit)}
                     activeOpacity={0.85}
                   >
                     <Ionicons name="checkmark" size={18} color="#FFFBF1" />
-                    <Text style={styles.primaryText}>Log a visit</Text>
+                    <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Log a visit</Text>
                   </TouchableOpacity>
                 )}
                 {unearned ? (
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
-                    <Text style={styles.secondaryText}>View park page</Text>
+                  <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onViewPark)} activeOpacity={0.7}>
+                    <Text style={styles.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>View park page</Text>
                   </TouchableOpacity>
                 ) : (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     style={[styles.primaryBtn, { backgroundColor: T.primary }]}
                     onPress={() => leave(onViewPark)}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.primaryText}>View park page</Text>
+                    <Text style={styles.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>View park page</Text>
                     <Ionicons name="chevron-forward" size={17} color="#FFFBF1" />
                   </TouchableOpacity>
                 )}
                 {!owner && !unearned && onLogVisit && (
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
-                    <Text style={styles.secondaryText}>Log another visit</Text>
+                  <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtn} onPress={() => leave(onLogVisit)} activeOpacity={0.7}>
+                    <Text style={styles.secondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Log another visit</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -500,7 +545,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    height: 40,
+    minHeight: 40, paddingVertical: 4,
     paddingHorizontal: 16,
     borderRadius: 20,
     marginTop: 4,
@@ -573,7 +618,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   primaryBtn: {
-    height: 48,
+    minHeight: 48, paddingVertical: 6,
     borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
@@ -586,7 +631,7 @@ const styles = StyleSheet.create({
     color: '#FFFBF1',
   },
   secondaryBtn: {
-    height: 48,
+    minHeight: 48, paddingVertical: 6,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',

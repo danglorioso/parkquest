@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text,
-  TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, TouchableOpacity, View,
+  useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useNavigation, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
@@ -48,6 +49,9 @@ export default function ProfileSettings() {
   const [avatarFile, setAvatarFile] = useState<{ uri: string; base64: string | null | undefined; mimeType?: string } | null>(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // The viewer's square fits the shorter side, so a landscape iPad doesn't crop its top and bottom.
+  const win = useWindowDimensions();
+  const viewerSide = Math.min(win.width, win.height) * 0.86;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -199,7 +203,7 @@ export default function ProfileSettings() {
   }), [navigation, hasChanges, firstName, lastName, username, bio, avatarFile, removeAvatar]);
 
   const saveButton = hasChanges ? (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => save()}
       disabled={saving}
       style={[styles.save, { backgroundColor: T.primary }]}
@@ -223,7 +227,7 @@ export default function ProfileSettings() {
         {loading ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : (
           <View style={[settingsStyles.body, { gap: 18 }]}>
             <View style={styles.top}>
-              <TouchableOpacity onPress={onAvatar} activeOpacity={0.8} style={{ alignItems: 'center', gap: 8 }} accessibilityLabel="Profile photo">
+              <TouchableOpacity accessibilityRole="button" onPress={onAvatar} activeOpacity={0.8} style={{ alignItems: 'center', gap: 8 }} accessibilityLabel="Profile photo">
                 <View>
                   <Avatar url={avatarPreview && !removeAvatar ? avatarPreview : null} name={name} size={88} />
                   <View style={[styles.camera, { backgroundColor: T.primary }]}>
@@ -294,9 +298,9 @@ export default function ProfileSettings() {
       </ScrollView>
 
       <Modal visible={viewing} transparent animationType="fade" onRequestClose={() => setViewing(false)}>
-        <Pressable style={styles.viewer} onPress={() => setViewing(false)}>
+        <Pressable style={styles.viewer} onPress={() => setViewing(false)} accessibilityRole="imagebutton" accessibilityLabel="Profile photo" accessibilityHint="Closes it" onAccessibilityEscape={() => setViewing(false)}>
           {avatarPreview && (
-            <Image source={{ uri: avatarPreview }} style={{ width: '86%', aspectRatio: 1, borderRadius: 16 }} resizeMode="cover" />
+            <Image source={{ uri: avatarPreview }} style={{ width: viewerSide, height: viewerSide, borderRadius: 16 }} resizeMode="cover" />
           )}
         </Pressable>
       </Modal>
@@ -326,7 +330,7 @@ const styles = StyleSheet.create({
   bio: { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 },
   count: { alignSelf: 'flex-end', fontSize: 12, color: C.inkMute, paddingHorizontal: 4 },
   error: { fontSize: 13, color: '#E5484D', paddingHorizontal: 4 },
-  save: { height: 38, borderRadius: 19, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minWidth: 72 },
+  save: { minHeight: 38, paddingVertical: 4, borderRadius: 19, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minWidth: 72 },
   saveText: { fontSize: 15, fontWeight: '800', color: '#FFFBF1' },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
 });

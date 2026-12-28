@@ -1,5 +1,7 @@
 import type { DatePrecision } from '@parkquest/types';
-import { Alert, StyleSheet, Text, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { useState } from 'react';
+import { Alert, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,9 +10,11 @@ import { GlassButton } from '@/components/GlassButton';
 import { VisitChips, VisitStatsStrip, hasVisitChips, type VisitStatsInput } from '@/components/VisitStats';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
-import { dayCount, fmtRange } from '@/lib/dates';
+import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
 import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
+import { rowActions, starsLabel } from '@/lib/a11y';
 
 // Journal entry cards, shared by the full journal screen
 // (app/(tabs)/profile/journal) and the You page's Journal tab.
@@ -117,8 +121,10 @@ function Stars({ value, size = 11 }: { value: number; size?: number }) {
 
 // ── Entry card ────────────────────────────────────────────────────────────────
 
-export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
+export function JournalEntryCard({ entry, onPress, onEdit, onDelete, showLogged = false }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
+  /** Sorted by when visits were logged: the card says when that was. */
+  showLogged?: boolean;
 }) {
   // The v2.1 redesign's journal entry (Dan, Dec 23): laid out like your own
   // post (PostCard), with the park's stamp watermark, the park and dates as
@@ -133,6 +139,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   const visIcon = visKey === 'public' ? 'globe-outline' : visKey === 'friends' ? 'people-outline' : 'lock-closed-outline';
   const visLabel = visKey === 'public' ? 'Public' : visKey === 'friends' ? 'Friends' : 'Only you';
   const when = entry.visited_date ? fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision) : null;
+  const logged = showLogged && entry.created_at ? `Logged ${fmtDate(entry.created_at)}` : null;
   // The date is in the header, so the strip carries how it went.
   const strip: VisitStatsInput = {
     visit_rating: entry.rating,
@@ -148,9 +155,31 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
   const hasStrip = !!(entry.rating || entry.crowd || entry.difficulty);
   const hasChips = hasVisitChips(chips);
   const story = entry.notes?.trim() || entry.highlight?.trim() || null;
+  // VoiceOver reads the card as one entry; the menu's items are actions on it.
+  const a11yLabel = [
+    entry.park_name ?? entry.park_code.toUpperCase(),
+    when ?? 'No date',
+    days > 1 ? `${days} days` : null,
+    logged,
+    visLabel,
+    entry.title,
+    story,
+    entry.rating ? starsLabel(entry.rating) : null,
+    photos.length ? (photos.length === 1 ? '1 photo' : `${photos.length} photos`) : null,
+  ].filter(Boolean).join(', ');
 
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.postCard}>
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={styles.postCard}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      {...rowActions([
+        { name: 'edit', label: 'Edit visit', run: onEdit },
+        { name: 'delete', label: 'Delete visit', run: onDelete },
+      ])}
+    >
       {/* The park's stamp, big and faint in the top-right corner, as on posts. */}
       <View style={[styles.watermark, { opacity: isDark ? 0.18 : 0.12 }]} pointerEvents="none">
         <ParkStamp
@@ -169,15 +198,19 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
       <View style={styles.postHeader}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.postPark} numberOfLines={2}>{entry.park_name ?? entry.park_code.toUpperCase()}</Text>
+          {/* Wraps at larger text sizes, keeping who can see it in one piece. */}
           <View style={styles.postMetaRow}>
-            <Text style={styles.postMeta} numberOfLines={1}>
+            <Text style={styles.postMeta}>
               {when ?? 'No date'}
               {days > 1 ? ` · ${days} days` : ''}
               {' ·'}
             </Text>
-            <Ionicons name={visIcon as any} size={11} color={C.inkMute} style={{ opacity: 0.75 }} />
-            <Text style={styles.postMeta}>{visLabel}</Text>
+            <View style={styles.postVis}>
+              <Ionicons name={visIcon as any} size={11} color={C.inkMute} style={{ opacity: 0.75 }} />
+              <Text style={styles.postMeta}>{visLabel}</Text>
+            </View>
           </View>
+          {logged ? <Text style={styles.postMeta}>{logged}</Text> : null}
         </View>
         <MenuView
           onPressAction={({ nativeEvent }) => {
@@ -189,7 +222,7 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <TouchableOpacity hitSlop={8} style={styles.postMenuBtn} accessibilityLabel="Entry options">
+          <TouchableOpacity hitSlop={8} style={styles.postMenuBtn} accessibilityRole="button" accessibilityLabel="Entry options">
             <Ionicons name="ellipsis-horizontal" size={18} color={C.inkSoft} />
           </TouchableOpacity>
         </MenuView>
@@ -232,22 +265,50 @@ export function JournalEntryCard({ entry, onPress, onEdit, onDelete }: {
 // Compact 2-column variant for grid view — photo-forward, just enough text
 // to identify the trip; the full facts line lives in list view instead.
 
-export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
+export function JournalGridCard({ entry, onPress, onEdit, onDelete, showLogged = false }: {
   entry: JournalEntry; onPress: () => void; onEdit: () => void; onDelete: () => void;
+  /** Sorted by when visits were logged: that date shows in place of the trip's. */
+  showLogged?: boolean;
 }) {
   const T = useColors();
   const router = useRouter();
   const cover  = entry.cover_photo ?? entry.photos?.[0] ?? null;
+  // The photo is square; its ... button sits in the top right corner.
+  const [photoW, setPhotoW] = useState(0);
+  const [menuInk] = usePhotoInk(cover, { width: photoW, height: photoW }, [{ x: photoW - 20, y: 20 }]);
   const visKey = (entry.visibility ?? 'private').toLowerCase();
   const visColor = visKey === 'public' ? C.visited : visKey === 'friends' ? T.primary : C.inkMute;
   const visIcon  = visKey === 'public'
     ? 'globe-outline' : visKey === 'friends'
     ? 'people-outline' : 'lock-closed-outline';
 
+  const date = showLogged && entry.created_at
+    ? `Logged ${fmtDate(entry.created_at)}`
+    : fmtRange(entry.visited_date, entry.end_date, entry.visited_date_precision);
+  const n = entry.photos?.length ?? 0;
+  const a11yLabel = [
+    entry.park_name ?? entry.park_code.toUpperCase(),
+    entry.title || null,
+    date,
+    visKey === 'public' ? 'Public' : visKey === 'friends' ? 'Friends' : 'Only you',
+    n ? (n === 1 ? '1 photo' : `${n} photos`) : null,
+  ].filter(Boolean).join(', ');
+
   return (
     <View style={{ flex: 1 }}>
-      <TouchableOpacity onPress={onPress} style={styles.gridCard} activeOpacity={0.85}>
-        <View style={[styles.gridPhoto, { backgroundColor: parkColor(entry.park_code) }]}>
+      <TouchableOpacity
+        onPress={onPress}
+        style={styles.gridCard}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}
+        {...rowActions([
+          { name: 'park', label: 'View park page', run: () => router.push(`/park/${entry.park_code}` as never) },
+          { name: 'edit', label: 'Edit visit', run: onEdit },
+          { name: 'delete', label: 'Delete visit', run: onDelete },
+        ])}
+      >
+        <View onLayout={e => setPhotoW(Math.round(e.nativeEvent.layout.width))} style={[styles.gridPhoto, { backgroundColor: parkColor(entry.park_code) }]}>
           {cover ? (
             <Image
               source={{ uri: cover }}
@@ -271,7 +332,7 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
         </View>
 
         <View style={{ padding: 10, gap: 3 }}>
-          <TouchableOpacity onPress={() => router.push(`/park/${entry.park_code}` as never)} activeOpacity={0.6}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push(`/park/${entry.park_code}` as never)} activeOpacity={0.6}>
             <Text style={[styles.parkKicker, { color: T.primary, fontSize: 12 }]} numberOfLines={1}>
               {(entry.park_name ?? entry.park_code).toUpperCase()}
             </Text>
@@ -297,8 +358,8 @@ export function JournalGridCard({ entry, onPress, onEdit, onDelete }: {
             { id: 'delete', title: 'Delete visit', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
           ]}
         >
-          <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)">
-            <Ionicons name="ellipsis-horizontal" size={13} color="#FFFBF1" />
+          <GlassButton style={styles.entryMenuBtn} hitSlop={8} onMedia fallbackColor="rgba(20,17,12,0.45)" accessibilityLabel="Entry options">
+            <Ionicons name="ellipsis-horizontal" size={13} color={menuInk} />
           </GlassButton>
         </MenuView>
       </View>
@@ -317,7 +378,8 @@ const styles = StyleSheet.create({
   watermark: { position: 'absolute', top: -30, right: -36, transform: [{ rotate: '-14deg' }] },
   postHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12 },
   postPark: { fontSize: 17, fontWeight: '800', color: C.ink, letterSpacing: -0.2, lineHeight: 22 },
-  postMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  postMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 2 },
+  postVis: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   postMeta: { fontSize: 13, lineHeight: 17, color: C.inkMute, flexShrink: 1 },
   postMenuBtn: { width: 30, height: 30, marginTop: -4, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
   postStory: { paddingHorizontal: 16, paddingBottom: 12, gap: 4 },

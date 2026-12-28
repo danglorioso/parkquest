@@ -145,7 +145,7 @@ function fmtDuration(sec: number) {
 
 // ── Entry card ────────────────────────────────────────────────────────────────
 
-function EntryCard({ entry, selected, onClick }: { entry: JournalEntry; selected: boolean; onClick: () => void }) {
+function EntryCard({ entry, selected, showLogged, onClick }: { entry: JournalEntry; selected: boolean; /** Sorted by when visits were logged: the card says when. */ showLogged: boolean; onClick: () => void }) {
   const imgs = photos(entry);
   const cover = entry.cover_photo ?? imgs[0] ?? null;
   const days = entry.visited_date_precision && entry.visited_date_precision !== "day" ? 0 : dayCount(entry.visited_date, entry.end_date);
@@ -189,6 +189,7 @@ function EntryCard({ entry, selected, onClick }: { entry: JournalEntry; selected
             </span>
           ) : null}
           {imgs.length > 0 && <span>{plural(imgs.length, "photo")}</span>}
+          {showLogged && entry.created_at && <span>Logged {fmtDate(entry.created_at)}</span>}
           <span style={{ marginLeft: "auto" }}>{VIS_LABELS[(entry.visibility ?? "private").toLowerCase()] ?? entry.visibility}</span>
         </div>
       </div>
@@ -687,7 +688,7 @@ export default function JournalPage() {
   const [logVisitOpen, setLogVisitOpen] = useState(false);
   const [logVisitDraft, setLogVisitDraft] = useState<Partial<VisitDraft> | undefined>(undefined);
   const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "rating">("newest");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "logged" | "rating">("newest");
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -733,6 +734,8 @@ export default function JournalPage() {
     }
     if (sortBy === "oldest") list = [...list].sort((a, b) => (a.visited_date ?? "").localeCompare(b.visited_date ?? ""));
     else if (sortBy === "newest") list = [...list].sort((a, b) => (b.visited_date ?? "").localeCompare(a.visited_date ?? ""));
+    // Trips logged at the same moment (Add past trips) go newest trip first.
+    else if (sortBy === "logged") list = [...list].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "") || (b.visited_date ?? "").localeCompare(a.visited_date ?? ""));
     else if (sortBy === "rating") list = [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     return list;
   }, [entries, query, yearFilter, sortBy]);
@@ -763,7 +766,7 @@ export default function JournalPage() {
     setSelected(null);
   }, [selected]);
 
-  const SORT_LABELS: Record<string, string> = { newest: "Newest first", oldest: "Oldest first", rating: "Highest rated" };
+  const SORT_LABELS: Record<string, string> = { newest: "Newest visits first", oldest: "Oldest visits first", logged: "Date logged", rating: "Highest rated" };
 
   return (
     <DesktopShell>
@@ -824,7 +827,7 @@ export default function JournalPage() {
               </button>
               {sortOpen && (
                 <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 10, overflow: "hidden", boxShadow: "0 8px 24px rgba(0,0,0,0.18)", zIndex: 50, minWidth: 160 }}>
-                  {(["newest", "oldest", "rating"] as const).map(s => (
+                  {(["newest", "oldest", "logged", "rating"] as const).map(s => (
                     <button key={s} onClick={() => { setSortBy(s); setSortOpen(false); }} style={{ width: "100%", padding: "9px 14px", border: 0, background: sortBy === s ? "rgba(31,61,46,0.07)" : "transparent", color: sortBy === s ? "var(--primary)" : "var(--ink)", fontWeight: sortBy === s ? 700 : 500, fontSize: 12.5, cursor: "pointer", textAlign: "left", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       {SORT_LABELS[s]}
                       {sortBy === s && <div style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--primary)", flexShrink: 0 }} />}
@@ -855,6 +858,7 @@ export default function JournalPage() {
                 key={entry.id}
                 entry={entry}
                 selected={selected?.id === entry.id}
+                showLogged={sortBy === "logged"}
                 onClick={() => setSelected(selected?.id === entry.id ? null : entry)}
               />
             ))}

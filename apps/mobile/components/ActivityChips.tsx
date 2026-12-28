@@ -1,4 +1,5 @@
-import { View, Text, TextInput, TouchableOpacity, Keyboard, StyleSheet } from 'react-native';
+import { View, TextInput, TouchableOpacity, Keyboard, StyleSheet } from 'react-native';
+import { Text } from '@/components/Text';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -62,6 +63,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
           return (
             <TouchableOpacity
               key={a} onPress={() => toggle(a)} activeOpacity={0.7}
+              accessibilityRole="button" accessibilityState={{ selected: on }}
               style={[styles.activityChip, { backgroundColor: on ? C.primary : C.surfaceAlt, borderColor: on ? C.primary : C.hairline }]}
             >
               {on && <Ionicons name="checkmark" size={11} color="#FFFBF1" />}
@@ -72,7 +74,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
         {customActivities.map(a => (
           <View key={a} style={[styles.activityChip, { backgroundColor: C.primary, borderColor: C.primary }]}>
             <Text style={[styles.activityChipText, { color: C.onPrimary }]}>{a}</Text>
-            <TouchableOpacity onPress={() => removeCustom(a)} hitSlop={6}>
+            <TouchableOpacity onPress={() => removeCustom(a)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Remove ${a}`}>
               <Ionicons name="close" size={11} color="rgba(255,251,241,0.8)" />
             </TouchableOpacity>
           </View>
@@ -85,6 +87,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
             <TextInput
               value={customQ} onChangeText={setCustomQ}
               placeholder="Add another activity…" placeholderTextColor={C.inkMute}
+              accessibilityLabel="Add another activity"
               style={styles.searchInput}
               autoCorrect={false} autoCapitalize="none"
               onSubmitEditing={() => {
@@ -94,7 +97,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
               returnKeyType="done"
             />
             {customQ.length > 0 && (
-              <TouchableOpacity onPress={() => setCustomQ('')} hitSlop={6}>
+              <TouchableOpacity onPress={() => setCustomQ('')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Clear">
                 <Ionicons name="close-circle" size={15} color={C.inkMute} />
               </TouchableOpacity>
             )}
@@ -103,7 +106,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
           {(suggestions.length > 0 || showAddNew) && (
             <View style={styles.activitySuggestBox}>
               {suggestions.map((name, i) => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={name}
                   onPress={() => addActivity(name)}
                   activeOpacity={0.7}
@@ -117,7 +120,7 @@ export function ActivityChips({ value, onChange, npsActivityNames = [] }: {
                 </TouchableOpacity>
               ))}
               {showAddNew && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={() => addActivity(customQ)}
                   activeOpacity={0.7}
                   style={styles.activitySuggestRow}

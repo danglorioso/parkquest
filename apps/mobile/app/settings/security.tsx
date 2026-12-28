@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput,
   TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import type { SessionWithActivitiesResource } from '@clerk/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ import {
 import { STATIC as C, useColors } from '@/lib/palette';
 import { agoText } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
+import { useLargeText } from '@/lib/responsive';
 
 // Settings › Sign-in & security (v2.1 redesign): ways to sign in (Apple, Google,
 // password), where you're signed in, and the account actions. Disconnecting
@@ -35,6 +37,8 @@ export default function SecuritySettings() {
   const { sessionId } = useAuth();
   const T = useColors();
   const signOut = useSignOut();
+  // At the accessibility text sizes, details get more lines beside the buttons.
+  const lines = useLargeText() ? 3 : 1;
 
   const [busy, setBusy] = useState<Provider | null>(null);
   const [sessions, setSessions] = useState<SessionWithActivitiesResource[] | null>(null);
@@ -192,7 +196,7 @@ export default function SecuritySettings() {
                       <Text style={styles.name}>{NAME[p]}</Text>
                       {acct && <Ionicons name="checkmark-circle" size={15} color={C.visited} />}
                     </View>
-                    <Text style={styles.detail} numberOfLines={1}>
+                    <Text style={styles.detail} numberOfLines={lines}>
                       {acct ? (acct.emailAddress || 'Connected') : 'Not connected'}
                     </Text>
                   </View>
@@ -225,17 +229,17 @@ export default function SecuritySettings() {
                 <View key={s.id} style={styles.row}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nameLine}>
-                      <Text style={styles.name} numberOfLines={1}>{deviceName(s)}</Text>
+                      <Text style={styles.name} numberOfLines={lines}>{deviceName(s)}</Text>
                       {current && <Text style={[styles.here, { color: T.primary }]}>This device</Text>}
                     </View>
-                    <Text style={styles.detail} numberOfLines={1}>{place || 'Location unknown'}</Text>
+                    <Text style={styles.detail} numberOfLines={lines}>{place || 'Location unknown'}</Text>
                   </View>
                   <Text style={styles.when}>{current ? 'Now' : agoText(s.lastActiveAt.toISOString())}</Text>
                 </View>
               );
             })}
             {others > 0 && (
-              <TouchableOpacity onPress={signOutOthers} disabled={signingOutOthers} style={styles.row} activeOpacity={0.6}>
+              <TouchableOpacity accessibilityRole="button" onPress={signOutOthers} disabled={signingOutOthers} style={styles.row} activeOpacity={0.6}>
                 {signingOutOthers
                   ? <ActivityIndicator color={DANGER} />
                   : <Text style={styles.dangerText}>Sign out of other devices</Text>}
@@ -247,10 +251,10 @@ export default function SecuritySettings() {
             title="Account"
             note="Deleting removes your passport, visits, photos and posts. You'll confirm by typing DELETE."
           >
-            <TouchableOpacity onPress={signOut} style={styles.row} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={signOut} style={styles.row} activeOpacity={0.6}>
               <Text style={styles.name}>Sign out</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setDeleting(true)} style={styles.row} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setDeleting(true)} style={styles.row} activeOpacity={0.6}>
               <Text style={styles.dangerText}>Delete account…</Text>
             </TouchableOpacity>
           </SettingsGroup>
@@ -261,16 +265,21 @@ export default function SecuritySettings() {
 
       <Modal visible={pwOpen} transparent animationType="fade" onRequestClose={closePw}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable style={styles.scrim} onPress={closePw}>
-            <Pressable onPress={() => {}} style={styles.dialog}>
-              <Text style={styles.dialogTitle}>{hasPassword ? 'Change your password' : 'Set a password'}</Text>
-              <Text style={styles.dialogBody}>
-                {thenDisconnect
-                  ? `${NAME[thenDisconnect]} is your only way to sign in right now. Set a password first, so disconnecting it doesn't lock you out.`
-                  : hasPassword
-                    ? 'Enter your current password, then a new one.'
-                    : 'Add a password to sign in with your email or username.'}
-              </Text>
+          <Pressable style={styles.scrim} onPress={closePw} accessible={false} onAccessibilityEscape={closePw}>
+            {/* Capped to the room above the keyboard: the words scroll, the
+                boxes and buttons stay in view (a small iPhone or a landscape
+                iPad had cut off the top and the Change button). */}
+            <Pressable onPress={() => {}} style={[styles.dialog, { maxHeight: '100%' }]} accessible={false}>
+              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} bounces={false}>
+                <Text style={styles.dialogTitle} accessibilityRole="header">{hasPassword ? 'Change your password' : 'Set a password'}</Text>
+                <Text style={styles.dialogBody}>
+                  {thenDisconnect
+                    ? `${NAME[thenDisconnect]} is your only way to sign in right now. Set a password first, so disconnecting it doesn't lock you out.`
+                    : hasPassword
+                      ? 'Enter your current password, then a new one.'
+                      : 'Add a password to sign in with your email or username.'}
+                </Text>
+              </ScrollView>
               {hasPassword && (
                 <TextInput
                   value={currentPw} onChangeText={v => { setCurrentPw(v); setPwError(''); }} secureTextEntry
@@ -290,15 +299,15 @@ export default function SecuritySettings() {
               />
               {pwError ? <Text style={styles.error}>{pwError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <TouchableOpacity onPress={closePw} disabled={pwBusy} style={styles.cancel}>
-                  <Text style={styles.cancelText}>Cancel</Text>
+                <TouchableOpacity accessibilityRole="button" onPress={closePw} disabled={pwBusy} style={styles.cancel}>
+                  <Text style={styles.cancelText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   onPress={savePw}
                   disabled={pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)}
                   style={[styles.ok, { backgroundColor: T.primary }, (pwBusy || !newPw || !confirmPw || (hasPassword && !currentPw)) && { opacity: 0.5 }]}
                 >
-                  {pwBusy ? <ActivityIndicator color="#FFFBF1" size="small" /> : <Text style={styles.okText}>{hasPassword ? 'Change' : 'Set password'}</Text>}
+                  {pwBusy ? <ActivityIndicator color="#FFFBF1" size="small" /> : <Text style={styles.okText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{hasPassword ? 'Change' : 'Set password'}</Text>}
                 </TouchableOpacity>
               </View>
             </Pressable>
@@ -312,7 +321,7 @@ export default function SecuritySettings() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, minHeight: 54 },
   tile: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 },
   name: { fontSize: 15, fontWeight: '700', color: C.ink, flexShrink: 1 },
   detail: { fontSize: 12.5, color: C.inkMute, marginTop: 1 },
   here: { fontSize: 12, fontWeight: '700' },
@@ -327,8 +336,8 @@ const styles = StyleSheet.create({
     fontSize: 16, color: C.ink, backgroundColor: C.bg,
   },
   error: { fontSize: 13, color: DANGER },
-  cancel: { flex: 1, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.hairline, alignItems: 'center', justifyContent: 'center' },
+  cancel: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, borderWidth: 1, borderColor: C.hairline, alignItems: 'center', justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '700', color: C.inkSoft },
-  ok: { flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  ok: { flex: 1, minHeight: 46, paddingVertical: 6, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   okText: { fontSize: 15, fontWeight: '800', color: '#FFFBF1' },
 });

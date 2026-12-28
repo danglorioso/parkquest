@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, FlatList, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { GlassButton } from '@/components/GlassButton';
 import { npsImage } from '@/lib/npsImage';
+import { useScreenReader } from '@/lib/a11y';
 import Reanimated, {
   Easing as REasing, useSharedValue, useAnimatedStyle, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
-const { width: W, height: H } = Dimensions.get('window');
-const FRAME_W = W * 0.9;
-const FRAME_H = H * 0.75;
-const FRAME_LEFT = W * 0.05;
-const FRAME_TOP = (H - FRAME_H) / 2;
+// The photo's frame, from the window's current size: read live, since an
+// iPad window changes size (rotation, Split View, Stage Manager) and a
+// launch-time size left pages, taps, and zoom misplaced after one.
+type Frame = { W: number; H: number; FRAME_W: number; FRAME_H: number; FRAME_LEFT: number; FRAME_TOP: number };
+function frameFor(W: number, H: number): Frame {
+  const FRAME_W = W * 0.9;
+  const FRAME_H = H * 0.75;
+  return { W, H, FRAME_W, FRAME_H, FRAME_LEFT: W * 0.05, FRAME_TOP: (H - FRAME_H) / 2 };
+}
 const ARROW_FADE_DELAY = 2500;
 // Opening and closing (Dan, Dec 5: it used to pop in and out).
 const OPEN_MS = 240;
@@ -36,9 +42,10 @@ export interface LightboxImage {
 // its neighbors, and un-zooms itself the moment it's swiped off-screen ───────
 
 function LightboxPage({
-  image, active, drag, onRequestClose, onDragChange, onZoomChange, onTouch, onToggleChrome,
+  image, frame, active, drag, onRequestClose, onDragChange, onZoomChange, onTouch, onToggleChrome,
 }: {
   image: LightboxImage;
+  frame: Frame;
   active: boolean;
   /** 0–1, how far a swipe-to-close has pulled; the backdrop dims with it. */
   drag: SharedValue<number>;
@@ -57,6 +64,7 @@ function LightboxPage({
   const savedTranslateY = useSharedValue(0);
   const [zoomed, setZoomed] = useState(false);
   const naturalSize = useRef<{ w: number; h: number } | null>(null);
+  const { W, H, FRAME_W, FRAME_H, FRAME_LEFT, FRAME_TOP } = frame;
 
   // Swiped away — snap back to a clean 1x for next time this page is visible.
   useEffect(() => {
@@ -82,7 +90,7 @@ function LightboxPage({
     const left = FRAME_LEFT + (FRAME_W - dispW) / 2;
     const top = FRAME_TOP + (FRAME_H - dispH) / 2;
     return { left, top, right: left + dispW, bottom: top + dispH };
-  }, []);
+  }, [FRAME_W, FRAME_H, FRAME_LEFT, FRAME_TOP]);
 
   const handleTapAt = useCallback((x: number, y: number) => {
     const r = imageRect();
@@ -104,6 +112,14 @@ function LightboxPage({
     onZoomChange(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onZoomChange]);
+
+  // A zoom's offsets belong to the old window size: start fresh at 1x.
+  const sized = useRef(false);
+  useEffect(() => {
+    if (!sized.current) { sized.current = true; return; }
+    resetZoom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [W, H]);
 
   // Pinch zooms around the spot between your fingers, like the double tap
   // (Dan, Dec 5), and moving both fingers pans. The photo point under the
@@ -237,8 +253,8 @@ function LightboxPage({
 
   return (
     <GestureDetector gesture={composed}>
-      <View style={styles.page}>
-        <Reanimated.View style={[styles.img, animatedStyle]}>
+      <View style={[styles.page, { width: W }]} accessible accessibilityRole="image" accessibilityLabel={image.title || 'Photo'}>
+        <Reanimated.View style={[{ width: FRAME_W, height: FRAME_H }, animatedStyle]}>
           <Image
             source={{ uri: npsImage(image.url) }}
             style={StyleSheet.absoluteFill}
@@ -274,11 +290,13 @@ export function ImageLightboxView({
   // caller with its own carousel (e.g. PostCard) can stay in sync instead of
   // resetting to wherever it was before the lightbox opened.
   onClose: (index: number) => void;
-  // Park photos wrap around (there's no natural "last" one); a user's own
-  // post/upload strip has a definite end and shouldn't loop back to the start.
+  // Photos wrap around, except the ones being added to a visit, which stop
+  // at each end.
   loop?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { width: W, height: H } = useWindowDimensions();
+  const frame = useMemo(() => frameFor(W, H), [W, H]);
   const [idx, setIdx] = useState(initialIndex);
   const [zoomed, setZoomed] = useState(false);
   const listRef = useRef<FlatList<LightboxImage>>(null);
@@ -348,10 +366,16 @@ export function ImageLightboxView({
   const [chromeVisible, setChromeVisible] = useState(true);
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // With VoiceOver on, the chrome never hides: the close button and arrows
+  // would vanish while someone is still finding them.
+  const screenReader = useScreenReader();
+  const screenReaderRef = useRef(screenReader);
+  screenReaderRef.current = screenReader;
   const showChromeBriefly = useCallback(() => {
     if (fadeTimer.current) clearTimeout(fadeTimer.current);
     setChromeVisible(true);
     chromeOpacity.setValue(1);
+    if (screenReaderRef.current) return;
     fadeTimer.current = setTimeout(() => {
       Animated.timing(chromeOpacity, { toValue: 0, duration: 400, useNativeDriver: true })
         .start(() => setChromeVisible(false));
@@ -361,6 +385,7 @@ export function ImageLightboxView({
   // Tap-to-hide: chromeVisible flips immediately (the close button unmounts
   // and taps fall through right away) while the rest fades out fast.
   const hideChrome = useCallback(() => {
+    if (screenReaderRef.current) return;
     if (fadeTimer.current) clearTimeout(fadeTimer.current);
     setChromeVisible(false);
     Animated.timing(chromeOpacity, { toValue: 0, duration: 200, useNativeDriver: true }).start();
@@ -389,8 +414,28 @@ export function ImageLightboxView({
     thumbsRef.current?.scrollTo({ x, animated: true });
   }, [idx, n]);
 
+  useEffect(() => { if (screenReader) showChromeBriefly(); }, [screenReader, showChromeBriefly]);
+
+  // Pages are a window wide, so after the window changes size the list sits
+  // between two of them: put the current photo back in place.
+  const sizedFor = useRef(W);
+  useEffect(() => {
+    if (sizedFor.current === W) return;
+    sizedFor.current = W;
+    const t = setTimeout(() => {
+      listRef.current?.scrollToIndex({ index: wraps ? idxRef.current + 1 : idxRef.current, animated: false });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [W, wraps]);
+
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}>
+    // Drawn over the screen rather than in a Modal, so VoiceOver is kept
+    // inside it here; escape (two-finger Z) closes it.
+    <View
+      style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}
+      accessibilityViewIsModal
+      onAccessibilityEscape={() => closeAnimated()}
+    >
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bg, backdropStyle]} />
       <View style={{ flex: 1 }}>
         <Reanimated.View style={[StyleSheet.absoluteFill, pagerStyle]}>
@@ -410,6 +455,7 @@ export function ImageLightboxView({
           onScrollBeginDrag={showChromeBriefly}
           style={StyleSheet.absoluteFill}
           initialScrollIndex={initialListIndex}
+          extraData={frame}
           getItemLayout={(_, index) => ({ length: W, offset: W * index, index })}
           onMomentumScrollEnd={e => {
             if (n <= 1) return;
@@ -428,6 +474,7 @@ export function ImageLightboxView({
           renderItem={({ item, index }) => (
             <LightboxPage
               image={item}
+              frame={frame}
               active={wraps ? index === idx + 1 : index === idx}
               drag={drag}
               onRequestClose={closeAnimated}
@@ -501,7 +548,7 @@ export function ImageLightboxView({
               {images.map((img, k) => {
                 const on = k === idx;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={k}
                     onPress={() => goTo(k)}
                     activeOpacity={0.85}
@@ -533,14 +580,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#0C0B09',
   },
   page: {
-    width: W,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  img: {
-    width: FRAME_W,
-    height: FRAME_H,
   },
   counter: {
     position: 'absolute',

@@ -1,8 +1,9 @@
 import {
-  Animated, DeviceEventEmitter, Easing, FlatList, Keyboard, Linking, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme,
+  DeviceEventEmitter, FlatList, Keyboard, Linking,
+  ScrollView, StyleSheet, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 // expo-image, not RN Image: the offline download prefetches park photos into
 // expo-image's disk cache — RN's core Image uses a separate URL cache and
 // would re-download every cover from the network on each cold open.
@@ -11,25 +12,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
-import { PARK_TYPE_ICONS, PARK_TYPES } from '@/lib/parkTypes';
 import { DEFAULT_PARK_TYPES, getDefaultParkTypes } from '@/lib/settings';
 import * as Location from 'expo-location';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
-import { consumeParkFilterIntent } from '@/lib/parkFilterIntent';
 import { REGIONS } from '@/lib/regions';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { parkGradient } from '@/lib/parkColors';
 import { ColumnWidthContext, useContentWidth, useTabBarSpace, useTopInset } from '@/lib/tabBar';
-import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail } from '@/lib/responsive';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useExploreRail, useLargeText } from '@/lib/responsive';
 import { TopFade } from '@/components/TopFade';
 import { ExploreTop } from '@/components/ExploreTop';
 import { ExploreSections } from '@/components/ExploreSections';
 import { ExploreFillPassport, ExploreMore } from '@/components/ExploreMore';
+import { ALL_TYPES, ExploreAllParks, ParkRow, ParkTypeTabs, milesTo, parksOfType, typeLabel } from '@/components/AllParks';
 import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
+import { loadPassportCache, savePassportCache } from '@/lib/passportCache';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
 import { npsImage } from '@/lib/npsImage';
@@ -41,7 +42,7 @@ import { GlassButton } from '@/components/GlassButton';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const CARD_GAP = 14;
-const H_PAD = 16;
+const H_PAD = 20;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -90,9 +91,8 @@ function parkStatus(code: string, visits: Visit[]): ParkStatus {
   return 'notVisited';
 }
 
-function parkDistance(park: Park, loc: { lat: number; lng: number } | null): number | null {
-  if (!loc || !park.latitude || !park.longitude) return null;
-  return distanceMiles(loc.lat, loc.lng, parseFloat(park.latitude), parseFloat(park.longitude));
+function visitCount(code: string, visits: Visit[]): number {
+  return visits.filter(v => v.park_code === code && !v.is_bucket_list && v.visited_date).length;
 }
 
 function formatDistance(mi: number, unit: DistanceUnit): string {
@@ -103,23 +103,6 @@ async function apiFetch<T>(path: string, token: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
-}
-
-// ── Skeleton card ─────────────────────────────────────────────────────────────
-
-function SkeletonCard() {
-  const [g1, g2] = ['#1F3D2E', '#2F7A4A'];
-  return (
-    <View style={[styles.card, { flex: 1 }]}>
-      <View style={[styles.cardImg, { backgroundColor: g1 }]} />
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 7 }}>
-        <View style={{ width: 40, height: 8, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
-        <View style={{ width: '80%', height: 13, borderRadius: 5, backgroundColor: C.surfaceAlt }} />
-        <View style={{ width: '100%', height: 10, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
-        <View style={{ width: '60%', height: 10, borderRadius: 4, backgroundColor: C.surfaceAlt }} />
-      </View>
-    </View>
-  );
 }
 
 // ── Status badge ──────────────────────────────────────────────────────────────
@@ -163,12 +146,12 @@ function ParkCard({
   const stateText = statesLabel(park.states, distance != null ? 12 : 22);
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => router.push({
         pathname: '/park/[id]',
         params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
       } as never)}
-      style={[styles.card, { flex: 1 }]}
+      style={[styles.card, { flex: 1 }, park.is_national_park && [styles.npCard, { borderColor: primary }]]}
       activeOpacity={0.85}
     >
       <View style={[styles.cardImg, { backgroundColor: g1 }]}>
@@ -231,7 +214,7 @@ function ParkCardRow({
         status={parkStatus(left.park_code, visits)}
         descLines={2 + (maxTitleLines - leftTitleLines)}
         onTitleLayout={setLeftTitleLines}
-        distance={parkDistance(left, userLocation)}
+        distance={milesTo(left, userLocation)}
         priority={imagePriority(startIndex)}
       />
       {right
@@ -241,7 +224,7 @@ function ParkCardRow({
             status={parkStatus(right.park_code, visits)}
             descLines={2 + (maxTitleLines - rightTitleLines)}
             onTitleLayout={setRightTitleLines}
-            distance={parkDistance(right, userLocation)}
+            distance={milesTo(right, userLocation)}
             priority={imagePriority(startIndex + 1)}
           />
         )
@@ -251,181 +234,22 @@ function ParkCardRow({
   );
 }
 
-function ParkListRow({
-  park, status, visitCount, distance, priority = 'high',
-}: { park: Park; status: ParkStatus; visitCount: number; distance?: number | null; priority?: 'high' | 'low' }) {
-  const router = useRouter();
-  const { primary } = useColors();
-  const unit = useDistanceUnit();
-  const [imgFailed, setImgFailed] = useState(false);
-  const [g1] = gradientColors(park.park_code);
-  const statusLine =
-    status === 'visited'    ? `Visited · ${visitCount} ${visitCount === 1 ? 'trip' : 'trips'}` :
-    status === 'bucketList' ? 'On bucket list' :
-    distance != null        ? formatDistance(distance, unit) :
-    null;
-  const statusColor =
-    status === 'visited'    ? C.visited :
-    status === 'bucketList' ? C.bucket  :
-    C.inkMute;
-
-  return (
-    <TouchableOpacity
-      onPress={() => router.push({
-        pathname: '/park/[id]',
-        params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
-      } as never)}
-      style={styles.listCard}
-      activeOpacity={0.85}
-    >
-      <View style={[styles.listCardImg, { backgroundColor: g1 }]}>
-        {park.image_url && !imgFailed && (
-          <Image
-            source={{ uri: npsImage(park.image_url) }}
-            style={StyleSheet.absoluteFill as any}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={0}
-            priority={priority}
-            onError={() => setImgFailed(true)}
-          />
-        )}
-        <View style={styles.cardImgOverlay} />
-        <StatusBadge status={status} />
-      </View>
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 }}>
-          <Text style={[styles.cardState, { flexShrink: 1 }]} numberOfLines={1}>{statesLabel(park.states, statusLine ? 26 : 40)}</Text>
-          {statusLine && (
-            <Text style={[styles.cardState, { color: statusColor, fontWeight: '600' }]} numberOfLines={1}>
-              {statusLine}
-            </Text>
-          )}
-        </View>
-        <Text style={styles.cardName} numberOfLines={2}>{park.name}</Text>
-        {park.description ? (
-          <Text style={styles.cardDesc} numberOfLines={4}>{park.description}</Text>
-        ) : null}
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-// ── Designation carousel ──────────────────────────────────────────────────────
-
-// Top-of-page entry point into a single-designation view of the all-parks
-// list — tapping a row pushes /parks/designation/[key], a scoped copy of
-// this same screen (see ParksScreen's onlyType prop) rather than just
-// toggling the filter in place.
-// v2.1 redesign (Dan, Dec 5): the Map options rows: an icon, the name, a quiet
-// count and a chevron, with the divider starting after the icon.
-function DesignationRow({
-  typeKey, label, count, onPress, isFirst,
-}: { typeKey: string; label: string; count: number; onPress: () => void; isFirst: boolean }) {
-  const { primary } = useColors();
-  return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.designationRow}>
-      <View style={styles.designationIcon}>
-        <Ionicons name={PARK_TYPE_ICONS[typeKey] ?? 'location-outline'} size={20} color={primary} />
-      </View>
-      <View style={[styles.designationBody, !isFirst && styles.designationRowDivider]}>
-        <Text style={styles.designationRowLabel} numberOfLines={1}>{label}</Text>
-        <Text style={styles.designationRowCount}>{count}</Text>
-        <Ionicons name="chevron-forward" size={16} color={C.inkMute} />
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-function DesignationCarousel({
-  parkTypeCounts, onSelect,
-}: { parkTypeCounts: Record<string, number>; onSelect: (key: string) => void }) {
-  return (
-    <View style={styles.designationList}>
-      {PARK_TYPES.map((t, i) => (
-        <DesignationRow
-          key={t.key}
-          typeKey={t.key}
-          label={t.label}
-          count={parkTypeCounts[t.key] ?? 0}
-          onPress={() => onSelect(t.key)}
-          isFirst={i === 0}
-        />
-      ))}
-    </View>
-  );
-}
-
 // ── Filter panel ──────────────────────────────────────────────────────────────
 
-
-function Chip({
-  label, active, dot, onPress,
-}: { label: string; active: boolean; dot?: ColorValue; onPress: () => void }) {
-  const { primary } = useColors();
-  return (
-    <TouchableOpacity
-      onPress={onPress} activeOpacity={0.7}
-      style={[styles.pill, active && [styles.pillActive, { backgroundColor: primary, borderColor: primary }]]}
-    >
-      {dot ? <View style={[styles.pillDot, { backgroundColor: dot }]} /> : null}
-      <Text style={[styles.pillText, active && styles.pillTextActive]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
 
 function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   const { primary } = useColors();
   return (
     <View style={[styles.activeChip, { borderColor: primary }]}>
       <Text style={[styles.activeChipText, { color: primary }]} numberOfLines={1}>{label}</Text>
-      <TouchableOpacity onPress={onRemove} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+      <TouchableOpacity onPress={onRemove} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} accessibilityRole="button" accessibilityLabel={`Remove ${label} filter`}>
         <Ionicons name="close" size={11} color={primary} />
       </TouchableOpacity>
     </View>
   );
 }
 
-// Accordion body for the filter sections. LayoutAnimation can't animate child
-// mounts under Fabric, so `{open && children}` snapped — instead children stay
-// permanently mounted inside a clipped view whose height animates between 0
-// and the content's measured natural height (the park page Section pattern).
-// Layout captures are ignored mid-animation: a shrinking/growing clip ancestor
-// propagates transient constraints down and would corrupt the measured height.
-function Collapsible({ open, children }: { open: boolean; children: React.ReactNode }) {
-  const [contentH, setContentH] = useState(0);
-  const anim = useRef(new Animated.Value(open ? 1 : 0)).current;
-  const animating = useRef(false);
-  const prevOpen = useRef(open);
-
-  useEffect(() => {
-    if (prevOpen.current === open) return;
-    prevOpen.current = open;
-    animating.current = true;
-    Animated.timing(anim, { toValue: open ? 1 : 0, duration: 220, easing: Easing.inOut(Easing.cubic), useNativeDriver: false })
-      .start(() => { animating.current = false; });
-  }, [open, anim]);
-
-  return (
-    <Animated.View
-      pointerEvents={open ? 'auto' : 'none'}
-      style={{
-        overflow: 'hidden',
-        opacity: anim,
-        height: contentH ? anim.interpolate({ inputRange: [0, 1], outputRange: [0, contentH] }) : open ? undefined : 0,
-      }}
-    >
-      <View
-        onLayout={e => {
-          const h = e.nativeEvent.layout.height;
-          if (!animating.current && h > 0 && h !== contentH) setContentH(h);
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  );
-}
+const NO_TYPES = new Set<string>();
 
 const SORT_OPTIONS: Array<{ key: SortBy; label: string; icon: string }> = [
   { key: 'closest', label: 'Nearest',  icon: 'location.fill' },
@@ -441,8 +265,6 @@ function FilterBar({
   allActivities, allTopics, filtersLoading,
   hasFilter, onReset,
   sortBy, onSortChange,
-  enabledParkTypes, parkTypeCounts, onToggleParkType, onToggleAllParkTypes,
-  showParkTypeMenu = true,
 }: {
   statusFilter: StatusFilter; onStatusFilter: (s: StatusFilter) => void;
   statusCounts: Record<StatusFilter, number>;
@@ -452,9 +274,6 @@ function FilterBar({
   allActivities: string[]; allTopics: string[]; filtersLoading: boolean;
   hasFilter: boolean; onReset: () => void;
   sortBy: SortBy; onSortChange: (s: SortBy) => void;
-  enabledParkTypes: Set<string>; parkTypeCounts: Record<string, number>;
-  onToggleParkType: (key: string) => void; onToggleAllParkTypes: () => void;
-  showParkTypeMenu?: boolean;
 }) {
   // Everything but sorting lives in a Map options–style sheet (Dan, Dec 5;
   // it was an inline accordion of chips).
@@ -467,13 +286,6 @@ function FilterBar({
     regionFilters.length +
     activityFilters.length +
     topicFilters.length;
-
-  // Which park types are showing, on its own pill so it's never hidden away.
-  const typeLabel = enabledParkTypes.size === PARK_TYPES.length
-    ? 'All Park Areas'
-    : enabledParkTypes.size === 1
-      ? (PARK_TYPES.find(t => enabledParkTypes.has(t.key))?.label ?? '1 park type')
-      : `${enabledParkTypes.size} park types`;
 
   return (
     <View style={styles.filterWrap}>
@@ -498,19 +310,6 @@ function FilterBar({
             </View>
           )}
         </GlassButton>
-
-        {showParkTypeMenu && (
-          <GlassButton
-            style={[styles.filterToggle, { flexShrink: 1 }]}
-            radius={FILTER_PILL_H / 2}
-            onPress={() => setOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Park types: ${typeLabel}`}
-          >
-            <Text style={styles.filterToggleText} numberOfLines={1}>{typeLabel}</Text>
-            <Ionicons name="chevron-down" size={15} color={C.inkMute} />
-          </GlassButton>
-        )}
 
         <View style={{ flex: 1 }} />
 
@@ -555,7 +354,7 @@ function FilterBar({
             <ActiveChip key={t} label={t} onRemove={() => onTopicToggle(t)} />
           ))}
           {hasFilter && (
-            <TouchableOpacity onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
+            <TouchableOpacity accessibilityRole="button" onPress={onReset} activeOpacity={0.7} style={styles.pillReset}>
               <Text style={[styles.pillResetText, { color: accent }]}>Reset</Text>
             </TouchableOpacity>
           )}
@@ -568,11 +367,12 @@ function FilterBar({
           statuses={STATUS_FILTERS.map(f => ({ key: f.key, label: f.key === 'all' ? 'All parks' : f.label, count: statusCounts[f.key] }))}
           status={statusFilter}
           onStatus={k => onStatusFilter(k as StatusFilter)}
-          showParkTypes={showParkTypeMenu}
-          enabledParkTypes={enabledParkTypes}
-          parkTypeCounts={parkTypeCounts}
-          onToggleParkType={onToggleParkType}
-          onToggleAllParkTypes={onToggleAllParkTypes}
+          // The tabs above the list pick the park type.
+          showParkTypes={false}
+          enabledParkTypes={NO_TYPES}
+          parkTypeCounts={{}}
+          onToggleParkType={() => {}}
+          onToggleAllParkTypes={() => {}}
           regions={REGIONS.map(r => r.label)}
           pickedRegions={regionFilters}
           onToggleRegion={onRegionToggle}
@@ -594,8 +394,18 @@ function FilterBar({
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
-export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
+/**
+ * Explore, and with `listType` the full page of parks behind its All parks
+ * section: search, the designation tabs (opening on listType), filters, and
+ * sorting over every park.
+ */
+export function ParksScreen({ listType }: { listType?: string } = {}) {
   const { getToken } = useAuth();
+  // Visits are saved for this account too, so a visit stamped with no signal
+  // can say which number it is (lib/outbox.ts, Log a visit's queueOffline).
+  const { user } = useUser();
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
   const router = useRouter();
   const { primary, accent } = useColors();
   const tabBarSpace = useTabBarSpace();
@@ -627,24 +437,24 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // then, so the menu never says Nearest over an alphabetical list.
   const [sortBy, setSortBy] = useState<SortBy>('az');
   const pickedSortRef = useRef(false);
-  // Starts as the default (National Parks), then swaps to whatever the
-  // user's set in Profile → Appearance once that async read resolves (same
-  // setting the map tab reads — see lib/settings' getDefaultParkTypes).
-  const [enabledParkTypes, setEnabledParkTypes] = useState<Set<string>>(
-    () => new Set(onlyType ? [onlyType] : DEFAULT_PARK_TYPES)
-  );
+  // The designation tab. Explore's section opens on National Parks, then on
+  // whatever's set in Settings, Map (the same setting the map reads): one
+  // type opens its tab, and more than one opens All.
+  const [parkType, setParkType] = useState(listType ?? DEFAULT_PARK_TYPES[0]);
   useEffect(() => {
-    if (onlyType) return; // locked to one designation — ignore the saved default
-    getDefaultParkTypes().then(keys => setEnabledParkTypes(new Set(keys)));
-  }, [onlyType]);
+    if (listType) return;
+    getDefaultParkTypes().then(keys => setParkType(keys.length === 1 ? keys[0] : ALL_TYPES));
+  }, [listType]);
   const [regionFilters, setRegionFilters] = useState<string[]>([]);
   const [activityFilters, setActivityFilters] = useState<string[]>([]);
   const [topicFilters,    setTopicFilters]    = useState<string[]>([]);
   const [activitiesMap, setActivitiesMap] = useState<Record<string, string[]>>({});
   const [topicsMap,     setTopicsMap]     = useState<Record<string, string[]>>({});
   const [filtersLoading, setFiltersLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [designationOpen, setDesignationOpen] = useState(true);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
+  // Two-up cards split park names mid-word at the larger text sizes, so the
+  // grid shows one card a row there.
+  const largeText = useLargeText();
   const [showViewMenu, setShowViewMenu] = useState(false);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -720,7 +530,11 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       }
     } else {
       try {
-        const parksData = await fetch(`${BASE}/api/parks`).then(r => r.json()) as Park[];
+        const parksRes = await fetch(`${BASE}/api/parks`);
+        const parksData = await parksRes.json() as Park[];
+        // An error body isn't the park list: drawing it crashed Explore, and
+        // saving it would replace the good offline copy.
+        if (!parksRes.ok || !Array.isArray(parksData)) throw new Error(`HTTP ${parksRes.status}`);
         setParks(parksData);
         setOfflineFetchedAt(null);
         hasLoadedRef.current = true;
@@ -739,9 +553,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     }
     if (tok) {
       try {
-        setVisits(await apiFetch<Visit[]>('/api/visits', tok));
+        const vs = await apiFetch<Visit[]>('/api/visits', tok);
+        setVisits(vs);
+        if (userIdRef.current) savePassportCache(userIdRef.current, { visits: vs });
       } catch (e) {
         console.error('Visits load failed:', e);
+        // No signal: the visits saved last time, so the Sixty-Four isn't 0.
+        const saved = userIdRef.current ? await loadPassportCache(userIdRef.current) : null;
+        if (saved?.visits) setVisits(saved.visits as Visit[]);
       }
     }
     setLoading(false);
@@ -756,7 +575,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   const exploreRail = useExploreRail();
   const mainColumnW = contentW - EXPLORE_RAIL_W;
   const [railTop, setRailTop] = useState(0);
-  const railSide = exploreRail && !onlyType;
+  const railSide = exploreRail && !listType;
   const railRef = useRef<ScrollView>(null);
   useScrollToTop(flatListRef);
   useScrollToTop(railRef);
@@ -783,8 +602,6 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
 
   useFocusEffect(useCallback(() => {
     loadDataRef.current();
-    const intent = consumeParkFilterIntent();
-    if (intent) setStatusFilter(intent);
 
     // Re-checked on every focus so a permission grant from Settings (or the
     // moderation screen's Location row) picks up without an app restart.
@@ -801,7 +618,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
   // Activities and topics are slow (NPS API) — load lazily in background, once
   const filtersFetched = useRef(false);
   useFocusEffect(useCallback(() => {
-    if (filtersFetched.current) return;
+    if (!listType || filtersFetched.current) return;
     filtersFetched.current = true;
     Promise.all([
       fetch(`${BASE}/api/parks/activities`).then(r => r.ok ? r.json() : {}),
@@ -811,11 +628,12 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       setTopicsMap(t);
       setFiltersLoading(false);
     }).catch(() => setFiltersLoading(false));
-  }, []));
+  }, [listType]));
 
+  const ofType = useMemo(() => parksOfType(parks, parkType), [parks, parkType]);
   const filtered = useMemo(() => {
-    return parks.filter(p => {
-      if (!PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p))) return false;
+    if (!listType) return [];
+    return ofType.filter(p => {
       const status = parkStatus(p.park_code, visits);
       if (statusFilter !== 'all' && status !== statusFilter) return false;
       if (regionFilters.length > 0) {
@@ -858,20 +676,14 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
       // 'az', or 'closest' without a location fix yet
       return a.name.localeCompare(b.name);
     });
-  }, [parks, visits, query, statusFilter, regionFilters, activityFilters, topicFilters, activitiesMap, topicsMap, userLocation, sortBy, enabledParkTypes]);
+  }, [listType, ofType, visits, query, statusFilter, regionFilters, activityFilters, topicFilters, activitiesMap, topicsMap, userLocation, sortBy]);
 
-  const parkTypeCounts: Record<string, number> = useMemo(
-    () => Object.fromEntries(PARK_TYPES.map(t => [t.key, parks.filter(t.match).length])),
-    [parks]
-  );
-
-  // Each status's count within the park types showing, for the filters sheet.
+  // Each status's count within the tab, for the filters sheet.
   const statusCounts = useMemo(() => {
-    const shown = parks.filter(p => PARK_TYPES.some(t => enabledParkTypes.has(t.key) && t.match(p)));
-    const counts: Record<StatusFilter, number> = { all: shown.length, visited: 0, bucketList: 0, notVisited: 0 };
-    shown.forEach(p => { counts[parkStatus(p.park_code, visits)]++; });
+    const counts: Record<StatusFilter, number> = { all: ofType.length, visited: 0, bucketList: 0, notVisited: 0 };
+    ofType.forEach(p => { counts[parkStatus(p.park_code, visits)]++; });
     return counts;
-  }, [parks, visits, enabledParkTypes]);
+  }, [ofType, visits]);
 
   const hasFilter = statusFilter !== 'all' || regionFilters.length > 0
     || activityFilters.length > 0 || topicFilters.length > 0;
@@ -910,29 +722,30 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     return [...extras, ...top];
   }, [parks, topicsMap, topicFilters]);
 
-  type ParkRow =
+  type ListRow =
     | { id: string; type: 'skeleton' }
     | { id: string; type: 'pair'; left: Park; right: Park | null }
     | { id: string; type: 'single'; park: Park };
 
-  const rows = useMemo((): ParkRow[] => {
+  const rows = useMemo((): ListRow[] => {
+    if (!listType) return []; // Explore's parks are in its header (ExploreAllParks)
     if (loading) return Array.from({ length: 12 }, (_, i) => ({ id: `sk-${i}`, type: 'skeleton' as const }));
-    if (viewMode === 'list') {
+    if (viewMode === 'list' || largeText) {
       return filtered.map(p => ({ id: p.park_code, type: 'single' as const, park: p }));
     }
-    const out: ParkRow[] = [];
+    const out: ListRow[] = [];
     for (let i = 0; i < filtered.length; i += 2) {
       out.push({ id: filtered[i].park_code, type: 'pair', left: filtered[i], right: filtered[i + 1] ?? null });
     }
     return out;
-  }, [filtered, loading, viewMode]);
+  }, [listType, filtered, loading, viewMode, largeText]);
 
   const ListHeader = (
     <View>
       {/* Explore (v2.1 redesign): the greeting and the top card, then the
-          interests check-in, Picked for you and Collections, above the park
-          list. The designation pages reuse this screen without them. */}
-      {!onlyType && (
+          interests check-in, Picked for you, Collections, and All parks. The
+          full page of parks reuses this screen without them. */}
+      {!listType && (
         <>
           <ExploreTop
             parks={parks}
@@ -944,6 +757,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           <ExploreSections
             parks={parks}
             visits={visits}
+            loaded={firstLoadDone}
             userLocation={userLocation}
             primary={primary}
             onVisitsChanged={() => loadDataRef.current()}
@@ -951,20 +765,29 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
           {/* With the iPad rail, its sections are in the rail beside the
               list (below) and only the passport nudge stays here. */}
           {exploreRail ? <ExploreFillPassport visits={visits} /> : <ExploreMore parks={parks} visits={visits} />}
+          <ExploreAllParks
+            parks={parks}
+            statusOf={code => parkStatus(code, visits)}
+            visitCountOf={code => visitCount(code, visits)}
+            loading={loading}
+            userLocation={userLocation}
+            startType={parkType}
+          />
         </>
       )}
 
+      {listType && (
+        <>
+
       {/* Page header */}
-      <View style={[styles.header, !onlyType && styles.listHeader]}>
+      <View style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-            {onlyType && (
-              <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={styles.backBtn} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={22} color={C.ink} />
-              </TouchableOpacity>
-            )}
-            <Text style={[styles.title, onlyType ? { fontSize: 22 } : styles.sectionTitle]} numberOfLines={1}>
-              {onlyType ? (PARK_TYPES.find(t => t.key === onlyType)?.label ?? 'Parks') : 'All parks'}
+            <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={styles.backBtn} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Back">
+              <Ionicons name="chevron-back" size={22} color={C.ink} />
+            </TouchableOpacity>
+            <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
+              {typeLabel(parkType)}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -981,6 +804,8 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
             >
               <GlassButton
                 hitSlop={8}
+                accessibilityLabel={`View, ${viewMode === 'grid' ? 'grid' : 'list'}`}
+                accessibilityHint="Choose grid or list"
                 style={[styles.viewToggle, showViewMenu && { backgroundColor: primary + '14', borderColor: primary }]}>
                 <Ionicons
                   name={viewMode === 'grid' ? 'grid-outline' : 'list-outline'}
@@ -999,36 +824,18 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         <TextInput
           value={query} onChangeText={setQuery}
           placeholder="Search parks…" placeholderTextColor={C.inkMute}
+          accessibilityRole="search" accessibilityLabel="Search parks"
           style={styles.searchInput} autoCorrect={false} autoCapitalize="none" spellCheck={false}
           returnKeyType="search" onSubmitEditing={Keyboard.dismiss}
         />
         {query.length > 0 && (
-          <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+          <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={16} color={C.inkMute} />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Browse by designation — pushes a scoped copy of this screen, not
-          shown on that scoped screen itself (onlyType already set). */}
-      {!onlyType && (
-        <>
-          <TouchableOpacity
-            onPress={() => setDesignationOpen(o => !o)}
-            activeOpacity={0.7}
-            style={styles.designationSubheaderRow}
-          >
-            <Text style={styles.designationSubheader}>Browse by designation</Text>
-            <Ionicons name={designationOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.inkMute} />
-          </TouchableOpacity>
-          <Collapsible open={designationOpen}>
-            <DesignationCarousel
-              parkTypeCounts={parkTypeCounts}
-              onSelect={key => router.push(`/parks/designation/${key}` as never)}
-            />
-          </Collapsible>
-        </>
-      )}
+      <ParkTypeTabs value={parkType} onChange={setParkType} />
 
       {/* Filters */}
       <FilterBar
@@ -1044,32 +851,26 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         filtersLoading={filtersLoading}
         hasFilter={hasFilter} onReset={handleReset}
         sortBy={sortBy} onSortChange={handleSortChange}
-        enabledParkTypes={enabledParkTypes}
-        parkTypeCounts={parkTypeCounts}
-        onToggleParkType={key => setEnabledParkTypes(prev => {
-          const next = new Set(prev);
-          // At least one type always stays on, as on the map.
-          if (next.has(key)) { if (next.size > 1) next.delete(key); } else next.add(key);
-          return next;
-        })}
-        onToggleAllParkTypes={() => setEnabledParkTypes(prev => (prev.size === PARK_TYPES.length
-          ? new Set(DEFAULT_PARK_TYPES)
-          : new Set(PARK_TYPES.map(t => t.key))))}
-        showParkTypeMenu={!onlyType}
       />
 
       {/* Results count */}
-      {(hasFilter || !!query) && !loading && (
-        <Text style={styles.resultsCount}>{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</Text>
+      {!loading && (
+        <Text style={styles.resultsCount}>
+          {hasFilter || query
+            ? `${filtered.length} ${filtered.length === 1 ? 'result' : 'results'}`
+            : `${ofType.length} parks${statusCounts.visited ? `, ${statusCounts.visited} visited` : ''}`}
+        </Text>
+      )}
+        </>
       )}
 
       {/* Last thing in the header — sits directly above the park cards,
-          below the toggle row/designation menu/filter panel above it. */}
+          below the tabs and filters above it. */}
       {offlineFetchedAt && <OfflineBanner fetchedAt={offlineFetchedAt} />}
     </View>
   );
 
-  const ListEmpty = !loading ? (
+  const ListEmpty = listType && !loading ? (
     <View style={styles.emptyWrap}>
       <Text style={{ fontSize: 36, marginBottom: 12 }}>🏔</Text>
       <Text style={{ fontWeight: '700', fontSize: 16, color: C.ink, marginBottom: 4 }}>No parks found</Text>
@@ -1077,7 +878,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
     </View>
   ) : null;
 
-  const ListFooter = !loading && filtered.length > 0 ? (
+  const ListFooter = !loading && (!listType || filtered.length > 0) ? (
     <View style={{ paddingHorizontal: H_PAD, paddingTop: 24, paddingBottom: 40, borderTopWidth: 0.5, borderTopColor: C.hairline, marginHorizontal: H_PAD, marginTop: 16 }}>
       <Text style={{ fontSize: 13, color: C.inkMute, lineHeight: 17 }}>
         Park information is sourced directly from the{" "}
@@ -1099,7 +900,7 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load parks</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => loadData()}
             style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: primary, borderRadius: 12 }}
           >
@@ -1121,17 +922,30 @@ export function ParksScreen({ onlyType }: { onlyType?: string } = {}) {
         renderItem={({ item, index }) => {
           if (item.type === 'skeleton') {
             return (
-              <View style={styles.rowWrap}>
-                <SkeletonCard />
-                <SkeletonCard />
+              <View style={styles.boneRow}>
+                <View style={styles.boneThumb} />
+                <View style={{ gap: 8 }}>
+                  <View style={[styles.bone, { width: 160, height: 14 }]} />
+                  <View style={[styles.bone, { width: 90, height: 11 }]} />
+                </View>
               </View>
             );
           }
           const distLoc = sortBy === 'closest' ? userLocation : null;
           if (item.type === 'single') {
-            const s = parkStatus(item.park.park_code, visits);
-            const vc = visits.filter(v => v.park_code === item.park.park_code && !v.is_bucket_list && v.visited_date).length;
-            return <ParkListRow park={item.park} status={s} visitCount={vc} distance={parkDistance(item.park, distLoc)} priority={imagePriority(index)} />;
+            return (
+              <View style={styles.listRow}>
+                <ParkRow
+                  park={item.park}
+                  status={parkStatus(item.park.park_code, visits)}
+                  visitCount={visitCount(item.park.park_code, visits)}
+                  miles={milesTo(item.park, distLoc)}
+                  showKind={parkType === ALL_TYPES}
+                  divider={index > 0}
+                  priority={imagePriority(index)}
+                />
+              </View>
+            );
           }
           return <ParkCardRow left={item.left} right={item.right} visits={visits} userLocation={distLoc} startIndex={index * 2} />;
         }}
@@ -1205,16 +1019,13 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 14,
   },
-  // Under Explore's top card: a section header, not the page title.
-  listHeader: { paddingTop: 22, paddingBottom: 10 },
   exploreRow: { flex: 1, flexDirection: 'row' },
   exploreRail: { paddingLeft: EXPLORE_RAIL_PAD.left, paddingRight: EXPLORE_RAIL_PAD.right },
-  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
   title: {
-    fontSize: 30,
+    fontSize: 22,
     fontWeight: '900',
     color: C.ink,
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
     flexShrink: 1,
   },
   backBtn: {
@@ -1286,75 +1097,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
   },
-  designationSubheaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: H_PAD,
-    marginBottom: 10,
-  },
-  designationSubheader: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: C.ink,
-    letterSpacing: -0.2,
-  },
-  designationList: {
-    marginHorizontal: H_PAD,
-    marginBottom: 16,
-    backgroundColor: C.surface,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    overflow: 'hidden',
-  },
-  designationRow: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: 16 },
-  designationIcon: { width: 28, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  designationBody: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
-    paddingVertical: 14, paddingRight: 14, minHeight: 50,
-  },
-  designationRowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: C.hairline,
-  },
-  designationRowLabel: {
-    flex: 1,
-    fontSize: 16,
-    color: C.ink,
-  },
-  designationRowCount: {
-    fontSize: 14,
-    color: C.inkMute,
-    fontVariant: ['tabular-nums'],
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 100,
-    backgroundColor: C.surface,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-  },
-  pillActive: {},
-  pillDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  pillText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: C.ink,
-  },
-  pillTextActive: {
-    color: C.onPrimary,
-    fontWeight: '600',
-  },
   pillReset: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1411,21 +1153,11 @@ const styles = StyleSheet.create({
     marginBottom: CARD_GAP,
   },
 
-  // List row
-  listCard: {
-    backgroundColor: C.surface,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    overflow: 'hidden',
-    marginHorizontal: H_PAD,
-    marginBottom: CARD_GAP,
-  },
-  listCardImg: {
-    height: 120,
-    position: 'relative',
-  },
+  // List rows: the row pads its own left side by 14.
+  listRow: { paddingLeft: H_PAD - 14, paddingRight: H_PAD - 14 },
+  boneRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: H_PAD, height: 78 },
+  boneThumb: { width: 56, height: 56, borderRadius: 14, backgroundColor: C.surfaceAlt },
+  bone: { borderRadius: 5, backgroundColor: C.surfaceAlt },
 
   // Card
   card: {
@@ -1436,6 +1168,8 @@ const styles = StyleSheet.create({
     borderColor: C.hairline,
     overflow: 'hidden',
   },
+  // National Parks get a border in the theme's color, as on the web's cards.
+  npCard: { borderWidth: 1.5 },
   cardImg: {
     height: 120,
     position: 'relative',

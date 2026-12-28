@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DeviceEventEmitter, View, Text, FlatList, TouchableOpacity,
+  DeviceEventEmitter, View, FlatList, TouchableOpacity,
   ActivityIndicator, RefreshControl, StyleSheet,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
@@ -24,6 +25,7 @@ import { useIsOnline } from '@/lib/network';
 import { useFeedColumns } from '@/lib/responsive';
 import { loadOfflineFeed, saveOfflineFeed } from '@/lib/offlineFeed';
 import { onUserBlocked } from '@/lib/blocking';
+import { WaitingVisits } from '@/components/WaitingVisits';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
@@ -48,7 +50,7 @@ function FilterChip({
   label, active, primary, onPress,
 }: { label: string; active: boolean; primary: string; onPress: () => void }) {
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       activeOpacity={0.75}
       style={[styles.chip, active && [styles.chipActive, { backgroundColor: primary, borderColor: primary }]]}
@@ -358,7 +360,7 @@ export default function FeedScreen() {
       <View style={styles.headerTop}>
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>The feed</Text>
-          <Text style={styles.title}>Out there</Text>
+          <Text accessibilityRole="header" style={styles.title}>Out there</Text>
         </View>
         {/* The count of friend requests waiting sits on the button's corner,
             outside the glass (which clips). */}
@@ -383,6 +385,9 @@ export default function FeedScreen() {
         // own side margin to keep it flush with the post cards.
         <OfflineBanner fetchedAt={offlineFetchedAt} noun="posts" style={{ marginHorizontal: 0, marginTop: 12 }} />
       )}
+
+      {/* Your visits stamped with no signal, until they post (lib/outbox.ts). */}
+      <WaitingVisits style={{ marginTop: 12 }} />
 
       {posts.length > 0 && (
         <View style={styles.filters}>
@@ -439,7 +444,7 @@ export default function FeedScreen() {
     <View style={styles.emptyContainer}>
       <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
       <Text style={[styles.emptyTitle, { marginTop: 8 }]}>Failed to load</Text>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={() => loadFeed()}
         style={{ marginTop: 4, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: palette.primary, borderRadius: 12 }}
       >
@@ -573,7 +578,7 @@ const styles = StyleSheet.create({
   },
   // As tall as the round buttons beside it (ROUND_SIZE).
   peopleBtn: {
-    height: 44,
+    minHeight: 44, paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 22,
     overflow: 'hidden',

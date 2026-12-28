@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard, LayoutAnimation, Modal,
   ScrollView, StyleSheet,
-  Text, TextInput, TouchableOpacity, View,
+  TextInput, TouchableOpacity, View,
   useWindowDimensions,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@clerk/clerk-expo';
@@ -16,6 +17,7 @@ import Reanimated, {
   Easing, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { TeamStar } from '@/components/AdminStar';
+import { announce } from '@/lib/a11y';
 import { fullStateName, statesLabel } from '@/lib/stateNames';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { MOST_VISITED } from '@/lib/mostVisited';
@@ -90,7 +92,7 @@ function resolveParkStatus(code: string, visits: Visit[]): ParkStatus {
 
 function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={onPress} activeOpacity={0.7}>
       <View style={[styles.statusDot, { backgroundColor: STATUS_DOT[park.status] }]} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>{park.name}</Text>
@@ -113,7 +115,7 @@ function ParkRow({ park, onPress }: { park: ParkWithStatus; onPress: () => void 
 
 function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
   return (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={onPress} activeOpacity={0.7}>
       {u.avatar_url ? (
         <Image source={{ uri: u.avatar_url }} style={styles.rowAvatar} />
       ) : (
@@ -137,7 +139,14 @@ function UserRow({ u, onPress }: { u: UserResult; onPress: () => void }) {
   );
 }
 
-export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
+  visible: boolean;
+  onClose: () => void;
+  /** The overlay is on screen, covering the page behind it. */
+  onShown?: () => void;
+  /** The page behind is about to show again: search is closing, or being dragged down. The keyboard has already been told to go. */
+  onReveal?: () => void;
+}) {
   const T = useColors();
   const { getToken, userId } = useAuth();
   // clerk-expo returns a new getToken every render — keep it out of dep arrays.
@@ -198,6 +207,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onRevealRef = useRef(onReveal);
+  onRevealRef.current = onReveal;
   const finishClose = useCallback(() => { onCloseRef.current(); }, []);
 
   // Runs once per open, however many ways it's closed at the same time.
@@ -206,6 +217,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
+    onRevealRef.current?.();
     const left = Math.max(0, windowH - ty.value);
     const duration = speed > 0
       ? Math.min(320, Math.max(140, (left / Math.max(speed, 1400)) * 1000))
@@ -238,6 +250,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const putKeyboardAway = useCallback(() => {
     dragHidKeyboard.current = true;
     Keyboard.dismiss();
+    onRevealRef.current?.();
   }, []);
   const onDragEnd = useCallback((close: boolean, speed: number, hadKeyboardAway: boolean) => {
     sheetDragging.current = false;
@@ -454,13 +467,25 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
   const showAreas = trimmedQuery && (scope === 'all' || scope === 'areas') && areaResults.length > 0;
   const showPeople = trimmedQuery && (scope === 'all' || scope === 'people') && userResults.length > 0;
 
+  // VoiceOver hears how many results there are once typing pauses, rather
+  // than having to go looking under the field.
+  const resultCount = trimmedQuery && !searching ? filteredParks.length + userResults.length : null;
+  useEffect(() => {
+    if (resultCount == null) return;
+    const t = setTimeout(() => announce(resultCount === 0 ? 'No results' : resultCount === 1 ? '1 result' : `${resultCount} results`), 700);
+    return () => clearTimeout(t);
+  }, [resultCount, trimmedQuery]);
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="none"
       onRequestClose={close}
-      onShow={() => { if (!closing.current) inputRef.current?.focus(); }}
+      onShow={() => {
+        onShown?.();
+        if (!closing.current) inputRef.current?.focus();
+      }}
       statusBarTranslucent
     >
       {/* A modal is its own native root, so gestures need their own root view. */}
@@ -469,7 +494,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
         {/* Moves and fades only: the page color is on the plain View inside
             (dynamic colors crash in Reanimated styles). */}
         <Reanimated.View style={[{ height: windowH }, sheetStyle]}>
-        <View style={[styles.sheet, { height: windowH, paddingTop: insets.top + 6 }]}>
+        <View style={[styles.sheet, { height: windowH, paddingTop: insets.top + 6 }]} onAccessibilityEscape={close}>
           {/* Search field with Cancel (v2.1 redesign) */}
           <View style={styles.searchWrap}>
             <View style={styles.searchBar}>
@@ -484,18 +509,19 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 value={query}
                 onChangeText={handleChange}
                 placeholder="Parks, states, or people…"
+                accessibilityRole="search"
                 placeholderTextColor={C.inkMute}
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="search"
               />
               {query.length > 0 && (
-                <TouchableOpacity onPress={() => handleChange('')} hitSlop={8} accessibilityLabel="Clear">
+                <TouchableOpacity accessibilityRole="button" onPress={() => handleChange('')} hitSlop={8} accessibilityLabel="Clear">
                   <Ionicons name="close-circle" size={16} color={C.inkMute} />
                 </TouchableOpacity>
               )}
             </View>
-            <TouchableOpacity onPress={close} hitSlop={8}>
+            <TouchableOpacity accessibilityRole="button" onPress={close} hitSlop={8}>
               <Text style={styles.cancel}>Cancel</Text>
             </TouchableOpacity>
           </View>
@@ -505,7 +531,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               {SCOPES.map(sc => {
                 const on = scope === sc.key;
                 return (
-                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                  <TouchableOpacity key={sc.key} onPress={() => setScope(sc.key)} style={[styles.scope, on && { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: on }}>
                     <Text style={[styles.scopeText, on && styles.scopeTextOn]}>{sc.label}</Text>
                   </TouchableOpacity>
                 );
@@ -536,8 +562,8 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 {recents.length > 0 && (
                   <>
                     <View style={styles.sectionHead}>
-                      <Text style={[styles.sectionTitle, styles.sectionTitleInHead]}>Recent searches</Text>
-                      <TouchableOpacity onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
+                      <Text style={[styles.sectionTitle, styles.sectionTitleInHead]} accessibilityRole="header">Recent searches</Text>
+                      <TouchableOpacity accessibilityRole="button" onPress={clearRecents} hitSlop={8} accessibilityLabel="Clear recent searches">
                         <Text style={[styles.sectionAction, { color: T.primary }]}>Clear</Text>
                       </TouchableOpacity>
                     </View>
@@ -555,7 +581,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.recent.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>Recently visited</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Recently visited</Text>
                     {suggestions.recent.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -563,7 +589,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.bucket.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>On your bucket list</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">On your bucket list</Text>
                     {suggestions.bucket.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -571,7 +597,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {suggestions.popular.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>Popular parks</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Popular parks</Text>
                     {suggestions.popular.map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -579,7 +605,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {friends.length > 0 && (
                   <>
-                    <Text style={styles.sectionTitle}>People</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                     {friends.slice(0, 3).map(u => (
                       <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}
@@ -595,7 +621,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
               <>
                 {showNp && (
                   <>
-                    <Text style={styles.sectionTitle}>National Parks ({npResults.length})</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">National Parks ({npResults.length})</Text>
                     {npResults.slice(0, cap(npResults.length)).map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -603,7 +629,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {showAreas && (
                   <>
-                    <Text style={styles.sectionTitle}>Park Areas ({areaResults.length})</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">Park Areas ({areaResults.length})</Text>
                     {areaResults.slice(0, cap(areaResults.length)).map(p => (
                       <ParkRow key={p.park_code} park={p} onPress={() => openPark(p)} />
                     ))}
@@ -611,7 +637,7 @@ export function SearchOverlay({ visible, onClose }: { visible: boolean; onClose:
                 )}
                 {showPeople && (
                   <>
-                    <Text style={styles.sectionTitle}>People</Text>
+                    <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                     {userResults.map(u => (
                       <UserRow key={u.clerk_user_id} u={u} onPress={() => openUser(u)} />
                     ))}

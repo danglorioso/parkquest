@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { Text, View, useColorScheme } from 'react-native';
+import { View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import {
   BADGE_FAMILIES, BADGE_FOIL, BADGE_ICONS, BADGE_STITCHES, badgeFamily, badgeLevel, type BadgeDesign,

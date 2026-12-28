@@ -1,4 +1,5 @@
 export * from './parkStamps';
+export * from './stampFilter';
 export * from './parkTypes';
 export * from './parkNames';
 export * from './tokens';
@@ -12,6 +13,7 @@ export * from './people';
 export * from './links';
 export * from './statsRanks';
 export * from './mostVisited';
+export * from './taste';
 export * from './picks';
 export * from './greetingPick';
 export * from './lineIcons';

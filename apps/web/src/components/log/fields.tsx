@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, Check, ChevronLeft, ChevronRight, Globe, Heart, Lock, Plus, Repeat, Cloud, Users, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { DatePrecision } from "@parkquest/types";
 
 // The Log a visit form's controls (v2.1 redesign, session 37), the web versions
 // of the app's (apps/mobile/app/(modals)/log-visit.tsx): each question is a
@@ -316,13 +317,28 @@ export function fmtDay(d: Date, exact = true) {
     : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-/** One month at a time, with year steps; days after `max` or before `min` are off. */
-export function MonthCalendar({ value, exact, min, max, onPick }: {
-  value: Date | null; exact: boolean; min?: Date | null; max?: Date | null;
-  onPick: (d: Date, exact: boolean) => void;
+const YEARS_SHOWN = 12;
+
+/**
+ * An exact day, a month, or just a year. One month at a time, with year steps;
+ * days after `max` or before `min` are off. An end date can't be just a year.
+ */
+export function MonthCalendar({ value, precision, opensOn = precision, allowYear = true, min, max, onPick }: {
+  value: Date | null; precision: DatePrecision;
+  /** The choice it opens on, when that isn't the picked date's own. */
+  opensOn?: DatePrecision;
+  allowYear?: boolean; min?: Date | null; max?: Date | null;
+  onPick: (d: Date, precision: DatePrecision) => void;
 }) {
   const [view, setView] = useState(() => { const d = value ?? max ?? new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const [monthOnly, setMonthOnly] = useState(!exact && !!value);
+  const [choice, setChoice] = useState<DatePrecision>(opensOn);
+  const choices: { key: DatePrecision; label: string }[] = [
+    { key: "day", label: "Exact day" }, { key: "month", label: "Month" }, ...(allowYear ? [{ key: "year" as const, label: "Year" }] : []),
+  ];
+  // The years shown end on the latest one, then step back twelve at a time.
+  const maxYear = (max ?? new Date()).getFullYear();
+  const [yearsBack, setYearsBack] = useState(() => Math.max(0, Math.floor((maxYear - (value ?? max ?? new Date()).getFullYear()) / YEARS_SHOWN)));
+  const lastYear = maxYear - yearsBack * YEARS_SHOWN;
   const first = new Date(view.getFullYear(), view.getMonth(), 1).getDay();
   const days = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
   const cells: (Date | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => new Date(view.getFullYear(), view.getMonth(), i + 1))];
@@ -339,6 +355,37 @@ export function MonthCalendar({ value, exact, min, max, onPick }: {
 
   return (
     <div style={{ width: 288 }}>
+      <div role="group" aria-label="How much of the date you know" style={{ display: "flex", gap: 3, padding: 3, borderRadius: 12, background: "var(--surface-alt)", marginBottom: 12 }}>
+        {choices.map(c => {
+          const on = c.key === choice;
+          return (
+            <button key={c.key} type="button" aria-pressed={on} onClick={() => setChoice(c.key)} style={{
+              flex: 1, height: 30, borderRadius: 9, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: on ? 800 : 600,
+              background: on ? "var(--surface)" : "transparent", color: on ? "var(--primary)" : "var(--ink-soft)", boxShadow: on ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
+            }}>{c.label}</button>
+          );
+        })}
+      </div>
+      {choice === "year" ? (
+        <>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
+            <button type="button" aria-label="Earlier years" onClick={() => setYearsBack(n => n + 1)} style={navBtn(false)}><ChevronLeft size={15} strokeWidth={2.4} /></button>
+            <div style={{ flex: 1, textAlign: "center", fontSize: 15, fontWeight: 800, color: "var(--ink)" }}>{lastYear - YEARS_SHOWN + 1}–{lastYear}</div>
+            <button type="button" aria-label="Later years" disabled={yearsBack === 0} onClick={() => setYearsBack(n => Math.max(0, n - 1))} style={navBtn(yearsBack === 0)}><ChevronRight size={15} strokeWidth={2.4} /></button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+            {Array.from({ length: YEARS_SHOWN }, (_, i) => lastYear - YEARS_SHOWN + 1 + i).map(y => {
+              const on = !!value && precision === "year" && value.getFullYear() === y;
+              return (
+                <button key={y} type="button" aria-pressed={on} onClick={() => onPick(new Date(y, 0, 1, 12), "year")} style={{
+                  height: 38, borderRadius: 10, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: on ? 800 : 600,
+                  background: on ? "var(--primary)" : "var(--surface-alt)", color: on ? "#FFFBF1" : "var(--ink)",
+                }}>{y}</button>
+              );
+            })}
+          </div>
+        </>
+      ) : (<>
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
         <button type="button" aria-label="Previous year" onClick={() => nav(-12)} style={navBtn(false)}><ChevronLeft size={13} strokeWidth={2.4} /><ChevronLeft size={13} strokeWidth={2.4} style={{ marginLeft: -9 }} /></button>
         <button type="button" aria-label="Previous month" disabled={prevOff} onClick={() => nav(-1)} style={navBtn(prevOff)}><ChevronLeft size={15} strokeWidth={2.4} /></button>
@@ -346,13 +393,13 @@ export function MonthCalendar({ value, exact, min, max, onPick }: {
         <button type="button" aria-label="Next month" disabled={nextOff} onClick={() => nav(1)} style={navBtn(nextOff)}><ChevronRight size={15} strokeWidth={2.4} /></button>
         <button type="button" aria-label="Next year" disabled={monthOff(view.getFullYear() + 1, view.getMonth())} onClick={() => nav(12)} style={navBtn(monthOff(view.getFullYear() + 1, view.getMonth()))}><ChevronRight size={13} strokeWidth={2.4} /><ChevronRight size={13} strokeWidth={2.4} style={{ marginLeft: -9 }} /></button>
       </div>
-      {monthOnly ? (
+      {choice === "month" ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
           {MONTHS.map((m, i) => {
             const disabled = monthOff(view.getFullYear(), i);
-            const on = !!value && !exact && value.getFullYear() === view.getFullYear() && value.getMonth() === i;
+            const on = !!value && precision === "month" && value.getFullYear() === view.getFullYear() && value.getMonth() === i;
             return (
-              <button key={m} type="button" disabled={disabled} onClick={() => onPick(new Date(view.getFullYear(), i, 1, 12), false)} style={{
+              <button key={m} type="button" disabled={disabled} onClick={() => onPick(new Date(view.getFullYear(), i, 1, 12), "month")} style={{
                 height: 38, borderRadius: 10, border: 0, cursor: disabled ? "default" : "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: on ? 800 : 600,
                 background: on ? "var(--primary)" : "var(--surface-alt)", color: on ? "#FFFBF1" : "var(--ink)", opacity: disabled ? 0.35 : 1,
               }}>{m.slice(0, 3)}</button>
@@ -367,11 +414,11 @@ export function MonthCalendar({ value, exact, min, max, onPick }: {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", rowGap: 2 }}>
             {cells.map((d, i) => {
               if (!d) return <div key={i} style={{ height: 36 }} />;
-              const on = !!value && exact && stripTime(d) === stripTime(value);
+              const on = !!value && precision === "day" && stripTime(d) === stripTime(value);
               const disabled = off(d);
               const today = stripTime(d) === stripTime(new Date());
               return (
-                <button key={i} type="button" disabled={disabled} onClick={() => onPick(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12), true)} style={{
+                <button key={i} type="button" disabled={disabled} onClick={() => onPick(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12), "day")} style={{
                   height: 36, width: 36, margin: "0 auto", borderRadius: 18, cursor: disabled ? "default" : "pointer", fontFamily: "inherit", fontSize: 14,
                   border: today && !on ? "1.5px solid color-mix(in srgb, var(--primary) 45%, transparent)" : 0,
                   background: on ? "var(--primary)" : "transparent", color: on ? "#FFFBF1" : "var(--ink)", fontWeight: on ? 800 : 500, opacity: disabled ? 0.3 : 1,
@@ -381,10 +428,7 @@ export function MonthCalendar({ value, exact, min, max, onPick }: {
           </div>
         </>
       )}
-      <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "0.5px solid var(--hairline)", fontSize: 13.5, color: "var(--ink-soft)", cursor: "pointer" }}>
-        <input type="checkbox" checked={monthOnly} onChange={e => setMonthOnly(e.target.checked)} style={{ accentColor: "var(--primary)", width: 15, height: 15 }} />
-        I only remember the month
-      </label>
+      </>)}
     </div>
   );
 }

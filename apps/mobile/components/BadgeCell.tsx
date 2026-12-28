@@ -1,6 +1,8 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import type { BadgeDesign } from '@parkquest/types';
 import { STATIC as C } from '@/lib/palette';
+import { useLargeText } from '@/lib/responsive';
 import { BadgePatch, badgeColor, type BadgeColorPair } from '@/components/BadgePatch';
 
 // The v2.1 redesign's badge grid: patches with the name and the month earned,
@@ -38,7 +40,7 @@ export function BadgeCell({ badge, width, onPress }: { badge: BadgeCellData; wid
       : 'Earned'
     : p ? `${p.have} / ${p.goal}` : null;
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       activeOpacity={0.7}
       style={[styles.cell, { width }]}
@@ -69,7 +71,7 @@ export function sortBadges(badges: BadgeCellData[]) {
 
 export function BadgesPanel({ badges, width, onOpen }: {
   badges: BadgeCellData[];
-  /** The panel's own width, for the three columns. */
+  /** The panel's own width, for the three columns (two at the accessibility text sizes). */
   width: number;
   onOpen: (badge: BadgeCellData) => void;
 }) {
@@ -77,7 +79,10 @@ export function BadgesPanel({ badges, width, onOpen }: {
   const earnedCount = badges.filter(b => b.earned).length;
   const next = sorted.find(b => !b.earned && progressOf(b));
   const np = next ? progressOf(next) : null;
-  const cellW = (width - COL_GAP * 2) / 3;
+  // Two to a row at the accessibility text sizes, so names like
+  // "Homecoming" stay on one line.
+  const cols = useLargeText() ? 2 : 3;
+  const cellW = (width - COL_GAP * (cols - 1)) / cols;
 
   return (
     <View style={styles.panel}>
@@ -87,7 +92,7 @@ export function BadgesPanel({ badges, width, onOpen }: {
       </View>
 
       {next && np && (
-        <TouchableOpacity style={styles.next} onPress={() => onOpen(next)} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.next} onPress={() => onOpen(next)} activeOpacity={0.8}>
           {/* In full color, as a preview of what it'll look like. */}
           <BadgePatch emoji={next.emoji} tier={next.tier} design={next} size={62} earned />
           <View style={styles.nextBody}>
@@ -134,6 +139,8 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 12,
     justifyContent: 'space-between',
     alignItems: 'baseline',
     paddingHorizontal: 2,

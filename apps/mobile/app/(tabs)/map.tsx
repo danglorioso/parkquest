@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, DeviceEventEmitter, Dimensions, Keyboard, Platform,
   Pressable, StyleSheet,
-  Text, TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import Svg, { Polygon } from 'react-native-svg';
 import * as Location from 'expo-location';
@@ -242,11 +243,17 @@ function ParkClusterMarker({
       anchor={{ x: 0.5, y: 0.5 }}
       zIndex={3}
     >
-      <View style={{
-        width: size, height: size, borderRadius: size / 2,
-        backgroundColor: color, borderWidth: 2.5, borderColor: border,
-        alignItems: 'center', justifyContent: 'center',
-      }}>
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${cluster.parks.length} parks`}
+        accessibilityHint="Zooms in on them"
+        style={{
+          width: size, height: size, borderRadius: size / 2,
+          backgroundColor: color, borderWidth: 2.5, borderColor: border,
+          alignItems: 'center', justifyContent: 'center',
+        }}
+      >
         <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{cluster.parks.length}</Text>
       </View>
     </Marker>
@@ -399,7 +406,13 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
   // MapKit to re-anchor.
   const maxSz = markerConfig(park.status, true, dark, park.is_national_park).haloR * 2;
   return (
-    <View style={{ width: maxSz, height: maxSz, alignItems: 'center', justifyContent: 'center' }}>
+    <View
+      style={{ width: maxSz, height: maxSz, alignItems: 'center', justifyContent: 'center' }}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${park.name}, ${park.status === 'visited' ? 'visited' : park.status === 'bucketList' ? 'on your bucket list' : 'to go'}`}
+      accessibilityState={{ selected }}
+    >
       <View style={{
         position: 'absolute',
         width: haloR * 2, height: haloR * 2, borderRadius: haloR,
@@ -530,7 +543,8 @@ function ParkLabelMarker({
       tracksViewChanges={tracking}
       zIndex={6}
     >
-      <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]}>
+      {/* The dot already reads the park's name to VoiceOver. */}
+      <View style={[styles.mapLabelRow, pillW === null && { opacity: 0 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={{ width: LABEL_GAP }} />
         <View
           style={[
@@ -674,13 +688,14 @@ function MapSearchBar({
           onChangeText={handleChange}
           onFocus={() => { if (parkResults.length > 0) setOpen(true); }}
           placeholder="Parks or states…"
+          accessibilityRole="search"
           placeholderTextColor={C.inkMute}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
         />
         {query.length > 0 && (
-          <TouchableOpacity onPress={clear} hitSlop={8}>
+          <TouchableOpacity onPress={clear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={16} color={C.inkMute} />
           </TouchableOpacity>
         )}
@@ -690,9 +705,9 @@ function MapSearchBar({
         <View style={styles.searchResults}>
           {parkResults.length > 0 && (
             <>
-              <Text style={styles.searchSectionTitle}>PARKS</Text>
+              <Text style={styles.searchSectionTitle} accessibilityRole="header" accessibilityLabel="Parks">PARKS</Text>
               {parkResults.map(p => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={p.park_code}
                   style={styles.searchRow}
                   onPress={() => { clear(); onSelectPark(p); }}
@@ -779,6 +794,11 @@ function MapScreen() {
   const [showLoadingOverlay, setShowLoadingOverlay] = useState(true);
   const loadingOpacity = useRef(new Animated.Value(1)).current;
   const [mapPressKey, setMapPressKey]   = useState(0);
+  // The status pills wrap to a second row at larger text sizes, and the
+  // park-type picker grows with its text, so what's under them goes by
+  // their measured heights.
+  const [pillsH, setPillsH] = useState(PILL_H);
+  const [typeMenuH, setTypeMenuH] = useState(PILL_H);
   const [offlineFetchedAt, setOfflineFetchedAt] = useState<string | null>(null);
   const isOnline = useIsOnline();
   const hasLoadedRef = useRef(false);
@@ -1504,11 +1524,11 @@ function MapScreen() {
           {glassControls && GlassView
             ? <GlassView style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} glassEffectStyle="regular" />
             : <View style={[StyleSheet.absoluteFill, styles.controlFallback]} />}
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
+          <TouchableOpacity accessibilityRole="button" style={styles.zoomBtn} onPress={zoomIn} activeOpacity={0.75} accessibilityLabel="Zoom in">
             <Ionicons name="add" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
           <View style={styles.zoomDivider} />
-          <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
+          <TouchableOpacity accessibilityRole="button" style={styles.zoomBtn} onPress={zoomOut} activeOpacity={0.75} accessibilityLabel="Zoom out">
             <Ionicons name="remove" size={22} color={CONTROL_INK} />
           </TouchableOpacity>
         </View>
@@ -1541,7 +1561,11 @@ function MapScreen() {
         />
       </View>
 
-      <View style={[styles.statusPillsWrap, { top: topInset + 62 }]} pointerEvents="box-none">
+      <View
+        style={[styles.statusPillsWrap, { top: topInset + 62 }]}
+        pointerEvents="box-none"
+        onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h !== pillsH) setPillsH(h); }}
+      >
         <StatusPills
           options={statusOptions}
           active={filterStatus}
@@ -1554,7 +1578,10 @@ function MapScreen() {
           of buried in the Map Details sheet, whose checklist (any combination,
           via toggleParkType) it shares enabledParkTypes with. Was a scrolling
           chip row — see ParkTypeMenu for why it isn't any more. */}
-      <View style={[styles.parkTypeMenuWrap, { top: topInset + 62 + PILL_H + 8 }]}>
+      <View
+        style={[styles.parkTypeMenuWrap, { top: topInset + 62 + pillsH + 8 }]}
+        onLayout={e => { const h = Math.round(e.nativeEvent.layout.height); if (h !== typeMenuH) setTypeMenuH(h); }}
+      >
         <ParkTypeMenu
           floating
           enabled={enabledParkTypes}
@@ -1568,7 +1595,7 @@ function MapScreen() {
         // zIndex required, not optional — searchBarWrap(40)/parkTypeMenuWrap(39)/
         // mapControls(31) all set one, and once ANY sibling does, plain JSX
         // order stops deciding paint order for the rest of them too.
-        <View style={{ position: 'absolute', top: topInset + 62 + (PILL_H + 8) * 2, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
+        <View style={{ position: 'absolute', top: topInset + 62 + pillsH + 8 + typeMenuH + 8, left: 0, right: 0, zIndex: 38 }} pointerEvents="none">
           <OfflineBanner fetchedAt={offlineFetchedAt} style={{ marginHorizontal: 14 }} />
         </View>
       )}
@@ -1665,10 +1692,10 @@ const styles = StyleSheet.create({
     elevation: 9,
   },
   // Sized to its pills (not the full width).
-  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', marginHorizontal: 14, gap: 5 },
+  statusPills: { alignSelf: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 14, gap: 5 },
   statusPillsNarrow: { marginHorizontal: 12, gap: 4 },
   statusPill: {
-    height: PILL_H,
+    minHeight: PILL_H,
     borderRadius: PILL_H / 2,
     paddingHorizontal: 10,
     flexDirection: 'row',

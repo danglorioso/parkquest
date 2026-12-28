@@ -1,7 +1,8 @@
 import {
-  ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Linking, Pressable, StyleSheet, TextInput, TouchableOpacity, View,
   type TextInputProps,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useEffect, useRef, useState } from 'react';
 import { GlassButton } from '@/components/GlassButton';
 import Svg, { Path } from 'react-native-svg';
@@ -40,7 +41,7 @@ export function ErrorBox({ msg }: { msg: string }) {
 export function TermsCheckbox({ checked, onToggle }: { checked: boolean; onToggle: () => void }) {
   const T = useColors();
   return (
-    <TouchableOpacity onPress={onToggle} style={st.termsRow} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" onPress={onToggle} style={st.termsRow} activeOpacity={0.7}>
       <View style={[st.checkbox, checked && { backgroundColor: T.primary, borderColor: T.primary }]}>
         {checked && <Ionicons name="checkmark" size={13} color={C.onPrimary} />}
       </View>
@@ -95,12 +96,15 @@ export function AuthField({
   const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={st.authLabel}>{label}</Text>
+      {/* VoiceOver: the label goes on the field itself, and the box isn't an
+          element of its own, so the field and Show are reached one by one. */}
+      <Text style={st.authLabel} accessible={false}>{label}</Text>
       <Pressable
         style={[st.authBox, tone && { borderWidth: 1, borderColor: tone === 'good' ? GOOD : BAD }]}
         onPress={() => inputRef.current?.focus()}
+        accessible={false}
       >
-        {prefix ? <Text style={st.authPrefix}>{prefix}</Text> : null}
+        {prefix ? <Text style={st.authPrefix} accessible={false}>{prefix}</Text> : null}
         <TextInput
           ref={inputRef}
           style={st.authInput}
@@ -114,12 +118,13 @@ export function AuthField({
           textContentType={textContentType}
           placeholder={placeholder}
           placeholderTextColor={C.inkMute}
+          accessibilityLabel={label}
           returnKeyType={onSubmit ? 'go' : 'next'}
           onSubmitEditing={onSubmit}
         />
         {trailing}
         {secure && (
-          <TouchableOpacity onPress={() => setShown(v => !v)} hitSlop={8}>
+          <TouchableOpacity onPress={() => setShown(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'}>
             <Text style={[st.authShow, { color: T.primary }]}>{shown ? 'Hide' : 'Show'}</Text>
           </TouchableOpacity>
         )}
@@ -138,6 +143,9 @@ export function AuthButton({ label, onPress, loading = false, disabled = false, 
       onPress={onPress} disabled={loading || disabled}
       style={[st.pill, { backgroundColor: disabled ? C.surfaceAlt : T.primary }]}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={label.replace(/\s*[→›]\s*$/, '')}
+      accessibilityState={{ disabled: loading || disabled, busy: loading }}
     >
       {loading ? <ActivityIndicator color={C.onPrimary} size="small" /> : (
         <>
@@ -156,7 +164,7 @@ export function OAuthButton({ provider, onPress, busy = false, disabled = false,
   const apple = provider === 'apple';
   const name = apple ? 'Apple' : 'Google';
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || busy}
       style={[st.pill, apple ? st.appleBtn : st.googleBtn, compact && { flex: 1 }, disabled && !busy && { opacity: 0.6 }]}
@@ -196,7 +204,7 @@ export function GlassBack({ onPress }: { onPress: () => void }) {
 export function AuthHeader({ title, sub }: { title: string; sub?: string }) {
   return (
     <View style={{ gap: 4 }}>
-      <Text style={st.authTitle}>{title}</Text>
+      <Text style={st.authTitle} accessibilityRole="header">{title}</Text>
       {sub ? <Text style={st.authSub}>{sub}</Text> : null}
     </View>
   );
@@ -210,7 +218,12 @@ export function CodeBoxes({ value, onChange, length = 6, onComplete }: {
   const ref = useRef<TextInput>(null);
   const digits = value.replace(/\D/g, '').slice(0, length);
   return (
-    <Pressable onPress={() => ref.current?.focus()} style={st.codeRow} accessibilityLabel="Verification code">
+    <Pressable accessibilityRole="button"
+      onPress={() => ref.current?.focus()}
+      style={st.codeRow}
+      accessibilityLabel="Verification code"
+      accessibilityValue={{ text: digits ? digits.split('').join(' ') : 'Empty' }}
+    >
       {Array.from({ length }, (_, i) => {
         const active = i === Math.min(digits.length, length - 1);
         return (
@@ -254,7 +267,7 @@ export function PasswordMeter({ password }: { password: string }) {
   const label = ['', 'Weak', 'Fair', 'Good', 'Strong'][score];
   const color = ['', '#C04040', '#E0A23A', '#6FA56F', '#2F7A4A'][score];
   return (
-    <View style={st.meterRow}>
+    <View style={st.meterRow} accessible accessibilityLabel={`Password strength, ${label}`}>
       {[1, 2, 3, 4].map(i => (
         <View key={i} style={[st.meterBar, { backgroundColor: i <= score ? color : C.hairline }]} />
       ))}
@@ -341,8 +354,8 @@ export function usernameTone(state: UsernameState): 'good' | 'bad' | undefined {
 /** Spinner, green check or red ✕ at the end of the username field. */
 export function UsernameTrailing({ state }: { state: UsernameState }) {
   if (state === 'checking') return <ActivityIndicator size="small" color={C.inkMute} />;
-  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessibilityLabel="Available" />;
-  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessibilityLabel="Not available" />;
+  if (state === 'available') return <Ionicons name="checkmark" size={19} color={GOOD} accessible accessibilityLabel="Available" />;
+  if (state === 'taken' || state === 'reserved') return <Ionicons name="close" size={19} color={BAD} accessible accessibilityLabel="Not available" />;
   return null;
 }
 
@@ -361,7 +374,7 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
         {suggestions.length > 0 && (
           <View style={st.suggestRow}>
             {suggestions.map(s => (
-              <TouchableOpacity key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
+              <TouchableOpacity accessibilityRole="button" key={s} onPress={() => onPick(s)} style={st.suggestion} activeOpacity={0.7} accessibilityLabel={`Use @${s}`}>
                 <Text style={[st.suggestionText, { color: T.primary }]}>@{s}</Text>
               </TouchableOpacity>
             ))}
@@ -374,7 +387,7 @@ export function UsernameMessage({ check, onPick }: { check: UsernameCheckState; 
     return (
       <View style={st.unameRow}>
         <Text style={st.unameMsg}>Couldn&apos;t check right now</Text>
-        <TouchableOpacity onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
+        <TouchableOpacity accessibilityRole="button" onPress={retry} hitSlop={10} accessibilityLabel="Retry the username check">
           <Text style={[st.unameMsg, { color: T.primary, fontWeight: '700' }]}>Retry</Text>
         </TouchableOpacity>
       </View>
@@ -407,7 +420,7 @@ const st = StyleSheet.create({
   unameMsg: { fontSize: 13, lineHeight: 18, color: C.inkMute },
   suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   suggestion: {
-    height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
+    minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
   suggestionText: { fontSize: 14, fontWeight: '700' },
@@ -421,7 +434,7 @@ const st = StyleSheet.create({
   authInput: { flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 },
   authShow: { fontSize: 14, fontWeight: '700' },
   pill: {
-    height: 52, borderRadius: 26, flexDirection: 'row', gap: 10,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, flexDirection: 'row', gap: 10,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
   },
   pillText: { fontSize: 16, fontWeight: '700' },
@@ -438,7 +451,7 @@ const st = StyleSheet.create({
   authSub: { fontSize: 15, lineHeight: 21, color: C.inkSoft },
   codeRow: { flexDirection: 'row', gap: 8 },
   codeBox: {
-    flex: 1, height: 56, borderRadius: 14,
+    flex: 1, minHeight: 56, paddingVertical: 6, borderRadius: 14,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
     alignItems: 'center', justifyContent: 'center',
   },

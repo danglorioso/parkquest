@@ -1,10 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { ParksScreen } from '../index';
 
-// Scoped copy of the all-parks screen for a single designation, pushed from
-// the designation carousel at the top of /parks. Same screen, same filters —
-// just seeded and locked to one PARK_TYPES key (see ParksScreen's onlyType).
-export default function DesignationParksScreen() {
+// Every park, opened from All parks on Explore: search, designation tabs,
+// filters, and sorting. The key is the tab to open on, or "all".
+export default function AllParksScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
-  return <ParksScreen onlyType={key} />;
+  return <ParksScreen listType={key} />;
 }

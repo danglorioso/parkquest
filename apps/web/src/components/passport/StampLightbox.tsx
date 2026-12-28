@@ -210,7 +210,7 @@ function TappableStamp({ stamp, earned }: { stamp: LightboxStamp; earned: boolea
     <button type="button" onClick={poke} className="pq-stamp-tap" aria-label={`${stamp.name} stamp`}
       style={{ position: "relative", display: "block", width: STAMP, height: STAMP, margin: "0 auto", padding: 0, border: 0, background: "none", cursor: "pointer" }}>
       {/* Positioned above the specks, so the ink spatters out from under it. */}
-      <div ref={box} style={{ position: "relative", zIndex: 1, opacity: earned ? 1 : 0.7 }}>
+      <div ref={box} style={{ position: "relative", zIndex: 1, opacity: earned ? 1 : 0.7, ...(earned && wornInk(stamp.colorIdx)) }}>
         <ParkStamp parkCode={stamp.park_code} name={stamp.name} states={stamp.states} colorIdx={stamp.colorIdx} size={STAMP} idSuffix="-lightbox"
           {...(!earned && { blur: true, inkColor: "var(--ink-mute)" })} />
       </div>
@@ -240,6 +240,15 @@ function TappableStamp({ stamp, earned }: { stamp: LightboxStamp; earned: boolea
     </button>
   );
 }
+
+/** Worn ink over a stamp you have: a mask of uneven pressure and bare flecks
+ *  (scripts/make-stamp-wear.mjs, which wraps at its edges), shifted by the
+ *  park's seed so stamps don't all wear alike. */
+const wornInk = (seed: number): React.CSSProperties => {
+  const mask = `url(/stamp-wear.png) ${(seed * 37) % STAMP}px ${(seed * 61) % STAMP}px / ${STAMP}px ${STAMP}px repeat`;
+  // A mask cuts off at the box's edge, so leave room for the stamp's tilt.
+  return { mask, WebkitMask: mask, padding: 20, margin: -20 };
+};
 
 /** Squash, stretch, settle: a rubber stamp bouncing on its handle. */
 const SQUISH: Keyframe[] = [

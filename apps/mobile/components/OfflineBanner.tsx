@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { STATIC as C } from '@/lib/palette';
@@ -44,7 +45,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 36,
+    minHeight: 36, paddingVertical: 4,
     paddingHorizontal: 13,
     borderRadius: 18,
     overflow: 'hidden',

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -224,14 +225,14 @@ export default function OnboardingScreen() {
     <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
       <Bars step={step} />
       <View style={styles.navRow}>
-        <TouchableOpacity onPress={back} hitSlop={8}><Text style={styles.nav}>Back</Text></TouchableOpacity>
-        <TouchableOpacity onPress={done} hitSlop={8}><Text style={styles.nav}>Skip</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={back} hitSlop={8}><Text style={styles.nav}>Back</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={done} hitSlop={8}><Text style={styles.nav}>Skip</Text></TouchableOpacity>
       </View>
     </View>
   );
 
   const button = (label: string, onPress: () => void, enabled = true, busy = false) => (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={onPress}
       disabled={!enabled || busy}
       style={[styles.button, { backgroundColor: enabled ? T.primary : C.surfaceAlt }]}
@@ -265,7 +266,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('welcome'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 1 of 3</Text>
-          <Text style={styles.title}>What are you into?</Text>
+          <Text accessibilityRole="header" style={styles.title}>What are you into?</Text>
           <Text style={styles.body}>Pick a few. They shape Picked for you on Explore.</Text>
           <InterestTiles picked={interests} onToggle={toggleInterest} style={{ marginTop: 18 }} />
         </ScrollView>
@@ -282,7 +283,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('interests'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 2 of 3</Text>
-          <Text style={styles.title}>Been anywhere already?</Text>
+          <Text accessibilityRole="header" style={styles.title}>Been anywhere already?</Text>
           <Text style={styles.body}>Tap the parks you&apos;ve visited. You can add the rest, and the details, later.</Text>
           <View style={[styles.grid, { marginTop: 16 }]}>
             {parks.map(p => {
@@ -336,7 +337,7 @@ export default function OnboardingScreen() {
         {topBar(() => setStep('parks'))}
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.kicker}>Step 2 of 3</Text>
-          <Text style={styles.title}>Roughly when?</Text>
+          <Text accessibilityRole="header" style={styles.title}>Roughly when?</Text>
           <Text style={styles.body}>A rough year is fine. You can add the exact dates later.</Text>
           <View style={{ gap: 12, marginTop: 16 }}>
             {picked.map(code => {
@@ -349,7 +350,7 @@ export default function OnboardingScreen() {
                     {YEARS.map(y => {
                       const on = years[code] === y;
                       return (
-                        <TouchableOpacity
+                        <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: on }}
                           key={y}
                           onPress={() => setYears(prev => ({ ...prev, [code]: y }))}
                           style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]}
@@ -416,7 +417,7 @@ export default function OnboardingScreen() {
           contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE }}
         >
           {stamped.filter(p => p.visitId != null).map(p => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={p.park_code}
               onPress={() => writeUp(p)}
               style={styles.chip}
@@ -454,7 +455,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 0.5, borderTopColor: C.hairline,
     width: '100%', maxWidth: 560, alignSelf: 'center',
   },
-  button: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
   count: { textAlign: 'center', fontSize: 13, fontWeight: '600', color: C.inkSoft },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

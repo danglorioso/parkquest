@@ -76,9 +76,11 @@ function LogVisitButton() {
   );
 }
 
-// The search overlay has closed (useTabTaps leaves the Search tab then, if
-// it's still selected).
-const SEARCH_CLOSED = 'pq-search-closed';
+// The page behind the search overlay is about to show again, or the overlay
+// has closed (useTabTaps leaves the Search tab then, if it's still selected).
+const SEARCH_REVEALED = 'pq-search-revealed';
+// Whether the overlay covers the screen, and when it was last asked to open.
+const searchOverlay = { shown: false, askedAt: 0 };
 
 // Search is a tab only so iOS draws its circle. A transparent button sits on
 // top of the circle and opens the search overlay over whatever page is
@@ -89,13 +91,21 @@ function SearchButton() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const sub = DeviceEventEmitter.addListener('openSearch', () => setOpen(true));
+    const sub = DeviceEventEmitter.addListener('openSearch', () => {
+      searchOverlay.askedAt = Date.now();
+      setOpen(true);
+    });
     return () => sub.remove();
   }, []);
 
+  const onReveal = () => {
+    searchOverlay.shown = false;
+    searchOverlay.askedAt = 0;
+    DeviceEventEmitter.emit(SEARCH_REVEALED);
+  };
   const onClose = () => {
     setOpen(false);
-    DeviceEventEmitter.emit(SEARCH_CLOSED);
+    onReveal();
   };
 
   return (
@@ -104,6 +114,7 @@ function SearchButton() {
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
+            searchOverlay.askedAt = Date.now();
             setOpen(true);
           }}
           accessibilityRole="button"
@@ -111,7 +122,7 @@ function SearchButton() {
           style={({ pressed }) => [styles.searchHit, { bottom }, pressed && styles.searchHitPressed]}
         />
       )}
-      <SearchOverlay visible={open} onClose={onClose} />
+      <SearchOverlay visible={open} onClose={onClose} onShown={() => { searchOverlay.shown = true; }} onReveal={onReveal} />
     </>
   );
 }
@@ -126,8 +137,10 @@ function SearchButton() {
 //   children, and You's sits behind its passport backdrop, so it never fired.
 // - Selecting the Search tab itself (a tap at the circle's edge that misses
 //   the button over it, or VoiceOver): open the overlay, then go back to the
-//   tab that was showing once the overlay covers the screen, and check that
-//   iOS really left the Search page (see leaveSearch).
+//   tab that was showing as the overlay closes, and check that iOS really
+//   left the Search page (see leaveSearch). Not sooner: switching tabs puts
+//   the keyboard away, even under the overlay, so it came up, vanished, and
+//   took search with it or came up again (Dan, Dec 26).
 //
 // Why check: expo-router hands the native bar a deferred copy of the selected
 // tab (useDeferredValue in NativeTabsView). When iOS selects Search itself
@@ -138,6 +151,9 @@ function SearchButton() {
 // events (searchPage) say what iOS shows.
 const SEARCH_RETURN_DELAY = 300;
 const SEARCH_RETURN_CHECKS = 8;
+// How long the overlay gets to appear. If it can't (another modal is up), the
+// Search tab is left anyway rather than stranding you on its blank page.
+const SEARCH_SHOW_WAIT = 1500;
 
 // Whether iOS is showing the Search tab's blank page, from the page's native
 // appear and disappear events, which expo-router passes through from the
@@ -188,6 +204,12 @@ function useTabTaps() {
       if (timer) clearTimeout(timer);
       timer = undefined;
       if (!returnTo) return;
+      // Search is open: SEARCH_REVEALED starts this again as it closes.
+      if (searchOverlay.shown) return;
+      if (Date.now() - searchOverlay.askedAt < SEARCH_SHOW_WAIT) {
+        timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
+        return;
+      }
       if (currentTab() === 'search') {
         barBehind = 0;
         jumpTo(returnTo);
@@ -219,7 +241,7 @@ function useTabTaps() {
       timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
     };
 
-    const closed = DeviceEventEmitter.addListener(SEARCH_CLOSED, () => {
+    const revealed = DeviceEventEmitter.addListener(SEARCH_REVEALED, () => {
       if (!returnTo) return;
       checksLeft = SEARCH_RETURN_CHECKS;
       leaveSearch();
@@ -248,7 +270,7 @@ function useTabTaps() {
     });
     return () => {
       unsubscribe();
-      closed.remove();
+      revealed.remove();
       shown.remove();
       if (timer) clearTimeout(timer);
     };

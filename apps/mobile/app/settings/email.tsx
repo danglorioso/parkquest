@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { useReverification, useUser } from '@clerk/clerk-expo';
 import type { EmailAddressResource } from '@clerk/types';
@@ -179,13 +180,13 @@ export default function EmailSettings() {
                   </Text>
                   <CodeBoxes value={code} onChange={v => { setCode(v); setError(''); }} onComplete={confirm} />
                   <View style={styles.codeLinks}>
-                    <TouchableOpacity onPress={differentEmail} hitSlop={6}>
+                    <TouchableOpacity accessibilityRole="button" onPress={differentEmail} hitSlop={6}>
                       <Text style={styles.link}>Use a different email</Text>
                     </TouchableOpacity>
                     {resendIn > 0
                       ? <Text style={styles.wait}>Resend in {mmss}</Text>
                       : (
-                        <TouchableOpacity onPress={resend} hitSlop={6}>
+                        <TouchableOpacity accessibilityRole="button" onPress={resend} hitSlop={6}>
                           <Text style={styles.link}>Resend code</Text>
                         </TouchableOpacity>
                       )}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text } from '@/components/Text';
 import { ACTIVITY_FILTERS, getAdminPage, useAdminRange } from '@/lib/adminPages';
 import {
   AdminScreen, BarChart, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,

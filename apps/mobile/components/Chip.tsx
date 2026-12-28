@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { useColors, type Colors } from '@/lib/palette';
 
 // Generic MetaChip — matches web `<Chip>` / `<MetaChip>` used in journal, parks, badges.
@@ -42,7 +43,7 @@ export function Chip({ children, variant = 'default', size = 'md', selected, onP
 
   if (onPress) {
     return (
-      <TouchableOpacity style={chipStyle} onPress={onPress} activeOpacity={0.75}>
+      <TouchableOpacity accessibilityRole="button" style={chipStyle} onPress={onPress} activeOpacity={0.75}>
         {typeof children === 'string'
           ? <Text style={textStyle}>{children}</Text>
           : children}

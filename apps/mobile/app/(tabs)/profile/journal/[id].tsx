@@ -1,9 +1,10 @@
 import { DISTANCE_UNIT_WORD, fmtDistanceNumber, type DatePrecision } from '@parkquest/types';
 import { useDistanceUnit } from '@/lib/distance';
 import {
-  Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Alert, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { LinearGradient } from 'expo-linear-gradient';
 import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';
@@ -17,6 +18,9 @@ import { GlassButton } from '@/components/GlassButton';
 import { STATIC as C, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { dayCount, fmtDate, fmtRange } from '@/lib/dates';
 import { parkColor } from '@/lib/parkColors';
+import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
+import { loadPassportCache } from '@/lib/passportCache';
 import { HikeStatsCard } from '@/components/HikeStatsCard';
 import { Avatar } from '@/components/Avatar';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
@@ -52,6 +56,7 @@ interface JournalEntry {
   notes: string | null;
   photos: string[] | null;
   cover_photo: string | null;
+  park_image_url?: string | null;
   visibility: string | null;
   created_at: string | null;
   distance_meters: number | null;
@@ -87,14 +92,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 // Like the park page, the photo changes on its own every 5 seconds, and the
 // strip under it shows every photo with the current one ringed: a tap on
 // another shows it up top, a tap on the ringed one opens the photo viewer.
-// No photos shows the park's color.
+// No photos shows the park's own photo, as the journal list's card does,
+// or the park's color when there's none.
 const HERO_CYCLE_MS = 5000;
 const THUMB_W = 110;
 const THUMB_GAP = 8;
 
-function JournalHero({ photos, cover, color, park, title, height, width, onPark }: {
-  photos: string[]; cover: string | null; color: string; park: string; title: string;
+function JournalHero({ photos, cover, parkPhoto, color, park, title, height, width, onPark, onPhoto }: {
+  photos: string[]; cover: string | null; parkPhoto: string | null; color: string; park: string; title: string;
   height: number; width: number; onPark: () => void;
+  /** The photo showing now, for the buttons over it. */
+  onPhoto: (url: string | null) => void;
 }) {
   const s = useThemedStyles(makeStyles);
   const start = Math.max(0, cover ? photos.indexOf(cover) : 0);
@@ -108,16 +116,34 @@ function JournalHero({ photos, cover, color, park, title, height, width, onPark 
   // moves the photo right after you picked one.
   const [epoch, setEpoch] = useState(0);
   const n = photos.length;
-  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} });
+  const shown = photos[idx] ?? parkPhoto;
+  useEffect(() => { onPhoto(shown); }, [shown, onPhoto]);
+  const open = (i: number) => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, onClose: () => {} });
+
+  // Swiping past either end carries on around (Dan, Dec 27). A copy of the
+  // last photo sits before the first, and of the first after the last;
+  // landing on a copy jumps, unseen, to the real one. So photo i is page i + 1.
+  const wraps = n > 1;
+  const lead = wraps ? 1 : 0;
+  const pages = wraps ? [photos[n - 1], ...photos, photos[0]] : photos;
 
   const show = useCallback((i: number) => {
-    heroRef.current?.scrollTo({ x: i * width, y: 0, animated: true });
+    heroRef.current?.scrollTo({ x: (i + lead) * width, y: 0, animated: true });
+    setIdx((i + n) % n);
+  }, [width, lead, n]);
+
+  // iOS calls this after a swipe and after show()'s own scroll.
+  const onSettle = (x: number) => {
+    if (!wraps) return;
+    const page = Math.round(x / width);
+    const i = (page - 1 + n) % n;
+    if (page !== i + 1) heroRef.current?.scrollTo({ x: (i + 1) * width, y: 0, animated: false });
     setIdx(i);
-  }, [width]);
+  };
 
   useEffect(() => {
     if (n < 2) return;
-    const tid = setInterval(() => show((idxRef.current + 1) % n), HERO_CYCLE_MS);
+    const tid = setInterval(() => show(idxRef.current + 1), HERO_CYCLE_MS);
     return () => clearInterval(tid);
   }, [n, show, epoch]);
 
@@ -132,26 +158,43 @@ function JournalHero({ photos, cover, color, park, title, height, width, onPark 
   return (
     <View>
       <View style={{ height, backgroundColor: color }}>
+        {n === 0 && parkPhoto && (
+          <Image
+            source={{ uri: parkPhoto }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+            accessible={false}
+          />
+        )}
         {n > 0 && (
           <ScrollView
             ref={heroRef}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
-            contentOffset={{ x: start * width, y: 0 }}
+            contentOffset={{ x: (start + lead) * width, y: 0 }}
             onScrollBeginDrag={() => setEpoch(e => e + 1)}
-            onMomentumScrollEnd={e => setIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
+            onMomentumScrollEnd={e => onSettle(e.nativeEvent.contentOffset.x)}
           >
-            {photos.map((uri, i) => (
+            {pages.map((uri, page) => {
+              const i = (page - lead + n) % n;
+              const copy = page !== i + lead;
+              return (
               <Pressable
-                key={i}
+                key={page}
                 onPress={() => open(i)}
+                accessible={!copy}
+                accessibilityElementsHidden={copy}
+                importantForAccessibility={copy ? 'no-hide-descendants' : 'auto'}
                 accessibilityRole="imagebutton"
                 accessibilityLabel={`Photo ${i + 1} of ${n}`}
               >
                 <Image source={{ uri }} style={{ width, height }} contentFit="cover" cachePolicy="memory-disk" />
               </Pressable>
-            ))}
+              );
+            })}
           </ScrollView>
         )}
         <LinearGradient
@@ -232,7 +275,7 @@ function Section({ title, aside, children }: { title: string; aside?: string; ch
   return (
     <View style={s.section}>
       <View style={s.sectionHead}>
-        <Text style={s.sectionTitle}>{title}</Text>
+        <Text accessibilityRole="header" style={s.sectionTitle}>{title}</Text>
         {aside ? <Text style={s.sectionAside}>{aside}</Text> : null}
       </View>
       {children}
@@ -266,7 +309,7 @@ function LinkRow({ children, onPress, label }: { children: React.ReactNode; onPr
 
 export default function JournalEntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
   const tabBarSpace = useTabBarSpace();
   // Under the status bar.
   const topInset = useTopInset();
@@ -279,6 +322,15 @@ export default function JournalEntryScreen() {
   const heroH = heroHeightFor(winW, winH) + topInset;
   const bodyPad = Math.max(0, (winW - BODY_MAX) / 2);
 
+  // The buttons over the photo: dark icons on a bright part of it, light on a
+  // dark one, each on its own (lib/photoInk).
+  const [heroPhoto, setHeroPhoto] = useState<string | null>(null);
+  const [backInk, editInk, logInk] = usePhotoInk(
+    heroPhoto,
+    { width: winW, height: heroH },
+    [38, winW - 90, winW - 38].map(x => ({ x, y: topInset + 30 })),
+  );
+
   const [entry,   setEntry]   = useState<JournalEntry | null>(null);
   // undefined until known; null when the entry has no post.
   const [post,    setPost]    = useState<EntryPost | null | undefined>(undefined);
@@ -290,14 +342,24 @@ export default function JournalEntryScreen() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
+  // Set once the server has answered, so the saved visit can't replace it.
+  const live = useRef(false);
+
+  // The visit saved on the phone draws first, and stays if there's no signal
+  // (lib/passportCache.ts).
   const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) return;
-    setToken(tok);
+    const saved = userId && !live.current
+      ? (await loadPassportCache(userId))?.visits?.find((e: JournalEntry) => String(e.id) === String(id))
+      : null;
+    if (saved && !live.current) { setEntry(saved); setLoading(false); }
     try {
+      const tok = await getTokenRef.current();
+      if (!tok) return;
+      setToken(tok);
       const res = await fetch(`${BASE}/api/visits`, { headers: { Authorization: `Bearer ${tok}` } });
       if (!res.ok) return;
       const all: JournalEntry[] = await res.json();
+      live.current = true;
       const found = all.find(e => String(e.id) === String(id));
       if (!found) { setEntry(null); return; }
       setEntry(found);
@@ -326,7 +388,7 @@ export default function JournalEntryScreen() {
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, [id]);
+  }, [id, userId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -348,8 +410,8 @@ export default function JournalEntryScreen() {
             const res = await fetch(
               `${BASE}/api/visits?park_code=${encodeURIComponent(entry.park_code)}`,
               { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
-            );
-            if (res.ok) router.back();
+            ).catch(() => null);
+            if (res?.ok) router.back();
             else Alert.alert('Delete failed', 'Could not delete this visit.');
           },
         },
@@ -362,7 +424,7 @@ export default function JournalEntryScreen() {
       style={[s.floatBtn, { top: topInset + 8, left: 16 }]}
       onPress={() => router.back()}
       hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Back">
-      <Ionicons name="chevron-back" size={22} color="#FFFBF1" />
+      <Ionicons name="chevron-back" size={22} color={backInk} />
     </GlassButton>
   );
 
@@ -390,7 +452,7 @@ export default function JournalEntryScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="journal-outline" size={40} color={C.inkMute} />
           <Text style={{ fontSize: 16, color: C.inkMute }}>Visit not found</Text>
-          <TouchableOpacity onPress={() => router.back()} style={s.ctaBtn}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={s.ctaBtn}>
             <Text style={s.ctaBtnText}>Go back</Text>
           </TouchableOpacity>
         </View>
@@ -453,7 +515,7 @@ export default function JournalEntryScreen() {
           style={[s.floatBtn, { top: topInset + 8, right: 68 }]}
           onPress={editEntry}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Edit">
-          <Ionicons name="pencil-outline" size={19} color="#FFFBF1" />
+          <Ionicons name="pencil-outline" size={19} color={editInk} />
         </GlassButton>
         <GlassButton
           style={[s.floatBtn, { top: topInset + 8, right: 16 }]}
@@ -462,7 +524,7 @@ export default function JournalEntryScreen() {
             params: { parkCode: entry.park_code, parkName: entry.park_name ?? '', parkStates: entry.states ?? '' },
           } as never)}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)" accessibilityLabel="Log another visit">
-          <Ionicons name="checkmark-outline" size={22} color="#FFFBF1" />
+          <Ionicons name="checkmark-outline" size={22} color={logInk} />
         </GlassButton>
       </View>
 
@@ -471,11 +533,13 @@ export default function JournalEntryScreen() {
           key={winW}
           photos={photos}
           cover={entry.cover_photo}
+          parkPhoto={npsImage(entry.park_image_url) ?? null}
           color={parkColor(entry.park_code)}
           park={parkName}
           title={title}
           height={heroH}
           width={winW}
+          onPhoto={setHeroPhoto}
           onPark={() => router.push(`/park/${entry.park_code}` as never)}
         />
 
@@ -560,7 +624,7 @@ export default function JournalEntryScreen() {
                 {photos.map((uri, i) => (
                   <Pressable
                     key={uri + i}
-                    onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, loop: false, onClose: () => {} })}
+                    onPress={() => openImageLightbox({ images: photos.map(url => ({ url })), initialIndex: i, onClose: () => {} })}
                     accessibilityRole="imagebutton"
                     accessibilityLabel={`Photo ${i + 1} of ${photos.length}`}
                   >
@@ -583,7 +647,7 @@ export default function JournalEntryScreen() {
               </LinkRow>
             </View>
           ) : post === null ? (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               onPress={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(entry.id), share: '1' } } as never)}
               style={[s.sharePill, { backgroundColor: T.primary }]}
               activeOpacity={0.85}
@@ -612,10 +676,10 @@ export default function JournalEntryScreen() {
           </View>
 
           <View style={s.footer}>
-            <TouchableOpacity onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={editEntry} style={s.footerBtn} activeOpacity={0.6}>
               <Text style={[s.footerText, { color: T.primary }]}>Edit visit</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
+            <TouchableOpacity accessibilityRole="button" onPress={confirmDelete} style={s.footerBtn} activeOpacity={0.6}>
               <Text style={[s.footerText, { color: DANGER }]}>Delete visit</Text>
             </TouchableOpacity>
           </View>
@@ -663,7 +727,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   caption: { fontSize: 17, lineHeight: 24, color: C.ink },
   strip: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 12, paddingVertical: 2 },
   stripCell: { gap: 2 },
-  stripValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30 },
+  stripValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30 },
   stripValue: { fontSize: 26, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6, color: C.ink, fontVariant: ['tabular-nums'] },
   stripLabel: { fontSize: 13, fontWeight: '600', color: C.inkMute },
   // The highlight as a pull quote on one left edge.
@@ -676,7 +740,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
     marginHorizontal: 16, marginBottom: 12, paddingHorizontal: 16, paddingVertical: 16,
     borderRadius: 18, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, overflow: 'hidden',
   },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, marginBottom: 12 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: C.ink, letterSpacing: -0.3 },
   sectionAside: { fontSize: 15, fontWeight: '600', color: C.inkMute },
   block: { marginHorizontal: 16, marginBottom: 12 },
@@ -694,7 +758,7 @@ const makeStyles = (T: Colors) => StyleSheet.create({
   rowTitle: { fontSize: 16, fontWeight: '700', color: C.ink },
   rowSub: { fontSize: 14, color: C.inkMute },
   sharePill: {
-    marginHorizontal: 16, marginBottom: 12, height: 52, borderRadius: 26,
+    marginHorizontal: 16, marginBottom: 12, minHeight: 52, paddingVertical: 6, borderRadius: 26,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   sharePillText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Text, View, type ColorValue } from 'react-native';
+import { ScrollView, View, type ColorValue } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Haptics from 'expo-haptics';
 
 // Two-column month/year wheel styled after the native UIPickerView look (the
@@ -17,6 +18,9 @@ const MONTH_NAMES = [
 
 const ITEM_H = 34;
 const VISIBLE_ROWS = 7;
+// Rows drawn on each side of the center one, enough that a fast flick doesn't
+// outrun them.
+const DRAWN_ROWS = 14;
 const PAD = Math.floor(VISIBLE_ROWS / 2) * ITEM_H;
 const MONTH_COL_W = 170;
 const YEAR_COL_W = 100;
@@ -52,8 +56,8 @@ function rowStyle(dist: number, disabled: boolean, ink: ColorValue, inkMute: Col
   };
 }
 
-function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minValidIndex = 0, maxValidIndex }: {
-  items: string[]; selectedIndex: number; onSelect: (i: number) => void;
+function WheelColumn({ label, items, selectedIndex, onSelect, width, ink, inkMute, minValidIndex = 0, maxValidIndex }: {
+  label: string; items: string[]; selectedIndex: number; onSelect: (i: number) => void;
   width: number; ink: ColorValue; inkMute: ColorValue;
   // Indices outside [minValidIndex, maxValidIndex] render dimmer and can't be
   // scrolled to — e.g. months later in the year than maximumDate. Defaults to
@@ -61,10 +65,11 @@ function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minV
   minValidIndex?: number; maxValidIndex?: number;
 }) {
   const maxIdx = maxValidIndex ?? items.length - 1;
-  const listRef = useRef<FlatList<string>>(null);
-  // Set while a touch owns the scroll — guards the sync effect below from
-  // fighting a drag still in flight when `selectedIndex` is set from outside
-  // (e.g. clamped against maximumDate by the other column).
+  const listRef = useRef<ScrollView>(null);
+  // Set from the start of a drag until it settles. The sync effect below
+  // leaves a drag alone, and only a drag can pick a row: the wheel's own
+  // animated scrolls end with the same onMomentumScrollEnd event, and picking
+  // from those made two values chase each other forever.
   const userScrolling = useRef(false);
   // Live (fractional) scroll position, for a continuous center-fade while
   // dragging rather than one that only updates once the drag settles.
@@ -73,7 +78,7 @@ function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minV
   useEffect(() => {
     if (userScrolling.current) return;
     setLiveCenter(selectedIndex);
-    listRef.current?.scrollToOffset({ offset: selectedIndex * ITEM_H, animated: false });
+    listRef.current?.scrollTo({ y: selectedIndex * ITEM_H, animated: false });
   }, [selectedIndex]);
 
   // Scrolling freely through a disabled (e.g. future) row is allowed — it's
@@ -81,52 +86,82 @@ function WheelColumn({ items, selectedIndex, onSelect, width, ink, inkMute, minV
   // the nearest valid row once the drag settles rather than blocking the
   // scroll itself.
   const commit = (offsetY: number) => {
+    if (!userScrolling.current) return;
     userScrolling.current = false;
     const raw = Math.round(offsetY / ITEM_H);
     const idx = Math.max(minValidIndex, Math.min(maxIdx, raw));
     setLiveCenter(idx);
-    listRef.current?.scrollToOffset({ offset: idx * ITEM_H, animated: true });
+    if (Math.abs(offsetY - idx * ITEM_H) > 0.5) listRef.current?.scrollTo({ y: idx * ITEM_H, animated: true });
     if (idx !== selectedIndex) {
       Haptics.selectionAsync();
       onSelect(idx);
     }
   };
 
+  const startOffset = useRef({ x: 0, y: selectedIndex * ITEM_H }).current;
+  const center = Math.round(liveCenter);
+  const first = Math.max(0, Math.min(items.length - 1, center) - DRAWN_ROWS);
+  const last = Math.min(items.length - 1, Math.max(0, center) + DRAWN_ROWS);
+
   return (
-    <View style={{ height: ITEM_H * VISIBLE_ROWS, width, overflow: 'hidden' }}>
-      <FlatList
+    // VoiceOver: one adjustable element, since a pick needs a drag.
+    <View
+      style={{ height: ITEM_H * VISIBLE_ROWS, width, overflow: 'hidden' }}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: items[selectedIndex] }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={e => {
+        const step = e.nativeEvent.actionName === 'increment' ? 1 : e.nativeEvent.actionName === 'decrement' ? -1 : 0;
+        const next = Math.max(minValidIndex, Math.min(maxIdx, selectedIndex + step));
+        if (next !== selectedIndex) onSelect(next);
+      }}
+    >
+      <ScrollView
         ref={listRef}
-        data={items}
-        keyExtractor={(_, i) => String(i)}
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_H}
         decelerationRate="fast"
-        initialScrollIndex={selectedIndex}
-        getItemLayout={(_, i) => ({ length: ITEM_H, offset: ITEM_H * i, index: i })}
+        contentOffset={startOffset}
         contentContainerStyle={{ paddingVertical: PAD }}
         onScrollBeginDrag={() => { userScrolling.current = true; }}
         scrollEventThrottle={16}
         onScroll={e => setLiveCenter(e.nativeEvent.contentOffset.y / ITEM_H)}
-        onMomentumScrollEnd={e => commit(e.nativeEvent.contentOffset.y)}
-        renderItem={({ item, index }) => {
-          const dist = Math.abs(index - liveCenter);
-          const disabled = index < minValidIndex || index > maxIdx;
-          const st = rowStyle(dist, disabled, ink, inkMute);
-          return (
-            <View style={{ height: ITEM_H, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontSize: st.fontSize, fontWeight: st.fontWeight, color: st.color, opacity: st.opacity, transform: st.transform }}>
-                {item}
-              </Text>
-            </View>
-          );
+        onScrollEndDrag={e => {
+          // Let go exactly on a row: nothing is left to scroll, so no
+          // onMomentumScrollEnd follows.
+          const y = e.nativeEvent.contentOffset.y;
+          const target = e.nativeEvent.targetContentOffset?.y;
+          if (target != null && Math.abs(target - y) < 0.5) commit(y);
         }}
-      />
+        onMomentumScrollEnd={e => commit(e.nativeEvent.contentOffset.y)}
+      >
+        {/* Only the rows around the center, placed by hand. A FlatList opened
+            on the last year drew no earlier ones until it was scrolled. */}
+        <View style={{ height: items.length * ITEM_H }}>
+          {items.slice(first, last + 1).map((item, i) => {
+            const index = first + i;
+            const disabled = index < minValidIndex || index > maxIdx;
+            const st = rowStyle(Math.abs(index - liveCenter), disabled, ink, inkMute);
+            return (
+              <View key={index} style={{ position: 'absolute', top: index * ITEM_H, left: 0, right: 0, height: ITEM_H, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: st.fontSize, fontWeight: st.fontWeight, color: st.color, opacity: st.opacity, transform: st.transform }}>
+                  {item}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
-export function MonthYearWheel({ value, minimumDate, maximumDate, onChange, highlightColor, ink, inkMute }: {
+export function MonthYearWheel({ value, yearOnly = false, minimumDate, maximumDate, onChange, highlightColor, ink, inkMute }: {
   value: Date;
+  /** Just the year column, for when the month isn't known either. */
+  yearOnly?: boolean;
   minimumDate?: Date;
   maximumDate: Date;
   onChange: (d: Date) => void;
@@ -163,14 +198,16 @@ export function MonthYearWheel({ value, minimumDate, maximumDate, onChange, high
         position: 'absolute', top: PAD, left: 0, right: 0, height: ITEM_H,
         borderRadius: 12, backgroundColor: highlightColor,
       }} />
-      <View style={{ flexDirection: 'row', gap: COL_GAP }}>
-        <WheelColumn
+      <View style={{ flexDirection: 'row', gap: COL_GAP, justifyContent: 'center' }}>
+        {!yearOnly && <WheelColumn
+          label="Month"
           items={MONTH_NAMES} selectedIndex={month} width={MONTH_COL_W}
           ink={ink} inkMute={inkMute}
           minValidIndex={minMonthIdx} maxValidIndex={maxMonthIdx}
           onSelect={idx => clampAndEmit(year, idx)}
-        />
+        />}
         <WheelColumn
+          label="Year"
           items={years} selectedIndex={year - minYear} width={YEAR_COL_W}
           ink={ink} inkMute={inkMute}
           onSelect={idx => clampAndEmit(minYear + idx, month)}

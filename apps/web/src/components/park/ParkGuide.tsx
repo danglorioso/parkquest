@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  INTERESTS, busyLevel, busyRanges, parkSuitsInterest, type BusyLevel, type Collection, type InterestId, type ParkVisitation,
+  busyLevel, busyRanges, parkMatch, type BusyLevel, type ParkVisitation, type TasteTrip,
 } from "@parkquest/types";
-import { activeInterests, cachedInterests, loadInterests } from "@/lib/interests.client";
-import { cachedCollections, loadCollections } from "@/lib/collections.client";
+import { useTaste } from "@/lib/taste.client";
 
 // The park guide on the web (v2.1 redesign, session 34), the app's guide card
 // (apps/mobile/components/ParkGuideCard.tsx): "N% match · Big hikes" when
@@ -21,12 +20,11 @@ const BAR_MAX = 52;
 const BAR_MIN = 6;
 const LEVEL_OPACITY: Record<BusyLevel, number> = { busy: 1, shoulder: 0.5, quiet: 0.2 };
 
-export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }: {
+export function ParkGuide({ parkCode, trips, compact = false, frame }: {
   parkCode: string;
-  /** Signed in and not stamped yet. */
-  showMatch: boolean;
-  /** The park's NPS activities and topics, for the newer interests. */
-  tags?: string[];
+  /** All of your visits, to every park, for the match line. Null leaves it out:
+   *  signed out, stamped already, or still loading. */
+  trips: readonly TasteTrip[] | null;
   /** The map panel's narrower version. */
   compact?: boolean;
   /** The card or section around the guide. Only drawn when there's something
@@ -35,8 +33,6 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
   frame?: (guide: ReactNode) => ReactNode;
 }) {
   const [visitation, setVisitation] = useState<ParkVisitation | null>(() => visitationCache.get(parkCode) ?? null);
-  const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
-  const [collections, setCollections] = useState<Collection[] | null>(() => cachedCollections());
   // The month whose visitor count shows. A clicked month stays until it's
   // clicked again or the card is clicked off it; a drag shows each month
   // under the pointer and, on release, goes back to the clicked one or to
@@ -61,26 +57,11 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
     } else {
       setVisitation(visitationCache.get(parkCode) ?? null);
     }
-    if (showMatch) {
-      loadCollections().then(c => { if (!cancelled && c) setCollections(c); });
-      loadInterests().then(s => { if (!cancelled) setInterests(activeInterests(s)); });
-    }
     return () => { cancelled = true; };
-  }, [parkCode, showMatch]);
+  }, [parkCode]);
 
-  const tagKey = (tags ?? []).join("|");
-  const match = useMemo(() => {
-    if (!showMatch || !interests.length || !collections) return null;
-    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
-    const tagSet = new Set((tags ?? []).map(t => t.toLowerCase()));
-    const hits = interests.filter(id => parkSuitsInterest(id, parkCode, bySlug, tagSet));
-    if (!hits.length) return null;
-    return {
-      pct: Math.round((hits.length / interests.length) * 100),
-      labels: hits.slice(0, 2).map(id => INTERESTS.find(i => i.id === id)?.label ?? id).join(", "),
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showMatch, interests, collections, parkCode, tagKey]);
+  const taste = useTaste(trips);
+  const match = useMemo(() => parkMatch(taste?.fit(parkCode) ?? null), [taste, parkCode]);
 
   const months = visitation?.months ?? null;
   const now = new Date().getMonth();
@@ -117,7 +98,7 @@ export function ParkGuide({ parkCode, showMatch, tags, compact = false, frame }:
       {match && (
         <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
           <span style={{ fontSize: compact ? 19 : 22, fontWeight: 800, letterSpacing: -0.4, color: "var(--visited)" }}>{match.pct}%</span>
-          {"  "}match · {match.labels}
+          {"  "}{["match", match.reasons.join(", ")].filter(Boolean).join(" · ")}
         </div>
       )}
       {months && (

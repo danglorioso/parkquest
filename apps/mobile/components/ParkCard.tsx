@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C } from '@/lib/palette';
 import { STATE_NAMES } from '@/lib/stateNames';
@@ -57,7 +58,7 @@ export function ParkCard({ park, status = 'notVisited', showStatus = true, onPre
   const state = stateName(abbr);
 
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.82} style={s.card}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.82} style={s.card}>
       {/* Cover */}
       <View style={[s.cover, { backgroundColor: bg }]}>
         {park.image_url && !imgFailed && (

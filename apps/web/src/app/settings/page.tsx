@@ -5,7 +5,7 @@ import { useClerk, useUser } from "@clerk/nextjs";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  Bell, ChevronRight, FileText, Globe, Heart, LifeBuoy, Lock, Map as MapIcon, Palette as PaletteIcon, Share, Shield,
+  Bell, ChevronRight, FileText, Globe, Heart, LifeBuoy, Lock, Map as MapIcon, Palette as PaletteIcon, Ruler, Share, Shield,
   ShieldCheck, Sparkles, UserRound, Users,
 } from "lucide-react";
 import {
@@ -36,18 +36,18 @@ import { browserPushState, enableWebPush, forgetWebPush, type BrowserPush } from
 // /api/preferences, the same settings the app uses, so they follow you
 // between the phone and the web.
 
-type Section = "appearance" | "profile" | "security" | "privacy" | "notifications" | "map" | "help";
+type Section = "appearance" | "profile" | "security" | "privacy" | "notifications" | "map" | "units" | "help";
 
 const NAV: { group: string; items: { s: Section | "interests"; label: string; Icon: typeof Bell }[] }[] = [
   { group: "", items: [{ s: "appearance", label: "Appearance", Icon: PaletteIcon }] },
   { group: "Account", items: [{ s: "profile", label: "Profile", Icon: UserRound }, { s: "security", label: "Sign-in & security", Icon: ShieldCheck }] },
   { group: "Privacy", items: [{ s: "privacy", label: "Privacy & moderation", Icon: Shield }, { s: "notifications", label: "Notifications", Icon: Bell }] },
-  { group: "Preferences", items: [{ s: "interests", label: "Interests", Icon: Sparkles }, { s: "map", label: "Default map view", Icon: MapIcon }] },
+  { group: "Preferences", items: [{ s: "interests", label: "Interests", Icon: Sparkles }, { s: "map", label: "Default map view", Icon: MapIcon }, { s: "units", label: "Units", Icon: Ruler }] },
   { group: "Help", items: [{ s: "help", label: "Help & feedback", Icon: LifeBuoy }] },
 ];
 const TITLES: Record<Section, string> = {
   appearance: "Appearance", profile: "Profile", security: "Sign-in & security", privacy: "Privacy & moderation",
-  notifications: "Notifications", map: "Default map view", help: "Help & feedback",
+  notifications: "Notifications", map: "Default map view", units: "Units", help: "Help & feedback",
 };
 
 const PALETTES: { id: Palette; label: string; color: string }[] = [
@@ -135,6 +135,7 @@ function SettingsContent() {
             {section === "privacy" && <PrivacySection prefs={prefs} setPrefs={setPrefs} />}
             {section === "notifications" && <NotificationsSection prefs={prefs} setPrefs={setPrefs} />}
             {section === "map" && <MapViewSection prefs={prefs} setPrefs={setPrefs} />}
+            {section === "units" && <UnitsSection />}
             {section === "help" && <HelpSection />}
           </main>
         </div>
@@ -176,8 +177,6 @@ function useSavePrefs(setPrefs: PrefsProps["setPrefs"]) {
 
 function AppearanceSection() {
   const { mode, setMode, palette, setPalette } = useTheme();
-  const tempUnit = useTemperatureUnit();
-  const distanceUnit = useDistanceUnit();
   return (
     <>
       <Group title="Mode">
@@ -189,6 +188,18 @@ function AppearanceSection() {
             icon={<span style={{ width: 22, height: 22, borderRadius: 11, background: p.color, border: "1px solid rgba(255,255,255,0.4)" }} />} />
         ))}
       </Group>
+    </>
+  );
+}
+
+// ── Units ────────────────────────────────────────────────────────────────────
+
+// Temperature and distance, on their own page as in the app (Dan, Dec 26).
+function UnitsSection() {
+  const tempUnit = useTemperatureUnit();
+  const distanceUnit = useDistanceUnit();
+  return (
+    <>
       {/* °F or °C for forecasts and Great in {month}, as in the app. Kept in this browser. */}
       <Group title="Temperature">
         {(["F", "C"] as TempUnit[]).map(u => (

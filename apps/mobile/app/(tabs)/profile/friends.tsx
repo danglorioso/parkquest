@@ -1,8 +1,9 @@
 import { shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  StyleSheet, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
@@ -11,12 +12,14 @@ import * as Haptics from 'expo-haptics';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
 import { Avatar } from '@/components/Avatar';
+import { rowActions } from '@/lib/a11y';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
 import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { relTime } from '@/lib/dates';
 import { showToast } from '@/lib/toast';
+import { useCardScale, useLargeText } from '@/lib/responsive';
 import { setPendingRequestCount } from '@/lib/friendRequests';
 
 // Friends (v2.1 redesign): back and Invite, "Your people / Friends" with the
@@ -28,6 +31,7 @@ import { setPendingRequestCount } from '@/lib/friendRequests';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const RED = '#E5484D';
 const MAX_SUGGESTIONS = 8;
+const SUGGEST_W = 156;
 const INVITE_URL = 'https://parkquest.me/download';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -142,7 +146,7 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
       rightThreshold={40}
       overshootRight={false}
       renderRightActions={() => (
-        <TouchableOpacity style={styles.unfriendAction} onPress={() => onUnfriend(close)} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.unfriendAction} onPress={() => onUnfriend(close)} activeOpacity={0.8}>
           <Ionicons name="person-remove-outline" size={18} color="#FFFFFF" />
           <Text style={styles.unfriendText}>Unfriend</Text>
         </TouchableOpacity>
@@ -158,7 +162,8 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
         delayLongPress={450}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityHint="Opens their profile. Long-press to unfriend."
+        accessibilityHint="Opens their profile"
+        {...rowActions([{ name: 'unfriend', label: 'Unfriend', run: () => onUnfriend(close) }])}
       >
         <Avatar url={friend.avatar_url} name={nameOf(friend)} size={46} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -187,6 +192,10 @@ export default function FriendsScreen() {
   const { getToken } = useAuth();
   const router = useRouter();
   const T = useColors();
+  // People-you-may-know cards widen at the larger text sizes, and names
+  // get a second line at the accessibility ones.
+  const suggestW = SUGGEST_W * useCardScale();
+  const nameLines = useLargeText() ? 2 : 1;
   // Under the status bar.
   const topInset = useTopInset();
   const tabBarSpace = useTabBarSpace();
@@ -343,10 +352,24 @@ export default function FriendsScreen() {
     requests.length ? plural(requests.length, 'request') : null,
   ].filter(Boolean).join(' · ');
 
+  // VoiceOver: a person's row or card opens their profile; Add friend (and
+  // Hide, on a suggestion) are actions on it.
+  const personA11y = (u: { clerk_user_id: string }, label: string, hide?: () => void) => {
+    const requested = sent.has(u.clerk_user_id) || outgoingIds.has(u.clerk_user_id);
+    return {
+      accessibilityRole: 'button' as const,
+      accessibilityLabel: requested ? `${label}, friend request sent` : label,
+      ...rowActions([
+        !requested && !busy.has(u.clerk_user_id) && { name: 'add', label: 'Add friend', run: () => addFriend(u.clerk_user_id) },
+        hide && { name: 'hide', label: 'Hide', run: hide },
+      ]),
+    };
+  };
+
   const pill = (userId: string) => {
     const requested = sent.has(userId) || outgoingIds.has(userId);
     return (
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.addPill, requested ? styles.addPillDone : { backgroundColor: T.primary }]}
         onPress={() => !requested && addFriend(userId)}
         disabled={requested || busy.has(userId)}
@@ -392,7 +415,7 @@ export default function FriendsScreen() {
 
             <View>
               <Text style={styles.eyebrow}>Your people</Text>
-              <Text style={styles.title}>Friends</Text>
+              <Text style={styles.title} accessibilityRole="header">Friends</Text>
               <Text style={styles.countLine}>{countLine}</Text>
             </View>
 
@@ -414,12 +437,12 @@ export default function FriendsScreen() {
             {!q && requests.length > 0 && (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>Requests</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">Requests</Text>
                   <View style={styles.redCount}><Text style={styles.redCountText}>{requests.length}</Text></View>
                 </View>
                 {requests.map(r => (
                   <View key={r.friendship_id} style={styles.requestCard}>
-                    <TouchableOpacity style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.requestWho} onPress={() => openProfile(r.clerk_user_id)} activeOpacity={0.7}>
                       <Avatar url={r.avatar_url} name={nameOf(r)} size={48} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -431,7 +454,7 @@ export default function FriendsScreen() {
                       </View>
                     </TouchableOpacity>
                     <View style={styles.requestBtns}>
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={[styles.requestBtn, styles.neutralBtn]}
                         onPress={() => respond(r, 'reject')}
                         disabled={busy.has(`req-${r.friendship_id}`)}
@@ -439,7 +462,7 @@ export default function FriendsScreen() {
                       >
                         <Text style={styles.requestBtnText}>Decline</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={[styles.requestBtn, { backgroundColor: T.primary }]}
                         onPress={() => respond(r, 'accept')}
                         disabled={busy.has(`req-${r.friendship_id}`)}
@@ -456,7 +479,7 @@ export default function FriendsScreen() {
             {!q && suggestions.length > 0 && (
               <View style={styles.section}>
                 <View style={[styles.sectionHead, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
-                  <Text style={styles.sectionTitle}>People you may know</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">People you may know</Text>
                   {waiting > 0 && <Text style={styles.sentLine}>Sent · {waiting} waiting</Text>}
                 </View>
                 <ScrollView
@@ -466,8 +489,14 @@ export default function FriendsScreen() {
                   contentContainerStyle={styles.suggestRow}
                 >
                   {suggestions.map(u => (
-                    <TouchableOpacity key={u.clerk_user_id} style={styles.suggestCard} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.8}>
-                      <TouchableOpacity
+                    <TouchableOpacity
+                      key={u.clerk_user_id}
+                      style={[styles.suggestCard, { width: suggestW }]}
+                      onPress={() => openProfile(u.clerk_user_id)}
+                      activeOpacity={0.8}
+                      {...personA11y(u, `${nameOf(u)}, ${suggestionReason(u)}`, () => setHidden(s => new Set(s).add(u.clerk_user_id)))}
+                    >
+                      <TouchableOpacity accessibilityRole="button"
                         style={styles.suggestHide}
                         onPress={() => setHidden(s => new Set(s).add(u.clerk_user_id))}
                         hitSlop={8}
@@ -477,7 +506,7 @@ export default function FriendsScreen() {
                       </TouchableOpacity>
                       <Avatar url={u.avatar_url} name={nameOf(u)} size={60} />
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center', alignSelf: 'stretch' }}>
-                        <Text style={[styles.suggestName, { flexShrink: 1 }]} numberOfLines={1}>{nameOf(u)}</Text>
+                        <Text style={[styles.suggestName, { flexShrink: 1 }]} numberOfLines={nameLines}>{nameOf(u)}</Text>
                         <TeamStar id={u.clerk_user_id} username={u.username} size={13} />
                       </View>
                       <Text style={styles.suggestReason} numberOfLines={2}>{suggestionReason(u)}</Text>
@@ -491,11 +520,17 @@ export default function FriendsScreen() {
             {q.length > 0 && (people.length > 0 || searching) && (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>People</Text>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">People</Text>
                   {searching && <ActivityIndicator size="small" color={C.inkMute} />}
                 </View>
                 {people.map(u => (
-                  <TouchableOpacity key={u.clerk_user_id} style={styles.personRow} onPress={() => openProfile(u.clerk_user_id)} activeOpacity={0.7}>
+                  <TouchableOpacity
+                    key={u.clerk_user_id}
+                    style={styles.personRow}
+                    onPress={() => openProfile(u.clerk_user_id)}
+                    activeOpacity={0.7}
+                    {...personA11y(u, `${nameOf(u)}, @${u.username}`)}
+                  >
                     <Avatar url={u.avatar_url} name={nameOf(u)} size={42} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.friendName} numberOfLines={1}>{nameOf(u)}</Text>
@@ -508,7 +543,7 @@ export default function FriendsScreen() {
             )}
 
             <View>
-              <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>Your friends</Text>
+              <Text style={[styles.sectionTitle, { marginBottom: 4 }]} accessibilityRole="header">Your friends</Text>
               {friends == null ? (
                 <ActivityIndicator color={T.primary} style={{ marginTop: 20 }} />
               ) : shownFriends.length === 0 ? (
@@ -584,7 +619,7 @@ const styles = StyleSheet.create({
   handle: { fontSize: 13, color: C.inkMute },
   reason: { fontSize: 12.5, color: C.inkSoft, marginTop: 2 },
   requestBtns: { flexDirection: 'row', gap: 8 },
-  requestBtn: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  requestBtn: { flex: 1, minHeight: 40, paddingVertical: 4, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   neutralBtn: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
   requestBtnText: { fontSize: 15, fontWeight: '700', color: C.ink },
 
@@ -592,7 +627,7 @@ const styles = StyleSheet.create({
   suggestScroll: { marginHorizontal: -16 },
   suggestRow: { paddingHorizontal: 16, gap: 10 },
   suggestCard: {
-    width: 156, borderRadius: 20, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12,
+    borderRadius: 20, paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12,
     alignItems: 'center', gap: 4,
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
@@ -601,9 +636,10 @@ const styles = StyleSheet.create({
     width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
   },
   suggestName: { fontSize: 15, fontWeight: '700', color: C.ink, marginTop: 4, maxWidth: '100%' },
-  suggestReason: { fontSize: 12, lineHeight: 16, height: 32, color: C.inkMute, textAlign: 'center' },
+  // Two lines' room, and it grows with the text size; the Add pill stays at the bottom.
+  suggestReason: { fontSize: 12, lineHeight: 16, minHeight: 32, flexGrow: 1, color: C.inkMute, textAlign: 'center' },
   addPill: {
-    alignSelf: 'stretch', height: 34, borderRadius: 17, marginTop: 6,
+    alignSelf: 'stretch', minHeight: 34, paddingVertical: 4, borderRadius: 17, marginTop: 6,
     alignItems: 'center', justifyContent: 'center',
   },
   addPillDone: { backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },

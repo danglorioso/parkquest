@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import {
-  Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STATIC as C, useColors } from '@/lib/palette';
@@ -39,24 +40,24 @@ export function VisitPickerSheet({
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => dismiss()} statusBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }} collapsable={false} onAccessibilityEscape={() => dismiss()}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} accessible={false} />
         <Animated.View
           style={[styles.sheet, { paddingBottom: insets.bottom + 8, transform: [{ translateY: slide }] }]}
         >
           <View style={styles.handle} />
-          <Text style={styles.title}>WHICH VISIT?</Text>
+          <Text style={styles.title} accessibilityRole="header" accessibilityLabel="Which visit?">WHICH VISIT?</Text>
           <ScrollView style={{ maxHeight: 380 }} bounces={false}>
             {visits.map(v => {
               const dateLabel = new Date(v.visited_date).toLocaleDateString('en-US', {
                 month: 'short', day: 'numeric', year: 'numeric',
               });
               return (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={v.id}
                   style={styles.row}
                   activeOpacity={0.7}

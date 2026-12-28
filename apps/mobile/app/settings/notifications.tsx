@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
@@ -85,7 +86,7 @@ export default function NotificationSettings() {
       {prefs === null ? <ActivityIndicator color={C.inkMute} style={{ marginTop: 40 }} /> : (
         <View style={settingsStyles.body}>
           <SettingsGroup>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.pushRow}
               onPress={() => (ios === 'denied' ? Linking.openSettings() : set('push', !pushOn))}
               activeOpacity={0.7}

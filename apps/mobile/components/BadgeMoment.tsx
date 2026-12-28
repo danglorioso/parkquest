@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { useFocusOnMount } from '@/lib/a11y';
 import { badgeRarity, type Badge } from '@parkquest/types';
 import { BadgePatch, badgeColor } from '@/components/BadgePatch';
 
@@ -52,6 +54,10 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
     return () => clearTimeout(t);
   }, [badge.id, fade, glow, stitch, patch, text, buttons, reduceMotion]);
 
+  // VoiceOver starts on the badge's name once it has faded in.
+  const textRef = useRef<View>(null);
+  useFocusOnMount(textRef, reduceMotion ? 500 : 1300, badge.id);
+
   const up = (v: Animated.Value) => ({
     opacity: v,
     transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
@@ -79,7 +85,7 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
       </Animated.View>
 
       <View style={[styles.column, { paddingTop: insets.top + 60, paddingBottom: insets.bottom + 12 }]}>
-        <View style={{ width: PATCH, height: PATCH }}>
+        <View style={{ width: PATCH, height: PATCH }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Animated.View
             style={[StyleSheet.absoluteFill, !reduceMotion && {
               transform: [{ rotate: stitch.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }],
@@ -107,7 +113,7 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
           </Animated.View>
         </View>
 
-        <Animated.View style={[styles.textBlock, up(text)]}>
+        <Animated.View ref={textRef} style={[styles.textBlock, up(text)]} accessible>
           <Text style={styles.kicker}>Badge earned</Text>
           <Text style={styles.name}>{badge.name}</Text>
           {!!badge.description && <Text style={styles.desc}>{badge.description}</Text>}
@@ -117,12 +123,12 @@ export function BadgeMoment({ badge, more, reduceMotion, onShare, onDone }: {
         <View style={{ flex: 1 }} />
 
         <Animated.View style={[styles.buttons, up(buttons)]}>
-          <TouchableOpacity style={styles.shareBtn} onPress={onShare} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityRole="button" style={styles.shareBtn} onPress={onShare} activeOpacity={0.8}>
             <Ionicons name="share-outline" size={19} color={CREAM} />
-            <Text style={styles.shareText}>Share</Text>
+            <Text style={styles.shareText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Share</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
-            <Text style={styles.doneText}>{more > 0 ? 'Next badge' : 'Keep exploring'}</Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
+            <Text style={styles.doneText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{more > 0 ? 'Next badge' : 'Keep exploring'}</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -146,11 +152,11 @@ const styles = StyleSheet.create({
   rare: { fontSize: 13, color: '#8E8676', marginTop: 10 },
   buttons: { flexDirection: 'row', gap: 10, width: '100%', maxWidth: 420 },
   shareBtn: {
-    flex: 1, height: 52, borderRadius: 26, flexDirection: 'row', gap: 7,
+    flex: 1, minHeight: 52, paddingVertical: 6, borderRadius: 26, flexDirection: 'row', gap: 7,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,251,241,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.2)',
   },
   shareText: { fontSize: 16, fontWeight: '700', color: CREAM },
-  doneBtn: { flex: 1.4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
+  doneBtn: { flex: 1.4, minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
   doneText: { fontSize: 16, fontWeight: '800', color: '#12110E' },
 });

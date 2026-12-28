@@ -1,9 +1,10 @@
 import {
   AccessibilityInfo, ActivityIndicator, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, InteractionManager, Linking, Modal,
-  PanResponder, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
+  PanResponder, Pressable, ScrollView, Share, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,8 +25,7 @@ import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
-import { liquidGlassAvailable } from '@/lib/glass';
-import { MAP_PANEL_W, useFeedColumns } from '@/lib/responsive';
+import { MAP_PANEL_W, useCardScale, useFeedColumns, useLargeText } from '@/lib/responsive';
 import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -40,19 +40,29 @@ import { useIsOnline } from '@/lib/network';
 import type { ParkDetail, NpsData, NpsImage, ParkVisitorsSummary } from '@/lib/api';
 import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
+import { bucketInk, usePhotoInk, visitedInk } from '@/lib/photoInk';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
 import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 import { useDistanceUnit } from '@/lib/distance';
 import { fmtMilesAway } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
-const SW = Dimensions.get('window').width;
+let SW = Dimensions.get('window').width;
 // The body column's widest (iPad).
 const READING_W = 760;
-const SH = Dimensions.get('window').height;
+let SH = Dimensions.get('window').height;
 // The sheet's resting "peek" position — its top edge sits halfway down the
 // screen. Full is 0 (true top); dismissed is SH (fully below the screen).
-const SHEET_PEEK = SH * 0.5;
+let SHEET_PEEK = SH * 0.5;
+// iPad windows change size (rotation, Split View, Stage Manager), and a
+// sheet sized for the old one hung its pinned Log a visit bar off screen.
+// Kept current here; the screen re-renders on the same change through
+// useWindowDimensions, and the gesture handlers read these when they run.
+Dimensions.addEventListener('change', ({ window }) => {
+  SW = window.width;
+  SH = window.height;
+  SHEET_PEEK = SH * 0.5;
+});
 // photoStripItem's height (72) + photoStrip's paddingVertical (12) * 2 —
 // given explicitly to BOTH the skeleton and the real strip's ScrollView
 // (see the photo strip below) so they share one exact, numeric height
@@ -66,67 +76,14 @@ const PHOTO_STRIP_HEIGHT = 96;
 const STRIP_ITEM_W = 110;
 const STRIP_MAX = 12;
 
-// Local luminance of an image at a normalized (x, y) point, decoded from a
-// spatial blurhash by evaluating the full DCT — no pixel access and no new
-// dependencies. Lets each header button pick its ink from the region of the
-// cover actually behind it instead of the whole-image average (a bright sky
-// on the right shouldn't force dark ink on a button over dark trees on the
-// left). Positions are approximate — the hash is in source-image space and
-// the hero is cover-cropped — but blurhash is so low-pass it doesn't matter.
-const B83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
-function srgbToLinear(c: number): number {
-  const v = c / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
-function linearToSrgb(v: number): number {
-  const c = Math.max(0, Math.min(1, v));
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-}
-// Hero photo url → a detailed blurhash of a tiny copy, for the session (see
-// headerLight).
-const heroHashCache = new Map<string, string>();
 // Each park's "who's visited", from this session (see visitors).
 const visitorsCache = new Map<string, ParkVisitorsSummary>();
-// The tiny copy of a hero photo the header reads its brightness from:
-// nps.gov resizes on request, so this is a few KB and quick to encode.
-// Any other host uses the photo itself.
-const inkSampleUrl = (url: string) =>
-  /[?&]width=\d+/.test(url) ? url.replace(/([?&]width=)\d+/, '$1200') : url;
 // The hero's height before the status bar: 320 on phones and in the map's
 // sheet. On wide screens (iPad) 30% of the window's height, 260 to 380: a
 // full-width photo that tall showed little of itself and pushed the page
 // below the fold (Dan, Dec 11), so the strip, the stats and Info show at once.
 const heroBaseFor = (inSheet: boolean, winW: number, winH: number) =>
   inSheet || winW < 600 ? HERO_MAX : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
-
-function blurhashLumaAt(hash: string, x: number, y: number): number {
-  const b83 = (s: string) => { let v = 0; for (const ch of s) v = v * 83 + B83.indexOf(ch); return v; };
-  const sizeFlag = B83.indexOf(hash[0]);
-  const numX = (sizeFlag % 9) + 1;
-  const numY = Math.floor(sizeFlag / 9) + 1;
-  const maxAc = (B83.indexOf(hash[1]) + 1) / 166;
-  // AC values are quantized to 19 levels per channel with a signed-square curve
-  const ac = (q: number) => { const t = (q - 9) / 9; return Math.sign(t) * t * t * maxAc; };
-  let r = 0, g = 0, b = 0;
-  for (let j = 0; j < numY; j++) {
-    for (let i = 0; i < numX; i++) {
-      const basis = Math.cos(Math.PI * i * x) * Math.cos(Math.PI * j * y);
-      const idx = i + j * numX;
-      if (idx === 0) {
-        const v = b83(hash.slice(2, 6));
-        r += srgbToLinear((v >> 16) & 255) * basis;
-        g += srgbToLinear((v >> 8) & 255) * basis;
-        b += srgbToLinear(v & 255) * basis;
-      } else {
-        const v = b83(hash.slice(4 + idx * 2, 6 + idx * 2));
-        r += ac(Math.floor(v / 361)) * basis;
-        g += ac(Math.floor(v / 19) % 19) * basis;
-        b += ac(v % 19) * basis;
-      }
-    }
-  }
-  return 0.299 * linearToSrgb(r) + 0.587 * linearToSrgb(g) + 0.114 * linearToSrgb(b);
-}
 
 // Hero collapses down to `barHeight` (derived from headerTop below, near
 // the other hero interpolations) as the page scrolls, and stretches taller
@@ -327,12 +284,12 @@ function Section({ title, children, defaultOpen = true, collapsedTag }: {
 
   return (
     <View style={styles.section}>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         onPress={toggle}
         activeOpacity={0.6}
         style={styles.sectionHeader}
       >
-        <Text style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { marginBottom: 0, flex: 1 }]}>{title}</Text>
         {collapsedTag && (
           // The tag's colors sit on a plain View: dynamic colors crash
           // inside a Reanimated view's style.
@@ -379,12 +336,12 @@ function ChipGrid({
         </View>
       ))}
       {items.length > limit && !expanded && (
-        <TouchableOpacity onPress={() => setExpanded(true)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded(true)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
           <Text style={[styles.chipExpandText, { color: C.primary }]}>+{hidden} more</Text>
         </TouchableOpacity>
       )}
       {expanded && items.length > limit && (
-        <TouchableOpacity onPress={() => setExpanded(false)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded(false)} style={[styles.chip, styles.chipExpand, { borderColor: C.primary }]}>
           <Text style={[styles.chipExpandText, { color: C.primary }]}>Show less</Text>
         </TouchableOpacity>
       )}
@@ -498,6 +455,16 @@ export function ParkProfileScreen({
   inSheet, onDismiss, sheetPosition,
 }: ParkProfileScreenProps) {
   const router = useRouter();
+  // Forecast cards widen with the text size.
+  const weatherW = WEATHER_CARD_W * useCardScale();
+  // The map sheet's cover shows only its lower part under the sheet's
+  // buttons, so at the accessibility text sizes its name grows less and
+  // takes two lines at most; the full page's cover has room for it.
+  const largeText = useLargeText();
+  const sheetLarge = !!inSheet && largeText;
+  const heroNameFit = sheetLarge
+    ? { numberOfLines: 2, adjustsFontSizeToFit: true, minimumFontScale: 0.6, maxFontSizeMultiplier: 1.15 }
+    : null;
   const fmtTemp = useFormatTemp();
   const tempUnit = useTemperatureUnit();
   const distanceUnit = useDistanceUnit();
@@ -598,6 +565,8 @@ export function ParkProfileScreen({
   // `parkStatus` below knows when to stop trusting `seedStatus` and defer
   // to the authoritative (possibly different) `visits` array instead.
   const [visitsLoaded, setVisitsLoaded] = useState(false);
+  // Your visits to every park, for the guide card's match; null while they load.
+  const [trips, setTrips] = useState<Visit[] | null>(null);
   const [myParkPosts,  setMyParkPosts]  = useState<FeedPost[]>([]);
   // Friends' AND public strangers' posts about this park (everyone in the
   // /api/feed?park=X result except the current user) — the Journal
@@ -610,7 +579,10 @@ export function ParkProfileScreen({
   // them back to a different tab).
   const [journalTabOverride, setJournalTabOverride] = useState<'you' | 'community' | null>(null);
   // 2-up at iPad width — see renderJournalYou/renderJournalCommunity below.
-  const columns = useFeedColumns();
+  // Not in iPad's side panel: at 440pt two cards were cramped, names cut
+  // short and the save pill clipped (Dan, Dec 25).
+  const feedColumns = useFeedColumns();
+  const columns = sidePanel ? 1 : feedColumns;
   // Top-of-page Info/Community switcher — see GlassScrubTabs. Always
   // opens on Info; the "Visits" stat cell below can jump straight to
   // Community (see its onPress).
@@ -711,6 +683,8 @@ export function ParkProfileScreen({
       // there's no offline cache for it (unlike the park content above), so it
       // just stays hidden while offline rather than showing stale mutuals.
       setVisitors(null);
+      // Visits aren't cached here either, so the match goes by interests alone.
+      setTrips([]);
       setLoading(false);
       return;
     }
@@ -770,6 +744,7 @@ export function ParkProfileScreen({
       setOfflineFetchedAt(staleAt);
 
       const allVisits = visitsData.status === 'fulfilled' ? visitsData.value : [];
+      setTrips(allVisits);
       const parkVisits = allVisits.filter((v: Visit) => v.park_code === id && !v.is_bucket_list && v.visited_date);
       setVisits(parkVisits);
       setOnBucket(allVisits.some((v: Visit) => v.park_code === id && v.is_bucket_list));
@@ -918,69 +893,16 @@ export function ParkProfileScreen({
     ? [-1, 0, 1].map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
     : heroImage ? [{ v: heroV, url: heroImage }] : [];
 
-  // Header icons flip to dark ink over bright covers (sky-heavy photos) —
-  // the glass itself is untouched. Each button samples the cover region
-  // behind its own center from a 4x3 spatial blurhash (see blurhashLumaAt
-  // above), so a button over bright sky can go dark while one over dark
-  // cliffs stays light. Slots: back (left), then the right-side trio's
-  // three 44pt-plus-8-gap positions. Only meaningful where real Liquid
-  // Glass renders; the fallback circle is a fixed dark fill, so light ink
-  // stays correct there.
-  // Redone Dec 5 (Dan: often unreadable). It read a 4×3 blurhash of the full
-  // photo at a fixed 320pt height, ignoring the cover crop, so a bright sky
-  // corner blended with the rock beside it came out "dark". Now: a 7×5 hash
-  // of a tiny copy, each button's spot mapped through the real hero size and
-  // cover crop (from the photo's own size), averaged over the button's area,
-  // with a lower cutoff for dark ink.
-  const [headerLight, setHeaderLight] = useState({ back: false, slot1: false, slot2: false, slot3: false });
-  // Each photo's real size, by URL: the strip loads the photos either side
-  // of the one shown too (see heroSlots).
-  const [heroSizes, setHeroSizes] = useState<Record<string, { w: number; h: number }>>({});
-  useEffect(() => {
-    let cancelled = false;
-    if (!heroImage) { setHeaderLight({ back: false, slot1: false, slot2: false, slot3: false }); return; }
-    const sampleUrl = inkSampleUrl(heroImage);
-    // Kept per photo: the hero rotates every 5 seconds through the same few.
-    const cached = heroHashCache.get(sampleUrl);
-    (cached ? Promise.resolve(cached) : ExpoImage.generateBlurhashAsync(sampleUrl, [7, 5]))
-      .then(hash => {
-        if (!hash) return;
-        heroHashCache.set(sampleUrl, hash);
-        if (cancelled) return;
-        // The hero box, and where the photo sits in it (cover, top-aligned).
-        const boxW = sidePanel ? MAP_PANEL_W : winW;
-        const boxH = heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top);
-        const nat = heroSizes[heroImage] ?? { w: 3, h: 2 };
-        const scale = Math.max(boxW / nat.w, boxH / nat.h);
-        const dispW = nat.w * scale, dispH = nat.h * scale;
-        const offX = (dispW - boxW) / 2;
-        const cy = headerTop + 22; // button centers
-        // Average brightness over a button's area (44pt round).
-        const brightAt = (cx: number) => {
-          let sum = 0, n = 0;
-          for (const dx of [-14, 0, 14]) for (const dy of [-14, 0, 14]) {
-            const u = Math.min(Math.max((cx + dx + offX) / dispW, 0), 1);
-            const v = Math.min(Math.max((cy + dy) / dispH, 0), 1);
-            sum += blurhashLumaAt(hash, u, v); n++;
-          }
-          return sum / n > 0.52;
-        };
-        setHeaderLight({
-          back:  brightAt(38),
-          slot1: brightAt(boxW - 142),
-          slot2: brightAt(boxW - 90),
-          slot3: brightAt(boxW - 38),
-        });
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroImage, heroSizes, insets.top, headerTop, winW, sidePanel]);
-  const inkFor = (light: boolean) => light && liquidGlassAvailable ? '#26231C' : '#FFFBF1';
-  const backInk = inkFor(headerLight.back);
-  const slot1Ink = inkFor(headerLight.slot1);
-  const slot2Ink = inkFor(headerLight.slot2);
-  const slot3Ink = inkFor(headerLight.slot3);
+  // Each header button's icon goes dark over a bright part of the photo and
+  // light over a dark one (lib/photoInk). Back on the left, then the three
+  // 44pt buttons on the right, 8pt apart.
+  const inkBoxW = sidePanel ? MAP_PANEL_W : winW;
+  const inkY = headerTop + 22;
+  const [backInk, slot1Ink, slot2Ink, slot3Ink] = usePhotoInk(
+    heroImage,
+    { width: inkBoxW, height: heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top), position: 'top' },
+    [38, inkBoxW - 142, inkBoxW - 90, inkBoxW - 38].map(x => ({ x, y: inkY })),
+  );
   // "..." context-menu icon tint — menu surface follows the system scheme.
   const menuInk = isDark ? '#FFFBF1' : '#26231C';
 
@@ -1215,6 +1137,11 @@ export function ParkProfileScreen({
     // still goes to half, then away.
     if (sidePanel) { snapSheetTo(0); return; }
     Animated.spring(sheetY, { toValue: SHEET_PEEK, useNativeDriver: true, bounciness: 4 }).start();
+    // With VoiceOver on it opens full too: at half the page can't scroll, so
+    // everything under the fold would be out of reach.
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then(on => { if (on && !dismissedRef.current) snapSheetTo(0); })
+      .catch(() => {});
   // Entrance animation — mount only, deliberately not re-run on any dep change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1540,6 +1467,7 @@ export function ParkProfileScreen({
         style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
         onPress={() => inSheet ? dismissSheet() : onDismiss?.()}
         hitSlop={8}
+        accessibilityLabel={inSheet ? 'Close' : 'Back'}
       >
         <Ionicons name="chevron-back" size={20} color={C.ink} />
       </GlassButton>
@@ -1568,7 +1496,7 @@ export function ParkProfileScreen({
         <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600', marginBottom: 14 }}>
           Failed to load park
         </Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => loadData()}
           style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: C.primary, borderRadius: 12 }}
         >
@@ -1595,7 +1523,7 @@ export function ParkProfileScreen({
       <Text style={{ color: C.inkMute, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 22 }}>
         Log your first adventure at {park.name}.
       </Text>
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.journalEmptyBtn, { backgroundColor: C.primary }]}
         onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
         activeOpacity={0.8}
@@ -1637,7 +1565,7 @@ export function ParkProfileScreen({
             </View>
           ))
       }
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         style={[styles.actionBtnOutline, { borderColor: C.primary, marginTop: 4 }]}
         onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
         activeOpacity={0.8}
@@ -1688,6 +1616,11 @@ export function ParkProfileScreen({
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
   const heroBase = heroBaseFor(inSheet, winW, winH);
   const heroMax = heroBase + (sidePanel ? 0 : insets.top);
+  // iPad's side panel: the park's full page, opened from its name.
+  const openFullPage = () => router.push({
+    pathname: '/park/[id]',
+    params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
+  } as never);
   // 44 (button height) + 8 (original breathing-room margin, back when this
   // was flatly `HERO_MIN + insets.top` with HERO_MIN=60=8+44+8) — derived
   // from headerTop instead of that flat constant so the collapsed banner
@@ -1814,8 +1747,13 @@ export function ParkProfileScreen({
         />
       )}
       <Animated.View
+        // Escape (two-finger Z) closes the sheet.
+        onAccessibilityEscape={inSheet ? dismissSheet : undefined}
         style={inSheet ? {
-          position: 'absolute', left: 0, right: 0, top: 0, height: SH,
+          // iPad's side panel fills its card (map.tsx insets it top and
+          // bottom): sized to the whole screen, its bottom and the pinned
+          // Log a visit bar hung off the screen, out of reach.
+          position: 'absolute', left: 0, right: 0, top: 0, ...(sidePanel ? { bottom: 0 } : { height: SH }),
           // translateY stays on sheetY (native-driver, not sheetYJS) — this
           // is the sheet's primary, most performance-sensitive motion. Kept
           // on its OWN node with nothing but transform in its style object —
@@ -1854,8 +1792,14 @@ export function ParkProfileScreen({
           position: by the time it's gone, there's nothing left to fade
           it FROM, so it can stay at a flat offset the whole time. */}
       {inSheet && (
+        // For VoiceOver the pill is the sheet's handle, as in Apple's own
+        // sheets: double-tap opens it full or takes it back to half.
         <Animated.View
           pointerEvents="none"
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={sheetFull ? 'Collapse the park sheet' : 'Expand the park sheet'}
+          onAccessibilityTap={() => snapSheetTo(sheetFull ? SHEET_PEEK : 0)}
           style={{
             position: 'absolute', left: 0, right: 0, top: 10,
             alignItems: 'center', zIndex: 12,
@@ -2192,7 +2136,7 @@ export function ParkProfileScreen({
         <ParkGuideCard
           parkCode={id}
           status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
-          tags={nps ? [...(nps.activities ?? []), ...(nps.topics ?? [])] : undefined}
+          trips={trips}
         />
         {/* ── About ─────────────────────────────────────────────────────────── */}
         {/* Shows the section (spinner inside) as soon as we know it's
@@ -2296,7 +2240,7 @@ export function ParkProfileScreen({
                 />
               </MapView>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}
               // In the sheet the full map is already right underneath —
               // collapse to half (snapSheetTo, same as the top-left chevron
@@ -2356,7 +2300,7 @@ export function ParkProfileScreen({
           <Section title="Directions" defaultOpen={false}>
             <Text style={styles.bodyText}>{nps.directionsInfo}</Text>
             {nps.directionsUrl ? (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 onPress={() => Linking.openURL(nps.directionsUrl)}
                 style={styles.linkBtn}
               >
@@ -2372,7 +2316,7 @@ export function ParkProfileScreen({
           <Section title="Contact" defaultOpen={false}>
             <View style={{ gap: 10 }}>
               {nps.phone ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(`tel:${nps.phone.replace(/\D/g, '')}`)}
                 >
@@ -2381,7 +2325,7 @@ export function ParkProfileScreen({
                 </TouchableOpacity>
               ) : null}
               {nps.email ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(`mailto:${nps.email}`)}
                 >
@@ -2390,7 +2334,7 @@ export function ParkProfileScreen({
                 </TouchableOpacity>
               ) : null}
               {nps.url ? (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => Linking.openURL(nps.url)}
                 >
@@ -2430,12 +2374,12 @@ export function ParkProfileScreen({
                 showsHorizontalScrollIndicator={false}
                 style={{ marginHorizontal: -16 }}
                 contentContainerStyle={{ gap: WEATHER_GAP, paddingHorizontal: 16, paddingBottom: 4 }}
-                snapToInterval={WEATHER_CARD_W + WEATHER_GAP}
+                snapToInterval={weatherW + WEATHER_GAP}
                 decelerationRate="fast"
               >
                 {forecastDays.map(({ day, night }) => (
-                  <View key={day.startTime} style={styles.weatherCard}>
-                    <Text style={styles.weatherDay} numberOfLines={1}>{dayLabel(day)}</Text>
+                  <View key={day.startTime} style={[styles.weatherCard, { width: weatherW }]}>
+                    <Text style={styles.weatherDay} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{dayLabel(day)}</Text>
                     <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
                     <Text style={styles.weatherTemp}>{fmtTemp(day.temperature, day.temperatureUnit)}{tempUnit}</Text>
                     {night && <Text style={styles.weatherLow}>{fmtTemp(night.temperature, night.temperatureUnit)} low</Text>}
@@ -2574,12 +2518,7 @@ export function ParkProfileScreen({
                 // magnifies a screen-sized decode and reads as blur. Full-res
                 // decode keeps the overscroll zoom sharp.
                 allowDownscaling={false}
-                onLoad={e => {
-                  if (!heroLoaded) setHeroLoaded(true);
-                  // Its real size, for the header icons' colors (headerLight).
-                  const { width: w, height: h } = e.source;
-                  setHeroSizes(prev => prev[url]?.w === w && prev[url]?.h === h ? prev : { ...prev, [url]: { w, h } });
-                }}
+                onLoad={() => { if (!heroLoaded) setHeroLoaded(true); }}
               />
             ))}
           </Animated.View>
@@ -2588,6 +2527,9 @@ export function ParkProfileScreen({
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
               disabled={!nps?.images?.length}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={`${park.name} photos`}
+              accessibilityHint="Opens them full screen"
               onPress={() => {
                 // At half, a tap on the cover expands to full instead of
                 // opening the lightbox straight away — matches every other
@@ -2637,8 +2579,10 @@ export function ParkProfileScreen({
           bottom, never both at once), so the title stays the same distance
           from the image's bottom edge in both directions without ever
           scaling itself. */}
+      {/* Only the park's name takes taps here (in the sheet), so the rest
+          of the cover still opens the photos under it. */}
       <Animated.View
-        pointerEvents="none"
+        pointerEvents={inSheet && !titleCollapsed ? 'box-none' : 'none'}
         style={{
           position: 'absolute', top: 0, left: 0, right: 0, zIndex: 6,
           height: heroMax, transform: [{ translateY: heroTitleTranslateY }],
@@ -2648,13 +2592,36 @@ export function ParkProfileScreen({
             mounted so the fade actually animates (same native-driver
             mid-flight-mount caveat as the frozen title). */}
         <Animated.View
+          pointerEvents="box-none"
           style={[styles.heroContent, {
             position: 'absolute', left: 0, right: 0, bottom: 0,
             opacity: barAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
           }]}
         >
-          <Text style={styles.heroDesignation}>{stateName}</Text>
-          <Text style={styles.heroName}>{park.name}</Text>
+          <View pointerEvents="none">
+            <Text style={styles.heroDesignation} maxFontSizeMultiplier={sheetLarge ? 1.4 : undefined}>{stateName}</Text>
+          </View>
+          {/* In the sheet the name is a link (Dan, Dec 25): on iPad's side
+              panel it opens the park's full page (it replaced an expand
+              button that ran into the collapsed title); in the half sheet
+              it opens the sheet full. */}
+          {inSheet ? (
+            // The cover's own drag handling on a parent of the link, so a
+            // drag that starts on the name still moves the sheet or the
+            // photos; a plain tap stays the link's.
+            <View {...heroPan.panHandlers} style={{ alignSelf: 'flex-start' }}>
+              <TouchableOpacity
+                onPress={sidePanel ? openFullPage : () => snapSheetTo(0)}
+                activeOpacity={0.7}
+                accessibilityRole="header"
+                accessibilityHint={sidePanel ? 'Opens the park’s full page' : 'Opens the sheet full'}
+              >
+                <Text style={styles.heroName} {...heroNameFit}>{park.name}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.heroName} accessibilityRole="header">{park.name}</Text>
+          )}
           {/* Which photo is showing (v2.1 redesign): a short dash each, the
               current one long and white. Nine at most; past that the row
               slides with the current photo. */}
@@ -2667,7 +2634,7 @@ export function ParkProfileScreen({
               Shenandoah National Park did). The row's negative margins keep
               the name where the dashes alone put it. */}
           {((nps === null ? cachedStripCount !== 0 : totalImgs > 1) || lightboxImages.length > 0) && (
-            <View style={styles.heroFoot}>
+            <View style={styles.heroFoot} pointerEvents="none">
               {(nps === null ? cachedStripCount !== 0 : totalImgs > 1) ? (() => {
                 const count = nps === null ? Math.max(1, cachedStripCount ?? 1) : totalImgs;
                 const idx = nps === null ? 0 : heroIdx;
@@ -2729,7 +2696,8 @@ export function ParkProfileScreen({
             truncation reliably on device. Heavy 19pt glyphs average ~9.5pt,
             and the bar has SW - 144 to work with; erring slightly early
             just shows "Nat'l" a touch sooner, which is harmless. */}
-        <Text style={styles.frozenTitle} numberOfLines={1}>
+        {/* The hero's name is the heading VoiceOver reads; this is its copy. */}
+        <Text style={styles.frozenTitle} numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {park.name.length > Math.floor((SW - 144) / 9.5)
             ? park.name.replace(/National/g, "Nat'l")
             : park.name}
@@ -2770,6 +2738,7 @@ export function ParkProfileScreen({
           onPress={() => inSheet
             ? (sheetFull ? dismissSheet() : snapSheetTo(0))
             : onDismiss?.()}
+          accessibilityLabel={inSheet ? (sheetFull ? 'Close' : 'Expand') : 'Back'}
           hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
           {/* chevron-back (rotated up) for pushed-page-back and half-expand;
               a genuinely different glyph (close/X) once full — a rotated
@@ -2789,20 +2758,6 @@ export function ParkProfileScreen({
             />
           )}
         </GlassButton>
-        {/* iPad's side panel: open the park's full page (Dan, Dec 5: there
-            was no clear way to it from the panel). */}
-        {sidePanel && (
-          <GlassButton
-            style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
-            onPress={() => router.push({
-              pathname: '/park/[id]',
-              params: { id: park.park_code, name: park.name, states: park.states, imageUrl: park.image_url ?? '' },
-            } as never)}
-            hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)"
-            accessibilityLabel="Open full page">
-            <Ionicons name="expand" size={19} color={backInk} />
-          </GlassButton>
-        )}
       </Animated.View>
 
       {/* Expanded actions — full-size buttons shown over the cover photo.
@@ -2834,13 +2789,14 @@ export function ParkProfileScreen({
             <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={() => pushFromSheet({ pathname: '/(modals)/log-visit', params: logVisitParams(park) } as never)}
+              accessibilityLabel={parkStatus === 'visited' ? 'Log another visit' : 'Log a visit'}
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {/* Green once you've logged a visit here: dark green over a light
                   photo, mint over a dark one. */}
               <Ionicons
                 name="checkmark-outline"
                 size={25}
-                color={parkStatus === 'visited' ? (ink === '#FFFBF1' ? '#7CD99B' : '#2F7A4A') : ink}
+                color={parkStatus === 'visited' ? visitedInk(ink) : ink}
               />
             </GlassButton>
           );
@@ -2848,6 +2804,7 @@ export function ParkProfileScreen({
             <GlassButton
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={handleEditVisitPress}
+              accessibilityLabel="Edit visit"
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               <Ionicons name="pencil-outline" size={19} color={slot2Ink} />
             </GlassButton>
@@ -2857,11 +2814,13 @@ export function ParkProfileScreen({
               style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
               onPress={toggleBucketList}
               disabled={bucketBusy}
+              accessibilityLabel="Bucket list"
+              accessibilityState={{ selected: onBucket, disabled: bucketBusy, busy: bucketBusy }}
               hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot1Ink} />
               ) : (
-                <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? C.bucket : slot1Ink} />
+                <Ionicons name={onBucket ? 'bookmark' : 'bookmark-outline'} size={22} color={onBucket ? bucketInk(slot1Ink) : slot1Ink} />
               )}
             </GlassButton>
           );
@@ -2873,6 +2832,7 @@ export function ParkProfileScreen({
                 <GlassButton
                   style={[styles.backBtn, { position: 'relative', left: undefined, top: undefined }]}
                   onPress={handleShare}
+                  accessibilityLabel="Share"
                   hitSlop={8} onMedia fallbackColor="rgba(0,0,0,0.35)">
                   <Ionicons name="share-outline" size={22} color={slot3Ink} />
                 </GlassButton>
@@ -2943,7 +2903,7 @@ export function ParkProfileScreen({
           >
             {/* Open-menu dim lives on the trigger, not the glass wrapper —
                 alpha < 1 on a GlassView ancestor disables the material. */}
-            <TouchableOpacity hitSlop={8} disabled={bucketBusy} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: showHeaderMenu ? 0.6 : 1 }}>
+            <TouchableOpacity hitSlop={8} disabled={bucketBusy} accessibilityRole="button" accessibilityLabel="More" accessibilityHint="Log, share, and bucket list" style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: showHeaderMenu ? 0.6 : 1 }}>
               {bucketBusy ? (
                 <ActivityIndicator size="small" color={slot3Ink} />
               ) : (
@@ -3024,6 +2984,8 @@ export function ParkProfileScreen({
                 style={styles.bucketCircle}
                 onPress={toggleBucketList}
                 disabled={bucketBusy}
+                accessibilityLabel="Bucket list"
+                accessibilityState={{ selected: onBucket, disabled: bucketBusy, busy: bucketBusy }}
                 hitSlop={4} radius={999} tintColor={onBucket ? colorStr(C.bucket) : undefined} fallbackColor={onBucket ? colorStr(C.bucket) : undefined}>
                 {bucketBusy ? (
                   <ActivityIndicator size="small" color={onBucket ? C.onPrimary : C.bucket} />
@@ -3068,12 +3030,12 @@ function StatCell({ label, value, valueColor, onPress }: {
   );
   if (onPress) {
     return (
-      <TouchableOpacity style={styles.statCell} onPress={onPress} activeOpacity={0.6}>
+      <TouchableOpacity style={styles.statCell} onPress={onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={`${label}, ${value ?? 'loading'}`}>
         {body}
       </TouchableOpacity>
     );
   }
-  return <View style={styles.statCell}>{body}</View>;
+  return <View style={styles.statCell} accessible accessibilityLabel={`${label}, ${value ?? 'loading'}`}>{body}</View>;
 }
 
 // ── Friends who've visited (mutuals) ─────────────────────────────────────────
@@ -3110,7 +3072,7 @@ function FriendsVisitedRow({ friends, others, onPress }: {
   const faces = people.slice(0, 3);
   const more = people.length - faces.length;
   return (
-    <TouchableOpacity style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
+    <TouchableOpacity accessibilityRole="button" style={styles.mutualsRow} activeOpacity={0.7} onPress={onPress}>
       <View style={styles.mutualsAvatars}>
         {faces.map((f, i) => (
           <Avatar
@@ -3127,7 +3089,7 @@ function FriendsVisitedRow({ friends, others, onPress }: {
           </View>
         )}
       </View>
-      <Text style={styles.mutualsText} numberOfLines={2}>{visitedLine(friends, people.length)}</Text>
+      <Text style={styles.mutualsText} numberOfLines={3}>{visitedLine(friends, people.length)}</Text>
     </TouchableOpacity>
   );
 }
@@ -3441,7 +3403,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 52,
+    minHeight: 52, paddingVertical: 6,
     borderRadius: 26,
     overflow: 'hidden',
   },

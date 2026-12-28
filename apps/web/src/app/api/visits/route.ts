@@ -150,6 +150,9 @@ export async function POST(request: Request) {
           .update(visits)
           .set({
             is_bucket_list: false,
+            // A bucket-listed park becomes a visit: it was logged now, not when
+            // it went on the list.
+            ...(existing.is_bucket_list && { created_at: new Date() }),
             visited_date: visitDate as Date,
             end_date: endDate as Date,
             visited_date_exact: visitDateExact,

@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Calendar, Check, ChevronRight, Search, Trash2, X } from "lucide-react";
+import { Calendar, Check, ChevronRight, Globe, Lock, Search, Trash2, Users, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/components/ToastProvider";
 import { fullStateName } from "@/lib/stateNames";
-import { getDefaultVisibility } from "@/lib/settings";
+import { getDefaultVisibility, type DefaultVisibility } from "@/lib/settings";
 import { npsSized, shortPark } from "@/components/explore/format";
 import { badgeOutcome, showMoment } from "@/lib/moments.client";
 import { MonthCalendar, fmtDay } from "@/components/log/fields";
+import type { DatePrecision } from "@parkquest/types";
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from "@/lib/drafts.client";
 
 // Add past trips on the web (v2.1 redesign, session 37), the other mode of the
@@ -17,8 +18,9 @@ import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncD
 //    then every National Park you haven't logged to tick.
 // 2. "Roughly when?": a year for each (this year back three, or Earlier), or
 //    an exact date from the calendar.
-// Then all of them are stamped at once with your default visibility, and no
-// posts are made. Parks you've already logged aren't offered: logging one
+// Who can see them is one choice for the whole batch, above the Stamp button,
+// starting on your default. Then all of them are stamped at once, and no posts
+// are made. Parks you've already logged aren't offered: logging one
 // again would overwrite its visit.
 //
 // A hook, not a component: the dialog owns the header, the footer and the
@@ -36,14 +38,14 @@ export interface PastPark {
 /** A year ("2023"), or a date from the calendar (a day, or a month and year). */
 type PastDate = { kind: "year"; year: number } | { kind: "date"; date: string; exact: boolean };
 
-interface PastDraft { id: string; savedAt: string; picked: string[]; dates: Record<string, PastDate> }
+interface PastDraft { id: string; savedAt: string; picked: string[]; dates: Record<string, PastDate>; visibility?: DefaultVisibility }
 
 // Drafts belong to the signed-in account and are kept on the server, in one
 // list with Log one visit's and the app's (lib/drafts.client.ts, design v2.1.1 §2.1.1.2).
 function loadPastDrafts(): PastDraft[] {
   return getDrafts("past_trips").map(d => {
     const data = d.draft as Partial<PastTripsDraftData>;
-    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {} };
+    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {}, visibility: data.visibility };
   });
 }
 
@@ -58,6 +60,12 @@ export function draftAge(iso: string) {
 
 const newId = () => `past-${Date.now().toString(36)}`;
 
+const VISIBILITY: { v: DefaultVisibility; label: string; Icon: typeof Lock }[] = [
+  { v: "private", label: "Private", Icon: Lock },
+  { v: "friends", label: "Friends", Icon: Users },
+  { v: "public", label: "Public", Icon: Globe },
+];
+
 export function usePastTrips({ open, parks, onDone }: {
   open: boolean;
   parks: PastPark[];
@@ -71,8 +79,13 @@ export function usePastTrips({ open, parks, onDone }: {
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [drafts, setDrafts] = useState<PastDraft[]>([]);
   const [saving, setSaving] = useState(false);
+  // Who can see the trips: your default from Settings until you pick here.
+  const [defaultVis, setDefaultVis] = useState<DefaultVisibility>(getDefaultVisibility);
+  const [pickedVis, setPickedVis] = useState<DefaultVisibility | undefined>();
+  const visibility = pickedVis ?? defaultVis;
   const [query, setQuery] = useState("");
-  const [calendarFor, setCalendarFor] = useState<string | null>(null);
+  // Whose calendar is open, and whether on a day, a month, or just a year.
+  const [calendarFor, setCalendarFor] = useState<{ code: string; opensOn: DatePrecision } | null>(null);
   const [draftId, setDraftId] = useState(newId);
 
   // Fresh each time the dialog opens.
@@ -80,6 +93,7 @@ export function usePastTrips({ open, parks, onDone }: {
     if (!open) return;
     setStep(1); setPicked([]); setDates({}); setQuery(""); setCalendarFor(null);
     setDraftId(newId());
+    setDefaultVis(getDefaultVisibility()); setPickedVis(undefined);
     setDrafts(loadPastDrafts());
     syncDrafts();
     fetch("/api/visits")
@@ -122,9 +136,9 @@ export function usePastTrips({ open, parks, onDone }: {
     if (!picked.length) return;
     storeDraft({
       id: draftId, kind: "past_trips", park_name: null, edit_visit_id: null, edit_post_id: null,
-      draft: { picked, dates } satisfies PastTripsDraftData,
+      draft: { picked, dates, visibility: pickedVis } satisfies PastTripsDraftData,
     });
-  }, [draftId, picked, dates]);
+  }, [draftId, picked, dates, pickedVis]);
 
   const discardDraft = useCallback(() => {
     deleteDraft(draftId);
@@ -134,6 +148,7 @@ export function usePastTrips({ open, parks, onDone }: {
     const keep = d.picked.filter(c => !visited.has(c) && byCode.has(c));
     setPicked(keep);
     setDates(Object.fromEntries(Object.entries(d.dates).filter(([c]) => keep.includes(c))));
+    setPickedVis(d.visibility);
     setDraftId(d.id);
     setStep(1);
     toast("Draft restored");
@@ -147,7 +162,6 @@ export function usePastTrips({ open, parks, onDone }: {
   const stamp = async () => {
     if (!allDated || saving) return;
     setSaving(true);
-    const visibility = getDefaultVisibility();
     const failed: string[] = [];
     for (const code of picked) {
       const d = dates[code];
@@ -285,9 +299,18 @@ export function usePastTrips({ open, parks, onDone }: {
         const calendar = (
           <MonthCalendar
             value={d?.kind === "date" ? new Date(d.date) : d?.kind === "year" ? new Date(d.year, 0, 1, 12) : null}
-            exact={d?.kind === "date" ? d.exact : false}
+            precision={d?.kind === "date" ? (d.exact ? "day" : "month") : d?.kind === "year" ? "year" : "day"}
+            opensOn={calendarFor?.opensOn}
             max={new Date()}
-            onPick={(date, exact) => { setDates(prev => ({ ...prev, [code]: { kind: "date", date: date.toISOString(), exact } })); setCalendarFor(null); }}
+            onPick={(date, precision) => {
+              setDates(prev => ({
+                ...prev,
+                [code]: precision === "year"
+                  ? { kind: "year", year: date.getFullYear() }
+                  : { kind: "date", date: date.toISOString(), exact: precision === "day" },
+              }));
+              setCalendarFor(null);
+            }}
           />
         );
         return (
@@ -298,7 +321,7 @@ export function usePastTrips({ open, parks, onDone }: {
                 ? <img src={npsSized(p.image_url, 200)!} alt="" style={{ width: 30, height: 30, borderRadius: 8, objectFit: "cover" }} />
                 : <span style={{ width: 30, height: 30, borderRadius: 8, background: "var(--surface-alt)" }} />}
               <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shortPark(p.name)}</span>
-              <Popover open={calendarFor === code} onOpenChange={o => setCalendarFor(o ? code : null)}>
+              <Popover open={calendarFor?.code === code} onOpenChange={o => setCalendarFor(o ? { code, opensOn: "day" } : null)}>
                 <PopoverTrigger asChild>
                   <button type="button" style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, color: "var(--primary)" }}>
                     <Calendar size={14} /> Exact date
@@ -314,7 +337,7 @@ export function usePastTrips({ open, parks, onDone }: {
                   <button key={y} type="button" aria-pressed={on} onClick={() => setDates(prev => ({ ...prev, [code]: { kind: "year", year: y } }))} style={chip(on)}>{y}</button>
                 );
               })}
-              <button type="button" aria-pressed={custom} onClick={() => setCalendarFor(code)} style={chip(custom)}>
+              <button type="button" aria-pressed={custom} onClick={() => setCalendarFor({ code, opensOn: d?.kind === "date" ? (d.exact ? "day" : "month") : "year" })} style={chip(custom)}>
                 {d?.kind === "date" ? fmtDay(new Date(d.date), d.exact) : custom && d?.kind === "year" ? String(d.year) : "Earlier"}
               </button>
             </div>
@@ -329,14 +352,27 @@ export function usePastTrips({ open, parks, onDone }: {
       {picked.length ? <>Next · {picked.length} {picked.length === 1 ? "park" : "parks"} <ChevronRight size={18} /></> : "Pick at least one"}
     </button>
   ) : (
-    <div style={{ display: "flex", gap: 10 }}>
-      <button type="button" onClick={() => setStep(1)} style={{ height: 52, padding: "0 24px", borderRadius: 26, cursor: "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 700, color: "var(--ink)", background: "var(--surface)", border: "0.5px solid var(--hairline)" }}>
-        Back
-      </button>
-      <button type="button" disabled={!allDated || saving} onClick={stamp} style={{ ...primaryBtn(allDated), flex: 1 }}>
-        <Check size={18} strokeWidth={2.6} />
-        {saving ? "Stamping…" : allDated ? `Stamp ${picked.length} into my passport` : "Pick a year for each park"}
-      </button>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span id="past-visibility" style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink-mute)" }}>{picked.length === 1 ? "Who can see this trip?" : "Who can see these trips?"}</span>
+        <div role="radiogroup" aria-labelledby="past-visibility" style={{ display: "flex", gap: 8 }}>
+          {VISIBILITY.map(({ v, label, Icon }) => (
+            <button key={v} type="button" role="radio" aria-checked={visibility === v} onClick={() => setPickedVis(v)}
+              style={{ ...chip(visibility === v), flex: 1, height: 40, borderRadius: 20, display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+              <Icon size={15} strokeWidth={2.2} /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <button type="button" onClick={() => setStep(1)} style={{ height: 52, padding: "0 24px", borderRadius: 26, cursor: "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 700, color: "var(--ink)", background: "var(--surface)", border: "0.5px solid var(--hairline)" }}>
+          Back
+        </button>
+        <button type="button" disabled={!allDated || saving} onClick={stamp} style={{ ...primaryBtn(allDated), flex: 1 }}>
+          <Check size={18} strokeWidth={2.6} />
+          {saving ? "Stamping…" : allDated ? `Stamp ${picked.length} into my passport` : "Pick a year for each park"}
+        </button>
+      </div>
     </div>
   );
 

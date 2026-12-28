@@ -1,5 +1,7 @@
-import { useCallback, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Image, StyleSheet, TouchableOpacity, View, type TextStyle } from 'react-native';
+import { Text } from '@/components/Text';
+import { loopTilt, MAX_TILT_DELTA } from '@/lib/tilt';
 import { DeviceMotion } from 'expo-sensors';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +11,7 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
+import { statLabel } from '@/lib/a11y';
 
 // The passport card's face (v2.1 redesign): a static microprint band, the
 // share button in the corner under it, the holder row (foil-ringed avatar,
@@ -76,9 +79,10 @@ const AVATAR = 60;
 const SHARE = 34;
 const TICKS = 64;
 // Stat columns, as in the design (National Parks needs room for "/64").
-// Your own passport adds Friends as a fourth (Dan, Dec 23).
+// Your own passport adds Friends as a fourth (Dan, Dec 23): equal quarters,
+// with National Parks and Park Areas on two lines (Dan, Dec 26).
 const STAT_FLEX_3 = [1.25, 1, 0.7];
-const STAT_FLEX_4 = [1.25, 0.95, 0.75, 0.75];
+const STAT_FLEX_4 = [1, 1, 1, 1];
 const statFlex = (count: number) => (count >= 4 ? STAT_FLEX_4 : STAT_FLEX_3);
 const STAT_GAP = 6;
 
@@ -122,21 +126,6 @@ export function passportStatHitRects(rect: PassportStatsRect, count = 3) {
   });
 }
 
-/** Where the face's stats, ticks and MRZ sit, in the card block's space
-    (as PassportStatsRect). The open passport (PassportOpenStats) moves its
-    own, larger copies out from these spots. */
-export interface PassportFaceParts {
-  /** The holder row: avatar, name and share. */
-  holder: PassportStatsRect;
-  /** Each stat's label, in stats order. */
-  labels: PassportStatsRect[];
-  /** Each stat's number (with its "/ 64"), in stats order. */
-  values: PassportStatsRect[];
-  ticks: PassportStatsRect;
-  /** The dashed rule over the MRZ, and both lines. */
-  mrz: PassportStatsRect;
-}
-
 export interface PassportFaceProps {
   avatarUrl: string | null;
   name: string | null;
@@ -163,11 +152,10 @@ export interface PassportFaceProps {
   /** Leave the band's space empty: the open passport draws it the screen's
       width instead (PassportBand). */
   bandless?: boolean;
-  /** Reports PassportFaceParts whenever the face is laid out. */
-  onPartsLayout?: (parts: PassportFaceParts) => void;
-  /** Fades the stats, ticks and MRZ (they also stop taking touches): the
-      open passport shows its own copies of them instead. */
-  partsOpacity?: Animated.AnimatedInterpolation<number>;
+  /** Moves the MRZ (the open passport slides it down, under its stamps). */
+  mrzStyle?: object;
+  /** The MRZ block's height, with its dashed rule. */
+  onMrzHeight?: (h: number) => void;
 }
 
 /** Up to two initials, "Cliff Hanger" → "CH". */
@@ -176,12 +164,12 @@ function initials(name: string) {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
-/** Text filled with the gold foil gradient. */
-export function FoilText({ style, children }: { style: TextStyle | TextStyle[]; children: ReactNode }) {
+/** Text filled with the gold foil gradient. `maxScale` caps how far the text size setting grows it. */
+export function FoilText({ style, maxScale, children }: { style: TextStyle | TextStyle[]; maxScale?: number; children: ReactNode }) {
   return (
-    <MaskedView maskElement={<Text style={style}>{children}</Text>}>
+    <MaskedView maskElement={<Text style={style} maxFontSizeMultiplier={maxScale}>{children}</Text>}>
       <LinearGradient colors={FOIL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-        <Text style={[style, { opacity: 0 }] as TextStyle[]}>{children}</Text>
+        <Text style={[style, { opacity: 0 }] as TextStyle[]} maxFontSizeMultiplier={maxScale}>{children}</Text>
       </LinearGradient>
     </MaskedView>
   );
@@ -193,8 +181,13 @@ const EMBLEM_MTN = 'M-0.63 0.47 L-0.21 -0.26 L0 0.05 L0.24 -0.42 L0.63 0.47 Z';
 const EMBLEM_WATER = 'M-0.48 0.64 q0.12 -0.07 0.24 0 t0.24 0 t0.24 0 t0.24 0';
 const EMBLEM_TRACK = 3.2;
 const EMBLEM_SHEEN_MS = 50;
-// How far the sheen's band moves from the emblem's center at full tilt.
+// How far from the emblem's center the sheen's band is out of sight.
 const EMBLEM_SHEEN_TRAVEL = 70;
+// It loops like the cover's light band: off one side, then in from the other,
+// once in about 40 degrees, and settles back to the center at the same pace.
+const EMBLEM_SHEEN_LOOP = EMBLEM_SHEEN_TRAVEL * 2;
+const EMBLEM_SHEEN_GAIN = 200;
+const EMBLEM_SHEEN_DRIFT = 0.0075;
 const EMBLEM_SHEEN_W = 28;
 
 /** The emblem's ring, mountain and sun alone, in one color: the cover
@@ -221,7 +214,7 @@ export function PassportEmblem({ size = 40, live = false }: { size?: number; liv
   const lockup = (color: string) => (
     <View style={st.emblem}>
       <EmblemMark size={size} color={color} />
-      <Text style={[st.emblemWord, { color }]}>PARKQUEST</Text>
+      <Text style={[st.emblemWord, { color }]} maxFontSizeMultiplier={1}>PARKQUEST</Text>
     </View>
   );
 
@@ -229,20 +222,27 @@ export function PassportEmblem({ size = 40, live = false }: { size?: number; liv
   // phone's left-right tilt, as stamped foil catches the light. Only while
   // `live` (the passport is open) and this screen has focus.
   const sheen = useRef(new Animated.Value(0)).current;
+  const sheenPos = useRef(0);
   useFocusEffect(useCallback(() => {
     if (!live) return;
     DeviceMotion.setUpdateInterval(EMBLEM_SHEEN_MS);
+    let last: number | null = null;
     const sub = DeviceMotion.addListener(({ rotation }) => {
       if (!rotation) return;
-      // About 25° either way takes it from one end of the emblem to the other.
-      const x = Math.max(-1, Math.min(1, rotation.gamma / 0.45));
+      const delta = last == null ? 0 : rotation.gamma - last;
+      last = rotation.gamma;
+      if (Math.abs(delta) > MAX_TILT_DELTA) return;
+      sheenPos.current = loopTilt(sheenPos.current, delta * EMBLEM_SHEEN_GAIN, EMBLEM_SHEEN_LOOP, EMBLEM_SHEEN_DRIFT);
       Animated.timing(sheen, {
-        toValue: x, duration: EMBLEM_SHEEN_MS * 2, easing: Easing.out(Easing.quad), useNativeDriver: true,
+        toValue: sheenPos.current, duration: EMBLEM_SHEEN_MS * 2, easing: Easing.linear, useNativeDriver: true,
       }).start();
     });
     return () => sub.remove();
   }, [live, sheen]));
-  const sheenX = sheen.interpolate({ inputRange: [-1, 1], outputRange: [-EMBLEM_SHEEN_TRAVEL, EMBLEM_SHEEN_TRAVEL] });
+  // Wrapped on the native side, where the band is out of sight.
+  const sheenX = useMemo(() => Animated.subtract(
+    Animated.modulo(Animated.add(sheen, EMBLEM_SHEEN_TRAVEL), EMBLEM_SHEEN_LOOP), EMBLEM_SHEEN_TRAVEL,
+  ), [sheen]);
 
   // Debossed: stamped into the cover, so each stroke has a dark edge above
   // (the recess's shadow) and a faint light edge below (its lit lip), under
@@ -284,7 +284,7 @@ export function PassportBand({ microprint, textLeft = -150 }: { microprint: stri
       <View style={st.band}>
         <MaskedView
           style={[st.bandText, { marginLeft: textLeft }]}
-          maskElement={<Text style={st.micro} numberOfLines={1}>{microprint}</Text>}
+          maskElement={<Text style={st.micro} numberOfLines={1} maxFontSizeMultiplier={1}>{microprint}</Text>}
         >
           <LinearGradient
             colors={BAND_FOIL}
@@ -317,8 +317,8 @@ export function PassportMrz({ line1, line2 }: { line1: string; line2: string }) 
     <View>
       <DashedRule />
       <View style={st.mrz}>
-        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip">{line1}</Text>
-        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip">{line2}</Text>
+        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>{line1}</Text>
+        <Text style={st.mrzText} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>{line2}</Text>
       </View>
     </View>
   );
@@ -335,15 +335,10 @@ function DashedRule() {
 
 export function PassportFace({
   avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
-  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, onPartsLayout, partsOpacity,
+  onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, mrzStyle, onMrzHeight,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
   const statsRef = useRef<View>(null);
-  const holderRef = useRef<View>(null);
-  const ticksRef = useRef<View>(null);
-  const mrzRef = useRef<View>(null);
-  const labelRefs = useRef<(Text | null)[]>([]);
-  const valueRefs = useRef<(View | null)[]>([]);
 
   const avatarViewer = useAvatarExpandViewer({ uri: avatarUrl });
   // Keyed by the avatar's uri, so this hides for the profile tab's floating
@@ -361,40 +356,10 @@ export function PassportFace({
       report({ x: origin.x + x, y: origin.y + y, width, height });
     });
   };
-  // Every part, then one report once they're all in.
-  const measureParts = () => {
-    const root = rootViewRef.current;
-    const origin = rootOffset.current;
-    if (!onPartsLayout || !root || !origin) return;
-    const labels = labelRefs.current.slice(0, stats.length);
-    const values = valueRefs.current.slice(0, stats.length);
-    const singles = [holderRef.current, ticksRef.current, mrzRef.current];
-    const all: (View | Text | null)[] = [...singles, ...labels, ...values];
-    if (all.length !== 3 + stats.length * 2 || all.some(v => !v)) return;
-    const rects: PassportStatsRect[] = [];
-    let pending = all.length;
-    all.forEach((node, i) => {
-      node!.measureLayout(root as never, (x, y, width, height) => {
-        rects[i] = { x: origin.x + x, y: origin.y + y, width, height };
-        if (--pending === 0) {
-          const n = stats.length;
-          onPartsLayout({
-            holder: rects[0], ticks: rects[1], mrz: rects[2],
-            labels: rects.slice(3, 3 + n), values: rects.slice(3 + n, 3 + n * 2),
-          });
-        }
-      }, () => {});
-    });
-  };
   const reportAll = () => {
     measureIn(statsRef, onStatsLayout);
     measureIn(avatarViewer.ref as React.RefObject<View | null>, onAvatarLayout);
-    measureParts();
   };
-  // The open passport has its own copies of these, so these stop taking touches.
-  const partsStyle = partsOpacity ? { opacity: partsOpacity } : undefined;
-  const partsTouch = partsOpacity ? 'none' as const : 'auto' as const;
-
   return (
     <View
       ref={rootViewRef}
@@ -406,7 +371,10 @@ export function PassportFace({
         reportAll();
       }}
     >
-      {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
+      {/* Decoration: VoiceOver skips the band's microprint. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {bandless ? <View style={{ height: PASSPORT_BAND_H }} /> : <PassportBand microprint={microprint} />}
+      </View>
 
       {/* Top-right corner, just under the band, clear of the name's line
           (PASSPORT_SHARE_TARGET). Hidden, not moved, on the open passport. */}
@@ -423,11 +391,13 @@ export function PassportFace({
       ) : null}
 
       <View style={st.body}>
-        <View ref={holderRef} collapsable={false} style={st.holder}>
+        <View style={st.holder}>
           <TouchableOpacity
             activeOpacity={avatarViewer.canExpand ? 0.85 : 1}
             disabled={!avatarViewer.canExpand}
             onPress={avatarViewer.onPress}
+            accessibilityRole={avatarViewer.canExpand ? 'imagebutton' : 'image'}
+            accessibilityLabel="Profile photo"
           >
             {/* Foil ring around the photo. Ring and photo hide separately
                 while the photo is lifted into the viewer (see useAvatarLift). */}
@@ -448,7 +418,7 @@ export function PassportFace({
                 ) : (
                   <View style={[st.avatar, st.avatarFallback]}>
                     {name ? (
-                      <Text style={st.avatarInitial}>{initials(name)}</Text>
+                      <Text style={st.avatarInitial} maxFontSizeMultiplier={1}>{initials(name)}</Text>
                     ) : (
                       <Ionicons name="person" size={22} color="rgba(255,251,241,0.55)" />
                     )}
@@ -458,8 +428,13 @@ export function PassportFace({
             </LinearGradient>
           </TouchableOpacity>
 
-          <View style={st.holderText}>
-            <Text style={st.label} numberOfLines={1} ellipsizeMode="clip">
+          <View
+            style={st.holderText}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`ParkQuest passport, ${name || username || ''}${username && name ? `, @${username}` : ''}`}
+          >
+            <Text style={st.label} numberOfLines={1} ellipsizeMode="clip" maxFontSizeMultiplier={1}>
               PARKQUEST PASSPORT
             </Text>
             {/* The team's star (Dan, Dec 11), cream on the green cover. */}
@@ -471,63 +446,65 @@ export function PassportFace({
             </View>
             {/* No display name: the username is the title above, so the
                 handle line would only repeat it. */}
-            {username && name ? <Text style={st.handle} numberOfLines={1}>@{username}</Text> : null}
+            {username && name ? <Text style={st.handle} numberOfLines={1} maxFontSizeMultiplier={1.4}>@{username}</Text> : null}
           </View>
 
         </View>
 
-        <Animated.View style={partsStyle} pointerEvents={partsTouch}>
         <View
           ref={statsRef}
           collapsable={false}
-          style={st.stats}
-          onLayout={onStatsLayout || onPartsLayout ? reportAll : undefined}
+          style={[st.stats, stats.length >= 4 && st.stats4]}
+          onLayout={onStatsLayout ? reportAll : undefined}
         >
           {stats.map((s, i) => {
             const flex = statFlex(stats.length)[i];
             const body = (
               <>
-                {/* Four stats: a little smaller and less tracked so National
-                    Parks fits, and shrinks a touch more on narrow phones. */}
+                {/* Four stats: one word per line, so every label fits its
+                    quarter. One-word labels sit on the bottom line. */}
                 <Text
-                  ref={r => { labelRefs.current[i] = r; }}
                   style={[st.statLabel, stats.length >= 4 && st.statLabel4]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit={stats.length >= 4}
-                  minimumFontScale={0.85}
+                  numberOfLines={stats.length >= 4 ? 2 : 1}
+                  // One size for all of them, so the numbers line up.
+                  maxFontSizeMultiplier={1}
                 >
-                  {s.label}
+                  {stats.length >= 4 ? s.label.replace(' ', '\n') : s.label}
                 </Text>
-                <View ref={r => { valueRefs.current[i] = r; }} collapsable={false} style={st.statValueRow}>
-                  <FoilText style={st.statValue}>{s.value}</FoilText>
+                <View style={st.statValueRow}>
+                  <FoilText style={st.statValue} maxScale={1.1}>{s.value}</FoilText>
                   {s.of ? (
                     <>
-                      <Text style={[st.statOf, st.statSlash]}>/</Text>
-                      <Text style={st.statOf}>{s.of}</Text>
+                      <Text style={[st.statOf, st.statSlash]} maxFontSizeMultiplier={1.2}>/</Text>
+                      <Text style={st.statOf} maxFontSizeMultiplier={1.2}>{s.of}</Text>
                     </>
                   ) : null}
                 </View>
               </>
             );
             return s.onPress ? (
-              <TouchableOpacity key={s.label} style={[st.stat, { flex }]} onPress={s.onPress} activeOpacity={0.6}>
+              <TouchableOpacity key={s.label} style={[st.stat, { flex }]} onPress={s.onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={statLabel(s.label, s.value, s.of)}>
                 {body}
               </TouchableOpacity>
             ) : (
-              <View key={s.label} style={[st.stat, { flex }]}>{body}</View>
+              <View key={s.label} style={[st.stat, { flex }]} accessible accessibilityLabel={statLabel(s.label, s.value, s.of)}>{body}</View>
             );
           })}
         </View>
-        </Animated.View>
 
-        <Animated.View ref={ticksRef} collapsable={false} style={partsStyle}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <PassportTicks filled={ticksFilled} />
-        </Animated.View>
+        </View>
       </View>
 
       {extra ? <View style={[st.extra, fill && { flex: 1 }]}>{extra}</View> : null}
 
-      <Animated.View ref={mrzRef} collapsable={false} style={partsStyle}>
+      <Animated.View
+        style={mrzStyle}
+        onLayout={onMrzHeight ? e => onMrzHeight(e.nativeEvent.layout.height) : undefined}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <PassportMrz line1={mrzLine1} line2={mrzLine2} />
       </Animated.View>
     </View>
@@ -555,7 +532,9 @@ const st = StyleSheet.create({
   avatarInitial: { fontSize: 21, fontWeight: '800', letterSpacing: 0.3, color: CREAM },
   holderText: { flex: 1, minWidth: 0, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  // Document-style caps are kept on purpose on the passport.
+  // Document-style caps are kept on purpose on the passport. The printed
+  // parts (emblem, microprint, MRZ, the document's name) keep their size at
+  // every text size, like a real passport's.
   label: { fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color: CREAM_SOFT },
   name: {
     fontSize: 31, fontWeight: '800', letterSpacing: -0.9, color: CREAM,
@@ -568,9 +547,12 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: STAT_GAP },
-  stat: { gap: 2 },
+  // The second label line comes out of the gaps around the row, so the card
+  // stays the same height.
+  stats4: { marginTop: -5, marginBottom: -7 },
+  stat: { gap: 2, justifyContent: 'flex-end' },
   statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4, color: CREAM_SOFT, textTransform: 'uppercase' },
-  statLabel4: { fontSize: 9, letterSpacing: 1 },
+  statLabel4: { letterSpacing: 1.1, lineHeight: 12 },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statValue: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6, color: '#000' },
   // "/64": smaller and muted, with the same thin gap on both sides of the slash.

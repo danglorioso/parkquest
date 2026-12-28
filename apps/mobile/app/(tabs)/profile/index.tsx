@@ -1,12 +1,13 @@
 import {
-  Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
-  Text, TouchableOpacity, View, Alert,
+  AccessibilityInfo, Animated, DeviceEventEmitter, Dimensions, Easing, Image, Linking, RefreshControl, ScrollView, Share, StyleSheet,
+  TouchableOpacity, View, Alert, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { useAuth, useUser, useClerk } from '@clerk/clerk-expo';
+import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { PASSPORT_COVER, PASSPORT_SHARE_TARGET, passportStatHitRects, type PassportStatsRect } from '@/components/PassportFace';
 import type { BadgeColors } from '@/lib/badges';
@@ -17,7 +18,7 @@ import { YouTabs, type YouStamp } from '@/components/YouTabs';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import {
-  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_STAT_LINKS, usePassportCardRect,
+  PassportBackdrop, PASSPORT_CARD_RADIUS, PASSPORT_PAGE, PASSPORT_STAT_LINKS, usePassportCardRect,
 } from '@/components/PassportBackdrop';
 import { useAvatarExpandViewer } from '@/lib/avatarViewer';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
@@ -26,7 +27,7 @@ import { TopFade } from '@/components/TopFade';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
-import { flushDrafts } from '@/lib/drafts';
+import { useSignOut } from '@/components/SettingsKit';
 import Svg, { Path } from 'react-native-svg';
 import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 import { CLIENT_HEADERS } from '@/lib/clientPlatform';
@@ -34,6 +35,7 @@ import { loadPassportCache, savePassportCache, type PassportCache, type Passport
 import { countPassportParks, type PassportParkCounts } from '@/lib/passport';
 import { getParks, type ParkDetail } from '@/lib/api';
 import { loadOfflineParks } from '@/lib/offlineParks';
+import { statLabel } from '@/lib/a11y';
 
 // Passport gold foil — fixed across palettes, matches the passport screen
 const GOLD = '#F0C550';
@@ -168,7 +170,7 @@ function NavRow({
 }) {
   const T = useColors();
   return (
-    <TouchableOpacity onPress={onPress} style={styles.navRow} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" onPress={onPress} style={styles.navRow} activeOpacity={0.7}>
       <View style={[styles.navIcon, { backgroundColor: T.primary + '12' }, danger && { backgroundColor: `${T.accent}1F` }]}>
         <Ionicons name={icon as any} size={18} color={danger ? T.accent : T.primary} />
       </View>
@@ -194,7 +196,6 @@ export default function ProfileScreen() {
   const C = useColors();
   const tabBarSpace = useTabBarSpace();
   const { user }     = useUser();
-  const { signOut }  = useClerk();
   const insets = useSafeAreaInsets();
   // The page fills the screen (Dan, Dec 4: the iPad column looked narrow);
   // the card is centered and follows the live width when an iPad rotates.
@@ -202,6 +203,7 @@ export default function ProfileScreen() {
   // The card (and its hole): centered, or the left column of a wide iPad's
   // two columns (useYouSplit: the card and the groups on the left, Stamps ·
   // Journal · Badges on the right, as in the design).
+  const winH = useWindowDimensions().height;
   const card = usePassportCardRect();
   const split = useYouSplit();
   const holeX = card.left;
@@ -509,20 +511,8 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleSignOut = () => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out', style: 'destructive',
-        onPress: async () => {
-          // Unsent drafts reach the server first: signing out deletes this device's copy.
-          await flushDrafts();
-          await signOut();
-          router.replace('/(auth)/sign-in' as never);
-        },
-      },
-    ]);
-  };
+  // The same sign-out as Settings (asks about visits waiting for signal).
+  const handleSignOut = useSignOut();
 
   // MRZ-style bottom strip — encodes real user data in passport MRZ format
   const mrzLine1 = (() => {
@@ -556,6 +546,18 @@ export default function ProfileScreen() {
   // there unchanged the whole time. Closing just reverses that.
   const [passportOpen, setPassportOpen] = useState(false);
   const passportForeground = useRef(new Animated.Value(0)).current;
+  // The stats page's swing from behind the cover (PassportBackdrop): 0 folded, 1 flat.
+  const passportPage = useRef(new Animated.Value(0)).current;
+  // The opening or closing that's running. Stopped before the other starts:
+  // a composite left running would stop the new one's values as it ends.
+  const passportAnim = useRef<Animated.CompositeAnimation | null>(null);
+  const landTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { sub.remove(); if (landTimer.current) clearTimeout(landTimer.current); };
+  }, []);
 
   const openPassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -569,10 +571,34 @@ export default function ProfileScreen() {
     // PassportBackdrop's own requestClose uses for the reverse case.
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     setPassportOpen(true);
-    Animated.timing(passportForeground, {
-      toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true,
-    }).start();
-  }, [passportForeground]);
+    passportAnim.current?.stop();
+    if (landTimer.current) clearTimeout(landTimer.current);
+    if (reduceMotion) {
+      // A plain fade to the open passport, its page already down.
+      passportPage.setValue(1);
+      passportAnim.current = Animated.timing(passportForeground, { toValue: 1, duration: 250, useNativeDriver: true });
+    } else {
+      // The cover grows to the edges; the page falls from behind it, and
+      // bounces once as it lands.
+      const page = (toValue: number, duration: number, easing: (t: number) => number) =>
+        Animated.timing(passportPage, { toValue, duration, easing, useNativeDriver: true });
+      passportAnim.current = Animated.parallel([
+        Animated.timing(passportForeground, {
+          toValue: 1, duration: 380, easing: Easing.in(Easing.cubic), useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(PASSPORT_PAGE.delay),
+          page(1, PASSPORT_PAGE.fall, Easing.in(Easing.quad)),
+          page(0.94, PASSPORT_PAGE.bounce, Easing.out(Easing.quad)),
+          page(1, PASSPORT_PAGE.bounce, Easing.in(Easing.quad)),
+        ]),
+      ]);
+      landTimer.current = setTimeout(() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
+      }, PASSPORT_PAGE.delay + PASSPORT_PAGE.fall);
+    }
+    passportAnim.current.start();
+  }, [passportForeground, passportPage, reduceMotion]);
 
   // Explore's avatar menu can open the passport: /profile with passport=1
   // and a fresh `at`, once the card has been measured (it zooms from there).
@@ -587,10 +613,25 @@ export default function ProfileScreen() {
 
   const closePassport = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    Animated.timing(passportForeground, {
-      toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start(() => setPassportOpen(false));
-  }, [passportForeground]);
+    passportAnim.current?.stop();
+    if (landTimer.current) clearTimeout(landTimer.current);
+    // The page folds back up behind the cover as it shrinks to the card.
+    passportAnim.current = reduceMotion
+      ? Animated.timing(passportForeground, { toValue: 0, duration: 250, useNativeDriver: true })
+      : Animated.parallel([
+        Animated.timing(passportPage, {
+          toValue: 0, duration: PASSPORT_PAGE.foldUp, easing: Easing.in(Easing.quad), useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(100),
+          Animated.timing(passportForeground, {
+            toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+          }),
+        ]),
+      ]);
+    // Not when another opening or closing took over.
+    passportAnim.current.start(({ finished }) => { if (finished) setPassportOpen(false); });
+  }, [passportForeground, passportPage, reduceMotion]);
 
   const openSettings = () => router.push('/settings' as never);
 
@@ -599,7 +640,9 @@ export default function ProfileScreen() {
   // passport" over "You" said the same thing twice (Dan, Dec 11).
   const pageHeader = (
     <View style={[styles.pageHeader, { top: HEADER_TOP, left: headerInset, right: headerInset }]} pointerEvents="box-none">
-      <Text style={styles.pageTitle}>Your passport</Text>
+      {/* The header is a fixed 56pt tall, so at larger text sizes the title
+          shrinks to fit beside the bell and gear instead of running under them. */}
+      <Text accessibilityRole="header" style={[styles.pageTitle, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Your passport</Text>
       {/* The bell here too (Dan, Dec 5), as on Explore and Feed. */}
       <View style={styles.headerBtns}>
         <NotificationBell style={styles.gearBtn} />
@@ -647,13 +690,13 @@ export default function ProfileScreen() {
             <Image source={{ uri: avatarUrl }} style={styles.compactAvatar} />
           ) : (
             <View style={[styles.compactAvatar, { backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={styles.compactInitial}>{displayName[0]?.toUpperCase()}</Text>
+              <Text style={styles.compactInitial} maxFontSizeMultiplier={1}>{displayName[0]?.toUpperCase()}</Text>
             </View>
           )}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.compactName} numberOfLines={1}>{displayName}</Text>
-          <Text style={styles.compactSub} numberOfLines={1}>
+          <Text style={styles.compactName} numberOfLines={1} maxFontSizeMultiplier={1.2}>{displayName}</Text>
+          <Text style={styles.compactSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>
             {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
             {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
           </Text>
@@ -678,7 +721,7 @@ export default function ProfileScreen() {
         <View style={{ flex: 1, marginTop: HOLE_TOP, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Ionicons name="cloud-offline-outline" size={36} color={C.inkMute} />
           <Text style={{ color: C.inkMute, fontSize: 15, fontWeight: '600' }}>Failed to load</Text>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={() => loadData()}
             style={{ paddingHorizontal: 20, paddingVertical: 10, backgroundColor: C.primary, borderRadius: 12 }}
           >
@@ -702,8 +745,19 @@ export default function ProfileScreen() {
   // the card ("See your stats") still showed through it at 3x (Dan, Dec 11).
   // The pivot's X is the card's center, which on a wide iPad is the left
   // column's, not the screen's.
-  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 4] });
-  const pageZoomStyle = {
+  // And more on an iPad, whose screen runs further past the card: enough for
+  // the hole's bottom and right edges to pass the screen's (at 4x, "See your
+  // stats" stayed over the open passport's page there).
+  const zoomTo = holeH > 0 ? Math.max(
+    4,
+    1.08 * (winH - HOLE_TOP - holeH / 2) / (holeH / 2),
+    1.08 * (winW - holeX - card.w / 2) / (card.w / 2),
+  ) : 4;
+  const zoomScale = passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, zoomTo] });
+  // With Reduce Motion the page fades instead.
+  const pageZoomStyle = reduceMotion ? {
+    opacity: passportForeground.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+  } : {
     transform: [{ scale: zoomScale }],
     transformOrigin: [holeX + card.w / 2, HOLE_TOP + holeH / 2, 0] as [number, number, number],
   };
@@ -738,6 +792,9 @@ export default function ProfileScreen() {
         shiftY={backdropShift}
         onCardHeight={handleCardHeight}
         openProgress={passportForeground}
+        onOpenStamp={setLightboxStamp}
+        pageProgress={passportPage}
+        reduceMotion={reduceMotion}
         onStatsLayout={handleStatsLayout}
         onAvatarLayout={handleAvatarLayout}
         getToken={getToken}
@@ -749,7 +806,6 @@ export default function ProfileScreen() {
         parksListLoaded={parksListLoaded}
         badgesLoaded={badgesLoaded}
         friendsLoaded={friendsLoaded}
-        visitsLoaded={visitsLoaded}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
       />
@@ -768,7 +824,12 @@ export default function ProfileScreen() {
           through to the (by then fully visible) backdrop. No background of
           its own anywhere above the hole — that's what lets the backdrop
           show through it. */}
-      <Animated.View style={{ flex: 1 }} pointerEvents={passportOpen ? 'none' : 'auto'}>
+      <Animated.View
+        style={{ flex: 1 }}
+        pointerEvents={passportOpen ? 'none' : 'auto'}
+        accessibilityElementsHidden={passportOpen}
+        importantForAccessibility={passportOpen ? 'no-hide-descendants' : 'auto'}
+      >
       <Animated.ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
@@ -829,6 +890,11 @@ export default function ProfileScreen() {
             style={{ position: 'absolute', left: holeX, top: HOLE_TOP, width: card.w, height: holeH }}
             onPress={openPassport}
             activeOpacity={1}
+            // VoiceOver: the card itself is behind this page (hidden while
+            // closed), so this target says what's on it.
+            accessibilityRole="button"
+            accessibilityLabel={`ParkQuest passport, ${realName || username || ''}${username && realName ? `, @${username}` : ''}`}
+            accessibilityHint="Opens your passport and stats"
           />
           {/* Avatar target — a later sibling of the hole catch-all above, so
               it wins there specifically: tapping the avatar opens the
@@ -855,6 +921,8 @@ export default function ProfileScreen() {
                 style={{ width: avatarRect.width, height: avatarRect.height, borderRadius: avatarRect.width / 2 }}
                 onPress={closedAvatarViewer.onPress}
                 activeOpacity={1}
+                accessibilityRole="imagebutton"
+                accessibilityLabel="Profile photo"
               />
             </View>
           )}
@@ -875,12 +943,19 @@ export default function ProfileScreen() {
                 onPress={() => router.push(href as never)}
                 activeOpacity={1}
                 hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  statLabel('National Parks', parkCounts != null ? parksVisited : null, parksTotal || 64),
+                  statLabel('Park Areas', parkCounts != null ? areasVisited : null),
+                  statLabel('Badges', badgesLoaded ? badgesEarned : null),
+                  statLabel(friendCount === 1 ? 'Friend' : 'Friends', friendsLoaded ? friendCount : null),
+                ][i]}
               />
             );
           })}
           {/* Share passport: a target over the face's own share button,
               which can't take touches through the hole. */}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={{
               position: 'absolute',
               top: HOLE_TOP + PASSPORT_SHARE_TARGET.top,
@@ -912,7 +987,7 @@ export default function ProfileScreen() {
                     in the frame's gap just under it (negative marginTop pulls it up
                     into that gap; the frame is cream too, so there's no seam). Taps
                     open the passport like the card does. */}
-                <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
                   <View style={styles.expandHintRule} />
                   <Text style={styles.expandHintText}>See your stats</Text>
                   <View style={styles.expandHintRule} />
@@ -1021,7 +1096,7 @@ export default function ProfileScreen() {
             in the frame's gap just under it (negative marginTop pulls it up
             into that gap; the frame is cream too, so there's no seam). Taps
             open the passport like the card does. */}
-        <TouchableOpacity style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.expandHint, { width: card.w }]} onPress={openPassport} activeOpacity={0.6} hitSlop={8}>
           <View style={styles.expandHintRule} />
           <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />

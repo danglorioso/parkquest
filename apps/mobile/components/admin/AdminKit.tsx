@@ -1,12 +1,13 @@
 import {
-  ActivityIndicator, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
-  useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle,
+  ActivityIndicator, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, TouchableOpacity, View,
+  useWindowDimensions, type ColorValue, type LayoutChangeEvent, type StyleProp, type ViewStyle,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
@@ -193,7 +194,6 @@ export function AdminBar() {
     <View style={st.bar}>
       <Ionicons name="shield-checkmark" size={16} color={colorStr(GOLD_INK)} />
       <Text style={st.barTitle}>Admin mode</Text>
-      <Text style={st.barText} numberOfLines={1}>You can see and change everyone’s data</Text>
     </View>
   );
 }
@@ -247,7 +247,7 @@ export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: Dashboar
       {ranges.map(r => {
         const on = r.key === value;
         return (
-          <Pressable key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
+          <Pressable accessibilityRole="button" key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
             <Text style={[st.segText, on && st.segTextOn]}>{r.label}</Text>
           </Pressable>
         );
@@ -270,27 +270,33 @@ export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true,
   if (cur === prev) return <Text style={st.compareMute} numberOfLines={2}>Same as {priorLabel}</Text>;
   const up = cur > prev;
   const good = up === goodWhenUp;
+  // Something added is good news even when it's fewer than last time: only the arrow turns red.
+  const gained = !!plus && goodWhenUp && cur > 0;
   return (
     <Text style={[st.compare, { color: good ? GOOD : BAD }]} numberOfLines={2}>
-      {up ? '↑' : '↓'} {f(cur)} <Text style={st.compareMute}>vs {f(prev)} {priorLabel}</Text>
+      {up ? '↑' : '↓'} <Text style={gained && { color: GOOD }}>{f(cur)}</Text> <Text style={st.compareMute}>vs {f(prev)} {priorLabel}</Text>
     </Text>
   );
 }
 
-export function Tile({ label, value, compare, onPress, children }: {
-  label: string; value: React.ReactNode; compare?: React.ReactNode; onPress?: () => void; children?: React.ReactNode;
+/** `alert` turns the tile red, for something waiting on an admin. */
+export function Tile({ label, value, compare, onPress, alert, children }: {
+  label: string; value: React.ReactNode; compare?: React.ReactNode; onPress?: () => void; alert?: boolean; children?: React.ReactNode;
 }) {
   const body = (
     <>
-      <Text style={st.tileLabel} numberOfLines={1}>{label}</Text>
-      <Text style={st.tileValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        {alert && <Ionicons name="warning" size={15} color={colorStr(BAD)} />}
+        <Text style={[st.tileLabel, { flexShrink: 1 }, alert && { color: BAD, fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
+      </View>
+      <Text style={[st.tileValue, alert && { color: BAD }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       {compare}
       {children}
     </>
   );
   return onPress
-    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={st.tile}>{body}</TouchableOpacity>
-    : <View style={st.tile}>{body}</View>;
+    ? <TouchableOpacity activeOpacity={0.7} onPress={onPress} style={[st.tile, alert && st.tileAlert]} accessibilityRole="button">{body}</TouchableOpacity>
+    : <View style={[st.tile, alert && st.tileAlert]} accessible>{body}</View>;
 }
 
 /** Tiles two across on a phone, more on an iPad. */
@@ -315,12 +321,26 @@ export function TileGrid({ children, min = 150 }: { children: React.ReactNode; m
 
 // ── Cards ───────────────────────────────────────────────────────────────────
 
-/** The park page's section card. */
-export function Panel({ title, sub, aside, link, onLink, children, flush }: {
+/** The park page's section card. With `onToggle`, tapping the title row opens and closes it. */
+export function Panel({ title, sub, aside, link, onLink, children, flush, open = true, onToggle }: {
   title?: string; sub?: string; aside?: React.ReactNode; link?: string; onLink?: () => void;
-  children: React.ReactNode; flush?: boolean;
+  children: React.ReactNode; flush?: boolean; open?: boolean; onToggle?: () => void;
 }) {
   const T = useColors();
+  if (onToggle) {
+    return (
+      <View style={[st.panel, open && flush && { paddingBottom: 6 }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} hitSlop={12} style={[st.panelHead, !open && { marginBottom: 0 }]}>
+          <Text style={st.panelTitle}>{title}</Text>
+          <View style={{ flex: 1 }} />
+          {aside}
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colorStr(C.inkMute)} />
+        </Pressable>
+        {open && sub && <Text style={st.panelSub}>{sub}</Text>}
+        {open && children}
+      </View>
+    );
+  }
   return (
     <View style={[st.panel, flush && { paddingBottom: 6 }]}>
       {(title || aside || link) && (
@@ -329,7 +349,7 @@ export function Panel({ title, sub, aside, link, onLink, children, flush }: {
           <View style={{ flex: 1 }} />
           {aside}
           {link && onLink && (
-            <Pressable onPress={onLink} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={onLink} hitSlop={8}>
               <Text style={[st.panelLink, { color: T.primary }]}>{link}</Text>
             </Pressable>
           )}
@@ -347,7 +367,7 @@ export function Row({ first, onPress, children, style }: {
 }) {
   const s = [st.row, !first && st.rowRule, style];
   return onPress
-    ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s}>{children}</TouchableOpacity>
+    ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s} accessibilityRole="button">{children}</TouchableOpacity>
     : <View style={s}>{children}</View>;
 }
 
@@ -364,7 +384,7 @@ export function Chips<K extends string>({ items, value, onChange }: {
       {items.map(it => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} onPress={() => onChange(it.key)} style={[st.chip, on && st.chipOn]}>
+          <Pressable accessibilityRole="button" key={it.key} onPress={() => onChange(it.key)} style={[st.chip, on && st.chipOn]}>
             <Text style={[st.chipText, on && st.chipTextOn]}>
               {it.label}
               {it.count != null && <Text style={[st.chipCount, on && st.chipTextOn]}>  {fmt(it.count)}</Text>}
@@ -436,6 +456,51 @@ export function SplitBar({ parts, color }: { parts: { label: string; value: numb
   );
 }
 
+/** A slice from one share of the circle to another (0 to 1, clockwise from the top), in a 100 × 100 box. */
+function slicePath(from: number, to: number) {
+  const at = (t: number) => `${(50 + 50 * Math.sin(t * 2 * Math.PI)).toFixed(3)} ${(50 - 50 * Math.cos(t * 2 * Math.PI)).toFixed(3)}`;
+  return `M50 50L${at(from)}A50 50 0 ${to - from > 0.5 ? 1 : 0} 1 ${at(to)}Z`;
+}
+
+/** A pie with its counts and shares: under it on a phone or when `narrow`, beside it on an iPad. `muted` parts ("Not recorded") are gray. */
+export function Pie({ parts, label, narrow }: { parts: { label: string; value: number; muted?: boolean }[]; label: string; narrow?: boolean }) {
+  const T = useColors();
+  const wide = useIsWide() && !narrow;
+  const MUTED = colorStr(dyn('#C4BCAD', '#5C564B'));
+  const PIE_COLORS = [T.primary, T.accent, colorStr(dyn('#D89A3A', '#E0B454')), '#6E94AD', '#A98A6E'];
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  let hue = 0;
+  let from = 0;
+  const slices = parts.map(p => {
+    const share = total > 0 ? p.value / total : 0;
+    const s = { ...p, share, from, color: p.muted ? MUTED : PIE_COLORS[hue++ % PIE_COLORS.length] };
+    from += share;
+    return s;
+  });
+  return (
+    <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'center', gap: wide ? 24 : 16 }}>
+      <View accessible accessibilityRole="image" accessibilityLabel={label}>
+        <Svg width={wide ? 140 : 120} height={wide ? 140 : 120} viewBox="-1 -1 102 102">
+          {total === 0 && <Circle cx={50} cy={50} r={50} fill={colorStr(C.surfaceAlt)} />}
+          {slices.filter(s => s.value > 0).map(s => s.share === 1
+            ? <Circle key={s.label} cx={50} cy={50} r={50} fill={s.color} />
+            : <Path key={s.label} d={slicePath(s.from, s.from + s.share)} fill={s.color} stroke={colorStr(C.surface)} strokeWidth={1.2} strokeLinejoin="round" />)}
+        </Svg>
+      </View>
+      <View style={wide ? { flex: 1, gap: 8 } : { alignSelf: 'stretch', gap: 8 }}>
+        {slices.map(s => (
+          <View key={s.label} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: s.color }} />
+            <Text style={{ flex: 1, fontSize: 13.5, color: C.inkSoft }}>{s.label}</Text>
+            <Text style={{ fontSize: 13.5, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] }}>{fmt(s.value)}</Text>
+            {total > 0 && <Text style={{ minWidth: 34, textAlign: 'right', fontSize: 13, color: C.inkMute, fontVariant: ['tabular-nums'] }}>{Math.round(s.share * 100)}%</Text>}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 /** How a report's reason reads. */
 export const REASON_LABEL: Record<string, string> = {
   spam: 'Spam', harassment: 'Harassment', inappropriate: 'Inappropriate', impersonation: 'Impersonation',
@@ -459,7 +524,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
 export function ShowMore({ hasMore, loading, onPress }: { hasMore: boolean; loading: boolean; onPress: () => void }) {
   if (!hasMore) return null;
   return (
-    <Pressable onPress={onPress} disabled={loading} style={st.more}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={loading} style={st.more}>
       {loading ? <ActivityIndicator color={C.inkMute} /> : <Text style={st.moreText}>Show more</Text>}
     </Pressable>
   );
@@ -471,26 +536,12 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 // ── Charts ──────────────────────────────────────────────────────────────────
 
-/**
- * Columns you can scrub: press and drag to read a bucket's value in the line
- * above the chart. Null values are a gap (Apple hasn't published that day).
- */
-export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }: {
-  data: { bucket: string; value: number | null }[];
-  height?: number; color?: ColorValue;
-  /** The scrub line for one bucket. */
-  label: (bucket: string, value: number | null) => string;
-  /** What the line says when nobody's scrubbing. */
-  idle?: string;
-  /** The axis's first and last labels, when buckets aren't days ("12 am", "11 pm"). */
-  ends?: [string, string];
-}) {
-  const max = Math.max(1, ...data.map(d => d.value ?? 0));
+/** Which bar a finger is on, for a chart `n` bars wide. Lifting it clears the bar. */
+export function useScrub(n: number) {
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number | null>(null);
   const geo = useRef({ width: 0, n: 0 });
-  geo.current = { width, n: data.length };
-
+  geo.current = { width, n };
   const responder = useMemo(() => {
     const at = (x: number) => {
       const { width: w, n } = geo.current;
@@ -507,18 +558,67 @@ export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }
       onPanResponderTerminate: () => setScrub(null),
     });
   }, []);
+  return {
+    width, handlers: responder.panHandlers,
+    // A new range can have fewer bars than the one being touched.
+    scrub: scrub != null && scrub < n ? scrub : null,
+    onLayout: (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width),
+  };
+}
 
+/** A tooltip centered on `x`, `bottom` above the chart's floor, kept on the chart's card. */
+export function ChartTip({ x, bottom, width, title, rows = [] }: {
+  x: number; bottom: number; width: number; title: string;
+  /** The legend's own mark, what it is, and the number. */
+  rows?: { mark?: React.ReactNode; label: string; value: string }[];
+}) {
+  const [w, setW] = useState(0);
+  const left = Math.max(-10, Math.min(x - w / 2, width - w + 10));
+  return (
+    // As wide as the chart, so the text never wraps to fit where it stands.
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, width, bottom, zIndex: 2, alignItems: 'flex-start' }}>
+      <View
+        onLayout={e => setW(e.nativeEvent.layout.width)}
+        style={{ opacity: w > 0 ? 1 : 0, transform: [{ translateX: left }], backgroundColor: C.ink, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 6 }}
+      >
+        <Text style={{ fontSize: 13, fontWeight: '700', color: C.bg }} numberOfLines={1}>{title}</Text>
+        {rows.map(r => (
+          <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 3 }}>
+            <View style={{ width: 14, alignItems: 'center' }}>{r.mark}</View>
+            <Text style={{ flexGrow: 1, fontSize: 12, fontWeight: '500', color: C.bg, opacity: 0.85 }} numberOfLines={1}>{r.label}</Text>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: C.bg, paddingLeft: 10, fontVariant: ['tabular-nums'] }} numberOfLines={1}>{r.value}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Columns you can scrub: press and drag to read a bucket's value in the line
+ * above the chart. Null values are a gap (Apple hasn't published that day).
+ */
+export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }: {
+  data: { bucket: string; value: number | null }[];
+  height?: number; color?: ColorValue;
+  /** The tooltip for one bucket. */
+  label: (bucket: string, value: number | null) => string;
+  /** The line above the chart: what the bars are. */
+  idle?: string;
+  /** The axis's first and last labels, when buckets aren't days ("12 am", "11 pm"). */
+  ends?: [string, string];
+}) {
+  const max = Math.max(1, ...data.map(d => d.value ?? 0));
+  const { width, scrub, handlers, onLayout } = useScrub(data.length);
   const active = scrub != null ? data[scrub] : null;
   const gap = data.length > 40 ? 1 : 2;
   return (
     <View>
-      <Text style={[st.chartLine, active && { color: C.ink, fontWeight: '600' }]} numberOfLines={1}>
-        {active ? label(active.bucket, active.value) : (idle ?? ' ')}
-      </Text>
+      {idle && <Text style={st.chartLine} numberOfLines={1}>{idle}</Text>}
       <View
-        onLayout={e => setWidth(e.nativeEvent.layout.width)}
-        style={{ flexDirection: 'row', alignItems: 'flex-end', gap, height }}
-        {...responder.panHandlers}
+        onLayout={onLayout}
+        style={{ flexDirection: 'row', alignItems: 'flex-end', gap, height, zIndex: 1 }}
+        {...handlers}
       >
         {data.map((d, i) => (
           <View key={d.bucket} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
@@ -532,6 +632,9 @@ export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }
             )}
           </View>
         ))}
+        {active && scrub != null && (
+          <ChartTip x={((scrub + 0.5) / data.length) * width} bottom={((active.value ?? 0) / max) * height + 8} width={width} title={label(active.bucket, active.value)} />
+        )}
       </View>
       {data.length > 0 && (
         <View style={st.axis}>
@@ -578,7 +681,6 @@ export const st = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: dyn('rgba(216,154,58,0.45)', 'rgba(217,166,62,0.45)'),
   },
   barTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
-  barText: { flex: 1, fontSize: 13, color: C.inkMute },
   scroll: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 },
   body: { width: '100%', maxWidth: BODY_MAX, alignSelf: 'center', gap: 16 },
   spinner: { position: 'absolute', top: 52, right: 16 },
@@ -595,13 +697,15 @@ export const st = StyleSheet.create({
   compareMute: { fontSize: 12.5, fontWeight: '500', color: C.inkMute, lineHeight: 17 },
 
   tile: {
+    flexGrow: 1, // Tiles in a row match the tallest.
     backgroundColor: C.surface, borderRadius: 14, borderWidth: 0.5, borderColor: C.hairline,
     paddingHorizontal: 14, paddingVertical: 13, minHeight: 104,
   },
+  tileAlert: { backgroundColor: dyn('#F8E3DA', '#3A211C'), borderWidth: 1.5, borderColor: BAD, paddingHorizontal: 13, paddingVertical: 12 },
   tileLabel: { fontSize: 13.5, fontWeight: '500', color: C.inkMute },
   tileValue: { fontSize: 26, fontWeight: '800', color: C.ink, letterSpacing: -0.4, marginTop: 2, marginBottom: 3, fontVariant: ['tabular-nums'] },
 
-  panel: { backgroundColor: C.surface, borderRadius: 18, borderWidth: 0.5, borderColor: C.hairline, padding: 16 },
+  panel: { flexGrow: 1, backgroundColor: C.surface, borderRadius: 18, borderWidth: 0.5, borderColor: C.hairline, padding: 16 },
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   panelTitle: { fontSize: 18, fontWeight: '800', color: C.ink, letterSpacing: -0.2, flexShrink: 1 },
   panelSub: { fontSize: 13.5, color: C.inkMute, lineHeight: 19, marginTop: -4, marginBottom: 12 },

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Alert, StyleSheet, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Text } from '@/components/Text';
+import { useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,17 +11,18 @@ import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { fmtDate } from '@/lib/dates';
 import { fullStateName } from '@/lib/stateNames';
-import { getDefaultVisibility } from '@/lib/settings';
+import { getDefaultVisibility, type DefaultVisibility } from '@/lib/settings';
 import { showToast } from '@/lib/toast';
 import { badgeOutcome, showMoment } from '@/lib/moments';
 import { deleteDraft, getDrafts, onDraftsChanged, saveDraft as storeDraft, syncDrafts, type PastTripsDraftData } from '@/lib/drafts';
-import { shortParkName } from '@parkquest/types';
+import { shortParkName, type DatePrecision } from '@parkquest/types';
 
 // Add past trips (v2.1 redesign), the other mode of the Log a visit sheet:
 // 1. "Where have you been?": a search field first (every Park Area), then
 //    saved drafts, then every National Park you haven't logged to tick.
 // 2. "Roughly when?": a year for each (a rough year is fine), or an exact
 //    date from the calendar.
+//    Who can see them is one choice for the whole batch, above the Stamp button.
 // Then every park is stamped at once. These are old trips, so no posts are
 // made. Parks you've already logged aren't offered: logging one again would
 // overwrite its visit.
@@ -47,6 +50,7 @@ interface PastDraft {
   savedAt: string;
   picked: string[];
   dates: Record<string, PastDate>;
+  visibility?: DefaultVisibility;
 }
 
 // Drafts belong to the signed-in account and are kept on the server, in one
@@ -54,7 +58,7 @@ interface PastDraft {
 async function loadPastDrafts(): Promise<PastDraft[]> {
   return (await getDrafts('past_trips')).map(d => {
     const data = d.draft as Partial<PastTripsDraftData>;
-    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {} };
+    return { id: d.id, savedAt: d.saved_at, picked: data.picked ?? [], dates: data.dates ?? {}, visibility: data.visibility };
   });
 }
 
@@ -70,27 +74,39 @@ function draftAge(iso: string) {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
+const VISIBILITY: { v: DefaultVisibility; label: string; icon: 'lock-closed' | 'people' | 'globe' }[] = [
+  { v: 'private', label: 'Private', icon: 'lock-closed' },
+  { v: 'friends', label: 'Friends', icon: 'people' },
+  { v: 'public', label: 'Public', icon: 'globe' },
+];
+
 export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   parks: PastPark[];
   getToken: () => Promise<string | null>;
-  /** Opens the sheet's date picker for one park; `onPick` gets the date chosen. */
-  onOpenDate: (park: PastPark, current: PastDate | undefined, onPick: (d: Date, exact: boolean) => void) => void;
+  /** Opens the sheet's date picker for one park, on a day, a month, or just a year; `onPick` gets what's chosen. */
+  onOpenDate: (park: PastPark, value: Date, precision: DatePrecision, onPick: (d: Date, precision: DatePrecision) => void) => void;
   /** Called after the parks are stamped. */
   onDone: () => void;
 }) {
   const T = useColors();
   const { width } = useWindowDimensions();
+  const largeText = useLargeText();
   const [step, setStep] = useState<1 | 2>(1);
   const [picked, setPicked] = useState<string[]>([]);
   const [dates, setDates] = useState<Record<string, PastDate>>({});
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const [drafts, setDrafts] = useState<PastDraft[]>([]);
   const [saving, setSaving] = useState(false);
+  // Who can see the trips: your default from Settings until you pick here.
+  const [defaultVis, setDefaultVis] = useState<DefaultVisibility | null>(null);
+  const [pickedVis, setPickedVis] = useState<DefaultVisibility | undefined>();
+  const visibility = pickedVis ?? defaultVis;
   const draftId = useRef(newId());
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
   useEffect(() => {
+    getDefaultVisibility().then(setDefaultVis);
     loadPastDrafts().then(setDrafts);
     syncDrafts();
     const stopWatching = onDraftsChanged(() => { loadPastDrafts().then(setDrafts); });
@@ -146,9 +162,9 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
     if (!picked.length) return;
     await storeDraft({
       id: draftId.current, kind: 'past_trips', park_name: null, edit_visit_id: null, edit_post_id: null,
-      draft: { picked, dates } satisfies PastTripsDraftData,
+      draft: { picked, dates, visibility: pickedVis } satisfies PastTripsDraftData,
     });
-  }, [picked, dates]);
+  }, [picked, dates, pickedVis]);
 
   const discardDraft = useCallback(async () => {
     await deleteDraft(draftId.current);
@@ -158,6 +174,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
     const keep = d.picked.filter(c => !visited.has(c) && byCode.has(c));
     setPicked(keep);
     setDates(Object.fromEntries(Object.entries(d.dates).filter(([c]) => keep.includes(c))));
+    setPickedVis(d.visibility);
     draftId.current = d.id;
     setStep(1);
     showToast('Draft restored');
@@ -168,14 +185,13 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
     await deleteDraft(d.id);
   };
 
-  const allDated = picked.length > 0 && picked.every(c => dates[c]);
+  const allDated = picked.length > 0 && picked.every(c => dates[c]) && visibility !== null;
 
   const stamp = async () => {
     if (!allDated || saving) return;
     setSaving(true);
     const tok = await getTokenRef.current();
     if (!tok) { setSaving(false); return; }
-    const visibility = await getDefaultVisibility();
     const failed: string[] = [];
     for (const code of picked) {
       const d = dates[code];
@@ -229,9 +245,11 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   const thisYear = new Date().getFullYear();
   const years = [thisYear, thisYear - 1, thisYear - 2, thisYear - 3];
   // Three across the grid's own width: on iPad the sheet is much narrower than
-  // the screen, and sizing from the screen left two tiles and a gap.
+  // the screen, and sizing from the screen left two tiles and a gap. Two
+  // across at the accessibility text sizes, so park names keep whole words.
   const [gridW, setGridW] = useState(0);
-  const tileW = Math.floor(((gridW || Math.min(width, 700) - 40) - GRID_GAP * 2) / 3);
+  const cols = largeText ? 2 : 3;
+  const tileW = Math.floor(((gridW || Math.min(width, 700) - 40) - GRID_GAP * (cols - 1)) / cols);
 
   const content = step === 1 ? (
     <View style={{ gap: 14 }}>
@@ -265,10 +283,10 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
                 </Text>
                 <Text style={styles.draftAge}>{draftAge(d.savedAt)}</Text>
               </View>
-              <TouchableOpacity onPress={() => restore(d)} style={[styles.restoreBtn, { backgroundColor: T.primary }]} activeOpacity={0.8}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => restore(d)} style={[styles.restoreBtn, { backgroundColor: T.primary }]} activeOpacity={0.8}>
                 <Text style={styles.restoreText}>Restore</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => removeDraft(d)} hitSlop={8} accessibilityLabel="Delete draft">
+              <TouchableOpacity accessibilityRole="button" onPress={() => removeDraft(d)} hitSlop={8} accessibilityLabel="Delete draft">
                 <Ionicons name="trash-outline" size={17} color={C.inkMute} />
               </TouchableOpacity>
             </View>
@@ -300,7 +318,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
               <View style={[styles.check, on && styles.checkOn]}>
                 {on && <Ionicons name="checkmark" size={14} color="#FFFBF1" />}
               </View>
-              <Text style={styles.tileName} numberOfLines={2}>{shortPark(p.name)}</Text>
+              <Text style={styles.tileName} numberOfLines={largeText ? 3 : 2}>{shortPark(p.name)}</Text>
             </TouchableOpacity>
           );
         })}
@@ -319,14 +337,27 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
         const p = byCode.get(code);
         if (!p) return null;
         const d = dates[code];
-        const pickDate = () => onOpenDate(p, d, (date, exact) =>
-          setDates(prev => ({ ...prev, [code]: { kind: 'date', date: date.toISOString(), exact } })));
+        // Opens on what's picked. With nothing picked, a day starts at today,
+        // and Earlier at the year before the chips'.
+        const pickDate = (precision: DatePrecision) => {
+          const before = years[years.length - 1] - 1;
+          const year = d?.kind === 'year' ? (precision === 'year' ? Math.min(d.year, before) : d.year) : precision === 'year' ? before : null;
+          const value = d?.kind === 'date' ? new Date(d.date)
+            // The middle of the year, or today if that's still to come.
+            : year != null ? new Date(Math.min(new Date(year, 5, 1).getTime(), Date.now())) : new Date();
+          onOpenDate(p, value, precision, (date, picked) => setDates(prev => ({
+            ...prev,
+            [code]: picked === 'year'
+              ? { kind: 'year', year: date.getFullYear() }
+              : { kind: 'date', date: date.toISOString(), exact: picked === 'day' },
+          })));
+        };
         return (
           <View key={code} style={styles.whenCard}>
             <View style={styles.whenHead}>
               <View style={[styles.whenDot, { backgroundColor: parkColor(code) }]} />
               <Text style={styles.whenName} numberOfLines={1}>{shortPark(p.name)}</Text>
-              <TouchableOpacity onPress={pickDate} style={styles.exactBtn} activeOpacity={0.7}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => pickDate('day')} style={styles.exactBtn} activeOpacity={0.7}>
                 <Ionicons name="calendar-outline" size={14} color={T.primary} />
                 <Text style={[styles.exactText, { color: T.primary }]}>Exact date</Text>
               </TouchableOpacity>
@@ -335,7 +366,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
               {years.map(y => {
                 const on = d?.kind === 'year' && d.year === y;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={y}
                     onPress={() => setDates(prev => ({ ...prev, [code]: { kind: 'year', year: y } }))}
                     style={[styles.chip, on && { backgroundColor: T.primary, borderColor: T.primary }]}
@@ -346,13 +377,13 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
                 );
               })}
               {d?.kind === 'date' || (d?.kind === 'year' && !years.includes(d.year)) ? (
-                <TouchableOpacity onPress={pickDate} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => pickDate(d.kind === 'year' ? 'year' : d.exact ? 'day' : 'month')} style={[styles.chip, { backgroundColor: T.primary, borderColor: T.primary }]} activeOpacity={0.8}>
                   <Text style={[styles.chipText, { color: '#FFFBF1' }]}>
                     {d.kind === 'date' ? fmtDate(d.date, d.exact ? 'day' : 'month') : String(d.year)}
                   </Text>
                 </TouchableOpacity>
               ) : (
-                <TouchableOpacity onPress={pickDate} style={styles.chip} activeOpacity={0.8}>
+                <TouchableOpacity accessibilityRole="button" onPress={() => pickDate('year')} style={styles.chip} activeOpacity={0.8}>
                   <Text style={styles.chipText}>Earlier</Text>
                 </TouchableOpacity>
               )}
@@ -368,7 +399,7 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
   };
 
   const footer = step === 1 ? (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => picked.length && setStep(2)}
       disabled={!picked.length}
       style={[styles.primary, { backgroundColor: picked.length ? T.primary : C.surfaceAlt }]}
@@ -380,21 +411,45 @@ export function usePastTrips({ parks, getToken, onOpenDate, onDone }: {
       {picked.length > 0 && <Ionicons name="chevron-forward" size={18} color="#FFFBF1" />}
     </TouchableOpacity>
   ) : (
-    <View style={{ flexDirection: 'row', gap: 10 }}>
-      <TouchableOpacity onPress={confirmDiscardStep} style={styles.back} activeOpacity={0.8}>
-        <Text style={styles.backText}>Back</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={stamp}
-        disabled={!allDated || saving}
-        style={[styles.primary, { flex: 1, backgroundColor: allDated ? T.primary : C.surfaceAlt }]}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="checkmark" size={18} color={allDated ? '#FFFBF1' : C.inkMute} />
-        <Text style={[styles.primaryText, !allDated && { color: C.inkMute }]} numberOfLines={1}>
-          {saving ? 'Stamping…' : allDated ? `Stamp ${picked.length} into my passport` : 'Pick a year for each park'}
-        </Text>
-      </TouchableOpacity>
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 8 }}>
+        <Text style={styles.gridTitle}>{picked.length === 1 ? 'Who can see this trip?' : 'Who can see these trips?'}</Text>
+        <View style={styles.visRow} accessibilityRole="radiogroup">
+          {VISIBILITY.map(o => {
+            const on = visibility === o.v;
+            return (
+              <TouchableOpacity
+                key={o.v}
+                onPress={() => { Haptics.selectionAsync(); setPickedVis(o.v); }}
+                style={[styles.visBtn, largeText && { flexBasis: 'auto' }, on && { backgroundColor: T.primary, borderColor: T.primary }]}
+                activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={o.label}
+              >
+                <Ionicons name={o.icon} size={15} color={on ? '#FFFBF1' : C.inkSoft} />
+                <Text style={[styles.chipText, on && { color: '#FFFBF1' }]} numberOfLines={1}>{o.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <TouchableOpacity accessibilityRole="button" onPress={confirmDiscardStep} style={styles.back} activeOpacity={0.8}>
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button"
+          onPress={stamp}
+          disabled={!allDated || saving}
+          style={[styles.primary, { flex: 1, backgroundColor: allDated ? T.primary : C.surfaceAlt }]}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="checkmark" size={18} color={allDated ? '#FFFBF1' : C.inkMute} />
+          <Text style={[styles.primaryText, !allDated && { color: C.inkMute }]} numberOfLines={1}>
+            {saving ? 'Stamping…' : allDated ? `Stamp ${picked.length} into my passport` : 'Pick a year for each park'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -475,13 +530,20 @@ const styles = StyleSheet.create({
     borderWidth: 0.5, borderColor: C.hairline, backgroundColor: dyn('#F7F0DE', '#28241C'),
   },
   chipText: { fontSize: 13, fontWeight: '700', color: C.inkSoft },
+  // Three across; at large text sizes they wrap instead of cutting words.
+  visRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  visBtn: {
+    flexGrow: 1, flexBasis: '30%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    minHeight: 40, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20,
+    borderWidth: 0.5, borderColor: C.hairline, backgroundColor: C.surface,
+  },
   primary: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 52, borderRadius: 26, alignSelf: 'stretch', paddingHorizontal: 16,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, alignSelf: 'stretch', paddingHorizontal: 16,
   },
   primaryText: { fontSize: 16, fontWeight: '800', color: '#FFFBF1' },
   back: {
-    height: 52, borderRadius: 26, paddingHorizontal: 22,
+    minHeight: 52, paddingVertical: 6, borderRadius: 26, paddingHorizontal: 22,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },

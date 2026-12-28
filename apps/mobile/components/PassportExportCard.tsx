@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { HolographicShine } from '@/components/HolographicShine';
 import {
   PASSPORT_COVER, PASSPORT_INK, PASSPORT_LINES, PassportFace, passportSeal,
 } from '@/components/PassportFace';
+import { shortParkName } from '@parkquest/types';
 import { ParkStamp } from '@/components/ParkStamp';
 import { stampDateStr } from '@/lib/passport';
 
@@ -50,6 +52,8 @@ export interface PassportExportData {
   areasVisited: number;
   areasTotal: number;
   badgeCount: number;
+  /** Null when it couldn't be loaded: the image leaves it out. */
+  friendCount: number | null;
   totalBadges: number;
   passportNo: string;
   mrzLine1: string;
@@ -130,6 +134,7 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
           { label: 'National Parks', value: String(data.visitedCount), of: String(data.totalParks || 64) },
           { label: 'Park Areas', value: String(data.areasVisited) },
           { label: 'Badges', value: String(data.badgeCount) },
+          ...(data.friendCount == null ? [] : [{ label: data.friendCount === 1 ? 'Friend' : 'Friends', value: String(data.friendCount) }]),
         ]}
         ticksFilled={data.visitedCount}
         mrzLine1={data.mrzLine1}
@@ -141,10 +146,7 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
   );
 }
 
-// "Joshua Tree National Park" → "Joshua Tree".
-function shortPark(name: string) {
-  return name.replace(/ National Park$/i, '').replace(/^National Park of /i, '');
-}
+const shortPark = shortParkName;
 
 const st = StyleSheet.create({
   card: { overflow: 'hidden', backgroundColor: PASSPORT_COVER },

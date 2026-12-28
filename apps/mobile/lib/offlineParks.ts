@@ -15,7 +15,9 @@ export interface ParksCache {
 export async function loadOfflineParks(): Promise<ParksCache | null> {
   try {
     const raw = await AsyncStorage.getItem(CACHE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const cache: ParksCache | null = raw ? JSON.parse(raw) : null;
+    // Earlier versions could save a server error in place of the list.
+    return Array.isArray(cache?.parks) ? cache : null;
   } catch { return null; }
 }
 

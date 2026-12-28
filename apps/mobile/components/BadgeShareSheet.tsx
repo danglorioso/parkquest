@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity,
+  View,
   useColorScheme,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -128,27 +130,36 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
+        collapsable={false}
+        onAccessibilityEscape={onClose}
       >
         {/* The badge popup's backdrop: blurred and dimmed. */}
         <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} accessible={false} />
 
-        <View style={styles.card}>
+        {/* Capped to the room on screen (above the keyboard): the badge and
+            its words scroll; who sees it, the caption, and the button stay
+            in view (a small iPhone or a landscape iPad with the keyboard up
+            had pushed the button off). */}
+        <View style={[styles.card, { maxHeight: '100%' }]}>
           <GlassButton style={styles.close} onPress={onClose} accessibilityLabel="Close">
             <Ionicons name="close" size={20} color={C.ink} />
           </GlassButton>
 
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} bounces={false} keyboardShouldPersistTaps="handled">
+
           {/* The patch with a soft glow in its own color, as in the badge popup. */}
-          <View style={styles.patchWrap}>
+          <View style={styles.patchWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.glow, { backgroundColor: color, shadowColor: color }]} />
             <BadgePatch emoji={badge.emoji} tier={badge.tier} design={badge} size={112} earned />
           </View>
           <Text style={styles.kicker}>{alreadyShared ? 'Your post' : 'Share to your feed'}</Text>
-          <Text style={styles.name}>{badge.name}</Text>
+          <Text style={styles.name} accessibilityRole="header">{badge.name}</Text>
           {badge.description ? (
             <Text style={styles.desc} numberOfLines={3}>{badge.description}</Text>
           ) : null}
+          </ScrollView>
 
           <Text style={styles.label}>Who can see it</Text>
           <GlassScrubTabs
@@ -169,7 +180,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
           {caption.length > 400 && <Text style={styles.count}>{caption.length} / 500</Text>}
 
           {/* Shared once only; after that, this edits the post instead. */}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             onPress={alreadyShared ? handleSave : handleShare}
             disabled={submitting || (alreadyShared && existingId == null)}
             activeOpacity={0.85}
@@ -220,7 +231,7 @@ const styles = StyleSheet.create({
   },
   count: { fontSize: 12, color: C.inkMute, textAlign: 'right', marginTop: 4 },
   shareBtn: {
-    marginTop: 16, height: 52, borderRadius: 26,
+    marginTop: 16, minHeight: 52, paddingVertical: 6, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center',
   },
   shareBtnText: { fontSize: 16, fontWeight: '800', color: C.onPrimary },

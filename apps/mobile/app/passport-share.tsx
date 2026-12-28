@@ -1,6 +1,8 @@
+import { stampSeed } from '@/components/ParkStamp';
 import {
-  ActivityIndicator, Alert, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  ActivityIndicator, Alert, Share, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -132,11 +134,14 @@ function PassportShareInner() {
       const tok = await getTokenRef.current();
       if (!tok) return;
       const auth = { headers: { Authorization: `Bearer ${tok}` } };
-      const [profile, visits, parks, badgesRes] = await Promise.all([
+      const [profile, visits, parks, badgesRes, friends] = await Promise.all([
         fetch(`${BASE}/api/profile`, auth).then(r => r.ok ? r.json() : null),
         fetch(`${BASE}/api/visits`,  auth).then(r => r.ok ? r.json() : []) as Promise<Visit[]>,
         fetch(`${BASE}/api/parks`,   auth).then(r => r.ok ? r.json() : []) as Promise<Park[]>,
         fetch(`${BASE}/api/badges`,  auth).then(r => r.ok ? r.json() : { badges: [] }),
+        userId
+          ? fetch(`${BASE}/api/friends?userId=${userId}&type=friends`, auth).then(r => r.ok ? r.json() : null).catch(() => null)
+          : null,
       ]);
 
       const visitedMap = new Map<string, string>();
@@ -144,8 +149,8 @@ function PassportShareInner() {
         if (!v.is_bucket_list && v.visited_date) visitedMap.set(v.park_code, v.visited_date);
       });
 
-      // Share card mirrors the passport screen: National Parks only (the
-      // curated 64), not every park area the app tracks.
+      // Share card mirrors the passport screen: its count is National
+      // Parks only (the curated 64), not every park area the app tracks.
       const nationalParks = (parks ?? []).filter(p => p.is_national_park);
       // AREAS stat below is the one exception — it covers every designation
       // the app tracks, not just the curated 64 (mirrors passport.tsx's own
@@ -161,13 +166,14 @@ function PassportShareInner() {
           .map(p => (visitedMap.has(p.park_code) ? 'visited' : bucketSet.has(p.park_code) ? 'bucket' : 'none')),
       );
 
+      // The first and latest stamps are of any park, as on the passport.
       const visitedStamps: ExportStamp[] = [];
-      nationalParks.forEach((p, idx) => {
+      (parks ?? []).forEach(p => {
         const date = visitedMap.get(p.park_code);
         if (date) {
           visitedStamps.push({
             park_code: p.park_code, name: p.name, states: p.states,
-            colorIdx: idx, visited_date: date,
+            colorIdx: stampSeed(p.park_code), visited_date: date,
           });
         }
       });
@@ -176,7 +182,7 @@ function PassportShareInner() {
       const allBadges = badgesRes?.badges ?? badgesRes ?? [];
       const name = profile?.display_name ?? profile?.username ?? 'Explorer';
       const username = profile?.username ?? user?.username ?? '';
-      const visitedCount = visitedStamps.length;
+      const visitedCount = nationalParks.filter(p => visitedMap.has(p.park_code)).length;
       const [mrzLine1, mrzLine2] = buildMrzLines({
         name, username, userId: userId ?? null,
         createdAt: user?.createdAt ?? null, visitedCount,
@@ -195,6 +201,7 @@ function PassportShareInner() {
         areasTotal,
         badgeCount: allBadges.filter((b: { earned: boolean }) => b.earned).length,
         totalBadges: allBadges.length,
+        friendCount: Array.isArray(friends) ? friends.length : null,
         passportNo: passportNo(username || 'explorer'),
         mrzLine1,
         mrzLine2,
@@ -326,7 +333,7 @@ function PassportShareInner() {
   const destGap = Math.min(26, Math.max(10, (winW - 32 - destCount * 60) / (destCount - 1)));
 
   return (
-    <View style={[st.screen, { backgroundColor: BOTTOM_BG }]}>
+    <View style={[st.screen, { backgroundColor: BOTTOM_BG }]} onAccessibilityEscape={() => router.back()}>
       <StatusBar style="light" />
 
       {/* The top: the passport's olive, with rounded bottom corners over the
@@ -378,7 +385,7 @@ function PassportShareInner() {
             <View style={{ alignItems: 'center', gap: 12 }}>
               <Ionicons name="cloud-offline-outline" size={32} color={INK_SOFT} />
               <Text style={{ color: INK_SOFT, fontSize: 14, fontWeight: '600' }}>Failed to load</Text>
-              <TouchableOpacity onPress={load} style={st.retryBtn}>
+              <TouchableOpacity accessibilityRole="button" onPress={load} style={st.retryBtn}>
                 <Text style={{ color: INK, fontWeight: '700', fontSize: 13 }}>Retry</Text>
               </TouchableOpacity>
             </View>
@@ -528,7 +535,7 @@ const st = StyleSheet.create({
     flexDirection: 'row', padding: 3, borderRadius: 20,
     backgroundColor: 'rgba(255,252,242,0.08)',
   },
-  cardOption: { paddingHorizontal: 14, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  cardOption: { paddingHorizontal: 14, minHeight: 34, paddingVertical: 4, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   cardOptionOn: { backgroundColor: 'rgba(255,252,242,0.16)' },
   cardOptionText: { fontSize: 14.5, fontWeight: '700', color: INK_SOFT, letterSpacing: -0.1 },
   previewZone: { flex: 1, alignItems: 'center', justifyContent: 'center' },

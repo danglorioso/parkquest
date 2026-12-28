@@ -145,6 +145,13 @@ export function stateCode(states: string): string {
 
 // ── ParkStamp ─────────────────────────────────────────────────────────────────
 
+/** A park's own seed for its stamp's tilt and ink (colorIdx), when it has no place among the National Parks. */
+export function stampSeed(parkCode: string): number {
+  let h = 7;
+  for (const ch of parkCode) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  return h;
+}
+
 export function ParkStamp({
   parkCode, name, states, colorIdx, size = 96, rotated = true, idSuffix = "", inkColor, dark, blur = false,
 }: {
@@ -171,6 +178,8 @@ export function ParkStamp({
   const versions = useStampVersions();
   const rotate = rotated ? `${((colorIdx * 37) % 16) - 8}deg` : "0deg";
   const version = versions?.[parkCode];
+  // The image that couldn't load (no connection), so another park still gets its try.
+  const [failed, setFailed] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const hexInk = !!inkColor && /^#[0-9a-f]{3,6}$/i.test(inkColor);
   const cssInk = !!inkColor && !hexInk;
@@ -180,7 +189,9 @@ export function ParkStamp({
   // server for the surface it sits on. Until the list of stamps is known,
   // hold the space empty rather than flash the drawn stamp first.
   if (versions === null) return <div aria-hidden style={{ width: size, height: size }} />;
-  if (version) {
+  // The ring stamp stands in for an image that can't load.
+  const useRing = !!version && failed === `${parkCode}|${version}`;
+  if (version && !useRing) {
     const ink = hexInk ? inkColor : cssInk ? surface?.ink : undefined;
     const theme = dark !== undefined ? (dark ? "dark" : "light") : surface?.theme;
     const ready = cssInk ? !!ink : hexInk || !!theme;
@@ -199,6 +210,7 @@ export function ParkStamp({
             loading="lazy"
             decoding="async"
             draggable={false}
+            onError={() => setFailed(`${parkCode}|${version}`)}
             style={{ display: "block", width: size, height: size }}
           />
         )}
@@ -206,7 +218,7 @@ export function ParkStamp({
     );
   }
 
-  const c = inkColor ?? stampColor(colorIdx, dark ?? false);
+  const c = inkColor ?? stampColor(colorIdx, dark ?? (useRing && surface?.theme === "dark"));
   const sc = stateCode(states);
   const raw = name.toUpperCase().replace(/NATIONAL PARK/g, "").replace(/\s+/g, " ").trim();
   const shortName = raw.length > 30 ? raw.slice(0, 28) + "…" : raw;

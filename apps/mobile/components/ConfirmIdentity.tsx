@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useSession } from '@clerk/clerk-expo';
 import type { SessionVerificationLevel, SessionVerificationResource } from '@clerk/types';
 import { AuthButton, clerkMsg, CodeBoxes, ErrorBox } from '@/components/AuthAtoms';
@@ -91,7 +92,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
 
   return (
     <View style={{ gap: 12 }}>
-      <Text style={st.title}>Confirm it&apos;s you</Text>
+      <Text accessibilityRole="header" style={st.title}>Confirm it&apos;s you</Text>
       {mode === 'password' && (
         <>
           <Text style={st.body}>Enter your password to continue.</Text>
@@ -107,7 +108,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
             style={st.input}
           />
           {emailFactor && (
-            <TouchableOpacity onPress={() => sendCode()} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => sendCode()} hitSlop={6}>
               <Text style={st.link}>Email me a code instead</Text>
             </TouchableOpacity>
           )}
@@ -123,7 +124,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
           </Text>
           <CodeBoxes value={code} onChange={v => { setCode(v); setError(''); }} onComplete={v => submit(v)} />
           {hasPassword && (
-            <TouchableOpacity onPress={() => setMode('password')} hitSlop={6}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setMode('password')} hitSlop={6}>
               <Text style={st.link}>Use your password instead</Text>
             </TouchableOpacity>
           )}
@@ -136,7 +137,7 @@ function ConfirmIdentity({ level, onDone, onCancel }: {
         loading={busy || mode === null}
         disabled={mode === 'password' ? !password : code.length < 6}
       />
-      <TouchableOpacity onPress={onCancel} style={{ alignItems: 'center', paddingVertical: 6 }} hitSlop={6}>
+      <TouchableOpacity accessibilityRole="button" onPress={onCancel} style={{ alignItems: 'center', paddingVertical: 6 }} hitSlop={6}>
         <Text style={st.cancel}>Cancel</Text>
       </TouchableOpacity>
     </View>

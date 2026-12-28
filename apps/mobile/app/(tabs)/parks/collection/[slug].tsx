@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Share, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  ActivityIndicator, Animated, Share, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -19,8 +20,10 @@ import { TopFade } from '@/components/TopFade';
 import { shortPark } from '@/components/ExploreTop';
 import { STATIC as C, dyn, useColors } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
+import { usePhotoInk } from '@/lib/photoInk';
 import { parkColor } from '@/lib/parkColors';
 import { statesLabel } from '@/lib/stateNames';
+import { rowActions } from '@/lib/a11y';
 import { showToast } from '@/lib/toast';
 import { setBucketListed } from '@/lib/bucketList';
 import { getParks } from '@/lib/api';
@@ -57,12 +60,12 @@ function PlaceholderBanner({ from, to }: { from: string; to: string }) {
   );
 }
 
-// Cream over the banner, ink once the page's top fade is behind the buttons.
-function TwoTone({ fade, render }: { fade: Animated.AnimatedInterpolation<number>; render: (color: ColorValue) => React.ReactNode }) {
+// Light or dark to suit the banner (`over`), ink once the page's top fade is behind the buttons.
+function TwoTone({ fade, over, render }: { fade: Animated.AnimatedInterpolation<number>; over: string; render: (color: ColorValue) => React.ReactNode }) {
   return (
     <View>
       <Animated.View style={{ opacity: fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}>
-        {render('#FFFBF1')}
+        {render(over)}
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>{render(C.ink)}</Animated.View>
     </View>
@@ -84,6 +87,12 @@ export default function CollectionScreen() {
 
   const [collection, setCollection] = useState<Collection | null>(
     () => cachedCollections()?.find(c => c.slug === slug) ?? null,
+  );
+  // The buttons over the banner: 42pt, 16 from each side, under its light fade.
+  const { width: winW } = useWindowDimensions();
+  const [backInk, shareInk] = usePhotoInk(
+    collection?.banner_image, { width: winW, height: BANNER_H, dim: 0.1 },
+    [38, winW - 38].map(x => ({ x, y: topInset + 26 })),
   );
   const [parks, setParks] = useState<CollectionPark[] | null>(null);
   const [missing, setMissing] = useState(false);
@@ -260,7 +269,7 @@ export default function CollectionScreen() {
                   ? 'Location is off for ParkQuest. Turn it on in Settings to see parks within a day\'s drive.'
                   : 'ParkQuest uses your location to find parks within a day\'s drive. It stays on your phone.'}
               </Text>
-              <TouchableOpacity style={[styles.cardBtn, { backgroundColor: primary }]} onPress={askLocation} activeOpacity={0.85}>
+              <TouchableOpacity accessibilityRole="button" style={[styles.cardBtn, { backgroundColor: primary }]} onPress={askLocation} activeOpacity={0.85}>
                 <Text style={styles.cardBtnText}>Use my location</Text>
               </TouchableOpacity>
             </View>
@@ -283,7 +292,7 @@ export default function CollectionScreen() {
               {filters.map(f => {
                 const on = filter === f.key;
                 return (
-                  <TouchableOpacity
+                  <TouchableOpacity accessibilityRole="button"
                     key={f.key}
                     style={[styles.pill, on && { backgroundColor: primary, borderColor: primary }]}
                     onPress={() => setFilter(f.key)}
@@ -307,7 +316,17 @@ export default function CollectionScreen() {
               const status = statusLine(p);
               const img = npsImage(p.image_url);
               return (
-                <TouchableOpacity key={p.park_code} style={styles.row} onPress={() => openPark(p)} activeOpacity={0.7}>
+                <TouchableOpacity
+                  key={p.park_code}
+                  style={styles.row}
+                  onPress={() => openPark(p)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${shortPark(p.name)}, ${statesLabel(p.states)}, ${status.text}`}
+                  {...rowActions([isSignedIn && !v && {
+                    name: 'bucket', label: bk ? 'Remove from bucket list' : 'Add to bucket list', run: () => toggleBucket(p),
+                  }])}
+                >
                   <View style={[styles.rowPhoto, { backgroundColor: parkColor(p.park_code) }]}>
                     {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
                   </View>
@@ -319,7 +338,7 @@ export default function CollectionScreen() {
                     <Text style={[styles.rowStatus, { color: status.color }]} numberOfLines={1}>{status.text}</Text>
                   </View>
                   {isSignedIn && (
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityRole="button"
                       style={[styles.rowBtn, v ? styles.rowBtnDone : bk ? styles.rowBtnBucket : null]}
                       onPress={() => { if (!v) toggleBucket(p); }}
                       disabled={v}
@@ -350,11 +369,11 @@ export default function CollectionScreen() {
 
       <View style={[styles.topBar, { top: topInset + 4 }]} pointerEvents="box-none">
         <GlassButton style={styles.glassBtn} onPress={() => router.back()} accessibilityLabel="Back" onMedia>
-          <TwoTone fade={fadeIn} render={color => <LineIcon name="chevLeft" size={22} strokeWidth={2} color={color} />} />
+          <TwoTone fade={fadeIn} over={backInk} render={color => <LineIcon name="chevLeft" size={22} strokeWidth={2} color={color} />} />
         </GlassButton>
         {collection && (
           <GlassButton style={styles.glassBtn} onPress={share} accessibilityLabel="Share collection" onMedia>
-            <TwoTone fade={fadeIn} render={color => <LineIcon name="share" size={20} color={color} />} />
+            <TwoTone fade={fadeIn} over={shareInk} render={color => <LineIcon name="share" size={20} color={color} />} />
           </GlassButton>
         )}
       </View>
@@ -381,7 +400,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 16, fontWeight: '800', color: C.ink },
   cardSub: { fontSize: 14, lineHeight: 20, color: C.inkSoft },
-  cardBtn: { marginTop: 4, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cardBtn: { marginTop: 4, minHeight: 44, paddingVertical: 6, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   cardBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFBF1' },
   progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   progressTitle: { fontSize: 16, fontWeight: '800', color: C.ink },

@@ -1,20 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, useColorScheme,
+  Alert, Animated, Easing, Platform, Pressable, StyleSheet, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { SIDEBAR_HEADER_MID, useContentWidth, usePadSidebar } from '@/lib/tabBar';
+import { useLargeText } from '@/lib/responsive';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import { MenuView } from '@react-native-menu/menu';
+import { openYouMenuItem, youMenuActions, youMenuHint } from '@/lib/youMenu';
 import Svg, { Line } from 'react-native-svg';
 import { Avatar } from '@/components/Avatar';
 import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { prefetchLightboxStamps, StampLightbox } from '@/components/StampLightbox';
+import { prefetchMomentStamps } from '@/components/StampedMoment';
 import { shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
@@ -65,6 +69,11 @@ export interface ExploreVisit {
   park_code: string;
   is_bucket_list: boolean;
   visited_date: string | null;
+  // For how well other parks fit you (packages/types/src/taste.ts).
+  park_name?: string | null;
+  rating?: number | null;
+  would_return?: string | null;
+  activities?: string[] | null;
 }
 
 export const shortPark = shortParkName;
@@ -141,6 +150,13 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   const count = nationalParks.filter(p => visited.has(p.park_code)).length;
   const inner = width - H_PAD * 2 - 36;
   const dot = Math.floor((inner - 15 * 5) / 16);
+  // VoiceOver: the 64 dots are one adjustable element. Swiping up or down
+  // steps through the parks; a double-tap opens the one it's on.
+  const [a11yIdx, setA11yIdx] = useState(0);
+  const dotParks = nationalParks.slice(0, 64);
+  const a11yPark = dotParks[Math.min(a11yIdx, dotParks.length - 1)];
+  const parkStatus = (p: ExplorePark) => visited.has(p.park_code) ? 'stamped' : bucket.has(p.park_code) ? 'on your bucket list' : 'not stamped yet';
+  const bucketCount = dotParks.filter(p => !visited.has(p.park_code) && bucket.has(p.park_code)).length;
   useEffect(() => {
     const digits = String(count).length;
     if (!loaded || digits === countDigits) return;
@@ -217,7 +233,25 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
           )}
         <Text style={styles.bigOf}>of {total} National Parks</Text>
       </TouchableOpacity>
-      <View style={styles.dots}>
+      <View
+        style={styles.dots}
+        accessible
+        accessibilityRole={loaded && a11yPark ? 'adjustable' : undefined}
+        accessibilityLabel={loaded
+          ? `National Parks, ${count} stamped${bucketCount ? `, ${bucketCount} on your bucket list` : ''}`
+          : 'Loading your National Parks'}
+        accessibilityValue={loaded && a11yPark ? { text: `${shortPark(a11yPark.name)}, ${parkStatus(a11yPark)}` } : undefined}
+        accessibilityHint={loaded && a11yPark ? 'Swipe up or down to go through the parks. Double-tap to open its stamp.' : undefined}
+        accessibilityActions={loaded && a11yPark ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }] : undefined}
+        onAccessibilityAction={e => {
+          if (!a11yPark) return;
+          switch (e.nativeEvent.actionName) {
+            case 'increment': setA11yIdx(i => Math.min(i + 1, dotParks.length - 1)); break;
+            case 'decrement': setA11yIdx(i => Math.max(i - 1, 0)); break;
+            case 'activate': onOpenStamp(a11yPark); break;
+          }
+        }}
+      >
         {!loaded && (
           <Animated.View style={[styles.dots, styles.dotsSkeleton, { opacity: pulse }]} pointerEvents="none">
             {Array.from({ length: 64 }, (_, i) => (
@@ -242,8 +276,6 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
               onPressIn={() => showRing(i, v ? C.visited : bk ? GOLD : C.inkSoft)}
               onPressOut={hideRing}
               hitSlop={2}
-              accessibilityRole="button"
-              accessibilityLabel={`${shortPark(p.name)}${v ? ' stamp' : ', not stamped yet'}`}
             >
               <View style={dotStyle} />
             </Pressable>
@@ -272,7 +304,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
         {loaded && areasLogged > 0
           ? <Text style={styles.areas}>+ {areasLogged} Park {areasLogged === 1 ? 'Area' : 'Areas'} logged</Text>
           : <View />}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           hitSlop={8}
           onPress={() => Alert.alert(
             'What counts toward the 64?',
@@ -353,7 +385,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
           <Text style={styles.inParkName}>{park.name}</Text>
         </View>
         <View style={styles.inParkBtns}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[styles.stampBtn, { backgroundColor: stampedToday ? '#2F7A4A' : ACCENT }]}
             onPress={stampedToday ? openPark : logVisit}
             activeOpacity={0.85}
@@ -361,7 +393,7 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
             <Ionicons name="checkmark" size={19} color="#FFFBF1" />
             <Text style={styles.stampText}>{stampedToday ? 'Stamped today' : `Stamp ${shortPark(park.name)}`}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.parkBtn} onPress={openPark} activeOpacity={0.8} accessibilityLabel={`${park.name} guide`}>
+          <TouchableOpacity accessibilityRole="button" style={styles.parkBtn} onPress={openPark} activeOpacity={0.8} accessibilityLabel={`${park.name} guide`}>
             <Ionicons name="compass-outline" size={22} color="#FFFBF1" />
           </TouchableOpacity>
         </View>
@@ -377,29 +409,32 @@ function InPark({ park, stampedToday }: { park: ExplorePark; stampedToday: boole
 // badge (Dan, Dec 5). iOS's own dashed and dotted underlines scale with the
 // 31pt type into a few long dashes, so the dots are drawn here. The line is
 // sized to fit the width the same way as the plain greeting (down to 80%).
+// At the accessibility text sizes it wraps instead (lib/responsive.ts).
 function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, string]; onBadge: () => void }) {
   const dark = useColorScheme() === 'dark';
+  const large = useLargeText();
+  const lines = large ? undefined : 1;
   const [naturalW, setNaturalW] = useState(0);
   const [boxW, setBoxW] = useState(0);
   const [badge, setBadge] = useState({ w: 0, h: 0 });
-  const scale = naturalW && boxW ? Math.max(0.8, Math.min(1, boxW / naturalW)) : 1;
+  const scale = naturalW && boxW && !large ? Math.max(0.8, Math.min(1, boxW / naturalW)) : 1;
   const type = {
     fontSize: 31 * scale, letterSpacing: -0.9 * scale, lineHeight: 35 * scale,
   };
   const DOT = 5 * scale;
   return (
-    <View style={styles.greetingRow} onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
+    <View style={[styles.greetingRow, large && styles.greetingRowWrap]} onLayout={e => setBoxW(e.nativeEvent.layout.width)}>
       {/* The whole line at full size, unseen, to know how much to shrink it. */}
       <View style={styles.greetingMeasure} pointerEvents="none">
         <Text style={[styles.greeting, { marginTop: 0, alignSelf: 'flex-start' }]} onLayout={e => setNaturalW(e.nativeEvent.layout.width)}>
           {parts.join('')}
         </Text>
       </View>
-      <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[0]}</Text>
+      <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={lines}>{parts[0]}</Text>
       <Pressable onPress={onBadge} accessibilityRole="link" accessibilityHint="Shows what this badge takes" hitSlop={6}>
         <Text
           style={[styles.greeting, type, { marginTop: 0 }]}
-          numberOfLines={1}
+          numberOfLines={lines}
           onLayout={e => setBadge({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         >
           {parts[1]}
@@ -421,7 +456,7 @@ function BadgeGreeting({ parts, onBadge }: { parts: readonly [string, string, st
           </Svg>
         )}
       </Pressable>
-      {parts[2] ? <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={1}>{parts[2]}</Text> : null}
+      {parts[2] ? <Text style={[styles.greeting, type, { marginTop: 0 }]} numberOfLines={lines}>{parts[2]}</Text> : null}
     </View>
   );
 }
@@ -486,6 +521,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
       dark,
     );
   }, [loaded, stampVersions, nationalParks, visited, dark]);
+  // The Stamped moment's too: visits get logged where there's no signal.
+  useEffect(() => {
+    if (loaded && stampVersions) prefetchMomentStamps(stampVersions);
+  }, [loaded, stampVersions]);
 
   // In a National Park right now (only when location is already allowed; the
   // primer that asks comes in its own session).
@@ -547,31 +586,15 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
   const dateLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   // The greeting split around the badge it names, if it names one.
   const badgeAt = greeting && milestone && nearBadge ? greeting.indexOf(milestone) : -1;
+  const largeText = useLargeText();
   const greetingParts = greeting && milestone && badgeAt >= 0
     ? [greeting.slice(0, badgeAt), milestone, greeting.slice(badgeAt + milestone.length)] as const
     : null;
   const goYou = () => router.navigate('/(tabs)/profile' as never);
   const pulse = usePulse(!loaded || !greeting);
-  // Your avatar opens a menu of your own places (Dan, Dec 18). The You page
-  // takes a fresh `at` with each ask, so asking twice still works.
+  // Your avatar opens a menu of your own places (lib/youMenu.ts).
   const menuInk = dark ? '#FFFBF1' : '#26231C';
-  const youMenu = [
-    { id: 'passport', title: 'Your passport', image: 'book.closed' },
-    { id: 'stamps', title: 'Stamps', image: 'seal' },
-    { id: 'journal', title: 'Journal', image: 'text.book.closed' },
-    { id: 'badges', title: 'Badges', image: 'rosette' },
-    { id: 'friends', title: 'Friends', image: 'person.2' },
-    { id: 'settings', title: 'Settings', image: 'gearshape' },
-  ];
-  const onYouMenu = (id: string) => {
-    const at = String(Date.now());
-    if (id === 'passport') router.navigate({ pathname: '/profile', params: { passport: '1', at } } as never);
-    else if (id === 'stamps' || id === 'journal' || id === 'badges') {
-      router.navigate({ pathname: '/profile', params: { tab: id, at } } as never);
-    } else if (id === 'friends') router.push('/profile/friends' as never);
-    else if (id === 'settings') router.push('/settings' as never);
-  };
-
+  const isAdmin = user?.publicMetadata?.role === 'admin';
   return (
     <View style={styles.wrap}>
       {/* The bell and avatar sit beside the date, so the greeting gets the
@@ -588,10 +611,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
                 // (Dan, Dec 18; patches/@react-native-menu__menu@2.0.0.patch).
                 testID="menu-opens-below"
                 title={user?.fullName ?? (user?.username ? `@${user.username}` : undefined)}
-                actions={youMenu.map(a => ({ ...a, imageColor: menuInk }))}
-                onPressAction={({ nativeEvent }) => onYouMenu(nativeEvent.event)}
+                actions={youMenuActions(isAdmin, menuInk)}
+                onPressAction={({ nativeEvent }) => openYouMenuItem(router, nativeEvent.event)}
               >
-                <View style={styles.avatarRing} accessible accessibilityRole="button" accessibilityLabel="You" accessibilityHint="Opens a menu: your passport, stamps, journal, badges, friends, and settings">
+                <View style={styles.avatarRing} accessible accessibilityRole="button" accessibilityLabel="You" accessibilityHint={youMenuHint(isAdmin)}>
                   <Avatar url={user?.imageUrl ?? null} name={user?.fullName ?? user?.username ?? null} size={36} />
                 </View>
               </MenuView>
@@ -603,7 +626,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
             <BadgeGreeting parts={greetingParts} onBadge={() => setBadgeOpen(true)} />
           ) : (
             <View>
-              <Text style={styles.greeting} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.greeting} numberOfLines={largeText ? undefined : 1} adjustsFontSizeToFit={!largeText} minimumFontScale={0.8}>
                 {greeting ?? ' '}
               </Text>
               {/* Over the empty line, which keeps its height for the greeting. */}
@@ -637,6 +660,10 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
               pathname: '/(modals)/log-visit',
               params: { parkCode: p.park_code, parkName: p.name, parkStates: p.states },
             } as never);
+          }}
+          onOpenVisit={id => {
+            setStampPark(null);
+            router.push(`/parks/journal/${id}` as never);
           }}
         />
       )}
@@ -676,6 +703,7 @@ const styles = StyleSheet.create({
   // Clear of the bell and avatar above it (Dan, Dec 4: 2pt was too tight on iPhone).
   greeting: { fontSize: 31, fontWeight: '800', letterSpacing: -0.9, lineHeight: 35, color: C.ink, marginTop: 9 },
   greetingRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 9, overflow: 'hidden' },
+  greetingRowWrap: { flexWrap: 'wrap' },
   greetingMeasure: { position: 'absolute', top: 0, left: 0, width: 2000, opacity: 0 },
   // Centered on the greeting's 35pt line, below its 9pt top margin.
   greetingBone: { position: 'absolute', left: 0, top: 9 + (35 - 30) / 2 },
@@ -694,20 +722,21 @@ const styles = StyleSheet.create({
     borderRadius: 22, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
     paddingTop: 18, paddingHorizontal: 18, gap: 14,
   },
-  sixtyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  // Rows wrap rather than run off the card at the larger text sizes.
+  sixtyTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 4 },
   sixtyLabel: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: C.ink },
   toGo: { fontSize: 14, fontWeight: '700', color: ACCENT },
   // Only as wide as its text: it's the tap target for You.
-  sixtyCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'flex-start' },
+  sixtyCount: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, alignSelf: 'flex-start' },
   bigNum: { fontSize: 52, fontWeight: '800', letterSpacing: -2, lineHeight: 54, color: C.ink },
   bigNumHidden: { color: 'transparent' },
   bigNumBone: { position: 'absolute', left: 0, top: 5 },
-  bigOf: { fontSize: 17, color: C.inkSoft },
+  bigOf: { fontSize: 17, color: C.inkSoft, flexShrink: 1 },
   dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   dotRing: { position: 'absolute' },
   dotsSkeleton: { width: '100%' },
   sixtyFoot: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 6,
     borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 13, paddingBottom: 15,
   },
   areas: { fontSize: 14, color: C.inkSoft },
@@ -729,7 +758,7 @@ const styles = StyleSheet.create({
   inParkName: { fontSize: 27, fontWeight: '800', letterSpacing: -0.6, lineHeight: 29, color: '#FFFBF1' },
   inParkBtns: { flexDirection: 'row', gap: 8 },
   stampBtn: {
-    flex: 1, height: 50, borderRadius: 25,
+    flex: 1, minHeight: 50, paddingVertical: 6, borderRadius: 25,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   stampText: { fontSize: 16, fontWeight: '700', color: '#FFFBF1' },

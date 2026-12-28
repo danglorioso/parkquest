@@ -71,7 +71,7 @@ export function PinchZoomHost() {
   if (!rect) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Reanimated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} />
       <Reanimated.View style={imageStyle}>
         {uri ? (

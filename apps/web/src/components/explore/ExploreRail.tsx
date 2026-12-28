@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useUser } from "@clerk/nextjs";
 import { MapPin } from "lucide-react";
 import { useFormatTemp } from "@/lib/temperature.client";
+import { useTaste } from "@/lib/taste.client";
 import { monthPart, rankGreatNow, seasonWord, type GreatNow } from "@parkquest/types";
 import { activeInterests, cachedInterests, loadInterests, onInterestsChange } from "@/lib/interests.client";
 import type { ExplorePark, ExploreVisit } from "@/components/explore/types";
@@ -63,7 +64,7 @@ export function ExploreRail({ parks, visits, loaded = true }: { parks: ExplorePa
       </RailCard>
       {loaded ? (
         <>
-          <GreatNowRail byCode={byCode} />
+          <GreatNowRail visits={visits} byCode={byCode} />
           <RecentTrips visits={visits} byCode={byCode} />
           <Trending byCode={byCode} />
         </>
@@ -98,7 +99,8 @@ function RailSkeleton({ rows }: { rows: number }) {
   );
 }
 
-function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
+function GreatNowRail({ visits, byCode }: { visits: ExploreVisit[]; byCode: Map<string, ExplorePark> }) {
+  const taste = useTaste(visits);
   const fmtTemp = useFormatTemp();
   const [data, setData] = useState<GreatNow | null>(greatCache);
   const [interests, setInterests] = useState(() => activeInterests(cachedInterests()));
@@ -114,8 +116,8 @@ function GreatNowRail({ byCode }: { byCode: Map<string, ExplorePark> }) {
       .catch(() => {});
   }, []);
   const picks = useMemo(
-    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests) : []),
-    [data, byCode, interests],
+    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests, taste) : []),
+    [data, byCode, interests, taste],
   );
   if (picks.length < 2) return null;
   const now = new Date();

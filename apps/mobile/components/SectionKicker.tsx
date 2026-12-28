@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TextStyle } from 'react-native';
+import { StyleSheet, TextStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { STATIC } from '@/lib/palette';
 
 // Mono uppercase section label — matches web `<SectionKicker>` used throughout.

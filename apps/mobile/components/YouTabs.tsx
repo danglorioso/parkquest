@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View, useColorScheme } from 'react-native';
+import { Text } from '@/components/Text';
 import { useContentWidth } from '@/lib/tabBar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { MenuView } from '@react-native-menu/menu';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
+import { filterStamps, shortParkName, stampFilterOptions, type StampFilter } from '@parkquest/types';
+import { StampFilterPills } from '@/components/StampFilterPills';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { EmptyState } from '@/components/EmptyState';
 import {
@@ -13,10 +17,12 @@ import { BadgesPanel, type BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import { ParkFiltersSheet } from '@/components/ParkFiltersSheet';
 import { STATIC as C, useColors } from '@/lib/palette';
-import { YOU_COLUMN } from '@/lib/responsive';
+import { YOU_COLUMN, useLargeText } from '@/lib/responsive';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { REGIONS, regionsOf } from '@/lib/regions';
 import { fullStateName } from '@/lib/stateNames';
+import { byLoggedDate, byVisitDate, type JournalSort } from '@/lib/journalSort';
+import { WaitingVisits } from '@/components/WaitingVisits';
 
 // The You page's Stamps · Journal · Badges switcher (v2.1 redesign). Plans
 // joins it once it has its own session.
@@ -28,6 +34,7 @@ export interface YouStamp {
   name: string;
   states: string;
   visited_date: string;
+  is_national_park: boolean;
 }
 
 type Visit = JournalEntry & { is_national_park?: boolean; designation?: string | null };
@@ -84,17 +91,24 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
   return (
     <View style={[styles.activeChip, { borderColor: primary }]}>
       <Text style={[styles.activeChipText, { color: primary }]} numberOfLines={1}>{label}</Text>
-      <TouchableOpacity onPress={onRemove} hitSlop={6} accessibilityLabel={`Remove ${label}`}>
+      <TouchableOpacity accessibilityRole="button" onPress={onRemove} hitSlop={6} accessibilityLabel={`Remove ${label}`}>
         <Ionicons name="close" size={11} color={primary} />
       </TouchableOpacity>
     </View>
   );
 }
 
-function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
+const SORTS: { id: JournalSort; title: string }[] = [
+  { id: 'visited', title: 'Visit date' },
+  { id: 'logged', title: 'Date logged' },
+];
+
+function JournalFilterBar({ entries, filters, onChange, sort, onSort, onSearchFocus }: {
   entries: Visit[];
   filters: JournalFilterState;
   onChange: (f: JournalFilterState) => void;
+  sort: JournalSort;
+  onSort: (s: JournalSort) => void;
   /** The search box got focus; its top on screen, so the page can scroll it up. */
   onSearchFocus?: (windowY: number) => void;
 }) {
@@ -158,6 +172,23 @@ function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
             accessibilityLabel="Search your visits"
           />
         </View>
+        <MenuView
+          title="Sort by"
+          onPressAction={({ nativeEvent }) => onSort(nativeEvent.event as JournalSort)}
+          actions={SORTS.map(s => ({ ...s, state: sort === s.id ? 'on' as const : 'off' as const }))}
+        >
+          <GlassButton
+            style={styles.filterPill}
+            radius={FILTER_PILL_H / 2}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort, ${sort === 'logged' ? 'date logged' : 'visit date'}`}
+            accessibilityHint="Choose visit date or date logged"
+          >
+            <View style={styles.filterIcon}>
+              <Ionicons name="swap-vertical-outline" size={19} color={C.inkSoft} />
+            </View>
+          </GlassButton>
+        </MenuView>
         {/* The Filters button, as on Explore's All parks: tinted with a
             count while any filter is on. */}
         <GlassButton
@@ -226,12 +257,12 @@ function JournalFilterBar({ entries, filters, onChange, onSearchFocus }: {
   );
 }
 
-// One stamp per National Park, from its first visit. Visits from an older API
+// One stamp per park, from its first visit. Visits from an older API
 // without is_national_park count as National Parks rather than vanishing.
 export function stampsFromVisits(visits: Visit[]): YouStamp[] {
   const first = new Map<string, Visit>();
   for (const v of visits) {
-    if (v.is_bucket_list || !v.visited_date || v.is_national_park === false) continue;
+    if (v.is_bucket_list || !v.visited_date) continue;
     const cur = first.get(v.park_code);
     if (!cur || v.visited_date.localeCompare(cur.visited_date ?? '') < 0) first.set(v.park_code, v);
   }
@@ -240,6 +271,7 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
     name: v.park_name ?? v.park_code,
     states: v.states ?? '',
     visited_date: v.visited_date!,
+    is_national_park: v.is_national_park !== false,
   }));
 }
 
@@ -254,8 +286,11 @@ function StampYears({ stamps, width, wide, onOpen }: {
   onOpen: (s: YouStamp) => void;
 }) {
   const isDark = useColorScheme() === 'dark';
-  const free = width - H_PAD * 2 - YEAR_COL - YEAR_GAP;
-  const perRow = wide ? Math.max(3, Math.min(5, Math.floor(free / WIDE_CELL_MIN))) : 3;
+  // At the accessibility text sizes the year goes above its stamps (a 54pt
+  // column split "2026" in two), two to a row so their names fit.
+  const large = useLargeText();
+  const free = width - H_PAD * 2 - (large ? 0 : YEAR_COL + YEAR_GAP);
+  const perRow = large ? 2 : wide ? Math.max(3, Math.min(5, Math.floor(free / WIDE_CELL_MIN))) : 3;
   const cellW = (free - 6 * (perRow - 1)) / perRow;
 
   // Newest year first; within a year, in the order they were stamped.
@@ -276,19 +311,19 @@ function StampYears({ stamps, width, wide, onOpen }: {
   return (
     <View>
       {years.map(({ year, stamps: list }) => (
-        <View key={year} style={styles.yearRow}>
-          <View style={styles.yearCol}>
-            <Text style={styles.year}>{year}</Text>
+        <View key={year} style={[styles.yearRow, large && styles.yearRowStacked]}>
+          <View style={[styles.yearCol, large && styles.yearColStacked]}>
+            <Text style={styles.year} accessibilityRole="header">{year}</Text>
             <Text style={styles.yearCount}>{list.length === 1 ? '1 park' : `${list.length} parks`}</Text>
           </View>
           <View style={styles.stampGrid}>
             {list.map(s => (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={s.park_code}
                 style={[styles.stampCell, { width: cellW }]}
                 onPress={() => onOpen(s)}
                 activeOpacity={0.7}
-                accessibilityLabel={`${s.name} stamp`}
+                accessibilityLabel={`${s.name} stamp, ${new Date(s.visited_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`}
               >
                 <ParkStamp
                   parkCode={s.park_code}
@@ -299,7 +334,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
                   idSuffix="-you"
                   dark={isDark}
                 />
-                <Text style={styles.stampName} numberOfLines={2}>{s.name}</Text>
+                <Text style={styles.stampName} numberOfLines={large ? 3 : 2}>{shortParkName(s.name)}</Text>
                 <Text style={styles.stampDate}>
                   {new Date(s.visited_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </Text>
@@ -362,11 +397,16 @@ export function YouTabs({
   }, [askedTab, at]);
 
   const stamps = useMemo(() => stampsFromVisits(visits), [visits]);
+  const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
+  // Back to All if there's nothing left to pick between.
+  const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
+  const shownStamps = useMemo(() => filterStamps(stamps, stampFilter), [stamps, stampFilter]);
+  const [journalSort, setJournalSort] = useState<JournalSort>('visited');
   const entries = useMemo(
     () => visits
       .filter(v => !v.is_bucket_list && v.visited_date)
-      .sort((a, b) => (b.visited_date ?? '').localeCompare(a.visited_date ?? '')),
-    [visits],
+      .sort(journalSort === 'logged' ? byLoggedDate : byVisitDate),
+    [visits, journalSort],
   );
   const [journalFilters, setJournalFilters] = useState<JournalFilterState>(NO_FILTERS);
   const shownEntries = useMemo(() => filterJournal(entries, journalFilters), [entries, journalFilters]);
@@ -374,7 +414,7 @@ export function YouTabs({
     || journalFilters.years !== null || journalFilters.regions.length > 0;
   // A search or filter can match more than the preview: show them 20 at a time.
   const [journalMax, setJournalMax] = useState(JOURNAL_PREVIEW);
-  useEffect(() => { setJournalMax(JOURNAL_PREVIEW); }, [journalFilters]);
+  useEffect(() => { setJournalMax(JOURNAL_PREVIEW); }, [journalFilters, journalSort]);
   const panelW = width - H_PAD * 2;
   const skelW = (panelW - 16) / 3;
 
@@ -398,14 +438,19 @@ export function YouTabs({
             <EmptyState
               icon="book-outline"
               title="No stamps yet"
-              subtitle="Log a visit to a National Park to get its stamp."
+              subtitle="Every park you visit gets a stamp here."
               action={{ label: 'Log a visit', onPress: () => router.push('/(modals)/log-visit' as never) }}
             />
           ) : (
-            <StampYears stamps={stamps} width={width} wide={wide} onOpen={onOpenStamp} />
+            <>
+              <StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} />
+              <StampYears stamps={shownStamps} width={width} wide={wide} onOpen={onOpenStamp} />
+            </>
           )
         )}
 
+        {/* Visits stamped with no signal, until they post (lib/outbox.ts). */}
+        {tab === 'journal' && <WaitingVisits style={{ marginBottom: 16 }} />}
         {tab === 'journal' && (
           !visitsLoaded ? (
             <View style={{ gap: 10 }}>
@@ -424,6 +469,8 @@ export function YouTabs({
                 entries={entries}
                 filters={journalFilters}
                 onChange={setJournalFilters}
+                sort={journalSort}
+                onSort={setJournalSort}
                 onSearchFocus={onSearchFocus}
               />
               {shownEntries.length === 0 && (
@@ -438,6 +485,7 @@ export function YouTabs({
                 <JournalEntryCard
                   key={e.id}
                   entry={e}
+                  showLogged={journalSort === 'logged'}
                   onPress={() => router.push(`/profile/journal/${e.id}` as never)}
                   onEdit={() => router.push({ pathname: '/(modals)/log-visit', params: { visitId: String(e.id) } } as never)}
                   onDelete={() => confirmDeleteJournalEntry(e, getToken, onChanged)}
@@ -456,10 +504,10 @@ export function YouTabs({
                   <Ionicons name="chevron-down" size={15} color={T.primary} />
                 </TouchableOpacity>
               )}
-              {/* The full journal has sort, the grid view and every visit. */}
-              <TouchableOpacity
+              {/* The full journal has more sorts, the grid view and every visit. */}
+              <TouchableOpacity accessibilityRole="button"
                 style={styles.seeAll}
-                onPress={() => router.push('/profile/journal' as never)}
+                onPress={() => router.push({ pathname: '/profile/journal', params: journalSort === 'logged' ? { sort: 'logged' } : {} } as never)}
                 activeOpacity={0.6}
               >
                 <Text style={[styles.seeAllText, { color: T.primary }]}>
@@ -548,6 +596,8 @@ const styles = StyleSheet.create({
     width: YEAR_COL,
     paddingTop: 6,
   },
+  yearRowStacked: { flexDirection: 'column' },
+  yearColStacked: { width: undefined, paddingTop: 0, flexDirection: 'row', alignItems: 'baseline', columnGap: 10, flexWrap: 'wrap' },
   year: {
     fontSize: 19,
     fontWeight: '800',

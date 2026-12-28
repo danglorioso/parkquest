@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Easing, Platform, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions,
+  Animated, Easing, Platform, Share, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { Text, type TextRef } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
-import { ParkStamp, stampSeed } from '@/components/ParkStamp';
+import { isDrawnStampVersion } from '@parkquest/types';
+import { fullStampUri, ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { BadgePatch } from '@/components/BadgePatch';
+import { useFocusOnMount } from '@/lib/a11y';
+import { prefetchToDisk } from '@/lib/imagePrefetch';
 import { MONTHS_ABB } from '@/lib/dates';
 import type { StampedMoment as StampedData } from '@/lib/moments';
 
@@ -21,6 +25,8 @@ import type { StampedMoment as StampedData } from '@/lib/moments';
 // another. Share and Done; no confetti. Reduce Motion: fades only.
 
 const INK = '#8E2B2B';
+// The stamp's size when it's the only one on the page.
+const ONE_STAMP = 170;
 const CREAM = '#F2EBDB';
 const MUTED = '#C9C1AF';
 const AMBER = '#E8A13F';
@@ -36,6 +42,17 @@ function typedDate(d: StampedData['date']): string {
     : d.precision === 'month' ? `${MONTHS_ABB[t.getMonth()]} ${t.getFullYear()}`
     : `${MONTHS_ABB[t.getMonth()]} ${t.getDate()} ${t.getFullYear()}`;
   return `ENTERED · ${when}`.toUpperCase();
+}
+
+/** Saves every uploaded stamp in this page's red ink to disk, so a visit logged
+ *  with no signal still stamps its own art (lib/outbox.ts). The ~260 the
+ *  server draws would be a lot to download on every phone, so with no signal
+ *  those parks get the ring stamp. */
+export function prefetchMomentStamps(versions: Record<string, string>) {
+  const uris = Object.entries(versions)
+    .filter(([, version]) => !isDrawnStampVersion(version))
+    .map(([code, version]) => fullStampUri(code, version, { size: ONE_STAMP, dark: false, inkColor: INK }));
+  if (uris.length) prefetchToDisk(uris).catch(() => {});
 }
 
 function SlamStamp({ park, size, left, top, rotation, delay, reduceMotion }: {
@@ -74,7 +91,7 @@ function SlamStamp({ park, size, left, top, rotation, delay, reduceMotion }: {
         <ParkStamp
           parkCode={park.park_code} name={park.name} states={park.states}
           colorIdx={stampSeed(park.park_code)} size={size} rotated={false}
-          inkColor={INK} idSuffix="moment"
+          inkColor={INK} idSuffix="moment" drawnFallback
         />
       </Animated.View>
       {!reduceMotion && (
@@ -164,7 +181,7 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
   }, [fade, page]);
 
   const layout = useMemo(() => {
-    if (one) return [{ size: 170, left: (pageW - 170) / 2, top: 46, rot: -6 }];
+    if (one) return [{ size: ONE_STAMP, left: (pageW - ONE_STAMP) / 2, top: 46, rot: -6 }];
     const size = 104;
     const step = (pageW - 40 - size) / 2;
     return shown.map((_, i) => ({
@@ -188,12 +205,20 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
     Share.share({ message: msg }).catch(() => {});
   };
 
+  // VoiceOver starts on the title once it has faded in.
+  const titleRef = useRef<TextRef>(null);
+  useFocusOnMount(titleRef, after + 250);
+
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
       <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,8,6,0.82)' }]} />
       <View style={[styles.column, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 12 }]}>
+        {/* The passport page reads as one picture; its print is decoration. */}
         <Animated.View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`Passport page with the ${shown.map(p => p.name).join(', ')} ${shown.length > 1 ? 'stamps' : 'stamp'}`}
           style={[styles.page, { width: pageW }, {
             opacity: page,
             transform: [{ translateY: page.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }],
@@ -224,8 +249,8 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
         </Animated.View>
 
         <FadeUp delay={after} style={{ alignItems: 'center', marginTop: 20 }}>
-          <Text style={styles.kicker}>Stamped</Text>
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
+          <Text style={styles.kicker} accessible={false}>Stamped</Text>
+          <Text ref={titleRef} style={styles.title} numberOfLines={2} accessibilityRole="header" accessibilityLabel={one ? `Stamped ${title}` : title}>{title}</Text>
         </FadeUp>
 
         <FadeUp delay={after + 200} style={{ width: pageW, marginTop: 16 }}>
@@ -240,9 +265,17 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
           </View>
         </FadeUp>
 
+        {data.waiting && (
+          <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
+            <Text style={[styles.countText, { opacity: 0.85 }]}>
+              No signal here, so it’s saved on your phone. It posts on its own once you have service.
+            </Text>
+          </FadeUp>
+        )}
+
         {badge && (
           <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
-            <TouchableOpacity style={styles.badgeRow} onPress={onBadge} activeOpacity={0.8}>
+            <TouchableOpacity accessibilityRole="button" style={styles.badgeRow} onPress={onBadge} activeOpacity={0.8}>
               <BadgePatch emoji={badge.emoji} tier={badge.tier} size={46} earned design={badge} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.badgeKicker}>{data.badges.length > 1 ? `${data.badges.length} new badges` : 'New badge'}</Text>
@@ -256,12 +289,12 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
         <View style={{ flex: 1 }} />
 
         <FadeUp delay={after + 400} style={[styles.buttons, { width: pageW }]}>
-          <TouchableOpacity style={styles.shareBtn} onPress={share} activeOpacity={0.8}>
+          <TouchableOpacity accessibilityRole="button" style={styles.shareBtn} onPress={share} activeOpacity={0.8}>
             <Ionicons name="share-outline" size={19} color={CREAM} />
-            <Text style={styles.shareText}>Share</Text>
+            <Text style={styles.shareText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Share</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
-            <Text style={styles.doneText}>Done</Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.doneBtn} onPress={onDone} activeOpacity={0.85}>
+            <Text style={styles.doneText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>Done</Text>
           </TouchableOpacity>
         </FadeUp>
       </View>
@@ -309,11 +342,11 @@ const styles = StyleSheet.create({
   badgeName: { fontSize: 15, fontWeight: '800', color: CREAM },
   buttons: { flexDirection: 'row', gap: 10 },
   shareBtn: {
-    flex: 1, height: 52, borderRadius: 26, flexDirection: 'row', gap: 7,
+    flex: 1, minHeight: 52, paddingVertical: 6, borderRadius: 26, flexDirection: 'row', gap: 7,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,251,241,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.2)',
   },
   shareText: { fontSize: 16, fontWeight: '700', color: CREAM },
-  doneBtn: { flex: 1.4, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
+  doneBtn: { flex: 1.4, minHeight: 52, paddingVertical: 6, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: CREAM },
   doneText: { fontSize: 16, fontWeight: '800', color: '#12110E' },
 });

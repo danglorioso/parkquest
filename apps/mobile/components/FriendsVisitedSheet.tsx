@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import {
-  Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View,
   useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -16,13 +17,17 @@ import type { ParkVisitorsSummary } from '@/lib/api';
 // visited" row. A centered popup in the badge popup's style (v2.1 redesign;
 // Dan, Dec 5: the old slide-up sheet looked dated): blurred backdrop, a
 // card with the glass close, friends first, then everyone else with a
-// public post from the park. Tapping someone opens their page.
+// public post from the park. Tapping someone opens their page. A profile's
+// "Friends with Maya R. and 7 others" opens it too, for friends in common.
 export function FriendsVisitedSheet({
-  friends, others = [], onClose,
+  friends, others = [], onClose, title = 'Who’s been here', inCommon = false,
 }: {
   friends: ParkVisitorsSummary['friends'];
   others?: ParkVisitorsSummary['friends'];
   onClose: () => void;
+  title?: string;
+  /** Friends you share with someone: one list, so no headings, and a count of friends. */
+  inCommon?: boolean;
 }) {
   const router = useRouter();
   const isDark = useColorScheme() === 'dark';
@@ -59,7 +64,7 @@ export function FriendsVisitedSheet({
   const renderRow = (f: ParkVisitorsSummary['friends'][number]) => {
     const name = f.display_name ?? f.username ?? 'Explorer';
     return (
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         key={f.clerk_user_id}
         style={styles.row}
         activeOpacity={0.7}
@@ -78,19 +83,19 @@ export function FriendsVisitedSheet({
     );
   };
 
-  const countLine = [
+  const countLine = inCommon ? `${total} ${total === 1 ? 'friend' : 'friends'}` : [
     `${total} ${total === 1 ? 'person' : 'people'}`,
     friends.length ? `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}` : null,
   ].filter(Boolean).join(' · ');
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => dismiss()} statusBarTranslucent>
-      <View style={styles.overlay}>
+      <View style={styles.overlay} collapsable={false} onAccessibilityEscape={() => dismiss()}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdrop }]} pointerEvents="none">
           <BlurView intensity={30} tint={isDark ? 'dark' : 'default'} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(6,6,5,0.5)' }]} />
         </Animated.View>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} accessible={false} />
 
         <Animated.View
           style={[styles.card, {
@@ -101,7 +106,7 @@ export function FriendsVisitedSheet({
         >
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Who&apos;s been here</Text>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               {total > 0 && <Text style={styles.count}>{countLine}</Text>}
             </View>
             <GlassButton style={styles.close} onPress={() => dismiss()} accessibilityLabel="Close">
@@ -115,13 +120,13 @@ export function FriendsVisitedSheet({
             <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
               {friends.length > 0 && (
                 <>
-                  <Text style={styles.sectionLabel}>Friends</Text>
+                  {!inCommon && <Text accessibilityRole="header" style={styles.sectionLabel}>Friends</Text>}
                   {friends.map(renderRow)}
                 </>
               )}
               {others.length > 0 && (
                 <>
-                  <Text style={styles.sectionLabel}>From the community</Text>
+                  <Text accessibilityRole="header" style={styles.sectionLabel}>From the community</Text>
                   {others.map(renderRow)}
                 </>
               )}

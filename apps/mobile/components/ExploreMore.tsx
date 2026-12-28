@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,11 +13,12 @@ import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import type { ExplorePark } from '@/components/ExploreTop';
 import { MONTHS, fmtDate } from '@/lib/dates';
 import { activeInterests, cachedInterests, onInterestsChange } from '@/lib/interests';
+import { useTaste } from '@/lib/taste';
 import { statesLabel } from '@/lib/stateNames';
 import { npsImage } from '@/lib/npsImage';
 import { parkColor } from '@/lib/parkColors';
 import { STATIC as C, useColors, useResolvedScheme } from '@/lib/palette';
-import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W } from '@/lib/responsive';
+import { EXPLORE_RAIL_PAD, EXPLORE_RAIL_W, useCardScale, useLargeText } from '@/lib/responsive';
 import { useFormatTemp } from '@/lib/temperature';
 
 // The bottom of Explore (v2.1 redesign; Dan, Dec 5), between Collections and
@@ -94,7 +96,7 @@ export function ExploreMore({ parks, visits, rail = false }: {
   return (
     <View style={rail ? styles.railWrap : styles.wrap}>
       <RecentTrips trips={logged} byCode={byCode} rail={rail} />
-      <GreatNowSection byCode={byCode} rail={rail} />
+      <GreatNowSection visits={visits} byCode={byCode} rail={rail} />
       <Trending byCode={byCode} rail={rail} />
       {!rail && parkCount < FILL_UNTIL && <FillPassport />}
     </View>
@@ -112,9 +114,9 @@ function SectionHead({ title, link, onLink, rail }: { title: string; link?: stri
   const { primary } = useColors();
   return (
     <View style={[styles.head, rail && styles.railPad0]}>
-      <Text style={styles.title}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {link && (
-        <TouchableOpacity onPress={onLink} hitSlop={10} activeOpacity={0.6}>
+        <TouchableOpacity accessibilityRole="button" onPress={onLink} hitSlop={10} activeOpacity={0.6}>
           <Text style={[styles.headLink, { color: primary }]}>{link}</Text>
         </TouchableOpacity>
       )}
@@ -126,6 +128,8 @@ function SectionHead({ title, link, onLink, rail }: { title: string; link?: stri
 
 function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
+  const tripW = TRIP_W * useCardScale();
+  const large = useLargeText();
   const recent = useMemo(
     () => [...trips]
       .filter(v => v.id != null)
@@ -143,7 +147,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
     return (
       <TouchableOpacity
         key={v.id}
-        style={[styles.trip, rail && { width: RAIL_TRIP_W }]}
+        style={[styles.trip, { width: rail ? RAIL_TRIP_W : tripW }]}
         activeOpacity={0.85}
         onPress={() => router.push(`/profile/journal/${v.id}` as never)}
         accessibilityRole="button"
@@ -161,7 +165,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
           )}
         </View>
         <View style={styles.tripBody}>
-          <Text style={styles.tripName} numberOfLines={1}>{park ? shortPark(park.name) : v.park_code}</Text>
+          <Text style={styles.tripName} numberOfLines={large ? 2 : 1}>{park ? shortPark(park.name) : v.park_code}</Text>
           <Text style={styles.tripDate} numberOfLines={1}>{fmtDate(v.visited_date, v.visited_date_precision)}</Text>
         </View>
       </TouchableOpacity>
@@ -182,7 +186,7 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          snapToInterval={TRIP_W + GAP}
+          snapToInterval={tripW + GAP}
           decelerationRate="fast"
           contentContainerStyle={styles.rail}
         >
@@ -198,12 +202,13 @@ function RecentTrips({ trips, byCode, rail }: { trips: TripVisit[]; byCode: Map<
 
 let greatCache: GreatNow | null = null;
 
-function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; rail: boolean }) {
+function GreatNowSection({ visits, byCode, rail }: { visits: TripVisit[]; byCode: Map<string, ExplorePark>; rail: boolean }) {
   const router = useRouter();
   const fmtTemp = useFormatTemp();
   const { accent } = useColors();
   const [data, setData] = useState<GreatNow | null>(greatCache);
   const [interests, setInterests] = useState<InterestId[]>(() => activeInterests(cachedInterests()));
+  const taste = useTaste(visits);
 
   useEffect(() => onInterestsChange(() => setInterests(activeInterests(cachedInterests()))), []);
   useEffect(() => {
@@ -217,9 +222,10 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
   }, []);
 
   const picks = useMemo(
-    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests) : []),
-    [data, byCode, interests],
+    () => (data ? rankGreatNow(data.parks.filter(p => byCode.has(p.park_code)), interests, taste) : []),
+    [data, byCode, interests, taste],
   );
+  const large = useLargeText();
   if (picks.length < 2) return null;
 
   const now = new Date();
@@ -228,7 +234,7 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
   return (
     <View style={styles.section}>
       <View style={[styles.head, rail && styles.railPad0]}>
-        <Text style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
+        <Text accessibilityRole="header" style={styles.title}>Great in {part} {MONTHS[now.getMonth()]}</Text>
         <Text style={styles.headNote}>This week</Text>
       </View>
       <View style={[styles.greatCard, rail && styles.railPad0]}>
@@ -251,10 +257,12 @@ function GreatNowSection({ byCode, rail }: { byCode: Map<string, ExplorePark>; r
                 ) : null}
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.greatName} numberOfLines={1}>{shortPark(park.name)}</Text>
-                <Text style={styles.greatSub} numberOfLines={1}>{sub}</Text>
+                <Text style={styles.greatName} numberOfLines={large ? 3 : 1}>{shortPark(park.name)}</Text>
+                <Text style={styles.greatSub} numberOfLines={large ? 2 : 1}>{sub}</Text>
+                {/* Under the name at the larger text sizes, so the name has the row. */}
+                {large && <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>}
               </View>
-              <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>
+              {!large && <Text style={[styles.greatTemps, { color: accent }]}>{fmtTemp(g.high)} / {fmtTemp(g.low)}</Text>}
             </TouchableOpacity>
           );
         })}
@@ -457,7 +465,7 @@ const styles = StyleSheet.create({
   // right, and 6 from the text (Dan, Dec 11). Its glyph has about 3.5 of
   // empty box on each side, which the margin and gap take back.
   fillBtn: {
-    marginTop: 8, height: 50, borderRadius: 25, paddingHorizontal: 22, alignSelf: 'flex-start',
+    marginTop: 8, minHeight: 50, paddingVertical: 6, borderRadius: 25, paddingHorizontal: 22, alignSelf: 'flex-start',
     flexDirection: 'row', alignItems: 'center', gap: 2,
   },
   fillBtnIcon: { marginLeft: -3.5 },

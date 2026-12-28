@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bookmark, X } from "lucide-react";
-import { pickParks, parkHook, parkSuitsInterest, type Collection } from "@parkquest/types";
+import { buildTaste, parkHook, parkMatch, pickParks, type Collection } from "@parkquest/types";
 import { LineIcon } from "@/components/LineIcon";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -16,6 +16,7 @@ import { cachedCollections, loadCollections } from "@/lib/collections.client";
 import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 import { Bone } from "@/components/explore/Bone";
+import { CardRail } from "@/components/explore/CardRail";
 
 // The middle of the web Explore (v2.1 redesign, session 33), under the
 // Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
@@ -49,14 +50,20 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
   );
   const bucket = useMemo(() => new Set(visits.filter(v => v.is_bucket_list).map(v => v.park_code)), [visits]);
   const active = activeInterests(interests);
+  const activeKey = active.join();
   const now = useMemo(() => new Date(), []);
+  const taste = useMemo(
+    () => (collections ? buildTaste({ collections, tags, interests: active, trips: visits, now }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [collections, tags, activeKey, visits, now],
+  );
   const picks = useMemo(
-    () => (collections && parks.length
-      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: tags ?? undefined })
+    () => (collections && taste && parks.length
+      ? pickParks({ parks, collections, interests: active, visited, bucket, now, tags: tags ?? undefined, taste })
       : []),
     // `active` is rebuilt every render; its contents are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [collections, parks, active.join(), visited, bucket, now, tags],
+    [collections, parks, activeKey, visited, bucket, now, tags, taste],
   );
 
   // The bookmark on each pick, ahead of the server (as in the app).
@@ -84,20 +91,11 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
     }
   }, [isBucketed, toast]);
 
-  // "90% match": the share of your interests a park suits (the park guide's rule).
-  const matchPct = useMemo(() => {
-    if (!active.length || !collections) return (_code: string) => null as number | null;
-    const bySlug = new Map(collections.map(c => [c.slug, new Set(c.park_codes)]));
-    return (code: string) => {
-      const tagSet = new Set([...(tags?.get(code) ?? [])].map(t => t.toLowerCase()));
-      const hits = active.filter(id => parkSuitsInterest(id, code, bySlug, tagSet)).length;
-      return hits ? Math.round((hits / active.length) * 100) : null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active.join(), collections, tags]);
   // Everything you haven't been to, for "See all": the All parks list's Not yet filter.
   const notYet = useMemo(() => parks.filter(p => !visited.has(p.park_code)).length, [parks, visited]);
 
+  // Without the tags the picks would show, then change.
+  const picksReady = loaded && !!tags;
   const showCheckIn = !!interests && interests.saved === null
     && !interests.checkInDismissed && interests.suggested.length > 0;
   const answerCheckIn = async (looksGood: boolean) => {
@@ -139,7 +137,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
         </div>
       )}
 
-      {!loaded && (
+      {!picksReady && (
         <section aria-busy="true" aria-label="Loading picks">
           <SectionTitle>Picked for you</SectionTitle>
           <Bone w={260} h={14} r={6} style={{ margin: "6px 0 14px" }} />
@@ -158,7 +156,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
         </section>
       )}
 
-      {loaded && picks.length > 0 && (
+      {picksReady && picks.length > 0 && (
         <section>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
             <SectionTitle>Picked for you</SectionTitle>
@@ -170,23 +168,24 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
           </div>
           <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 2, marginBottom: 12, display: "flex", gap: 4, minWidth: 0 }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-              {active.length ? `Based on ${basedOnLine(active)}` : "Tailor these to you"}
+              {active.length ? `Based on ${basedOnLine(active)}` : taste?.hasTrips ? "Based on your trips" : "Tailor these to you"}
             </span>
             <span>·</span>
             <button onClick={() => openInterestsDialog()} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 14, fontWeight: 700, color: "var(--ink)", fontFamily: "inherit", flexShrink: 0 }}>
               {active.length ? "Edit" : "Pick interests"}
             </button>
           </div>
-          <div className="pq-rail" style={{ display: "flex", gap: 14, overflowX: "auto", scrollSnapType: "x mandatory", marginTop: -4, paddingTop: 4, paddingBottom: 6 }}>
+          {/* The arrows sit beside the middle of the photos. */}
+          <CardRail label="parks" arrowTop={84}>
             {picks.map(p => (
               <PickCard
                 key={p.park.park_code} park={p.park} why={p.why} season={p.season}
-                match={matchPct(p.park.park_code)}
+                match={parkMatch(taste?.fit(p.park.park_code) ?? null)?.pct ?? null}
                 bucketed={isBucketed(p.park.park_code)}
                 onBucket={() => toggleBucket(p.park)}
               />
             ))}
-          </div>
+          </CardRail>
         </section>
       )}
 
@@ -200,8 +199,7 @@ export function ExploreSections({ parks, visits, tags, loaded }: {
           </div>
         </section>
       )}
-      <style>{`.pq-rail::-webkit-scrollbar { display: none } .pq-rail { scrollbar-width: none }
-        .pq-lift { transition: transform 160ms, box-shadow 160ms } .pq-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.12) }`}</style>
+      <style>{`.pq-lift { transition: transform 160ms, box-shadow 160ms } .pq-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.12) }`}</style>
     </div>
   );
 }

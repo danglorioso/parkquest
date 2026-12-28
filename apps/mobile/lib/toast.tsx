@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dyn, useColors } from './palette';
 import { useTabBarSpace } from '@/lib/tabBar';
+import { announce } from '@/lib/a11y';
 
 type ToastKind = 'success' | 'error';
 interface ToastMsg { id: number; text: string; kind: ToastKind }
@@ -14,6 +16,8 @@ let seq = 0;
 export function showToast(text: string, kind: ToastKind = 'success') {
   const msg: ToastMsg = { id: ++seq, text, kind };
   listeners.forEach(l => l(msg));
+  // VoiceOver hears it instead of landing on a pill that's gone in 3 seconds.
+  announce(text);
 }
 
 export function ToastHost() {
@@ -48,6 +52,8 @@ export function ToastHost() {
   return (
     <Animated.View
       pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       // Bottom-anchored (was pinned under the status bar) — clears the
       // floating tab bar on tab screens; non-tab screens just get some
       // extra breathing room above the home indicator instead.
