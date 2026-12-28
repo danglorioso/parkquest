@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { canStoreHealth, recordHealthRun, runHealthChecks, shouldAlert } from '@/lib/appHealth';
+import { canStoreHealth, recordHealthRun, runScheduledChecks, shouldAlert } from '@/lib/appHealth';
 
-// Every 10 minutes (vercel.json): runs the app health checks, stores them for
-// the admin dashboard and sends alerts (lib/appHealth.ts).
+// Every 10 minutes (vercel.json): runs the app health checks. Every 3 hours, or
+// when something fails, it also checks the database, stores the results for the
+// admin dashboard, and sends alerts (lib/appHealth.ts).
 
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ function isAuthorized(req: NextRequest): boolean {
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const results = await runHealthChecks();
-  if (canStoreHealth()) await recordHealthRun(results, { alert: shouldAlert() });
+  const { results, complete } = await runScheduledChecks();
+  if (complete && canStoreHealth()) await recordHealthRun(results, { alert: shouldAlert() });
   return NextResponse.json({ ok: results.every(r => r.status !== 'bad'), results });
 }

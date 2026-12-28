@@ -102,7 +102,8 @@ interface HealthAlert {
 
 // App health alerts (lib/appHealth.ts). If email itself is what broke, this
 // can't send; admins who turned on health push alerts still get those.
-export async function notifyAdminHealth(alert: HealthAlert) {
+/** With an `idempotencyKey`, Resend sends it once a day at most. */
+export async function notifyAdminHealth(alert: HealthAlert, idempotencyKey?: string) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return;
 
@@ -126,5 +127,5 @@ export async function notifyAdminHealth(alert: HealthAlert) {
       `Checked ${when} Eastern.`,
       'App health in the admin dashboard: https://parkquest.me/admin',
     ].filter(Boolean).join('\n'),
-  });
+  }, idempotencyKey ? { idempotencyKey } : undefined);
 }
