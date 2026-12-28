@@ -16,29 +16,29 @@ export const SEASHORE_INKS: Record<string, string> = {
 
 // ── Lighthouses ───────────────────────────────────────────────────────────────
 
-interface Tower { x: number; top: number; foot: number; topHalf: number; footHalf: number }
+export interface Tower { x: number; top: number; foot: number; topHalf: number; footHalf: number }
 
 /** A spot on a tower: `u` from its left edge (-1) to its right (1), `v` from its top (0) to its foot (1). */
-const on = (t: Tower, u: number, v: number) => {
+export const on = (t: Tower, u: number, v: number) => {
   const cu = Math.max(-1, Math.min(1, u)), cv = Math.max(0, Math.min(1, v));
   return `${f1(t.x + cu * (t.topHalf + (t.footHalf - t.topHalf) * cv))} ${f1(t.top + (t.foot - t.top) * cv)}`;
 };
 const outline = (t: Tower) => `M${on(t, -1, 0)}L${on(t, 1, 0)}L${on(t, 1, 1)}L${on(t, -1, 1)}Z`;
 
 /** The bare tower: paper inside an ink edge, for its markings to go on. */
-const tower = (t: Tower) =>
+export const tower = (t: Tower) =>
   `<path d="${outline(t)}" fill="black" stroke="black" stroke-width="16" stroke-linejoin="round"/>`
   + `<path d="${outline(t)}" fill="black" stroke="white" stroke-width="4.5" stroke-linejoin="round"/>`;
 
 /** Ink from `a` to `b` down the tower's left side, dropping by `lean` (or climbing, below 0) across it. */
-const stripe = (t: Tower, a: number, b: number, lean = 0) => {
+export const stripe = (t: Tower, a: number, b: number, lean = 0) => {
   const us = Array.from({ length: 13 }, (_, i) => -1 + i / 6);
   const edge = (v: number, list: number[]) => list.map(u => on(t, u, v + (lean * (u + 1)) / 2));
   return ink(`M${[...edge(a, us), ...edge(b, [...us].reverse())].join('L')}Z`);
 };
 
 /** The gallery, lamp, and roof on top of a tower, `s` times full size. */
-const lamp = (x: number, y: number, s: number) => {
+export const lamp = (x: number, y: number, s: number) => {
   const p = (dx: number, dy: number) => `${f1(x + dx * s)} ${f1(y + dy * s)}`;
   return lifted(`M${p(-13, -8)}V${f1(y - 30 * s)}L${p(-16, -30)}C${p(-13, -42)} ${p(-5, -47)} ${p(-2, -49)}V${f1(y - 58 * s)}H${f1(x + 2 * s)}V${f1(y - 49 * s)}C${p(5, -47)} ${p(13, -42)} ${p(16, -30)}L${p(13, -30)}V${f1(y - 8 * s)}Z`, 5)
     + cut(`M${p(-9, -10)}V${f1(y - 27 * s)}H${f1(x - 2 * s)}V${f1(y - 10 * s)}ZM${p(2, -10)}V${f1(y - 27 * s)}H${f1(x + 9 * s)}V${f1(y - 10 * s)}Z`)
@@ -48,14 +48,14 @@ const lamp = (x: number, y: number, s: number) => {
 // ── Shore pieces ──────────────────────────────────────────────────────────────
 
 /** Beach grass: blades fanning out from one spot. */
-const grass = (x: number, y: number, h: number) =>
+export const grass = (x: number, y: number, h: number) =>
   [[-0.62, 0.62], [-0.34, 0.86], [-0.08, 1], [0.22, 0.9], [0.5, 0.7]].map(([lean, tall]) => {
     const tx = x + lean * h * 0.8, ty = y - h * tall;
     return lifted(`M${f1(x - 2.6)} ${y}Q${f1(x + lean * h * 0.12)} ${f1(y - h * tall * 0.6)} ${f1(tx)} ${f1(ty)}Q${f1(x + lean * h * 0.3 + 3)} ${f1(y - h * tall * 0.5)} ${f1(x + 2.6)} ${y}Z`, 1.8);
   }).join('');
 
 /** Open water from `y` down to the band, with a few lines of swell. */
-const sea = (y: number) => {
+export const sea = (y: number) => {
   const wave = (wy: number, from: number, to: number) => {
     let d = `M${from} ${wy}`;
     for (let x = from; x < to; x += 28) d += `q7 -6 14 0t14 0`;
@@ -65,7 +65,7 @@ const sea = (y: number) => {
     .filter(([wy]) => wy < 262).map(([wy, a, b]) => wave(wy, a, b)).join('');
 };
 
-const dune = (d: string, gap = 6) => lifted(d, gap);
+export const dune = (d: string, gap = 6) => lifted(d, gap);
 
 // ── Scenes ────────────────────────────────────────────────────────────────────
 
