@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
-import { getAdminUsage, type AdminUsage } from '@/lib/api';
+import { getAdminUsage, type AdminUsage, type AdminUsageMeter } from '@/lib/api';
 import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
   AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
@@ -118,6 +118,9 @@ export default function Dashboard() {
                   detail={usage.database.approximate ? 'Neon · this database’s live size' : 'Neon free plan'} />
                 <Gauge label="Photo storage" used={usage.storage.used_bytes} limit={usage.storage.limit_bytes}
                   detail={`R2 · ${fmt(usage.storage.object_count)} objects`} />
+                {usage.services?.some(s => s.meters.some(m => m.pace)) ? (
+                  <Text style={st.rowMeta}>The line on a bar is where an even pace would be now. Past it, you’re using it faster than the cycle allows.</Text>
+                ) : null}
                 {usage.services?.map(s => (
                   <View key={s.id} style={{ gap: 12 }}>
                     <Text style={[st.rowTitle, { fontWeight: '700' }]}>{s.name}{s.plan ? <Text style={st.rowMeta}>  {s.plan}</Text> : null}</Text>
@@ -509,16 +512,31 @@ function LatestActivity({ d, go }: { d: AdminDashboard; go: (href: string) => vo
   );
 }
 
-function ServiceMeter({ label, amount, ratio, detail }: { label: string; amount: string; ratio: number | null; detail?: string }) {
+function ServiceMeter({ label, amount, ratio, detail, pace }: AdminUsageMeter) {
   const pct = (ratio ?? 0) * 100;
+  // With a cycle to compare against, 90% used on the last day is fine.
+  const color = pace && (pace.projected !== null || pace.level > 0)
+    ? [GOOD, WARN, BAD, BAD][pace.level]
+    : pct > 85 ? BAD : pct > 60 ? WARN : GOOD;
   return (
     <View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginBottom: ratio === null ? 2 : 6 }}>
         <Text style={st.rowTitle}>{label}</Text>
         <Text style={{ fontSize: 13, color: C.inkSoft }}>{amount}{ratio === null ? '' : ` · ${pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%`}</Text>
       </View>
-      {ratio === null ? null : <Meter value={Math.min(ratio, 1)} color={pct > 85 ? BAD : pct > 60 ? WARN : GOOD} />}
+      {ratio === null ? null : (
+        <View>
+          <Meter value={Math.min(ratio, 1)} color={color} />
+          {pace ? (
+            <View style={{
+              position: 'absolute', top: -4, bottom: -4, left: `${pace.elapsed * 100}%`, marginLeft: -2.5, width: 5,
+              borderRadius: 2.5, borderWidth: 1.5, borderColor: C.surface, backgroundColor: C.ink,
+            }} />
+          ) : null}
+        </View>
+      )}
       {detail ? <Text style={st.rowMeta}>{detail}</Text> : null}
+      {pace?.text ? <Text style={[st.rowMeta, pace.level > 0 && { color, fontWeight: '600' }]}>{pace.text}</Text> : null}
     </View>
   );
 }

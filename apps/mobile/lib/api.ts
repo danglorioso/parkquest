@@ -140,13 +140,19 @@ export const unblockUser = (token: string, userId: string) =>
 // The v2.1 redesign's admin screens read lib/adminPages.ts; these are the live
 // endpoints they still share: storage usage, the report queue and bans.
 
+export interface AdminUsageMeter {
+  label: string; amount: string; ratio: number | null; detail?: string;
+  /** For allowances that reset: how far through the cycle it is, and where use is heading. Level 0 is fine, 3 is at the limit. */
+  pace?: { elapsed: number; projected: number | null; text: string; level: 0 | 1 | 2 | 3 };
+}
+
 export interface AdminUsage {
   database: { used_bytes: number; limit_bytes: number; approximate: boolean };
   storage: { used_bytes: number; limit_bytes: number; object_count: number };
   /** Missing from servers before 2.1.1. ratio is the share of the plan's allowance, null when there's none. */
   services?: {
     id: string; name: string; plan: string; problem?: string;
-    meters: { label: string; amount: string; ratio: number | null; detail?: string }[];
+    meters: AdminUsageMeter[];
   }[];
 }
 

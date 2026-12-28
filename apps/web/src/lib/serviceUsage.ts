@@ -1,5 +1,6 @@
 import { clerkClient } from '@clerk/nextjs/server';
 import { unstable_cache } from 'next/cache';
+import { dailyPace, usagePace, type UsagePace } from '@/lib/usagePace';
 
 // This month's use of each paid-for service against what its plan includes,
 // for "Usage and limits" in the admin dashboard (web and app). Every figure
@@ -15,6 +16,8 @@ export interface UsageMeter {
   /** Share of the plan's allowance; above 1 is beyond it. Null when the plan has no allowance to measure against. */
   ratio: number | null;
   detail?: string;
+  /** Only for allowances that reset. */
+  pace?: UsagePace;
 }
 export interface ServiceUsage {
   id: 'neon' | 'vercel' | 'clerk' | 'resend';
@@ -67,7 +70,7 @@ async function neonUsage(): Promise<ServiceUsage> {
   const api = `https://console.neon.tech/api/v2/projects/${project}`;
   const [{ body: { project: p } }, { body: { branches } }] = await Promise.all([
     getJson<{ project: {
-      compute_time_seconds: number; data_transfer_bytes: number; consumption_period_end: string;
+      compute_time_seconds: number; data_transfer_bytes: number; consumption_period_start: string; consumption_period_end: string;
       owner?: { subscription_type?: string };
     } }>(api, key),
     getJson<{ branches: unknown[] }>(`${api}/branches`, key),
@@ -78,6 +81,17 @@ async function neonUsage(): Promise<ServiceUsage> {
   const hours = p.compute_time_seconds / HOUR;
   const resets = `Resets ${day(p.consumption_period_end)}`;
   const price = Object.entries(NEON_HOUR_PRICE).find(([name]) => type.startsWith(name))?.[1];
+  const start = Date.parse(p.consumption_period_start);
+  const end = Date.parse(p.consumption_period_end);
+  const pace = (ratio: number) => usagePace(ratio, start, end);
+  // Paid compute has no limit to pace against, so this projects the bill, and
+  // the free plan's hours show whether going back to it would work.
+  const heading = pace(hours / NEON_FREE_HOURS).projected;
+  const hoursByEnd = heading === null ? null : heading * NEON_FREE_HOURS;
+  const paidDetail = [
+    price ? `At most ${dollars(hours * price)} so far` : 'Every hour is billed',
+    hoursByEnd !== null && `On pace for ${Math.round(hoursByEnd)} hours${price ? `, at most ${dollars(hoursByEnd * price)},` : ''} by ${day(end)} (Free includes ${NEON_FREE_HOURS})`,
+  ].filter(Boolean).join(' · ');
   const transferLimit = free ? NEON_FREE_TRANSFER : NEON_PAID_TRANSFER;
   return {
     ...base,
@@ -86,15 +100,17 @@ async function neonUsage(): Promise<ServiceUsage> {
       free
         ? {
             label: 'Compute', amount: `${hours.toFixed(1)} of ${NEON_FREE_HOURS} hours`, ratio: hours / NEON_FREE_HOURS,
+            pace: pace(hours / NEON_FREE_HOURS),
             detail: `At ${NEON_FREE_HOURS}, the site and app go offline until ${day(p.consumption_period_end)}`,
           }
         : {
             label: 'Compute', amount: `${hours.toFixed(1)} hours`, ratio: null,
-            detail: price ? `At most ${dollars(hours * price)} so far; every hour is billed` : 'Every hour is billed',
+            detail: paidDetail,
           },
       {
         label: 'Data transfer', amount: `${(p.data_transfer_bytes / GB).toFixed(2)} of ${transferLimit / GB} GB`,
         ratio: p.data_transfer_bytes / transferLimit, detail: resets,
+        pace: pace(p.data_transfer_bytes / transferLimit),
       },
       { label: 'Branches', amount: `${branches.length} of ${NEON_BRANCHES}`, ratio: branches.length / NEON_BRANCHES, detail: 'Live database, backups, and copies' },
     ],
@@ -157,11 +173,18 @@ async function vercelUsage(): Promise<ServiceUsage> {
   if (!period) return { ...base, problem: 'Vercel returned no charges.' };
 
   const share = process.env.VERCEL_PROJECT_ID ? `ParkQuest is ${dollars(ours)} of ${dollars(all)} across every project` : `${dollars(all)} across every project`;
+  // Some usage is billed before the credit runs out, so the pace counts both.
+  const pace = usagePace(all / VERCEL_CREDIT, Date.parse(period), Date.parse(end), { timeZone: 'America/Los_Angeles' });
+  const extra = pace.projected === null ? null : Math.max(beyond, (pace.projected - 1) * VERCEL_CREDIT);
   return {
     ...base,
     meters: [
-      { label: 'Included credit', amount: `${dollars(credit)} of $${VERCEL_CREDIT}`, ratio: credit / VERCEL_CREDIT, detail: `Resets ${day(end, 'America/Los_Angeles')} · ${share}` },
-      { label: 'Beyond the credit', amount: dollars(beyond), ratio: null, detail: 'Billed on top of the $20 plan' },
+      { label: 'Included credit', amount: `${dollars(credit)} of $${VERCEL_CREDIT}`, ratio: credit / VERCEL_CREDIT, detail: `Resets ${day(end, 'America/Los_Angeles')} · ${share}`,
+        pace: pace.level === 3 ? { ...pace, text: 'Usage is past the credit' } : pace },
+      {
+        label: 'Beyond the credit', amount: dollars(beyond), ratio: null,
+        detail: `Billed on top of the $20 plan${extra ? ` · On pace for about ${dollars(extra)} by ${day(end, 'America/Los_Angeles')}` : ''}`,
+      },
     ],
   };
 }
@@ -187,6 +210,7 @@ async function clerkUsage(): Promise<ServiceUsage> {
     meters: [{
       label: 'Returning users', amount: `${count(retained)} of ${count(CLERK_FREE_USERS)}`, ratio: retained / CLERK_FREE_USERS,
       detail: `Worked out from last activity · Resets ${day(nextMonth())}`,
+      pace: usagePace(retained / CLERK_FREE_USERS, since, nextMonth()),
     }],
   };
 }
@@ -243,8 +267,8 @@ async function resendUsage(): Promise<ServiceUsage> {
   return {
     ...base,
     meters: [
-      { label: 'This month', amount: `${count(month!)} of ${count(RESEND_MONTH)} emails`, ratio: month! / RESEND_MONTH, detail: exact ? undefined : 'Sent emails only; received ones count too' },
-      { label: 'Today', amount: `${count(today!)} of ${count(RESEND_DAY)} emails`, ratio: today! / RESEND_DAY, detail: 'Past either limit, emails stop sending' },
+      { label: 'This month', amount: `${count(month!)} of ${count(RESEND_MONTH)} emails`, ratio: month! / RESEND_MONTH, detail: exact ? undefined : 'Sent emails only; received ones count too', pace: usagePace(month! / RESEND_MONTH, monthStart(), nextMonth()) },
+      { label: 'Today', amount: `${count(today!)} of ${count(RESEND_DAY)} emails`, ratio: today! / RESEND_DAY, detail: 'Past either limit, emails stop sending', pace: dailyPace(today! / RESEND_DAY) },
     ],
   };
 }
@@ -255,17 +279,19 @@ async function resendUsage(): Promise<ServiceUsage> {
 const cached = (name: string, load: () => Promise<ServiceUsage>, hours: number) =>
   unstable_cache(load, ['service-usage', name], { revalidate: hours * HOUR });
 
-const SERVICES: { id: ServiceUsage['id']; name: string; load: () => Promise<ServiceUsage> }[] = [
-  { id: 'neon', name: 'Neon (database)', load: cached('neon', neonUsage, 1) },
-  { id: 'vercel', name: 'Vercel (hosting)', load: cached('vercel', vercelUsage, 6) },
-  { id: 'clerk', name: 'Clerk (sign-in)', load: cached('clerk', clerkUsage, 6) },
-  { id: 'resend', name: 'Resend (email)', load: cached('resend', resendUsage, 1) },
+// The names carry a version, so a deploy that changes the shape doesn't read old copies.
+const SERVICES: { id: ServiceUsage['id']; name: string; load: () => Promise<ServiceUsage>; fresh: () => Promise<ServiceUsage> }[] = [
+  { id: 'neon', name: 'Neon (database)', load: cached('neon-2', neonUsage, 1), fresh: neonUsage },
+  { id: 'vercel', name: 'Vercel (hosting)', load: cached('vercel-2', vercelUsage, 6), fresh: vercelUsage },
+  { id: 'clerk', name: 'Clerk (sign-in)', load: cached('clerk-2', clerkUsage, 6), fresh: clerkUsage },
+  { id: 'resend', name: 'Resend (email)', load: cached('resend-2', resendUsage, 1), fresh: resendUsage },
 ];
 
-export function getServiceUsage(): Promise<ServiceUsage[]> {
-  return Promise.all(SERVICES.map(async ({ id, name, load }) => {
+/** `skipCache` leaves out the saved copies, which can be from before a cycle reset. */
+export function getServiceUsage({ skipCache = false } = {}): Promise<ServiceUsage[]> {
+  return Promise.all(SERVICES.map(async ({ id, name, load, fresh }) => {
     try {
-      return await load();
+      return await (skipCache ? fresh() : load());
     } catch (error) {
       console.error(`Usage lookup failed for ${id}:`, error);
       return { id, name, plan: '', meters: [], problem: `${name.split(' ')[0]} didn’t answer. Try again later.` };
