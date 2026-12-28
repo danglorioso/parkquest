@@ -715,9 +715,9 @@ One numbered item is one Claude Code session, sized to fit comfortably inside a 
   - [x] Once approved, pick the launch date *(Dec 25)*
   - [x] **Launch day:** press Release in App Store Connect *(Dan, Dec 25)*
   - [ ] Check web and a fresh App Store install; keep `pre-redesign-v2.1` and the build of the previous app (2.0.4, build 174) for two weeks as the rollback
-  - [ ] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then.
-  - [ ] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then.
-  - [ ] After launch, delete the backup-before-orphan-posts Neon branch (`backup-before-orphan-posts-2026-12-20`), and the marketing screenshots branch (`marketing-screens-2026-12-19`) once Dan says the images are final.
+  - [x] After launch, delete the backup-before-badges Neon branch (`backup-before-badges-2026-11-28`). Keep it until then. *(Done Dec 28.)*
+  - [x] After launch, delete the backup-before-post-links Neon branch (`backup-before-post-links-2026-11-29`). Keep it until then. *(Done Dec 26.)*
+  - [ ] After launch, delete the backup-before-orphan-posts Neon branch (`backup-before-orphan-posts-2026-12-20`), and the marketing screenshots branch (`marketing-screens-2026-12-19`) once Dan says the images are final. *(Dec 28: the backup is deleted; the screenshots branch waits for Dan.)*
   - [ ] After launch, remove the Vercel Deployment Protection Exception for the `redesign-v3` branch URL, and turn off the v2.1 redesign's Xcode Cloud workflow.
   - [ ] Once most people have 2.1.0 (check App Store Connect), Dan says when to start sharing random post links. Set `SHARE_RANDOM_LINKS` to `true` in `apps/web/src/lib/postLinks.ts` and deploy. It doesn't need an app update. Version 2.0.5 shows "Post not found" for these links.
 
