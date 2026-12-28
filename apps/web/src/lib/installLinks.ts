@@ -1,7 +1,8 @@
 // Short install links: parkquest.me/<word>, one word per place we post a
 // link, so we can tell which place brought an install. Each word sends
-// iPhones to the App Store listing tagged with its campaign (ct), which App
-// Store Connect reports downloads by. The word itself stays a plain one on
+// iPhones and iPads to the App Store listing tagged with its campaign (ct),
+// which App Store Connect reports downloads by, and everyone else to the
+// website (lib/installRedirect.ts). The word itself stays a plain one on
 // purpose: Instagram shows a bio link exactly as typed, and parkquest.me/app
 // looks trustworthy where a link full of tracking parameters wouldn't.
 //
@@ -21,6 +22,7 @@ export const INSTALL_LINKS = {
   download: { campaign: 'download', where: 'Original short link' },
   'from-home': { campaign: 'site-home', where: 'Website homepage button' },
   'from-footer': { campaign: 'site-footer', where: 'Website footer' },
+  'from-settings': { campaign: 'site-settings', where: 'Website settings page' },
   iphone: { campaign: 'welcome-email', where: 'Welcome email' },
 } as const;
 

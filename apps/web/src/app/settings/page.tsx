@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import {
   Bell, ChevronRight, FileText, Globe, Heart, LifeBuoy, Lock, Map as MapIcon, Palette as PaletteIcon, Ruler, Share, Shield,
   ShieldCheck, Sparkles, UserRound, Users,
@@ -501,7 +500,7 @@ function HelpSection() {
         ParkQuest on the web · <button type="button" onClick={async () => { await forgetWebPush(); await signOut({ redirectUrl: "/" }); }} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, color: "var(--primary)" }}>Sign out</button>
       </p>
       <p style={{ fontSize: 13.5, color: "var(--ink-mute)", margin: "10px 4px 0" }}>
-        Get the iPhone app: <Link href="/download" style={{ color: "var(--primary)", fontWeight: 600 }}>parkquest.me/download</Link> <ChevronRight size={12} style={{ verticalAlign: "middle" }} />
+        Get the iPhone app: <a href="/from-settings" style={{ color: "var(--primary)", fontWeight: 600 }}>ParkQuest on the App Store</a> <ChevronRight size={12} style={{ verticalAlign: "middle" }} />
       </p>
     </>
   );
