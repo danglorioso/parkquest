@@ -118,6 +118,13 @@ export default function Dashboard() {
                   detail={usage.database.approximate ? 'Neon · this database’s live size' : 'Neon free plan'} />
                 <Gauge label="Photo storage" used={usage.storage.used_bytes} limit={usage.storage.limit_bytes}
                   detail={`R2 · ${fmt(usage.storage.object_count)} objects`} />
+                {usage.services?.map(s => (
+                  <View key={s.id} style={{ gap: 12 }}>
+                    <Text style={[st.rowTitle, { fontWeight: '700' }]}>{s.name}{s.plan ? <Text style={st.rowMeta}>  {s.plan}</Text> : null}</Text>
+                    {s.problem ? <Text style={st.rowMeta}>{s.problem}</Text> : null}
+                    {s.meters.map(m => <ServiceMeter key={m.label} {...m} />)}
+                  </View>
+                ))}
               </View>
             ) : <Text style={st.empty}>Loading…</Text>}
           </Panel>
@@ -499,6 +506,20 @@ function LatestActivity({ d, go }: { d: AdminDashboard; go: (href: string) => vo
         ? <Text style={st.empty}>Nothing yet.</Text>
         : groups.map((g, i) => <ActivityRow key={`${g[0].type}-${g[0].at}-${i}`} g={g} first={i === 0} when="ago" />)}
     </Panel>
+  );
+}
+
+function ServiceMeter({ label, amount, ratio, detail }: { label: string; amount: string; ratio: number | null; detail?: string }) {
+  const pct = (ratio ?? 0) * 100;
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginBottom: ratio === null ? 2 : 6 }}>
+        <Text style={st.rowTitle}>{label}</Text>
+        <Text style={{ fontSize: 13, color: C.inkSoft }}>{amount}{ratio === null ? '' : ` · ${pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%`}</Text>
+      </View>
+      {ratio === null ? null : <Meter value={Math.min(ratio, 1)} color={pct > 85 ? BAD : pct > 60 ? WARN : GOOD} />}
+      {detail ? <Text style={st.rowMeta}>{detail}</Text> : null}
+    </View>
   );
 }
 
