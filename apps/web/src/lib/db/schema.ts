@@ -459,6 +459,15 @@ export const healthChecks = pgTable('health_checks', {
 
 export type HealthCheckRow = typeof healthChecks.$inferSelect;
 
+// Usage alerts (lib/usageAlerts.ts): the last email sent about each plan limit.
+// Another goes out only in a new billing cycle or at a higher level.
+export const usageAlerts = pgTable('usage_alerts', {
+  id: varchar('id', { length: 64 }).notNull().primaryKey(),
+  period_end: timestamp('period_end').notNull(),
+  level: integer('level').notNull(),
+  alerted_at: timestamp('alerted_at').defaultNow().notNull(),
+});
+
 // Admin alert switches (lib/adminAlerts.ts), one row per admin who has
 // changed one. Push alerts only go to admins who turned them on.
 export const adminAlertSettings = pgTable('admin_alert_settings', {

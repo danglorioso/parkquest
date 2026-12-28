@@ -129,3 +129,30 @@ export async function notifyAdminHealth(alert: HealthAlert, idempotencyKey?: str
     ].filter(Boolean).join('\n'),
   }, idempotencyKey ? { idempotencyKey } : undefined);
 }
+
+interface UsageAlert { service: string; label: string; amount: string; text: string; detail?: string; level: number }
+
+/** Plan limits heading for trouble (lib/usageAlerts.ts). True once Resend accepts it. */
+export async function notifyAdminUsage(alerts: UsageAlert[]): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return false;
+
+  const names = [...new Set(alerts.map(a => a.service.replace(/ \(.*/, '')))].join(', ');
+  const worst = Math.max(...alerts.map(a => a.level));
+  const subject = worst >= 3 ? `ParkQuest: plan limit reached (${names})`
+    : worst === 2 ? `ParkQuest: on pace to pass a plan limit (${names})`
+    : `ParkQuest: getting close to a plan limit (${names})`;
+
+  const { error } = await new Resend(apiKey).emails.send({
+    from: 'ParkQuest <notifications@parkquest.me>',
+    to: REPORTS_EMAIL,
+    subject,
+    text: [
+      ...alerts.map(a => `${[`${a.service}: ${a.label}`, `${a.amount}. ${a.text}.`, a.detail].filter(Boolean).join('\n')}\n`),
+      'Each limit is emailed once per billing cycle, and again only if it gets worse.',
+      'Usage and limits in the admin dashboard: https://parkquest.me/admin',
+    ].join('\n'),
+  });
+  if (error) console.error('Usage alert email failed:', error);
+  return !error;
+}
