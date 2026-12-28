@@ -1,4 +1,8 @@
 import { DRAWN_STAMP_PREFIX } from '@parkquest/types';
+import { HISTORICAL_PARK_ART_VERSION, HISTORICAL_PARK_INKS, HISTORICAL_PARK_SCENES } from './drawnHistoricalParks';
+import { SITE_ART_VERSION, SITE_INKS, SITE_SCENES } from './drawnHistoricSites';
+import { MONUMENT_ART_VERSION, MONUMENT_INKS, MONUMENT_SCENES } from './drawnMonuments';
+import { PRESERVE_ART_VERSION, PRESERVE_INKS, PRESERVE_SCENES } from './drawnPreserves';
 import { REC_AREA_ART_VERSION, REC_AREA_INKS, REC_AREA_SCENES } from './drawnRecreationAreas';
 import { SEASHORE_ART_VERSION, SEASHORE_INKS, SEASHORE_SCENES } from './drawnSeashores';
 import { box, cloud, cut, dot, f1, flag, gull, ink, lifted, line, pine, star, sun, tree } from './drawnStampShapes';
@@ -12,8 +16,11 @@ import { STAMP_GLYPHS } from './stampGlyphs';
 //
 // The kind of park picks the scene and the frame. The park's code picks the
 // ink and which way the scene faces, so neighbors don't look stamped from one
-// block. The national seashores and recreation areas
-// each have a scene of their own (drawnSeashores.ts, drawnRecreationAreas.ts).
+// block. Every national seashore, recreation area, preserve, monument,
+// historic site, and historical park has a scene of its own (drawnSeashores.ts,
+// drawnRecreationAreas.ts, drawnPreserves.ts, drawnMonuments.ts,
+// drawnHistoricSites.ts, drawnHistoricalParks.ts). The shared scenes here are
+// for parks added later.
 //
 // Everything is painted white (ink) and black (bare paper) into one mask over
 // a sheet of ink, which lets a shape in front cut a clean gap around itself.
@@ -264,17 +271,36 @@ function lettering(text: string, y: number, size: number, spacing: number): stri
   }).join('');
 }
 
+/** Names that read badly where the biggest lettering would split them. */
+const BREAKS: Record<string, string[]> = {
+  chsc: ['LITTLE ROCK CENTRAL', 'HIGH SCHOOL'],
+  chyo: ['CHARLES YOUNG', 'BUFFALO SOLDIERS'],
+  gewa: ['GEORGE WASHINGTON', 'BIRTHPLACE'],
+  klse: ['KLONDIKE GOLD RUSH-', 'SEATTLE UNIT'],
+  loea: ['LOWER EAST SIDE', 'TENEMENT MUSEUM'],
+  mamc: ['MARY MCLEOD BETHUNE', 'COUNCIL HOUSE'],
+  memy: ['MEDGAR AND MYRLIE', 'EVERS HOME'],
+  rori: ['ROSIE THE RIVETER', 'WWII HOME FRONT'],
+  thrb: ['THEODORE ROOSEVELT', 'BIRTHPLACE'],
+  till: ['EMMETT TILL AND', 'MAMIE TILL-MOBLEY'],
+};
+
 /** The name on one line, or on two or three when that makes it bigger. */
-function setName(name: string, wide: number, tall: number): { lines: string[]; size: number } {
+function setName(name: string, wide: number, tall: number, broken?: string[]): { lines: string[]; size: number } {
   const words = name.split(' ');
   let best = { lines: [name], size: 0 };
   const tryLines = (lines: string[]) => {
     const gap = 0.16;
     const byWidth = Math.min(...lines.map(l => wide / widthOf(l, 0.05)));
-    const byHeight = tall / (lines.length * CAP + (lines.length - 1) * gap);
+    // An accent on a capital needs room above it.
+    const byHeight = (tall * (/[ÁÉÍÓÚ]/.test(name) ? 0.84 : 1)) / (lines.length * CAP + (lines.length - 1) * gap);
     const size = Math.min(byWidth, byHeight, 74);
     if (size > best.size * (lines.length > best.lines.length ? 1.12 : 1)) best = { lines, size };
   };
+  if (broken && broken.join('').replaceAll(' ', '') === name.replaceAll(' ', '')) {
+    tryLines(broken);
+    return best;
+  }
   tryLines([name]);
   for (let a = 1; a < words.length; a++) tryLines([words.slice(0, a).join(' '), words.slice(a).join(' ')]);
   for (let a = 1; a < words.length - 1; a++) for (let b = a + 1; b < words.length; b++) {
@@ -288,12 +314,16 @@ function setName(name: string, wide: number, tall: number): { lines: string[]; s
 export interface DrawnStampPark { park_code: string; name: string; states: string | null; designation?: string | null }
 
 export const drawnStampInk = (parkCode: string) =>
-  SEASHORE_INKS[parkCode] ?? REC_AREA_INKS[parkCode] ?? INKS[seedOf(parkCode) % INKS.length];
+  SEASHORE_INKS[parkCode] ?? REC_AREA_INKS[parkCode] ?? PRESERVE_INKS[parkCode] ?? MONUMENT_INKS[parkCode] ?? SITE_INKS[parkCode] ?? HISTORICAL_PARK_INKS[parkCode] ?? INKS[seedOf(parkCode) % INKS.length];
 
 /** Changes with the art, or with what's written on this park's stamp. */
 export function drawnStampVersion(p: DrawnStampPark): string {
   const own = p.park_code in SEASHORE_SCENES ? `|shore${SEASHORE_ART_VERSION}`
-    : p.park_code in REC_AREA_SCENES ? `|rec${REC_AREA_ART_VERSION}` : '';
+    : p.park_code in REC_AREA_SCENES ? `|rec${REC_AREA_ART_VERSION}`
+    : p.park_code in PRESERVE_SCENES ? `|preserve${PRESERVE_ART_VERSION}`
+    : p.park_code in MONUMENT_SCENES ? `|monument${MONUMENT_ART_VERSION}`
+    : p.park_code in SITE_SCENES ? `|site${SITE_ART_VERSION}`
+    : p.park_code in HISTORICAL_PARK_SCENES ? `|historical${HISTORICAL_PARK_ART_VERSION}` : '';
   return `${DRAWN_STAMP_PREFIX}${ART_VERSION}-${seedOf(`${p.park_code}|${p.name}|${p.states ?? ''}${own}`).toString(36)}`;
 }
 
@@ -306,10 +336,10 @@ export function drawnStampSvg(p: DrawnStampPark): string {
   const { scene, frame } = lookFor(kind, full, p.states ?? '');
   const shape = FRAMES[frame];
   const band = BANDS[frame];
-  const own = SEASHORE_SCENES[p.park_code] ?? REC_AREA_SCENES[p.park_code];
+  const own = SEASHORE_SCENES[p.park_code] ?? REC_AREA_SCENES[p.park_code] ?? PRESERVE_SCENES[p.park_code] ?? MONUMENT_SCENES[p.park_code] ?? SITE_SCENES[p.park_code] ?? HISTORICAL_PARK_SCENES[p.park_code];
   const flip = !own && (seedOf(p.park_code) >>> 5) % 2 === 1;
 
-  const { lines, size } = setName(name, band.wide, band.tall);
+  const { lines, size } = setName(name, band.wide, band.tall, BREAKS[p.park_code]);
   const cap = size * CAP, step = cap + size * 0.16;
   const first = band.mid - ((lines.length - 1) * step) / 2 + cap / 2;
   const small = kind.toUpperCase();
