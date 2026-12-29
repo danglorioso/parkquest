@@ -14,7 +14,7 @@ import Reanimated, {
   Easing as REasing, useSharedValue, useAnimatedStyle, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
-// The photo's frame, from the window's current size: read live, since an
+// The photo's frame, from the viewer's current size: kept live, since an
 // iPad window changes size (rotation, Split View, Stage Manager) and a
 // launch-time size left pages, taps, and zoom misplaced after one.
 type Frame = { W: number; H: number; FRAME_W: number; FRAME_H: number; FRAME_LEFT: number; FRAME_TOP: number };
@@ -295,7 +295,13 @@ export function ImageLightboxView({
   loop?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { width: W, height: H } = useWindowDimensions();
+  // The viewer's own measured size. The list pages by its real width, so a
+  // window size that lags behind it (an iPad turned to landscape) left the
+  // photo off center with half of the next one showing. The window's size is
+  // only a first guess, until the viewer is laid out.
+  const win = useWindowDimensions();
+  const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
+  const { width: W, height: H } = measured ?? win;
   const frame = useMemo(() => frameFor(W, H), [W, H]);
   const [idx, setIdx] = useState(initialIndex);
   const [zoomed, setZoomed] = useState(false);
@@ -412,20 +418,24 @@ export function ImageLightboxView({
     const center = THUMB_PAD + idx * (THUMB_W + THUMB_GAP) + THUMB_W / 2;
     const x = Math.max(0, Math.min(center - W / 2, contentW - W));
     thumbsRef.current?.scrollTo({ x, animated: true });
-  }, [idx, n]);
+  }, [idx, n, W]);
 
   useEffect(() => { if (screenReader) showChromeBriefly(); }, [screenReader, showChromeBriefly]);
 
-  // Pages are a window wide, so after the window changes size the list sits
-  // between two of them: put the current photo back in place.
+  // Pages are as wide as the viewer, so after it changes size the list sits
+  // between two of them: put the current photo back in place, and again once
+  // a rotation has finished, in case iOS moved the list during it.
   const sizedFor = useRef(W);
+  const settledFor = useRef(W);
   useEffect(() => {
     if (sizedFor.current === W) return;
     sizedFor.current = W;
-    const t = setTimeout(() => {
+    const recenter = () => {
       listRef.current?.scrollToIndex({ index: wraps ? idxRef.current + 1 : idxRef.current, animated: false });
-    }, 0);
-    return () => clearTimeout(t);
+    };
+    const now = setTimeout(recenter, 0);
+    const settled = setTimeout(() => { settledFor.current = W; recenter(); }, 500);
+    return () => { clearTimeout(now); clearTimeout(settled); };
   }, [W, wraps]);
 
   return (
@@ -433,6 +443,10 @@ export function ImageLightboxView({
     // inside it here; escape (two-finger Z) closes it.
     <View
       style={[StyleSheet.absoluteFillObject, { zIndex: 300 }]}
+      onLayout={e => {
+        const { width, height } = e.nativeEvent.layout;
+        if (width > 0 && height > 0) setMeasured({ width, height });
+      }}
       accessibilityViewIsModal
       onAccessibilityEscape={() => closeAnimated()}
     >
@@ -458,7 +472,9 @@ export function ImageLightboxView({
           extraData={frame}
           getItemLayout={(_, index) => ({ length: W, offset: W * index, index })}
           onMomentumScrollEnd={e => {
-            if (n <= 1) return;
+            // A swipe cut off by a rotation ends at a position from the old
+            // width, which would read as a different photo.
+            if (n <= 1 || settledFor.current !== W) return;
             const listIndex = Math.round(e.nativeEvent.contentOffset.x / W);
             if (!wraps) { setIdx(listIndex); return; }
             if (listIndex === 0) {
