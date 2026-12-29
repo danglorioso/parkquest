@@ -4,6 +4,37 @@ import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { comments } from '@/lib/db/schema';
 
+// Edits your own comment: { content }. Nobody is notified again.
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { userId } = await auth();
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { id } = await params;
+    const commentId = Number(id);
+    if (!Number.isInteger(commentId)) return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+
+    const body = await request.json().catch(() => null);
+    const content = typeof body?.content === 'string' ? body.content.trim() : '';
+    if (!content) return NextResponse.json({ error: 'content is required' }, { status: 400 });
+
+    const [updated] = await db
+      .update(comments)
+      .set({ content })
+      .where(and(eq(comments.id, commentId), eq(comments.user_id, userId)))
+      .returning();
+
+    if (!updated) return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error('Error editing comment:', error);
+    return NextResponse.json({ error: 'Failed to edit comment' }, { status: 500 });
+  }
+}
+
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
