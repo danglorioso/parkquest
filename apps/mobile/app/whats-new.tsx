@@ -7,7 +7,7 @@ import { LineIcon } from '@/components/LineIcon';
 import { MoreBelowArrow, useMoreBelow } from '@/components/MoreBelowArrow';
 import { STATIC as C, usePalette, useColors } from '@/lib/palette';
 import { theme } from '@/lib/theme';
-import { WHATS_NEW, markWhatsNewSeen } from '@/lib/whatsNew';
+import { markWhatsNewSeen, releaseFor } from '@/lib/whatsNew';
 import { useFitSheetMaxHeight } from '@/lib/sheets';
 
 // What's new (v2.1 redesign): a sheet after an update, once per version
@@ -22,8 +22,11 @@ export default function WhatsNewSheet() {
   const [footerHeight, setFooterHeight] = useState(0);
   const { primary } = useColors();
   const { paletteId } = usePalette();
-  const { version } = useLocalSearchParams<{ version?: string }>();
-  const release = version ? WHATS_NEW[version] : undefined;
+  // The versions to cover, oldest first: more than one after skipping an update.
+  const { versions } = useLocalSearchParams<{ versions?: string }>();
+  const list = versions ? versions.split(',') : [];
+  const version = list[list.length - 1];
+  const release = releaseFor(list);
 
   // Seen as soon as it shows, so it never comes back, even if the app is
   // closed with the sheet open.

@@ -201,8 +201,8 @@ function WhatsNewGate({ appReady }: { appReady: boolean }) {
     let cancelled = false;
     // A beat after the splash fades, so the sheet doesn't land on it.
     const t = setTimeout(async () => {
-      const version = await whatsNewToShow({ accountCreatedAt: user.createdAt, onboarding: isOnboardingPending() });
-      if (version && !cancelled) router.push({ pathname: '/whats-new', params: { version } } as never);
+      const versions = await whatsNewToShow({ accountCreatedAt: user.createdAt, onboarding: isOnboardingPending() });
+      if (versions && !cancelled) router.push({ pathname: '/whats-new', params: { versions: versions.join(',') } } as never);
     }, 1200);
     return () => { cancelled = true; clearTimeout(t); };
   }, [appReady, isSignedIn, user?.id, onTabs]);
