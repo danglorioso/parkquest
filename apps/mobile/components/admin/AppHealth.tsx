@@ -6,6 +6,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { BAD, Chevron, GOOD, Row, WARN, st } from '@/components/admin/AdminKit';
+import { useLargeText } from '@/lib/responsive';
 import {
   getAdminAlerts, getAdminHealth, runAdminHealth, sendAdminTestEmail, setAdminAlerts,
   type AdminAlertSettings, type AppHealth as Health, type HealthStatus,
@@ -41,6 +42,7 @@ function since(iso: string) {
 
 export function AppHealthBar() {
   const T = useColors();
+  const large = useLargeText();
   const { getToken } = useAuth();
   // clerk-expo returns a new getToken every render: keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
@@ -117,6 +119,9 @@ export function AppHealthBar() {
   const headline = loading ? 'Loading…' : healthy ? 'All good' : problems.length ? `${problems.length} to check` : error ? 'Couldn’t check' : 'Checks stopped';
   const line = loading ? ' ' : !healthy && problems.length ? problems[0].label : lastRun ? `Checked ${ago(lastRun)}` : 'Not checked yet';
 
+  // Centered at the right, or under the title at large text sizes, where they don't fit side by side.
+  const status = <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{headline}</Text>;
+
   return (
     <>
       <TouchableOpacity
@@ -135,13 +140,11 @@ export function AppHealthBar() {
             : <Ionicons name={healthy ? 'checkmark-sharp' : 'flag'} size={healthy ? 22 : 18} color={colorStr(C.surface)} />}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          {/* Wraps at large text sizes, so neither one is cut off. */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 10 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>App health</Text>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{headline}</Text>
-          </View>
-          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={2}>{line}</Text>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>App health</Text>
+          {large && status}
+          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={3}>{line}</Text>
         </View>
+        {!large && status}
         <Chevron />
       </TouchableOpacity>
 
