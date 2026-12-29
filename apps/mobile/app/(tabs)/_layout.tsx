@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useUser } from '@clerk/clerk-expo';
 import { Tabs, useNavigationContainerRef, useRouter } from 'expo-router';
 import { Badge, Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { usePendingRequestCount } from '../../lib/friendRequests';
@@ -180,9 +181,18 @@ function findTabs(state: NavState | undefined): NavState | undefined {
   return undefined;
 }
 
+// Two quick taps on You, from any tab, open the admin dashboard for admins
+// (Dan, Dec 29). iPad has Admin in its sidebar instead.
+const DOUBLE_TAP = 500;
+
 function useTabTaps() {
   const navigation = useNavigationContainerRef();
+  const router = useRouter();
+  const { user } = useUser();
+  const isAdmin = useRef(false);
+  isAdmin.current = user?.publicMetadata?.role === 'admin';
   useEffect(() => {
+    let youTappedAt = 0;
     // The tab to go back to after Search was selected, and checks left.
     let returnTo: string | null = null;
     let checksLeft = 0;
@@ -262,6 +272,18 @@ function useTabTaps() {
         DeviceEventEmitter.emit('openSearch');
         return;
       }
+      if (name === 'profile' && isAdmin.current) {
+        const now = Date.now();
+        if (now - youTappedAt < DOUBLE_TAP) {
+          youTappedAt = 0;
+          // After this tap's own jump, which is still being handled here.
+          setTimeout(() => router.push('/admin' as never), 0);
+          return;
+        }
+        youTappedAt = now;
+      } else {
+        youTappedAt = 0;
+      }
       if (!name || name !== selected) return;
       if (name === 'parks') DeviceEventEmitter.emit('parksTabPress');
       if (name === 'feed') DeviceEventEmitter.emit('feedTabPress');
@@ -274,7 +296,7 @@ function useTabTaps() {
       shown.remove();
       if (timer) clearTimeout(timer);
     };
-  }, [navigation]);
+  }, [navigation, router]);
 }
 
 // How many things want you on the feed (Dan, Dec 4–5): unread
