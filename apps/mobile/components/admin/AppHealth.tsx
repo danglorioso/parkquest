@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Switch, TouchableOpacity, View } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';

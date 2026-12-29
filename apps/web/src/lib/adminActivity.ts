@@ -110,6 +110,42 @@ function numberedRows(where: ReturnType<typeof sql>) {
   `;
 }
 
+type ActivityRow = ActivityEvent & { total_rows: number };
+
+/** The events in rows `after` + 1 to `upTo`, newest first. */
+function activityRows(where: ReturnType<typeof sql>, after: number, upTo: number) {
+  return db.execute(sql`
+    WITH numbered AS (${numberedRows(where)})
+    SELECT ev.type,
+           to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at,
+           to_char(${etDay('ev.at')}, 'YYYY-MM-DD') AS day,
+           au.username AS actor, tu.username AS target, p.name AS park, ev.park_code,
+           cb.name AS badge, ev.post_id, ev.detail,
+           (ev.type IN ('like', 'comment', 'friend_request', 'friends') AND EXISTS (
+             SELECT 1 FROM notifications n
+             WHERE n.actor_id = ev.actor_id AND n.recipient_id = ev.target_id
+               AND n.created_at BETWEEN ev.at - INTERVAL '2 minutes' AND ev.at + INTERVAL '2 minutes'
+           )) AS notified,
+           (SELECT MAX(row_no) FROM numbered)::int AS total_rows
+    FROM numbered ev
+    LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
+    LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
+    LEFT JOIN parks p ON p.park_code = ev.park_code
+    LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
+    WHERE ev.row_no > ${after} AND ev.row_no <= ${upTo}
+    ORDER BY ev.seq
+  `);
+}
+
+const toEvents = (rows: ActivityRow[]): ActivityEvent[] =>
+  rows.map(({ total_rows: _, ...r }) => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified }));
+
+/** The newest `rows` rows of the last 30 days, for the dashboard. */
+export async function getRecentActivity(rows: number): Promise<ActivityEvent[]> {
+  const res = await activityRows(sql`ev.at > NOW() - INTERVAL '30 days'`, 0, rows);
+  return toEvents(res.rows as unknown as ActivityRow[]);
+}
+
 export interface ActivityPage {
   bounds: RangeBounds;
   /** Per filter key, in the range and (null for all time) the period before it. */
@@ -142,27 +178,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
       SELECT to_char(buckets.b, 'YYYY-MM-DD') AS bucket, COUNT(d.b)::int AS count
       FROM buckets LEFT JOIN d ON d.b = buckets.b GROUP BY buckets.b ORDER BY buckets.b
     `),
-    db.execute(sql`
-      WITH numbered AS (${numberedRows(sql`${inCur} AND ${typeFilter(filter.types)}`)})
-      SELECT ev.type,
-             to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at,
-             to_char(${etDay('ev.at')}, 'YYYY-MM-DD') AS day,
-             au.username AS actor, tu.username AS target, p.name AS park, ev.park_code,
-             cb.name AS badge, ev.post_id, ev.detail,
-             (ev.type IN ('like', 'comment', 'friend_request', 'friends') AND EXISTS (
-               SELECT 1 FROM notifications n
-               WHERE n.actor_id = ev.actor_id AND n.recipient_id = ev.target_id
-                 AND n.created_at BETWEEN ev.at - INTERVAL '2 minutes' AND ev.at + INTERVAL '2 minutes'
-             )) AS notified,
-             (SELECT MAX(row_no) FROM numbered)::int AS total_rows
-      FROM numbered ev
-      LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
-      LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
-      LEFT JOIN parks p ON p.park_code = ev.park_code
-      LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
-      WHERE ev.row_no > ${(page - 1) * pageSize} AND ev.row_no <= ${page * pageSize}
-      ORDER BY ev.seq
-    `),
+    activityRows(sql`${inCur} AND ${typeFilter(filter.types)}`, (page - 1) * pageSize, page * pageSize),
     range !== 'today' ? Promise.resolve(null) : db.execute(sql`
       WITH d AS (
         SELECT EXTRACT(HOUR FROM ev.at AT TIME ZONE 'UTC' AT TIME ZONE ${sql.raw(`'${ET}'`)})::int AS h
@@ -183,7 +199,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
     }
     return out;
   };
-  const rows = rowsRes.rows as unknown as (ActivityEvent & { total_rows: number })[];
+  const rows = rowsRes.rows as unknown as ActivityRow[];
   return {
     bounds,
     counts: tally(countsRes),
@@ -194,7 +210,7 @@ export async function getActivity(range: AdminRange, filterKey: string, page: nu
           hour: Number(r.hour), count: Number(r.hour) > Number(r.now_h) ? null : Number(r.count),
         }))
       : null,
-    events: rows.map(({ total_rows: _, ...r }) => ({ ...r, post_id: r.post_id == null ? null : Number(r.post_id), notified: !!r.notified })),
+    events: toEvents(rows),
     hasMore: rows.length > 0 && Number(rows[0].total_rows) > page * pageSize,
   };
 }

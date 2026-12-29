@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Image as RNImage, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  AccessibilityInfo, Animated, Easing, Image as RNImage, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';

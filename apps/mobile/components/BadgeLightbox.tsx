@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
+  AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useColorScheme, useWindowDimensions,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';

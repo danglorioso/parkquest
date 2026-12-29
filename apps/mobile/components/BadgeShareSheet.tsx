@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity,
   View,
   useColorScheme,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { BlurView } from 'expo-blur';
 import { GlassButton } from '@/components/GlassButton';
@@ -126,7 +127,7 @@ export function BadgeShareSheet({ badge, onClose }: { badge: ShareableBadge; onC
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal keepOpen visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}

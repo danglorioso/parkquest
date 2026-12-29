@@ -3,6 +3,7 @@ import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useNavigationContainerRef, usePathname, useRouter, useSegments } from 'expo-router';
 import { clearIncoming, openWhenReady, useIncoming } from '@/lib/incoming';
 import { homeShortcuts, pageForShortcut, TAB_PAGES } from '@/lib/homeShortcuts';
+import { closeModals, useModalsClear } from '@/lib/modals';
 import { openYouMenuItem } from '@/lib/youMenu';
 import { onHomeShortcut, setHomeShortcuts } from '@/modules/home-shortcuts';
 
@@ -26,6 +27,7 @@ export function IncomingHost({ appReady }: { appReady: boolean }) {
   const tab = segments[1] as string | undefined;
   const pathname = usePathname();
   const page = useIncoming();
+  const modalsClear = useModalsClear();
   const isAdmin = !!isSignedIn && user?.publicMetadata?.role === 'admin';
 
   // Not while the account is still loading, or offline: the menu stays as it was.
@@ -57,6 +59,10 @@ export function IncomingHost({ appReady }: { appReady: boolean }) {
       if (!isSignedIn || WAITS.has(at)) return;
     }
 
+    // Search, a photo, or another modal closes first (lib/modals.ts), and being
+    // clear of it brings us back here.
+    if (!modalsClear) { closeModals(); return; }
+
     // Closing what's on top changes where we are, which brings us back here.
     // Settings can take two goes: its own pages, then the sheet.
     if (CLOSES.has(at) || (toTab && at !== '(tabs)')) { router.dismissAll(); return; }
@@ -70,7 +76,7 @@ export function IncomingHost({ appReady }: { appReady: boolean }) {
     } else if (pathname !== page) {
       router.push((page === '/log-visit' ? '/(modals)/log-visit' : page) as never);
     }
-  }, [page, appReady, known, isSignedIn, isAdmin, at, tab, pathname]);
+  }, [page, appReady, known, isSignedIn, isAdmin, at, tab, pathname, modalsClear]);
 
   return null;
 }

@@ -1,8 +1,9 @@
 import {
-  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, Modal, PanResponder, Platform,
+  ActivityIndicator, Alert, Animated, DeviceEventEmitter, Dimensions, FlatList, Image, Keyboard, LayoutAnimation, PanResponder, Platform,
   Pressable, ScrollView, StyleSheet, TextInput,
   Switch, TouchableOpacity, View, useColorScheme, useWindowDimensions, type ColorValue,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { useLargeText } from '@/lib/responsive';
 import DateTimePicker from '@react-native-community/datetimepicker';

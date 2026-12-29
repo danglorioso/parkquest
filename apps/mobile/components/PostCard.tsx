@@ -1,11 +1,12 @@
 import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
 import {
   View, TouchableOpacity, ScrollView, FlatList, TextInput,
-  Modal, Alert, ActivityIndicator, Share,
+  Alert, ActivityIndicator, Share,
   StyleSheet, Pressable, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
   useWindowDimensions,
   InteractionManager, type AccessibilityActionEvent,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { MenuView } from '@react-native-menu/menu';
 import { rowActions } from '@/lib/a11y';
@@ -316,7 +317,7 @@ export function ReportSheet({
   };
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
+    <Modal keepOpen visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
       {/* Capped to the room above the keyboard: the reasons scroll, and the
           details box and Submit stay in view (a small iPhone or a landscape
           iPad with the keyboard up had pushed the top off the screen). */}
@@ -832,7 +833,7 @@ function CommentsSheet({
   }, [freshToken, postId]);
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
+    <Modal keepOpen visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
       {/* Capped to the room above the keyboard, so the list gives way and
           the header's close button stays on screen (a small iPhone or a
           landscape iPad with the keyboard up had pushed it off the top). */}

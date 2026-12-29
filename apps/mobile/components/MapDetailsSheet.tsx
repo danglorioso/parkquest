@@ -1,4 +1,5 @@
-import { Modal, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';

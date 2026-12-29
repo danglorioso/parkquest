@@ -181,6 +181,12 @@ function findTabs(state: NavState | undefined): NavState | undefined {
   return undefined;
 }
 
+/** Whether the tabs are what's showing, rather than a sheet or page over them. */
+function tabsOnTop(state: NavState | undefined): boolean {
+  const route = state?.routes[state.index ?? 0];
+  return !!route && (route.name === '(tabs)' || tabsOnTop(route.state));
+}
+
 // Two quick taps on You, from any tab, open the admin dashboard for admins
 // (Dan, Dec 29). iPad has Admin in its sidebar instead.
 const DOUBLE_TAP = 500;
@@ -198,6 +204,8 @@ function useTabTaps() {
     let checksLeft = 0;
     // Checks in a row that found the bar on Search after navigation left it.
     let barBehind = 0;
+    // A sheet or page is over the tabs, so leaving Search waits for it.
+    let covered = false;
     // Set while navigation is moved to Search to match the bar, so the
     // listener below doesn't take it for a tap (it runs inside dispatch).
     let matchingBar = false;
@@ -220,6 +228,11 @@ function useTabTaps() {
         timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
         return;
       }
+      // Navigation refuses a tab change under a sheet or page. What's New over
+      // Search used up every check that way and left the blank page behind it
+      // (Dan, Dec 29). The state listener below starts this again.
+      if (!tabsOnTop(navigation.getRootState() as NavState | undefined)) { covered = true; return; }
+      covered = false;
       if (currentTab() === 'search') {
         barBehind = 0;
         jumpTo(returnTo);
@@ -255,6 +268,14 @@ function useTabTaps() {
       if (!returnTo) return;
       checksLeft = SEARCH_RETURN_CHECKS;
       leaveSearch();
+    });
+    // Back on the tabs, with Search still to leave.
+    const uncovered = navigation.addListener('state', () => {
+      if (!covered || !tabsOnTop(navigation.getRootState() as NavState | undefined)) return;
+      covered = false;
+      checksLeft = SEARCH_RETURN_CHECKS;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(leaveSearch, SEARCH_RETURN_DELAY);
     });
     // iOS showed the Search page without the tap reaching navigation first.
     const shown = DeviceEventEmitter.addListener(SEARCH_PAGE_SHOWN, () => {
@@ -292,6 +313,7 @@ function useTabTaps() {
     });
     return () => {
       unsubscribe();
+      uncovered();
       revealed.remove();
       shown.remove();
       if (timer) clearTimeout(timer);
