@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from '
 import {
   View, TouchableOpacity, ScrollView, FlatList, TextInput,
   Alert, ActivityIndicator, Share,
-  StyleSheet, Pressable, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
+  StyleSheet, Pressable, Keyboard, KeyboardAvoidingView, Platform, Animated, PanResponder, useColorScheme,
   useWindowDimensions,
   InteractionManager, type AccessibilityActionEvent,
 } from 'react-native';
@@ -165,11 +165,12 @@ function LikersSheet({
   const freshToken = useFreshToken();
   const [rows, setRows] = useState<Liker[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     apiReq(`/api/likes?postId=${postId}`, freshToken)
       .then(setRows)
-      .catch(() => {})
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, [postId, freshToken]);
 
@@ -211,7 +212,7 @@ function LikersSheet({
           {loading ? (
             <ActivityIndicator size="small" color={C.inkMute} style={{ margin: 24 }} />
           ) : rows.length === 0 ? (
-            <Text style={styles.sheetEmpty}>No likes yet</Text>
+            <Text style={styles.sheetEmpty}>{failed ? 'Couldn’t load the likes.' : 'No likes yet'}</Text>
           ) : (
             <ScrollView style={{ maxHeight: 380 }} bounces={false}>
               {rows.map(l => {
@@ -700,14 +701,16 @@ const COMMENT_LIMIT = 500;
 const COMMENT_PREVIEW_CHARS = 200;
 
 function CommentsSheet({
-  postId, myUserId, myAvatarUrl, myName, initialRows, focusInput = false, onCountChange, onClose,
+  postId, commentCount, myUserId, myAvatarUrl, myName, initialRows, focusInput = false, onCountChange, onClose,
 }: {
   postId: number;
+  commentCount: number;
   myUserId?: string | null;
   myAvatarUrl?: string | null;
   myName?: string | null;
   initialRows?: CommentRow[] | null;
-  /** Opened from the card's "Add a comment…" row: start in the input. */
+  /** Opened from the card's "Add a comment…" row, or with no comments to
+   * read: start in the input. */
   focusInput?: boolean;
   onCountChange: (delta: number) => void;
   onClose: () => void;
@@ -722,6 +725,17 @@ function CommentsSheet({
   const [submitting, setSubmitting] = useState(false);
   // Preloaded from the feed scroll — already have the full list, no fetch needed.
   const [loading, setLoading] = useState(!initialRows);
+  const [failed, setFailed] = useState(false);
+  // With no comments there's nothing to show but the input, so it sits on
+  // the keyboard by itself, and the sheet comes with the first comment.
+  const inputOnly = rows.length === 0 && !failed && (!loading || commentCount === 0);
+  // The home bar's space goes away while the keyboard covers it.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardUp(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const menuInk = useColorScheme() === 'dark' ? '#FFFBF1' : '#26231C';
   const [reportingCommentId, setReportingCommentId] = useState<number | null>(null);
   const [editingComment, setEditingComment] = useState<{ id: number; text: string } | null>(null);
@@ -738,7 +752,7 @@ function CommentsSheet({
     if (initialRows) return;
     apiReq(`/api/comments?postId=${postId}`, freshToken)
       .then(setRows)
-      .catch(() => {})
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   // initialRows only matters on mount (whether we already have the full list)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -842,157 +856,168 @@ function CommentsSheet({
           style={[StyleSheet.absoluteFill, styles.sheetBackdrop, { opacity: backdropOpacity }]}
           pointerEvents="none"
         />
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessible={false} />
+        {/* The input by itself has no close button, so VoiceOver gets this one. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={dismiss}
+          accessible={inputOnly}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ maxHeight: '100%', flexShrink: 1 }}>
           <Animated.View
-            style={[styles.commentsSheet, { flexShrink: 1, paddingBottom: insets.bottom || 12, transform: [{ translateY: Animated.add(slide, panY) }] }]}
+            style={[styles.commentsSheet, inputOnly && { paddingTop: 0 }, { flexShrink: 1, paddingBottom: keyboardUp ? 0 : insets.bottom || 12, transform: [{ translateY: Animated.add(slide, panY) }] }]}
             {...panResponder.panHandlers}
           >
-            <View>
-              <View style={styles.sheetHandle} />
-              <View style={[styles.commentsSheetHeader, { justifyContent: 'flex-end' }]}>
-                <TouchableOpacity onPress={dismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
-                  <Ionicons name="close" size={20} color={C.inkMute} />
-                </TouchableOpacity>
+            {!inputOnly && (
+            <>
+              <View>
+                <View style={styles.sheetHandle} />
+                <View style={[styles.commentsSheetHeader, { justifyContent: 'flex-end' }]}>
+                  <TouchableOpacity onPress={dismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+                    <Ionicons name="close" size={20} color={C.inkMute} />
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-            <View style={{ height: 0.5, backgroundColor: C.hairline }} />
+              <View style={{ height: 0.5, backgroundColor: C.hairline }} />
 
-            <FlatList
-              ref={scrollRef}
-              data={rows}
-              keyExtractor={c => String(c.id)}
-              style={{ maxHeight: winH * 0.52 }}
-              contentContainerStyle={{ paddingVertical: 4 }}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
-              initialNumToRender={8}
-              windowSize={7}
-              ListEmptyComponent={loading ? (
-                <ActivityIndicator size="small" color={C.inkMute} style={{ margin: 24 }} />
-              ) : (
-                <Text style={styles.sheetEmpty}>No comments yet. Be the first!</Text>
-              )}
-              renderItem={({ item: c }) => {
-                const cname = c.display_name ?? c.username ?? 'Explorer';
-                const isOwn = myUserId && c.user_id === myUserId;
-                const isExpanded = expandedComments.has(c.id);
-                const isEditing = editingComment?.id === c.id;
-                const truncated = !isExpanded && c.content.length > COMMENT_PREVIEW_CHARS;
-                const openAuthor = () => { dismiss(); router.push(`/user/${c.user_id}` as never); };
-                // One VoiceOver element per comment, with its menu's items
-                // as actions; while editing, its field and buttons instead.
-                const a11y = isEditing ? {} : {
-                  accessible: true,
-                  accessibilityLabel: `${cname}, ${truncated ? `${c.content.slice(0, COMMENT_PREVIEW_CHARS)}…` : c.content}, ${relTime(c.created_at)}`,
-                  ...rowActions([
-                    truncated && { name: 'more', label: 'Show the whole comment', run: () => setExpandedComments(prev => new Set(prev).add(c.id)) },
-                    { name: 'profile', label: `View ${cname}'s profile`, run: openAuthor },
-                    !!isOwn && { name: 'edit', label: 'Edit', run: () => {
-                      setEditingComment({ id: c.id, text: c.content });
-                      InteractionManager.runAfterInteractions(() => editInputRef.current?.focus());
-                    } },
-                    !!isOwn && { name: 'delete', label: 'Delete', run: () => deleteComment(c.id) },
-                    !isOwn && { name: 'report', label: 'Report', run: () => setReportingCommentId(c.id) },
-                  ]),
-                };
-                return (
-                  <View style={styles.commentRow} {...a11y}>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}>
-                      <Avatar url={c.avatar_url} name={cname} size={36} />
-                    </TouchableOpacity>
-                    <View style={{ flex: 1 }}>
-                      {isEditing ? (
-                        <View style={styles.commentEditInput}>
-                          <TextInput
-                            ref={editInputRef}
-                            value={editingComment.text}
-                            onChangeText={t => setEditingComment({ id: c.id, text: t.slice(0, COMMENT_LIMIT) })}
-                            style={[styles.commentTextInput, { paddingLeft: 0 }]}
-                            multiline
-                            returnKeyType="done"
-                            blurOnSubmit
-                            onSubmitEditing={() => editComment(c.id, editingComment.text)}
-                          />
-                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-                            <TouchableOpacity accessibilityRole="button" onPress={() => editComment(c.id, editingComment.text)}>
-                              <Text style={{ fontSize: 13, fontWeight: '700', color: C.primary }}>Save</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity accessibilityRole="button" onPress={() => setEditingComment(null)}>
-                              <Text style={{ fontSize: 13, color: C.inkMute }}>Cancel</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ) : (
-                        <>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Text
-                              style={styles.commentAuthor}
-                              onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}
-                            >
-                              {cname}
-                            </Text>
-                            {c.is_admin ? <AdminStar size={12} /> : null}
-                          </View>
-                          <Text style={[styles.commentInlineText, { marginTop: 2 }]}>
-                            {isExpanded || c.content.length <= COMMENT_PREVIEW_CHARS
-                              ? c.content
-                              : c.content.slice(0, COMMENT_PREVIEW_CHARS)}
-                            {!isExpanded && c.content.length > COMMENT_PREVIEW_CHARS && (
-                              <Text
-                                style={styles.commentMore}
-                                onPress={() => setExpandedComments(prev => {
-                                  const next = new Set(prev); next.add(c.id); return next;
-                                })}
-                              >
-                                {'… more'}
-                              </Text>
-                            )}
-                          </Text>
-                        </>
-                      )}
-                      <Text style={[styles.commentTime, { marginTop: 3 }]}>{relTime(c.created_at)}</Text>
-                    </View>
-                    <MenuView
-                      onPressAction={({ nativeEvent }) => {
-                        switch (nativeEvent.event) {
-                          case 'edit':
-                            setEditingComment({ id: c.id, text: c.content });
-                            // Sheet is already open and settled by the time this menu
-                            // action fires — but autoFocus still forces UITextView layout
-                            // synchronously on tap, so defer it a frame instead.
-                            InteractionManager.runAfterInteractions(() => editInputRef.current?.focus());
-                            break;
-                          case 'delete':
-                            deleteComment(c.id);
-                            break;
-                          case 'report':
-                            setReportingCommentId(c.id);
-                            break;
-                        }
-                      }}
-                      actions={isOwn ? [
-                        { id: 'edit', title: 'Edit', image: 'pencil', imageColor: menuInk },
-                        { id: 'delete', title: 'Delete', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
-                      ] : [
-                        { id: 'report', title: 'Report', image: 'flag', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
-                      ]}
-                    >
-                      <TouchableOpacity
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        style={{ paddingLeft: 6, paddingTop: 2 }}
-                      >
-                        <Ionicons name="ellipsis-horizontal" size={15} color={C.inkMute} />
+              <FlatList
+                ref={scrollRef}
+                data={rows}
+                keyExtractor={c => String(c.id)}
+                style={{ maxHeight: winH * 0.52 }}
+                contentContainerStyle={{ paddingVertical: 4 }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+                initialNumToRender={8}
+                windowSize={7}
+                ListEmptyComponent={loading ? (
+                  <ActivityIndicator size="small" color={C.inkMute} style={{ margin: 24 }} />
+                ) : (
+                  <Text style={styles.sheetEmpty}>Couldn’t load the comments.</Text>
+                )}
+                renderItem={({ item: c }) => {
+                  const cname = c.display_name ?? c.username ?? 'Explorer';
+                  const isOwn = myUserId && c.user_id === myUserId;
+                  const isExpanded = expandedComments.has(c.id);
+                  const isEditing = editingComment?.id === c.id;
+                  const truncated = !isExpanded && c.content.length > COMMENT_PREVIEW_CHARS;
+                  const openAuthor = () => { dismiss(); router.push(`/user/${c.user_id}` as never); };
+                  // One VoiceOver element per comment, with its menu's items
+                  // as actions; while editing, its field and buttons instead.
+                  const a11y = isEditing ? {} : {
+                    accessible: true,
+                    accessibilityLabel: `${cname}, ${truncated ? `${c.content.slice(0, COMMENT_PREVIEW_CHARS)}…` : c.content}, ${relTime(c.created_at)}`,
+                    ...rowActions([
+                      truncated && { name: 'more', label: 'Show the whole comment', run: () => setExpandedComments(prev => new Set(prev).add(c.id)) },
+                      { name: 'profile', label: `View ${cname}'s profile`, run: openAuthor },
+                      !!isOwn && { name: 'edit', label: 'Edit', run: () => {
+                        setEditingComment({ id: c.id, text: c.content });
+                        InteractionManager.runAfterInteractions(() => editInputRef.current?.focus());
+                      } },
+                      !!isOwn && { name: 'delete', label: 'Delete', run: () => deleteComment(c.id) },
+                      !isOwn && { name: 'report', label: 'Report', run: () => setReportingCommentId(c.id) },
+                    ]),
+                  };
+                  return (
+                    <View style={styles.commentRow} {...a11y}>
+                      <TouchableOpacity accessibilityRole="button" onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}>
+                        <Avatar url={c.avatar_url} name={cname} size={36} />
                       </TouchableOpacity>
-                    </MenuView>
-                  </View>
-                );
-              }}
-            />
+                      <View style={{ flex: 1 }}>
+                        {isEditing ? (
+                          <View style={styles.commentEditInput}>
+                            <TextInput
+                              ref={editInputRef}
+                              value={editingComment.text}
+                              onChangeText={t => setEditingComment({ id: c.id, text: t.slice(0, COMMENT_LIMIT) })}
+                              style={[styles.commentTextInput, { paddingLeft: 0 }]}
+                              multiline
+                              returnKeyType="done"
+                              blurOnSubmit
+                              onSubmitEditing={() => editComment(c.id, editingComment.text)}
+                            />
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                              <TouchableOpacity accessibilityRole="button" onPress={() => editComment(c.id, editingComment.text)}>
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: C.primary }}>Save</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity accessibilityRole="button" onPress={() => setEditingComment(null)}>
+                                <Text style={{ fontSize: 13, color: C.inkMute }}>Cancel</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        ) : (
+                          <>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Text
+                                style={styles.commentAuthor}
+                                onPress={() => { dismiss(); router.push(`/user/${c.user_id}` as never); }}
+                              >
+                                {cname}
+                              </Text>
+                              {c.is_admin ? <AdminStar size={12} /> : null}
+                            </View>
+                            <Text style={[styles.commentInlineText, { marginTop: 2 }]}>
+                              {isExpanded || c.content.length <= COMMENT_PREVIEW_CHARS
+                                ? c.content
+                                : c.content.slice(0, COMMENT_PREVIEW_CHARS)}
+                              {!isExpanded && c.content.length > COMMENT_PREVIEW_CHARS && (
+                                <Text
+                                  style={styles.commentMore}
+                                  onPress={() => setExpandedComments(prev => {
+                                    const next = new Set(prev); next.add(c.id); return next;
+                                  })}
+                                >
+                                  {'… more'}
+                                </Text>
+                              )}
+                            </Text>
+                          </>
+                        )}
+                        <Text style={[styles.commentTime, { marginTop: 3 }]}>{relTime(c.created_at)}</Text>
+                      </View>
+                      <MenuView
+                        onPressAction={({ nativeEvent }) => {
+                          switch (nativeEvent.event) {
+                            case 'edit':
+                              setEditingComment({ id: c.id, text: c.content });
+                              // Sheet is already open and settled by the time this menu
+                              // action fires — but autoFocus still forces UITextView layout
+                              // synchronously on tap, so defer it a frame instead.
+                              InteractionManager.runAfterInteractions(() => editInputRef.current?.focus());
+                              break;
+                            case 'delete':
+                              deleteComment(c.id);
+                              break;
+                            case 'report':
+                              setReportingCommentId(c.id);
+                              break;
+                          }
+                        }}
+                        actions={isOwn ? [
+                          { id: 'edit', title: 'Edit', image: 'pencil', imageColor: menuInk },
+                          { id: 'delete', title: 'Delete', image: 'trash', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
+                        ] : [
+                          { id: 'report', title: 'Report', image: 'flag', imageColor: MENU_DESTRUCTIVE, attributes: { destructive: true } },
+                        ]}
+                      >
+                        <TouchableOpacity
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={{ paddingLeft: 6, paddingTop: 2 }}
+                        >
+                          <Ionicons name="ellipsis-horizontal" size={15} color={C.inkMute} />
+                        </TouchableOpacity>
+                      </MenuView>
+                    </View>
+                  );
+                }}
+              />
 
-            <View style={{ height: 0.5, backgroundColor: C.hairline }} />
+              <View style={{ height: 0.5, backgroundColor: C.hairline }} />
+            </>
+            )}
             <View style={styles.commentInput}>
               <Avatar url={myAvatarUrl} name={myName} size={34} />
               <View style={styles.commentInputInner}>
@@ -1724,7 +1749,7 @@ function PostCardImpl({
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setShowComments(true)}
+          onPress={() => { setCommentFocus(commentCount === 0); setShowComments(true); }}
           onPressIn={() => growIn(commentScale)}
           onPressOut={() => growOut(commentScale)}
           activeOpacity={0.7}
@@ -1850,6 +1875,7 @@ function PostCardImpl({
       {showComments && (
         <CommentsSheet
           postId={post.id}
+          commentCount={commentCount}
           myUserId={myUserId}
           myAvatarUrl={myAvatarUrl}
           myName={myName}
