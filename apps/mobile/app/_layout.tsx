@@ -39,6 +39,7 @@ import { isOnboardingPending } from '../lib/onboarding';
 import { IncomingHost } from '@/components/IncomingHost';
 import { enterApp, leftApp } from '../lib/enterApp';
 import { whatsNewToShow } from '../lib/whatsNew';
+import { useModalsClear } from '../lib/modals';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
 
 // The native launch screen stays up until LoadingScreen has drawn the same
@@ -189,15 +190,17 @@ function AuthSync() {
 
 // What's new (lib/whatsNew.ts): once the splash is gone and a signed-in
 // person is on the tabs, the first launch after an update shows that
-// version's sheet. At most once a launch.
+// version's sheet. At most once a launch. If Search or another modal is open or
+// still closing by then, it waits until that's gone (lib/modals.ts).
 function WhatsNewGate({ appReady }: { appReady: boolean }) {
   const { isSignedIn } = useAuth();
   const { user } = useUser();
   const segments = useSegments();
   const router = useRouter();
   const onTabs = segments[0] === '(tabs)';
+  const modalsClear = useModalsClear();
   useEffect(() => {
-    if (!appReady || !isSignedIn || !user || !onTabs) return;
+    if (!appReady || !isSignedIn || !user || !onTabs || !modalsClear) return;
     let cancelled = false;
     // A beat after the splash fades, so the sheet doesn't land on it.
     const t = setTimeout(async () => {
@@ -205,7 +208,7 @@ function WhatsNewGate({ appReady }: { appReady: boolean }) {
       if (versions && !cancelled) router.push({ pathname: '/whats-new', params: { versions: versions.join(',') } } as never);
     }, 1200);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [appReady, isSignedIn, user?.id, onTabs]);
+  }, [appReady, isSignedIn, user?.id, onTabs, modalsClear]);
   return null;
 }
 

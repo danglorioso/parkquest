@@ -1,8 +1,9 @@
 import { Children, isValidElement, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, TextInput,
   TouchableOpacity, View,
 } from 'react-native';
+import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { useLargeText } from '@/lib/responsive';
 import { useNavigation, useRouter } from 'expo-router';
