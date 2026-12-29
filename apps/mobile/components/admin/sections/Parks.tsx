@@ -99,7 +99,7 @@ export default function Parks() {
             <Tile label="Parks visited" value={fmt(d.parksVisited.cur)} compare={<Comparison {...d.parksVisited} priorLabel={b.priorLabel} fallback={since} />} />
             <Tile label="Average rating" value={d.rating.cur != null ? d.rating.cur.toFixed(1) : '—'}
               compare={<Text style={st.compareMute}>
-                {d.rating.cur != null && d.rating.prev != null && b.priorLabel ? `${d.rating.prev.toFixed(1)} ${b.priorLabel}` : `Of visits logged ${rangeDuring(b)}`}
+                {d.rating.cur != null && d.rating.prev != null && b.priorLabel ? `${d.rating.prev.toFixed(1)} before` : `Of visits logged ${rangeDuring(b)}`}
               </Text>} />
             <Tile label="Never visited" value={fmt(all.filter(MATCH.never).length)} onPress={() => setFilter('never')}
               compare={<Text style={st.compareMute}>{fmt(all.filter(p => p.is_national_park && p.visits === 0).length)} of them National Parks</Text>} />

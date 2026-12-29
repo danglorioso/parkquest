@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { AdminMenu } from '@/components/AdminMenu';
-import { AdminGoProvider, SECTIONS, isSection, type AdminSection } from '@/components/admin/AdminNav';
+import { AdminTabs } from '@/components/admin/AdminTabs';
+import { AdminGoProvider, isSection, type AdminSection } from '@/components/admin/AdminNav';
 import Dashboard from '@/components/admin/sections/Dashboard';
 import Activity from '@/components/admin/sections/Activity';
 import Parks from '@/components/admin/sections/Parks';
@@ -11,7 +12,7 @@ import Badges from '@/components/admin/sections/Badges';
 import Visits from '@/components/admin/sections/Visits';
 import Reports from '@/components/admin/sections/Reports';
 
-// The app's admin (v2.1 redesign, item 58): one screen whose menu swaps the
+// The app's admin (v2.1 redesign, item 58): one screen whose tabs swap the
 // section in place, so moving around admin never stacks screens. Back always
 // leaves admin. /admin?section=reports opens a section directly.
 
@@ -24,18 +25,14 @@ export default function AdminRoute() {
   const { section: initial } = useLocalSearchParams<{ section?: string }>();
   const [section, setSection] = useState<AdminSection>(isSection(initial) ? initial : 'dashboard');
   const Body = BODY[section];
-  const label = SECTIONS.find(s => s.key === section)!.label;
 
   return (
     <AdminGoProvider value={setSection}>
-      <Stack.Screen
-        options={{
-          title: section === 'dashboard' ? 'Admin' : label,
-          // The header renders outside this tree, so the menu gets props, not context.
-          headerRight: () => <AdminMenu value={section} onChange={setSection} />,
-        }}
-      />
-      <Body key={section} />
+      <Stack.Screen options={{ title: 'Admin' }} />
+      <View style={{ flex: 1 }}>
+        <AdminTabs value={section} onChange={setSection} />
+        <Body key={section} />
+      </View>
     </AdminGoProvider>
   );
 }

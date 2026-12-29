@@ -84,13 +84,11 @@ export default function Reports() {
             compare={<Text style={[st.compare, { color: s.byStatus.open ? BAD : GOOD }]}>
               {s.byStatus.open ? `Oldest waiting ${s.oldestOpen ? ago(s.oldestOpen).replace(' ago', '') : ''}` : 'All clear'}
             </Text>} />
-          <Tile label="New reports" value={fmt(s.added.cur)} compare={<Comparison {...s.added} priorLabel={b.priorLabel} goodWhenUp={false} fallback={since} />} />
+          <Tile label="New reports" value={fmt(s.added.cur)} compare={<Comparison {...s.added} priorLabel={b.priorLabel} fallback={since} />} />
           <Tile label="Resolved" value={fmt(s.resolved.cur)} compare={<Comparison {...s.resolved} priorLabel={b.priorLabel} fallback={since} />} />
           <Tile label="Time to resolve" value={s.medianHours.cur != null ? duration(s.medianHours.cur) : '—'}
             compare={s.medianHours.cur != null && s.medianHours.prev != null && b.priorLabel
-              ? <Text style={[st.compare, { color: s.medianHours.cur <= s.medianHours.prev ? GOOD : BAD }]}>
-                  {s.medianHours.cur <= s.medianHours.prev ? '↓' : '↑'} median <Text style={st.compareMute}>vs {duration(s.medianHours.prev)} {b.priorLabel}</Text>
-                </Text>
+              ? <Text style={st.compareMute}>{duration(s.medianHours.prev)} before, median</Text>
               : <Text style={st.compareMute}>{s.medianHours.cur != null ? 'Median' : `Nothing resolved ${rangeDuring(b)}`}</Text>} />
           <Tile label="All time" value={fmt(s.byStatus.open + s.byStatus.dismissed + s.byStatus.actioned)}
             compare={<Text style={st.compareMute}>{fmt(s.byStatus.actioned)} actioned · {fmt(s.byStatus.dismissed)} dismissed</Text>} />

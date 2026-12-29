@@ -29,7 +29,7 @@ function servicesOf(u: AdminUsage): Service[] {
   }];
 }
 
-/** 0 fine, 1 getting close, 2 and up out or on pace to run out. */
+/** 0 fine, 1 getting close, 2 or 3 on pace to run out, or out. */
 function levelOf({ ratio, pace }: AdminUsageMeter) {
   if (pace && (pace.projected !== null || pace.level > 0)) return pace.level;
   return ratio === null || ratio <= 0.85 ? 0 : ratio < 1 ? 1 : 2;

@@ -7,7 +7,7 @@ import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
 import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
+  AdminScreen, BAD, BarChart, Chevron, GOOD, Meter, Panel, Pie, RangeHeader, Row, Tile, TileGrid, WARN,
   bucketLabel, dayLabel, fmt, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
@@ -49,7 +49,7 @@ export default function Dashboard() {
       {/* Outside the range's data, so they show even when that doesn't load. */}
       <AppHealthBar />
       <UsageBar />
-      <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
+      <RangeHeader value={range} start={d?.start} end={d?.end} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           <TopTiles d={d} go={go} />
@@ -68,12 +68,7 @@ export default function Dashboard() {
           <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
           <TileGrid>
             {ENGAGEMENT.map(m => (
-              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
-                compare={d.today
-                  ? <Comparison cur={d.today.counts[m.key].cur} prev={d.today.counts[m.key].prev} priorLabel="yesterday by now" />
-                  : <Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />}>
-                {!d.today && <Sparkline values={d.series.map(s => s[m.key])} />}
-              </Tile>
+              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)} />
             ))}
           </TileGrid>
 
@@ -115,52 +110,27 @@ function Split({ children, side }: { children: React.ReactNode; side: React.Reac
   );
 }
 
-/** "+4 today" under a tile, green when there's something new. */
-function TodayCount({ n, tone = GOOD }: { n: number; tone?: typeof GOOD }) {
-  return n > 0
-    ? <Text style={[st.compare, { color: tone }]}>+{fmt(n)} today</Text>
-    : <Text style={st.compareMute}>None today</Text>;
-}
-
-/** Today counts what's new since midnight Eastern; longer ranges compare with the period before. */
+/**
+ * One number each for the range, and a gray line where it needs explaining. No
+ * arrows, colors, or periods before: the charts below show how things moved.
+ */
 function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
   const isToday = d.range === 'today';
   const a = d.appStore;
-  const since = `since ${dayLabel(d.start, true)}`;
   // Apple hasn't reported today yet, so Today shows its latest complete day.
   const last = d.appStoreLatest;
-  const lastDay = last && <Text style={st.compareMute} numberOfLines={2}>{dayLabel(last.day)}, Apple’s latest</Text>;
+  const appleDay = last ? `${dayLabel(last.day)}, Apple’s latest` : 'Nothing from Apple yet';
   const conversion = isToday ? last?.conversion.cur : a.conversion.cur;
   const open = d.reports.open;
+  const note = (text: React.ReactNode) => <Text style={st.compareMute} numberOfLines={2}>{text}</Text>;
   return (
     <TileGrid>
-      {/* Live, then the range's own total. Today has the last 7 days under it. */}
-      <Tile label="Active members" value={<ActiveNow initial={d.activeNow.m15} />} onPress={() => go('/admin/activity')}
-        compare={isToday
-          ? <>
-              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.activeNow.today)} today</Text>
-              <Text style={st.compareMute}>{fmt(d.activeNow.d7)} in 7 days</Text>
-            </>
-          : <>
-              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.periods.active.cur)} {d.priorLabel ? `in ${d.rangeLabel}` : since}</Text>
-              <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} />
-            </>} />
-      <Tile label="Members" value={fmt(d.members.total)} onPress={() => go('/admin/users')}
-        compare={isToday
-          ? <TodayCount n={d.members.added.cur} />
-          : <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${since}`} />} />
-      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.downloads.cur} prev={last.downloads.prev} priorLabel="the day before" />}</>
-          : <Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
-      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.conversion.cur} prev={last.conversion.prev} priorLabel="the day before" percent />}</>
-          : <Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={d.priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
-      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0}
-        compare={isToday
-          ? <TodayCount n={d.reports.added.cur} tone={BAD} />
-          : <Comparison cur={d.reports.added.cur} prev={d.reports.added.prev} priorLabel={d.priorLabel} plus goodWhenUp={false} fallback={`${fmt(d.reports.added.cur)} reported so far`} />} />
+      <Tile label="New members" value={fmt(d.members.added.cur)} onPress={() => go('/admin/users')} compare={note(`${fmt(d.members.total)} in total`)} />
+      <Tile label="Active members" value={fmt(isToday ? d.activeNow.today : d.periods.active.cur)} onPress={() => go('/admin/activity')}
+        compare={note(<><ActiveNow initial={d.activeNow.m15} /> active now</>)} />
+      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)} compare={note(isToday ? appleDay : 'First time, App Store')} />
+      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'} compare={note(isToday ? appleDay : 'Of unique impressions')} />
+      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0} />
     </TileGrid>
   );
 }
@@ -178,10 +148,11 @@ function Members({ d }: { d: AdminDashboard }) {
   return (
     <Panel title="Members">
       <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.members.total)}</Text>
-      <View style={{ marginTop: 4 }}>
-        <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
-          fallback={isToday ? (d.growth ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} today`) : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
-      </View>
+      <Text style={[st.rowMeta, { marginTop: 4 }]}>
+        {isToday
+          ? (d.growth ? `${fmt(joined)} joined in the last 7 days` : `${fmt(d.members.added.cur)} joined today`)
+          : `${fmt(d.members.added.cur)} joined ${d.priorLabel ? `in ${d.rangeLabel.toLowerCase()}` : `since ${dayLabel(d.start, true)}`}`}
+      </Text>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 10 }}>
         {side.map(s => (
           <View key={s.label} style={{ flex: 1 }}>
