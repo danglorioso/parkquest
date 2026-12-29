@@ -364,7 +364,8 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
         (SELECT 'comment', c.created_at, c.user_id, po.clerk_user_id, po.park_code, NULL, LEFT(c.content, 80)
          FROM comments c JOIN posts po ON po.id = c.post_id ORDER BY c.created_at DESC LIMIT 10)
         UNION ALL
-        (SELECT 'friends', updated_at, requester_id, recipient_id, NULL, NULL, NULL
+        -- The recipient is the one who accepted, as in lib/adminActivity.ts.
+        (SELECT 'friends', updated_at, recipient_id, requester_id, NULL, NULL, NULL
          FROM friendships WHERE status = 'accepted' ORDER BY updated_at DESC LIMIT 10)
         UNION ALL
         (SELECT 'badge', earned_at, clerk_user_id, NULL, NULL, badge_id, NULL

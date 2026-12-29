@@ -462,10 +462,11 @@ function slicePath(from: number, to: number) {
   return `M50 50L${at(from)}A50 50 0 ${to - from > 0.5 ? 1 : 0} 1 ${at(to)}Z`;
 }
 
-/** A pie with its counts and shares: under it on a phone or when `narrow`, beside it on an iPad. `muted` parts ("Not recorded") are gray. */
-export function Pie({ parts, label, narrow }: { parts: { label: string; value: number; muted?: boolean }[]; label: string; narrow?: boolean }) {
+/** A pie with its counts and shares: beside it on an iPad and under it on a phone, unless `row` says which. `muted` parts ("Not recorded") are gray. */
+export function Pie({ parts, label, row }: { parts: { label: string; value: number; muted?: boolean }[]; label: string; row?: boolean }) {
   const T = useColors();
-  const wide = useIsWide() && !narrow;
+  const isWide = useIsWide();
+  const wide = row ?? isWide;
   const MUTED = colorStr(dyn('#C4BCAD', '#5C564B'));
   const PIE_COLORS = [T.primary, T.accent, colorStr(dyn('#D89A3A', '#E0B454')), '#6E94AD', '#A98A6E'];
   const total = parts.reduce((s, p) => s + p.value, 0);

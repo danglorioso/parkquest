@@ -5,7 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
-import { BAD, GOOD, Row, WARN, st } from '@/components/admin/AdminKit';
+import { BAD, Chevron, GOOD, Row, WARN, st } from '@/components/admin/AdminKit';
+import { useLargeText } from '@/lib/responsive';
 import {
   getAdminAlerts, getAdminHealth, runAdminHealth, sendAdminTestEmail, setAdminAlerts,
   type AdminAlertSettings, type AppHealth as Health, type HealthStatus,
@@ -13,9 +14,10 @@ import {
 
 // App health on the app's admin dashboard, like the web dashboard's
 // (apps/web/src/components/admin/AppHealthTile.tsx): the latest automatic
-// run, Check now, a test email, and this admin's push alert switch. A square tile,
-// green with a check while every check passes, and amber or red with a flag when
-// one doesn't or they've stopped running. Tapping it opens the details.
+// run, Check now, a test email, and this admin's push alert switch. A bar at the
+// top of the dashboard, green with a check while every check passes, and amber
+// or red with a flag when one doesn't or they've stopped running. Tapping it
+// opens the details.
 
 const STATUS_ICON: Record<HealthStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -38,8 +40,9 @@ function since(iso: string) {
   return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function AppHealthTile() {
+export function AppHealthBar() {
   const T = useColors();
+  const large = useLargeText();
   const { getToken } = useAuth();
   // clerk-expo returns a new getToken every render: keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
@@ -116,6 +119,9 @@ export function AppHealthTile() {
   const headline = loading ? 'Loading…' : healthy ? 'All good' : problems.length ? `${problems.length} to check` : error ? 'Couldn’t check' : 'Checks stopped';
   const line = loading ? ' ' : !healthy && problems.length ? problems[0].label : lastRun ? `Checked ${ago(lastRun)}` : 'Not checked yet';
 
+  // Centered at the right, or under the title at large text sizes, where they don't fit side by side.
+  const status = <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{headline}</Text>;
+
   return (
     <>
       <TouchableOpacity
@@ -124,20 +130,22 @@ export function AppHealthTile() {
         accessibilityRole="button"
         accessibilityLabel={`App health, ${headline}, ${line}`}
         accessibilityHint="Opens the checks and alert switch"
-        style={[st.panel, { minHeight: 170 }, loading ? null : healthy
+        style={[st.panel, { flexGrow: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }, loading ? null : healthy
           ? { backgroundColor: dyn('#ECF0E2', '#22281E'), borderColor: dyn('#B9CDB6', '#3A5140') }
           : { backgroundColor: down ? dyn('#F8E3DA', '#3A211C') : dyn('#F7EBCF', '#33291A'), borderWidth: 1.5, borderColor: tone }]}
       >
-        <Text style={st.panelTitle}>App health</Text>
-        <View style={{ flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center' }}>
-          {loading ? <ActivityIndicator color={C.inkMute} /> : (
-            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: tone, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={healthy ? 'checkmark-sharp' : 'flag'} size={healthy ? 36 : 28} color={colorStr(C.surface)} />
-            </View>
-          )}
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: loading ? undefined : tone, alignItems: 'center', justifyContent: 'center' }}>
+          {loading
+            ? <ActivityIndicator color={C.inkMute} />
+            : <Ionicons name={healthy ? 'checkmark-sharp' : 'flag'} size={healthy ? 22 : 18} color={colorStr(C.surface)} />}
         </View>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: tone, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>{headline}</Text>
-        <Text style={{ fontSize: 12.5, color: C.inkMute, textAlign: 'center', marginTop: 2 }} numberOfLines={2}>{line}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>App health</Text>
+          {large && status}
+          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={3}>{line}</Text>
+        </View>
+        {!large && status}
+        <Chevron />
       </TouchableOpacity>
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setOpen(false)}>
