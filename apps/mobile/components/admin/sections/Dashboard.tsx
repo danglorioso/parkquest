@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
-import { getAdminUsage, type AdminUsage, type AdminUsageMeter } from '@/lib/api';
 import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
   AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
-  bucketLabel, dayLabel, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
+  bucketLabel, dayLabel, fmt, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
 import { AppHealthBar } from '@/components/admin/AppHealth';
+import { UsageBar } from '@/components/admin/UsageBar';
 import { MembersChart } from '@/components/admin/MembersChart';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 
@@ -44,19 +44,11 @@ export default function Dashboard() {
   const d = dash.data;
   const wide = useIsWide();
 
-  // Usage doesn't change with the range: load it once.
-  const [usage, setUsage] = useState<AdminUsage | null>(null);
-  const loadedUsage = useRef(false);
-  useEffect(() => {
-    if (loadedUsage.current) return;
-    loadedUsage.current = true;
-    dash.token().then(tok => { if (tok) return getAdminUsage(tok).then(setUsage); }).catch(() => {});
-  }, [dash.token]);
-
   return (
     <AdminScreen refreshing={dash.refreshing} onRefresh={dash.refresh} loading={dash.loading} error={dash.error}>
-      {/* Outside the range's data, so it shows even when that doesn't load. */}
+      {/* Outside the range's data, so they show even when that doesn't load. */}
       <AppHealthBar />
+      <UsageBar />
       <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
@@ -107,26 +99,6 @@ export default function Dashboard() {
             </View>
           </Panel>
           <LatestActivity d={d} go={go} />
-          <Panel title="Usage and limits">
-            {usage ? (
-              <View style={{ gap: 16 }}>
-                <Gauge label="Database" used={usage.database.used_bytes} limit={usage.database.limit_bytes}
-                  detail={usage.database.approximate ? 'Neon · this database’s live size' : 'Neon free plan'} />
-                <Gauge label="Photo storage" used={usage.storage.used_bytes} limit={usage.storage.limit_bytes}
-                  detail={`R2 · ${fmt(usage.storage.object_count)} objects`} />
-                {usage.services?.some(s => s.meters.some(m => m.pace)) ? (
-                  <Text style={st.rowMeta}>The line on a bar is where an even pace would be now. Past it, you’re using it faster than the cycle allows.</Text>
-                ) : null}
-                {usage.services?.map(s => (
-                  <View key={s.id} style={{ gap: 12 }}>
-                    <Text style={[st.rowTitle, { fontWeight: '700' }]}>{s.name}{s.plan ? <Text style={st.rowMeta}>  {s.plan}</Text> : null}</Text>
-                    {s.problem ? <Text style={st.rowMeta}>{s.problem}</Text> : null}
-                    {s.meters.map(m => <ServiceMeter key={m.label} {...m} />)}
-                  </View>
-                ))}
-              </View>
-            ) : <Text style={st.empty}>Loading…</Text>}
-          </Panel>
         </View>
       )}
     </AdminScreen>
@@ -505,51 +477,5 @@ function LatestActivity({ d, go }: { d: AdminDashboard; go: (href: string) => vo
         ? <Text style={st.empty}>Nothing yet.</Text>
         : groups.map((g, i) => <ActivityRow key={`${g[0].type}-${g[0].at}-${i}`} g={g} first={i === 0} when="ago" />)}
     </Panel>
-  );
-}
-
-function ServiceMeter({ label, amount, ratio, detail, pace }: AdminUsageMeter) {
-  const pct = (ratio ?? 0) * 100;
-  // With a cycle to compare against, 90% used on the last day is fine.
-  const color = pace && (pace.projected !== null || pace.level > 0)
-    ? [GOOD, WARN, BAD, BAD][pace.level]
-    : pct > 85 ? BAD : pct > 60 ? WARN : GOOD;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginBottom: ratio === null ? 2 : 6 }}>
-        <Text style={st.rowTitle}>{label}</Text>
-        <Text style={{ fontSize: 13, color: C.inkSoft }}>{amount}{ratio === null ? '' : ` · ${pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%`}</Text>
-      </View>
-      {ratio === null ? null : (
-        <View>
-          <Meter value={Math.min(ratio, 1)} color={color} />
-          {pace ? (
-            <View style={{
-              position: 'absolute', top: -4, bottom: -4, left: `${pace.elapsed * 100}%`, marginLeft: -2.5, width: 5,
-              borderRadius: 2.5, borderWidth: 1.5, borderColor: C.surface, backgroundColor: C.ink,
-            }} />
-          ) : null}
-        </View>
-      )}
-      {detail ? <Text style={st.rowMeta}>{detail}</Text> : null}
-      {pace?.text ? <Text style={[st.rowMeta, pace.level > 0 && { color, fontWeight: '600' }]}>{pace.text}</Text> : null}
-    </View>
-  );
-}
-
-function Gauge({ label, used, limit, detail }: { label: string; used: number; limit: number; detail?: string }) {
-  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
-  const color = pct > 85 ? BAD : pct > 60 ? WARN : GOOD;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-        <Text style={st.rowTitle}>{label}</Text>
-        <Text style={{ fontSize: 13, color: C.inkSoft }}>
-          <Text style={{ fontWeight: '700', color: C.ink }}>{fmtBytes(used)}</Text> of {fmtBytes(limit)} · {pct.toFixed(pct < 1 ? 2 : 1)}%
-        </Text>
-      </View>
-      <Meter value={pct / 100} color={color} />
-      {detail && <Text style={st.rowMeta}>{detail}</Text>}
-    </View>
   );
 }

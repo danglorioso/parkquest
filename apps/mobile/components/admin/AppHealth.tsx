@@ -4,9 +4,8 @@ import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
-import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
-import { BAD, Chevron, GOOD, Row, WARN, st } from '@/components/admin/AdminKit';
-import { useLargeText } from '@/lib/responsive';
+import { STATIC as C, colorStr, useColors } from '@/lib/palette';
+import { BAD, GOOD, Row, StatusCard, WARN, st } from '@/components/admin/AdminKit';
 import {
   getAdminAlerts, getAdminHealth, runAdminHealth, sendAdminTestEmail, setAdminAlerts,
   type AdminAlertSettings, type AppHealth as Health, type HealthStatus,
@@ -42,7 +41,6 @@ function since(iso: string) {
 
 export function AppHealthBar() {
   const T = useColors();
-  const large = useLargeText();
   const { getToken } = useAuth();
   // clerk-expo returns a new getToken every render: keep it out of dep arrays.
   const getTokenRef = useRef(getToken);
@@ -119,34 +117,10 @@ export function AppHealthBar() {
   const headline = loading ? 'Loading…' : healthy ? 'All good' : problems.length ? `${problems.length} to check` : error ? 'Couldn’t check' : 'Checks stopped';
   const line = loading ? ' ' : !healthy && problems.length ? problems[0].label : lastRun ? `Checked ${ago(lastRun)}` : 'Not checked yet';
 
-  // Centered at the right, or under the title at large text sizes, where they don't fit side by side.
-  const status = <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{headline}</Text>;
-
   return (
     <>
-      <TouchableOpacity
-        activeOpacity={0.7}
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`App health, ${headline}, ${line}`}
-        accessibilityHint="Opens the checks and alert switch"
-        style={[st.panel, { flexGrow: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }, loading ? null : healthy
-          ? { backgroundColor: dyn('#ECF0E2', '#22281E'), borderColor: dyn('#B9CDB6', '#3A5140') }
-          : { backgroundColor: down ? dyn('#F8E3DA', '#3A211C') : dyn('#F7EBCF', '#33291A'), borderWidth: 1.5, borderColor: tone }]}
-      >
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: loading ? undefined : tone, alignItems: 'center', justifyContent: 'center' }}>
-          {loading
-            ? <ActivityIndicator color={C.inkMute} />
-            : <Ionicons name={healthy ? 'checkmark-sharp' : 'flag'} size={healthy ? 22 : 18} color={colorStr(C.surface)} />}
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>App health</Text>
-          {large && status}
-          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={3}>{line}</Text>
-        </View>
-        {!large && status}
-        <Chevron />
-      </TouchableOpacity>
+      <StatusCard title="App health" state={loading ? 'loading' : healthy ? 'ok' : down ? 'bad' : 'warn'} status={headline} line={line}
+        hint="Opens the checks and alert switch" onPress={() => setOpen(true)} />
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => setOpen(false)}>
         <ScrollView style={{ flex: 1, backgroundColor: C.surface }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>

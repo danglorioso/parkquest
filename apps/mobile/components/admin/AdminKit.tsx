@@ -9,6 +9,7 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
+import { useLargeText } from '@/lib/responsive';
 import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
 // The app's admin kit (v2.1 redesign, item 58), after the web admin's
@@ -369,6 +370,56 @@ export function Row({ first, onPress, children, style }: {
   return onPress
     ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s} accessibilityRole="button">{children}</TouchableOpacity>
     : <View style={s}>{children}</View>;
+}
+
+const STATUS_CARD = {
+  loading: { tone: C.inkMute, style: null },
+  ok: { tone: GOOD, style: { backgroundColor: dyn('#ECF0E2', '#22281E'), borderColor: dyn('#B9CDB6', '#3A5140') } },
+  warn: { tone: WARN, style: { backgroundColor: dyn('#F7EBCF', '#33291A'), borderWidth: 1.5, borderColor: WARN } },
+  bad: { tone: BAD, style: { backgroundColor: dyn('#F8E3DA', '#3A211C'), borderWidth: 1.5, borderColor: BAD } },
+};
+export type StatusState = keyof typeof STATUS_CARD;
+
+/**
+ * A bar at the top of the dashboard: green with a check while all is well,
+ * amber or red with a flag when something needs a look. With `expanded` it
+ * folds open around its children; otherwise tapping it opens something else.
+ */
+export function StatusCard({ title, state, status, line, hint, expanded, onPress, children }: {
+  title: string; state: StatusState; status: string; line: string; hint?: string; expanded?: boolean;
+  onPress: () => void; children?: React.ReactNode;
+}) {
+  const large = useLargeText();
+  const { tone, style } = STATUS_CARD[state];
+  // Centered at the right, or under the title at large text sizes, where they don't fit side by side.
+  const statusText = <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{status}</Text>;
+  return (
+    <View style={[st.panel, { flexGrow: 0, paddingVertical: 12 }, style]}>
+      <Pressable
+        onPress={onPress}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${status}, ${line}`}
+        accessibilityHint={hint}
+        accessibilityState={expanded === undefined ? undefined : { expanded }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: state === 'loading' ? undefined : tone, alignItems: 'center', justifyContent: 'center' }}>
+          {state === 'loading'
+            ? <ActivityIndicator color={C.inkMute} />
+            : <Ionicons name={state === 'ok' ? 'checkmark-sharp' : 'flag'} size={state === 'ok' ? 22 : 18} color={colorStr(C.surface)} />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{title}</Text>
+          {large && statusText}
+          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={3}>{line}</Text>
+        </View>
+        {!large && statusText}
+        {expanded === undefined ? <Chevron /> : <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colorStr(C.inkMute)} />}
+      </Pressable>
+      {children}
+    </View>
+  );
 }
 
 export function Chevron() {
