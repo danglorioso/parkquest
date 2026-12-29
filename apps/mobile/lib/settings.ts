@@ -93,10 +93,12 @@ export async function syncDefaultMapView(token: string): Promise<MapView | null>
 
 // ── Offline data (Settings › Offline data) ───────────────────────────────────
 // Update automatically: weekly, on Wi-Fi (on unless turned off). Include park
-// photos: one photo per park (off unless turned on; Dan, Dec 4).
+// photos: one photo per park (off unless turned on; Dan, Dec 4). Include all
+// stamps: lib/offlineStamps.ts (off unless turned on; Dan, Dec 29).
 
 const OFFLINE_AUTO_KEY = 'pq-offline-auto-update';
 const OFFLINE_PHOTOS_KEY = 'pq-offline-photos';
+const OFFLINE_STAMPS_KEY = 'pq-offline-stamps';
 
 async function getFlag(key: string, fallback: boolean): Promise<boolean> {
   try {
@@ -115,3 +117,5 @@ export const getOfflineAutoUpdate = () => getFlag(OFFLINE_AUTO_KEY, true);
 export const setOfflineAutoUpdate = (on: boolean) => setFlag(OFFLINE_AUTO_KEY, on);
 export const getOfflinePhotos = () => getFlag(OFFLINE_PHOTOS_KEY, false);
 export const setOfflinePhotos = (on: boolean) => setFlag(OFFLINE_PHOTOS_KEY, on);
+export const getOfflineStamps = () => getFlag(OFFLINE_STAMPS_KEY, false);
+export const setOfflineStamps = (on: boolean) => setFlag(OFFLINE_STAMPS_KEY, on);

@@ -26,6 +26,7 @@ import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
@@ -168,10 +169,13 @@ export default function UserProfileScreen() {
   const isOwnProfile = me?.id === id;
 
   const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok || !id) { setLoading(false); return; }
-    const headers = { Authorization: `Bearer ${tok}` };
+    if (!id) { setNotFound(true); setLoading(false); return; }
+    // Only a 404 means there's no such person. Anything else, like having no
+    // signal, leaves `person` empty, and the page offers to try again.
     try {
+      const tok = await getTokenRef.current();
+      if (!tok) return;
+      const headers = { Authorization: `Bearer ${tok}` };
       const [res, postsRes, visitsRes, badgesRes] = await Promise.all([
         fetch(`${BASE}/api/profile/${id}`, { headers }),
         fetch(`${BASE}/api/feed?author=${encodeURIComponent(id)}&limit=20`, { headers }),
@@ -188,7 +192,7 @@ export default function UserProfileScreen() {
         setMyBadges(new Map((badges ?? []).map((b: BadgeCellData) => [b.id, b])));
       }
     } catch {
-      setNotFound(true);
+      // See above.
     } finally {
       setLoading(false);
     }
@@ -219,6 +223,8 @@ export default function UserProfileScreen() {
   const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
   const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
   const shownStamps = filterStamps(stamps, stampFilter);
+  // Both kinds showing: the other areas' names go quiet, so the National Parks stand out.
+  const mixedStamps = stampFilter === 'all' && stampFilterOptions(stamps) !== null;
 
   // Every park you've been to, and for You and {name}, only the National Parks.
   const mineAll = useMemo(() => new Set(
@@ -401,8 +407,10 @@ export default function UserProfileScreen() {
   let body: React.ReactNode;
   if (loading) {
     body = <ActivityIndicator color={T.primary} style={{ marginTop: 80 }} />;
-  } else if (notFound || !person) {
+  } else if (notFound) {
     body = <EmptyState icon="person-outline" title="User not found" subtitle="This profile doesn't exist." />;
+  } else if (!person) {
+    body = <LoadFailed what="this profile" onRetry={() => { setLoading(true); load(); }} />;
   } else {
     const status = person.friendship_status;
     const mutualCount = person.mutual_friends ?? 0;
@@ -631,7 +639,7 @@ export default function UserProfileScreen() {
                       colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
                       dark={isDark}
                     />
-                    <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
+                    <Text style={[styles.cellName, mixedStamps && !s.is_national_park && styles.cellNameQuiet]} numberOfLines={2}>{shortPark(s.name)}</Text>
                     <Text style={[styles.cellSub, been && { color: C.visited }]}>
                       {been ? "You've been" : statesLabel(s.states, 12)}
                     </Text>
@@ -848,6 +856,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 14 },
   cell: { alignItems: 'center', gap: 4 },
   cellName: { fontSize: 12.5, fontWeight: '700', lineHeight: 15, textAlign: 'center', color: C.ink },
+  cellNameQuiet: { fontWeight: '500', color: C.inkMute },
   cellSub: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   empty: { paddingVertical: 26, textAlign: 'center', fontSize: 14, color: C.inkMute },
   moreHidden: { paddingTop: 18, textAlign: 'center', fontSize: 13.5, color: C.inkMute },

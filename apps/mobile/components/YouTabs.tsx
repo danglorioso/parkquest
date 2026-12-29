@@ -279,8 +279,10 @@ export function stampsFromVisits(visits: Visit[]): YouStamp[] {
 // wide; three elsewhere.
 const WIDE_CELL_MIN = 96;
 
-function StampYears({ stamps, width, wide, onOpen }: {
+function StampYears({ stamps, width, wide, mixed, onOpen }: {
   stamps: YouStamp[];
+  /** Both kinds are showing: the other areas' names go quiet, so the National Parks stand out. */
+  mixed: boolean;
   width: number;
   wide: boolean;
   onOpen: (s: YouStamp) => void;
@@ -334,7 +336,7 @@ function StampYears({ stamps, width, wide, onOpen }: {
                   idSuffix="-you"
                   dark={isDark}
                 />
-                <Text style={styles.stampName} numberOfLines={large ? 3 : 2}>{shortParkName(s.name)}</Text>
+                <Text style={[styles.stampName, mixed && !s.is_national_park && styles.stampNameQuiet]} numberOfLines={large ? 3 : 2}>{shortParkName(s.name)}</Text>
                 <Text style={styles.stampDate}>
                   {new Date(s.visited_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                 </Text>
@@ -400,6 +402,7 @@ export function YouTabs({
   const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
   // Back to All if there's nothing left to pick between.
   const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
+  const mixedStamps = stampFilter === 'all' && stampFilterOptions(stamps) !== null;
   const shownStamps = useMemo(() => filterStamps(stamps, stampFilter), [stamps, stampFilter]);
   const [journalSort, setJournalSort] = useState<JournalSort>('visited');
   const entries = useMemo(
@@ -444,7 +447,7 @@ export function YouTabs({
           ) : (
             <>
               <StampFilterPills stamps={stamps} value={stampFilter} onChange={setPickedStamps} />
-              <StampYears stamps={shownStamps} width={width} wide={wide} onOpen={onOpenStamp} />
+              <StampYears stamps={shownStamps} width={width} wide={wide} mixed={mixedStamps} onOpen={onOpenStamp} />
             </>
           )
         )}
@@ -625,6 +628,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: C.ink,
   },
+  stampNameQuiet: { fontWeight: '500', color: C.inkMute },
   stampDate: {
     fontSize: 10,
     color: C.inkMute,

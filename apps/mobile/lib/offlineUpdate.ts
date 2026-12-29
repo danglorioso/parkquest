@@ -5,16 +5,18 @@ import { prefetchToDisk } from './imagePrefetch';
 import { getParks, getParksNpsAll, type ParkDetail } from './api';
 import { loadOfflineParksNps, saveOfflineParks, saveOfflineParksNps } from './offlineParks';
 import { npsImage } from './npsImage';
-import { getOfflineAutoUpdate, getOfflinePhotos } from './settings';
+import { offlineStampsComplete, saveOfflineStamps } from './offlineStamps';
+import { getOfflineAutoUpdate, getOfflinePhotos, getOfflineStamps } from './settings';
 
 // Saving park data for offline (v2.1 redesign, Settings › Offline data): every
-// park's details, and with "Include park photos" on, one photo per park.
+// park's details, with "Include park photos" on, one photo per park, and with
+// "Include all stamps" on, every park's stamp.
 // "Update automatically" refreshes it weekly, on Wi-Fi.
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const PHOTO_BATCH = 12;
 
-export interface OfflineProgress { done: number; total: number }
+export interface OfflineProgress { what: 'photos'; done: number; total: number }
 
 let running: Promise<number> | null = null;
 
@@ -26,11 +28,11 @@ export async function saveParkPhotos(parks: ParkDetail[], onProgress?: (p: Offli
     // Only the photos not saved yet: Image.prefetch itself downloads every one
     // again each week (lib/imagePrefetch). A few missing photos are fine.
     await prefetchToDisk(urls.slice(i, i + PHOTO_BATCH)).catch(() => {});
-    onProgress?.({ done: Math.min(i + PHOTO_BATCH, urls.length), total: urls.length });
+    onProgress?.({ what: 'photos', done: Math.min(i + PHOTO_BATCH, urls.length), total: urls.length });
   }
 }
 
-/** Downloads the park list and every park's details, then the photos if they're on. Returns the park count. */
+/** Downloads the park list and every park's details, then the photos and stamps if they're on. Returns the park count. */
 export function updateOfflineData(
   token: string,
   onProgress?: (p: OfflineProgress) => void,
@@ -43,6 +45,8 @@ export function updateOfflineData(
     if (Object.keys(nps).length === 0 && parks.length > 0) throw new Error('Park details unavailable');
     await Promise.all([saveOfflineParks(parks), saveOfflineParksNps(nps)]);
     if (await getOfflinePhotos()) await saveParkPhotos(parks, onProgress);
+    // A few missing stamps are fine: the next update gets them.
+    if (await getOfflineStamps()) await saveOfflineStamps().catch(() => {});
     return parks.length;
   })().finally(() => { running = null; });
   return running;
@@ -63,7 +67,12 @@ export function useOfflineAutoUpdate(signedIn: boolean, getToken: () => Promise<
       const net = await NetInfo.fetch();
       if (net.type !== 'wifi' || net.isConnected === false) return;
       const saved = await loadOfflineParksNps();
-      if (saved && Date.now() - new Date(saved.fetchedAt).getTime() < WEEK) return;
+      if (saved && Date.now() - new Date(saved.fetchedAt).getTime() < WEEK) {
+        // Include all stamps was turned on with no signal, the app closed before
+        // they were all saved, or iOS cleared them.
+        if (await getOfflineStamps() && !offlineStampsComplete()) saveOfflineStamps().catch(() => {});
+        return;
+      }
       const token = await getTokenRef.current();
       if (token) updateOfflineData(token).catch(() => {});
     };

@@ -210,6 +210,8 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [pickedStamps, setPickedStamps] = useState<StampFilter>("all");
   const stampFilter = stampFilterOptions(stamps) ? pickedStamps : "all";
   const shownStamps = filterStamps(stamps, stampFilter);
+  // Both kinds showing: the other areas' names go quiet, so the National Parks stand out.
+  const mixedStamps = stampFilter === "all" && stampFilterOptions(stamps) !== null;
 
   // Every park you've been to, and for You and {name}, only the National Parks.
   const mineAll = useMemo(() => new Set(
@@ -600,12 +602,13 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                 <div style={{ display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, gap: "22px 10px" }}>
                 {shownStamps.map(s => {
                   const been = !isOwn && mineAll.has(s.park_code);
+                  const quiet = mixedStamps && !s.is_national_park;
                   return (
                     <button key={s.park_code} onClick={() => setStampOpen(s)} className="pq-person-stamp" style={{
                       display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit",
                     }}>
                       <span><ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={92} idSuffix="-person" /></span>
-                      <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", textAlign: "center", lineHeight: 1.25 }}>{shortPark(s.name)}</span>
+                      <span style={{ fontSize: 13.5, fontWeight: quiet ? 500 : 700, color: quiet ? "var(--ink-mute)" : "var(--ink)", textAlign: "center", lineHeight: 1.25 }}>{shortPark(s.name)}</span>
                       <span style={{ fontSize: 12.5, fontWeight: been ? 700 : 400, color: been ? "var(--visited)" : "var(--ink-mute)" }}>
                         {been ? "You've been" : statesLabel(s.states, 16)}
                       </span>

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { PostCard, type FeedPost } from '@/components/PostCard';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { Wordmark } from '@/components/Wordmark';
 import { STATIC, dyn, useColors } from '@/lib/palette';
 import { useTabBarSpace, useTopInset } from '@/lib/tabBar';
@@ -32,21 +33,24 @@ export default function PostDetailScreen() {
 
   const [post, setPost] = useState<FeedPost | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  // missing: no such post, or not visible to you. failed: it couldn't be
+  // loaded, for example with no signal.
+  const [problem, setProblem] = useState<'missing' | 'failed' | null>(null);
 
   const load = useCallback(async () => {
-    if (!id || !(isPostNumber(id) || isPostShareId(id))) { setFailed(true); return; }
-    const tok = await getToken();
-    if (!tok) { setFailed(true); return; }
-    setToken(tok);
+    if (!id || !(isPostNumber(id) || isPostShareId(id))) { setProblem('missing'); return; }
+    setProblem(null);
     try {
+      const tok = await getToken();
+      if (!tok) { setProblem('failed'); return; }
+      setToken(tok);
       const res = await fetch(`${BASE}/api/posts/${id}`, {
         headers: { Authorization: `Bearer ${tok}` },
       });
-      if (!res.ok) { setFailed(true); return; }
+      if (!res.ok) { setProblem(res.status === 404 ? 'missing' : 'failed'); return; }
       setPost(await res.json());
     } catch {
-      setFailed(true);
+      setProblem('failed');
     }
   }, [id]);
 
@@ -56,7 +60,7 @@ export default function PostDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      {failed ? (
+      {problem === 'missing' ? (
         <View style={[styles.center, { paddingTop: TOP_BAR_H }]}>
           <EmptyState
             icon="newspaper-outline"
@@ -64,6 +68,10 @@ export default function PostDetailScreen() {
             subtitle="It may have been deleted, or it isn't visible to you."
             action={{ label: 'Go to feed', onPress: () => router.replace('/(tabs)/feed' as never) }}
           />
+        </View>
+      ) : problem === 'failed' ? (
+        <View style={[styles.center, { paddingTop: TOP_BAR_H }]}>
+          <LoadFailed what="this post" onRetry={load} />
         </View>
       ) : post && token ? (
         <ScrollView
