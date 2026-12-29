@@ -4,9 +4,10 @@ import { Image } from 'expo-image';
 import Svg, {
   Circle, Defs, Ellipse, G, Line, Path as SvgPath, RadialGradient, Stop, Text as SvgText, TextPath,
 } from 'react-native-svg';
-import { isDrawnStampVersion, stampImagePath } from '@parkquest/types';
+import { isDrawnStampVersion, stampImagePath, stampInk } from '@parkquest/types';
 import { useResolvedScheme } from '@/lib/palette';
-import { stampImageUri, useStampVersions } from '@/lib/stampVersions';
+import { SAVED_STAMP_PX, useSavedStamps } from '@/lib/offlineStamps';
+import { stampImageUri, useStampInks, useStampVersions } from '@/lib/stampVersions';
 
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
 
@@ -202,6 +203,8 @@ export function ParkStamp({
   onReady?: () => void;
 }) {
   const versions  = useStampVersions();
+  const inks      = useStampInks();
+  const savedStamps = useSavedStamps();
   const scheme    = useResolvedScheme();
   const rotate    = rotated ? `${stampAngle(colorIdx)}deg` : '0deg';
   const onReadyRef = useRef(onReady);
@@ -211,6 +214,7 @@ export function ParkStamp({
 
   // The image that couldn't load, so another park or size still gets its try.
   const [failedUri, setFailedUri] = useState<string | null>(null);
+  const [failedSaved, setFailedSaved] = useState<string | null>(null);
 
   // Full stamp (v2.1 redesign): the park's uploaded stamp as a PNG the server
   // inks for the theme; expo-image keeps it on disk. Until the list of
@@ -220,6 +224,28 @@ export function ParkStamp({
   const uri = version
     ? fullStampUri(parkCode, version, { size, dark: dark ?? scheme === 'dark', inkColor, blur })
     : null;
+  // The stamp saved on the phone (Settings › Offline data), tinted to this
+  // screen's ink: used as it is when it's the current one and big enough,
+  // and otherwise only if the server's can't load.
+  const saved = version && !blur ? savedStamps.get(parkCode) : undefined;
+  if (saved && saved.uri !== failedSaved && uri && (failedUri === uri
+    || (saved.version === version && PixelRatio.getPixelSizeForLayoutSize(size) <= SAVED_STAMP_PX))) {
+    return (
+      <View style={{ transform: [{ rotate }], width: size, height: size }}>
+        <Image
+          source={{ uri: saved.uri }}
+          style={{ width: size, height: size }}
+          contentFit="contain"
+          cachePolicy="memory"
+          tintColor={inkColor ?? stampInk(inks[parkCode] ?? '', (dark ?? scheme === 'dark') ? 'dark' : 'light')}
+          transition={0}
+          onLoad={() => onReadyRef.current?.()}
+          // iOS can clear the file when the phone is full.
+          onError={() => setFailedSaved(saved.uri)}
+        />
+      </View>
+    );
+  }
   const canDraw = drawnFallback || (!!version && isDrawnStampVersion(version));
   if (uri && !(canDraw && failedUri === uri)) {
     return (
