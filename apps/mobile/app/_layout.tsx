@@ -36,7 +36,7 @@ import { endOutboxSession, startOutboxSession } from '../lib/outbox';
 import { clearPassportCaches } from '../lib/passportCache';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
-import { AdminShortcut } from '@/components/AdminShortcut';
+import { IncomingHost } from '@/components/IncomingHost';
 import { enterApp, leftApp } from '../lib/enterApp';
 import { whatsNewToShow } from '../lib/whatsNew';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
@@ -331,7 +331,7 @@ function RootLayout() {
             <AuthSync />
             <RootStack />
             <WhatsNewGate appReady={appReady} />
-            <AdminShortcut appReady={appReady} />
+            <IncomingHost appReady={appReady} />
             <LoadingScreen visible={!appReady} />
             <MomentsHost />
             <OutboxHost />
