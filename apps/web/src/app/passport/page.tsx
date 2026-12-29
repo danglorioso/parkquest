@@ -50,7 +50,12 @@ interface StampItem extends LightboxStamp { visited: boolean; is_national_park: 
 
 const shortName = shortParkName;
 
-function StampCell({ item, onPress }: { item: StampItem; onPress: () => void }) {
+function StampCell({ item, quiet, onPress }: {
+  item: StampItem;
+  /** Another area among the National Parks: its name goes quiet, so they stand out. */
+  quiet: boolean;
+  onPress: () => void;
+}) {
   return (
     <button
       onClick={onPress}
@@ -62,7 +67,7 @@ function StampCell({ item, onPress }: { item: StampItem; onPress: () => void }) 
       ) : (
         <span style={{ width: STAMP_D, height: STAMP_D, borderRadius: STAMP_D / 2, border: `1.5px dashed ${P_INK}`, opacity: 0.22, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, color: P_INK }}>+</span>
       )}
-      <span style={{ fontSize: 13, fontWeight: 600, color: P_INK, textAlign: "center", marginTop: 8, lineHeight: 1.3, maxWidth: CELL_W - 8, opacity: item.visited ? 1 : 0.4 }}>
+      <span style={{ fontSize: 13, fontWeight: quiet ? 500 : 700, color: quiet ? "rgba(58,46,28,0.68)" : P_INK, textAlign: "center", marginTop: 8, lineHeight: 1.3, maxWidth: CELL_W - 8, opacity: item.visited ? 1 : 0.4 }}>
         {shortName(item.name)}
       </span>
       {item.visited && item.visited_date && (
@@ -243,7 +248,7 @@ export default function PassportPage() {
                       <div style={{ flex: 1, height: 0.5, background: `${GOLD}88` }} />
                     </div>
                   )}
-                  <StampCell item={item} onPress={() => setOpenStamp(item)} />
+                  <StampCell item={item} quiet={!item.is_national_park && stampFilter === "all"} onPress={() => setOpenStamp(item)} />
                 </Fragment>
               ))}
           </div>

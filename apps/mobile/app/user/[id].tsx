@@ -223,6 +223,8 @@ export default function UserProfileScreen() {
   const [pickedStamps, setPickedStamps] = useState<StampFilter>('all');
   const stampFilter = stampFilterOptions(stamps) ? pickedStamps : 'all';
   const shownStamps = filterStamps(stamps, stampFilter);
+  // Both kinds showing: the other areas' names go quiet, so the National Parks stand out.
+  const mixedStamps = stampFilter === 'all' && stampFilterOptions(stamps) !== null;
 
   // Every park you've been to, and for You and {name}, only the National Parks.
   const mineAll = useMemo(() => new Set(
@@ -637,7 +639,7 @@ export default function UserProfileScreen() {
                       colorIdx={stampSeed(s.park_code)} size={Math.min(92, cellW - 8)} idSuffix="-person"
                       dark={isDark}
                     />
-                    <Text style={styles.cellName} numberOfLines={2}>{shortPark(s.name)}</Text>
+                    <Text style={[styles.cellName, mixedStamps && !s.is_national_park && styles.cellNameQuiet]} numberOfLines={2}>{shortPark(s.name)}</Text>
                     <Text style={[styles.cellSub, been && { color: C.visited }]}>
                       {been ? "You've been" : statesLabel(s.states, 12)}
                     </Text>
@@ -854,6 +856,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 14 },
   cell: { alignItems: 'center', gap: 4 },
   cellName: { fontSize: 12.5, fontWeight: '700', lineHeight: 15, textAlign: 'center', color: C.ink },
+  cellNameQuiet: { fontWeight: '500', color: C.inkMute },
   cellSub: { fontSize: 11, fontWeight: '600', color: C.inkMute },
   empty: { paddingVertical: 26, textAlign: 'center', fontSize: 14, color: C.inkMute },
   moreHidden: { paddingTop: 18, textAlign: 'center', fontSize: 13.5, color: C.inkMute },
