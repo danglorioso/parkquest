@@ -5,11 +5,11 @@ import {
 import type { ActivityEvent, ActivityType } from '@/lib/adminActivity';
 import { dayHeading, etTime, fmt, listOf } from '@/components/admin/kit';
 
-// The admin activity log's rows (v2.1 redesign, session 42), used by Activity
-// and a person's page. A person's burst of the same kind of thing folds into
-// one row ("@zack sent friend requests to @a and @b · notified"), and the
-// notifications those events sent are a "notified" note on the row, not rows
-// of their own.
+// The admin activity log's rows (v2.1 redesign, session 42), used by Activity,
+// a person's page, and the dashboard's Latest activity. A person's burst of the
+// same kind of thing folds into one row ("@zack sent friend requests to @a and
+// @b · notified"), and the notifications those events sent are a "notified"
+// note on the row, not rows of their own.
 
 type Family = 'trip' | 'like' | 'comment' | 'friend_request' | 'friends' | 'joined' | 'report' | 'broadcast';
 
@@ -145,16 +145,29 @@ function ParkCell({ g }: { g: ActivityEvent[] }) {
   );
 }
 
-export function Row({ g, first }: { g: ActivityEvent[]; first: boolean }) {
+function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+/** `compact` is for the dashboard's narrower panel: the park and link go under the sentence, and the time is how long ago. */
+export function Row({ g, first, compact = false }: { g: ActivityEvent[]; first: boolean; compact?: boolean }) {
   const e = g[0];
   const lead = g.find(x => x.type === 'visit') ?? e;
   const Icon = ICON[lead.type];
   const link = rowLink(g);
+  const hasPark = g.some(x => x.park && x.park_code);
+  // The name is already a link, so a compact row leaves out "Person".
+  const inline = compact && link && link.label !== 'Person';
   const spanMin = Math.round((Date.parse(g[0].at) - Date.parse(g.at(-1)!.at)) / 60_000);
   const notified = g.some(x => x.notified);
   const alert = e.type === 'report';
+  const open = link && <Link href={link.href} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>{link.label}</Link>;
   return (
-    <div className="grid grid-cols-[18px_1fr_auto] gap-x-3 gap-y-1 md:grid-cols-[18px_1fr_170px_56px_64px]" style={{ alignItems: 'baseline', padding: '9px 0', borderTop: first ? 'none' : '0.5px solid var(--hairline-soft)' }}>
+    <div className={`grid grid-cols-[18px_1fr_auto] gap-x-3 ${compact ? '' : 'gap-y-1 md:grid-cols-[18px_1fr_170px_56px_64px]'}`} style={{ alignItems: 'baseline', padding: '9px 0', borderTop: first ? 'none' : '0.5px solid var(--hairline-soft)' }}>
       <Icon style={{ width: 16, height: 16, color: alert ? 'var(--destructive)' : 'var(--ink-mute)', alignSelf: 'center' }} strokeWidth={1.9} />
       <div style={{ minWidth: 0, fontSize: 14, color: 'var(--ink-soft)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>
         {sentence(g)}
@@ -165,19 +178,23 @@ export function Row({ g, first }: { g: ActivityEvent[]; first: boolean }) {
           </span>
         )}
       </div>
-      <span className="md:order-none order-last col-start-2 md:col-start-auto" style={{ fontSize: 13, color: 'var(--ink-mute)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <span className={compact ? 'order-last col-start-2' : 'md:order-none order-last col-start-2 md:col-start-auto'} style={{ fontSize: 13, color: 'var(--ink-mute)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         <ParkCell g={g} />
+        {inline && <>{hasPark && ' · '}{open}</>}
       </span>
-      <span className="hidden md:block" style={{ fontSize: 13 }}>
-        {link && <Link href={link.href} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>{link.label}</Link>}
-      </span>
-      <span style={{ fontSize: 12.5, color: 'var(--ink-mute)', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{etTime(e.at)}</span>
+      {!compact && <span className="hidden md:block" style={{ fontSize: 13 }}>{open}</span>}
+      <span style={{ fontSize: 12.5, color: 'var(--ink-mute)', textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{compact ? ago(e.at) : etTime(e.at)}</span>
     </div>
   );
 }
 
 function DayCount({ n }: { n: number }) {
   return <span style={{ fontWeight: 500, color: 'var(--ink-mute)', fontSize: 12.5 }}>{fmt(n)} {n === 1 ? 'event' : 'events'}</span>;
+}
+
+/** The newest rows without day headings, for the dashboard. */
+export function LatestRows({ events }: { events: ActivityEvent[] }) {
+  return <>{fold(events).map((g, i) => <Row key={`${g[0].type}-${g[0].at}-${i}`} g={g} first={i === 0} compact />)}</>;
 }
 
 /** Events (newest first) folded and grouped under day headings. */

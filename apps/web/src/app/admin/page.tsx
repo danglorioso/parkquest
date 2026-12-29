@@ -1,20 +1,21 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
-  CheckCircle2, AlertTriangle, XCircle, ChevronRight, UserPlus, MapPin, Bookmark, Image as ImageIcon,
-  MessageCircle, Users, Award, Flag, Star, Trees,
+  CheckCircle2, AlertTriangle, XCircle, ChevronRight, Star, Trees,
 } from 'lucide-react';
 import { requireAdmin } from '@/lib/admin';
 import { DASHBOARD_RANGES } from '@/lib/adminRange';
-import { getAdminDashboard, parseDashboardRange, type AdminDashboard, type CheckStatus, type LatestEvent } from '@/lib/adminDashboard';
+import { getAdminDashboard, parseDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminDashboard';
+import { getRecentActivity, type ActivityEvent } from '@/lib/adminActivity';
+import { LatestRows } from '@/components/admin/ActivityRows';
 import { statesLabel } from '@/lib/stateNames';
 import {
   AdminPageHeader, RangeControl, Panel, PanelLink, Pie, StatTile, Comparison, Sparkline, dayLabel, fmt,
 } from '@/components/admin/kit';
 import { Columns, DayHourHeatmap, MembersChart, YearCalendar } from '@/components/admin/DashboardCharts';
 import { ActiveNow } from '@/components/admin/ActiveNow';
-import { UsageGauges } from './UsageGauges';
-import { AppHealthTile } from '@/components/admin/AppHealthTile';
+import { AppHealthBar } from '@/components/admin/AppHealthBar';
+import { UsageBar } from '@/components/admin/UsageBar';
 import { getStoredHealth } from '@/lib/appHealth';
 import { getAdminAlertSettings } from '@/lib/adminAlerts';
 
@@ -35,15 +36,6 @@ function pctOf(n: number, of: number) {
   if (of <= 0) return null;
   const p = (n / of) * 100;
   return p >= 10 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`;
-}
-
-function ago(iso: string) {
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  const d = Math.floor(s / 86400);
-  return d < 30 ? `${d}d ago` : dayLabel(iso.slice(0, 10));
 }
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
@@ -107,7 +99,7 @@ function MembersHero({ d }: { d: AdminDashboard }) {
     ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—', hint: 'average day’s active members ÷ the range’s' }]),
   ];
   return (
-    <Panel title="Members">
+    <Panel title="Members" style={{ height: '100%' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '14px 32px', marginBottom: 16 }}>
         <div>
           <div style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
@@ -295,91 +287,13 @@ function TopParks({ d }: { d: AdminDashboard }) {
   );
 }
 
-const LATEST_ICON: Record<LatestEvent['type'], typeof UserPlus> = {
-  joined: UserPlus, visit: MapPin, bucket: Bookmark, post: ImageIcon, comment: MessageCircle,
-  friends: Users, badge: Award, report: Flag,
-};
-
-/** "A", "A and B", "A, B and C". */
-function listOf(items: string[]) {
-  if (items.length <= 1) return items[0] ?? '';
-  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-}
-
-const FOLDS = new Set<LatestEvent['type']>(['visit', 'post', 'badge', 'bucket']);
-
-/**
- * One row per burst: a person's visits, posts and badges within 10 minutes
- * of each other become "@x logged Zion and Arches, posted and earned Hot
- * Streak" instead of five rows.
- */
-function foldLatest(events: LatestEvent[], max: number): LatestEvent[][] {
-  const groups: LatestEvent[][] = [];
-  for (const e of events) {
-    const g = groups.at(-1);
-    const last = g?.at(-1);
-    if (g && last && FOLDS.has(e.type) && FOLDS.has(g[0].type) && e.actor && e.actor === last.actor
-      && Math.abs(Date.parse(last.at) - Date.parse(e.at)) < 10 * 60_000) {
-      g.push(e);
-    } else {
-      if (groups.length === max) break;
-      groups.push([e]);
-    }
-  }
-  return groups;
-}
-
-function groupSentence(g: LatestEvent[]): React.ReactNode {
-  const e = g[0];
-  const who = <b style={{ fontWeight: 650, color: 'var(--ink)' }}>{e.actor ? `@${e.actor}` : 'Someone'}</b>;
-  const other = e.target ? `@${e.target}` : 'someone';
-  if (!FOLDS.has(e.type)) {
-    switch (e.type) {
-      case 'joined': return <>{who} joined</>;
-      case 'comment': return <>{who} commented on {other}’s post</>;
-      case 'friends': return <>{who} and {other} are now friends</>;
-      case 'report': return <>{who} reported a {e.detail ?? 'post'}</>;
-    }
-  }
-  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
-  const visits = uniq(g.filter(x => x.type === 'visit').map(x => x.park));
-  const posts = g.filter(x => x.type === 'post');
-  const bucket = uniq(g.filter(x => x.type === 'bucket').map(x => x.park));
-  const badges = uniq(g.filter(x => x.type === 'badge').map(x => x.badge));
-  const parts: string[] = [];
-  if (visits.length) parts.push(`logged ${visits.length > 2 ? `${visits.length} parks` : listOf(visits)}`);
-  if (posts.length) {
-    const postParks = uniq(posts.map(p => p.park));
-    const sameAsVisits = visits.length > 0 && postParks.every(p => visits.includes(p));
-    parts.push(sameAsVisits ? (posts.length > 1 ? `shared ${posts.length} posts` : 'posted')
-      : posts.length > 1 ? `shared ${posts.length} posts` : `posted${postParks[0] ? ` from ${postParks[0]}` : ''}`);
-  }
-  if (bucket.length) parts.push(`added ${bucket.length > 2 ? `${bucket.length} parks` : listOf(bucket)} to their bucket list`);
-  if (badges.length) parts.push(`earned ${badges.length > 3 ? `${badges.slice(0, 2).join(', ')} and ${badges.length - 2} more` : listOf(badges)}`);
-  return <>{who} {listOf(parts)}</>;
-}
-
-function LatestActivity({ d }: { d: AdminDashboard }) {
-  const groups = foldLatest(d.latest, 8);
+/** The top of the Activity tab: the same rows, links, and events. */
+function LatestActivity({ events }: { events: ActivityEvent[] }) {
   return (
-    <Panel title="Latest activity" action={<PanelLink href="/admin/activity">Open activity →</PanelLink>}>
-      {groups.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing yet.</p>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {groups.map((g, i) => {
-            const lead = g.find(x => x.type === 'visit') ?? g[0];
-            const Icon = LATEST_ICON[lead.type];
-            return (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '8px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none', minWidth: 0 }}>
-                <Icon style={{ width: 16, height: 16, color: lead.type === 'report' ? 'var(--destructive)' : 'var(--ink-mute)', flexShrink: 0 }} strokeWidth={1.9} />
-                <div style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--ink-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{groupSentence(g)}</div>
-                <span style={{ fontSize: 12.5, color: 'var(--ink-mute)', flexShrink: 0 }}>{ago(g[0].at)}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+    <Panel title="Latest activity" style={{ height: '100%' }} action={<PanelLink href="/admin/activity">Open activity →</PanelLink>}>
+      {events.length === 0
+        ? <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nothing in the last 30 days.</p>
+        : <LatestRows events={events} />}
     </Panel>
   );
 }
@@ -390,8 +304,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const admin = await requireAdmin();
   if (!admin) redirect('/');
   const range = parseDashboardRange((await searchParams).range);
-  const [d, health, alerts] = await Promise.all([
+  const [d, latest, health, alerts] = await Promise.all([
     getAdminDashboard(range),
+    getRecentActivity(6),
     getStoredHealth().catch(() => null),
     getAdminAlertSettings(admin.id).catch(() => ({ push_signups: false, push_health: false })),
   ]);
@@ -410,13 +325,18 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <AdminPageHeader title="Dashboard" subtitle={subtitle} actions={<RangeControl value={range} basePath="/admin" ranges={DASHBOARD_RANGES} />} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="flex flex-col gap-3">
+          <AppHealthBar initial={health} alerts={alerts} />
+          <UsageBar />
+        </div>
+
         <TopRow d={d} />
 
         {problems.length > 0 && <NeedsAttention problems={problems} />}
 
-        <div className="flex flex-col gap-4 lg:flex-row">
-          <div className="min-w-0 flex-1"><MembersHero d={d} /></div>
-          <AppHealthTile initial={health} alerts={alerts} />
+        <div className="grid gap-4 lg:grid-cols-5">
+          <div className="min-w-0 lg:col-span-3"><MembersHero d={d} /></div>
+          <div className="min-w-0 lg:col-span-2"><LatestActivity events={latest} /></div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-4">
@@ -464,11 +384,6 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
               </div>
             </div>
           </Panel>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2 min-w-0"><LatestActivity d={d} /></div>
-          <Panel title="Usage and limits"><UsageGauges /></Panel>
         </div>
       </div>
     </>
