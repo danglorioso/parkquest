@@ -45,3 +45,6 @@ yarn-error.log*
 .design-sync/node_modules
 .ds-sync/
 ds-bundle/
+
+# Expo build logs
+apps/mobile/.expo/*.log
