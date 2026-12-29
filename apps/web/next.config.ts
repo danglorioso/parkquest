@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Photo addresses never change what they show, so a resized copy is good for a month.
+    minimumCacheTTL: 60 * 60 * 24 * 31,
     remotePatterns: [
       {
         protocol: 'https',
@@ -35,6 +37,7 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: 'www.nps.gov',
+        pathname: '/common/uploads/**',
       },
       {
         protocol: 'https',
