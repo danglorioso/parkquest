@@ -15,6 +15,7 @@ import { Avatar } from '@/components/Avatar';
 import { rowActions } from '@/lib/a11y';
 import { TeamStar } from '@/components/AdminStar';
 import { GlassButton } from '@/components/GlassButton';
+import { LoadFailed } from '@/components/LoadFailed';
 import { TopFade } from '@/components/TopFade';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { relTime } from '@/lib/dates';
@@ -209,6 +210,8 @@ export default function FriendsScreen() {
   const [busy,      setBusy]      = useState<Set<string>>(new Set());
   const [handled,   setHandled]   = useState<Set<number>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
+  // Set when the friends list couldn't be loaded, for example with no signal.
+  const [failed,    setFailed]    = useState(false);
 
   const [query,     setQuery]     = useState('');
   const [results,   setResults]   = useState<SearchUser[]>([]);
@@ -218,30 +221,35 @@ export default function FriendsScreen() {
   getTokenRef.current = getToken;
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadAll = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok) { setFriends(f => f ?? []); return; }
+  // Null is a request that failed: whatever was loaded before stays, rather
+  // than turning into an empty list. True when the friends list loaded.
+  const loadAll = useCallback(async (): Promise<boolean> => {
+    const tok = await getTokenRef.current().catch(() => null);
+    if (!tok) { setFailed(true); return false; }
     const h = { Authorization: `Bearer ${tok}` };
-    const get = (path: string) => fetch(`${BASE}${path}`, { headers: h }).then(r => (r.ok ? r.json() : [])).catch(() => []);
+    const get = (path: string) => fetch(`${BASE}${path}`, { headers: h }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     const [fr, inc, out, sug] = await Promise.all([
       get('/api/friends?type=friends'),
       get('/api/friends?type=pending_incoming'),
       get('/api/friends?type=pending_outgoing'),
       get(`/api/users/suggestions?limit=${MAX_SUGGESTIONS}`),
     ]);
-    setFriends(Array.isArray(fr) ? fr : []);
-    setIncoming(Array.isArray(inc) ? inc : []);
-    setOutgoing(Array.isArray(out) ? out : []);
-    setSuggested(Array.isArray(sug) ? sug : []);
+    if (Array.isArray(fr)) setFriends(fr);
+    if (Array.isArray(inc)) setIncoming(inc);
+    if (Array.isArray(out)) setOutgoing(out);
+    if (Array.isArray(sug)) setSuggested(sug);
+    setFailed(!Array.isArray(fr));
+    return Array.isArray(fr);
   }, []);
 
   useFocusEffect(useCallback(() => { loadAll(); }, [loadAll]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadAll();
+    const ok = await loadAll();
     setRefreshing(false);
-    showToast('Up to date');
+    if (ok) showToast('Up to date');
+    else showToast('Couldn’t refresh your friends', 'error');
   }, [loadAll]);
 
   // Anyone by name or @handle, while typing.
@@ -544,7 +552,9 @@ export default function FriendsScreen() {
 
             <View>
               <Text style={[styles.sectionTitle, { marginBottom: 4 }]} accessibilityRole="header">Your friends</Text>
-              {friends == null ? (
+              {friends == null && failed ? (
+                <LoadFailed what="your friends" onRetry={() => { setFailed(false); loadAll(); }} />
+              ) : friends == null ? (
                 <ActivityIndicator color={T.primary} style={{ marginTop: 20 }} />
               ) : shownFriends.length === 0 ? (
                 <Text style={styles.none}>

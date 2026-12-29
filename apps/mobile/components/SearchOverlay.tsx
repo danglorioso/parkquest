@@ -174,6 +174,7 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
   const [friends, setFriends]         = useState<UserResult[]>([]);
   const [scope, setScope]             = useState<Scope>('all');
   const [searching, setSearching]     = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [recents, setRecents]         = useState<RecentSearch[]>([]);
 
   const parksLoaded = useRef(false);
@@ -329,10 +330,10 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
   useEffect(() => {
     if (!visible) return;
     (async () => {
-      const tok = await getTokenRef.current();
-      if (!tok) return;
-      const headers = { Authorization: `Bearer ${tok}` };
       try {
+        const tok = await getTokenRef.current();
+        if (!tok) return;
+        const headers = { Authorization: `Bearer ${tok}` };
         const [parksRes, visitsRes, friendsRes] = await Promise.all([
           parksLoaded.current ? null : fetch(`${BASE}/api/parks`, { headers }),
           fetch(`${BASE}/api/visits`, { headers }),
@@ -356,9 +357,10 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
     const trimmed = q.trim();
     if (!trimmed) { setUserResults([]); return; }
     const mySeq = ++seq.current;
-    const tok = await getTokenRef.current();
-    if (!tok) { setSearching(false); return; }
+    setSearchFailed(false);
     try {
+      const tok = await getTokenRef.current();
+      if (!tok) throw new Error('No sign-in token');
       const res = await fetch(
         `${BASE}/api/users?q=${encodeURIComponent(trimmed)}&limit=5`,
         { headers: { Authorization: `Bearer ${tok}` } }
@@ -366,8 +368,8 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
       if (res.ok) {
         const data: UserResult[] = await res.json();
         if (mySeq === seq.current) { setUserResults(data.slice(0, 5)); setSearching(false); }
-      } else if (mySeq === seq.current) { setSearching(false); }
-    } catch { if (mySeq === seq.current) setSearching(false); }
+      } else { throw new Error(`HTTP ${res.status}`); }
+    } catch { if (mySeq === seq.current) { setSearchFailed(true); setSearching(false); } }
   }, []);
 
   const handleChange = (q: string) => {
@@ -473,9 +475,9 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
   const resultCount = trimmedQuery && !searching ? filteredParks.length + userResults.length : null;
   useEffect(() => {
     if (resultCount == null) return;
-    const t = setTimeout(() => announce(resultCount === 0 ? 'No results' : resultCount === 1 ? '1 result' : `${resultCount} results`), 700);
+    const t = setTimeout(() => announce(resultCount === 0 ? (searchFailed ? 'Search couldn’t load' : 'No results') : resultCount === 1 ? '1 result' : `${resultCount} results`), 700);
     return () => clearTimeout(t);
-  }, [resultCount, trimmedQuery]);
+  }, [resultCount, trimmedQuery, searchFailed]);
 
   return (
     <Modal
@@ -613,6 +615,11 @@ export function SearchOverlay({ visible, onClose, onShown, onReveal }: {
                   </>
                 )}
               </>
+            ) : noResults && searchFailed ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.emptyTitle}>Couldn’t search</Text>
+                <Text style={styles.emptyMuted}>Check your connection and try again.</Text>
+              </View>
             ) : noResults ? (
               <View style={styles.emptyBox}>
                 <Text style={styles.emptyTitle}>No results</Text>

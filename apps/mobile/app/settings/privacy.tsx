@@ -44,6 +44,7 @@ export default function PrivacySettings() {
   const [privacy, setPrivacy] = useState<PrivacyPreferences | null>(null);
   const [location, setLocation] = useState<Location.PermissionStatus | null>(null);
   const [blocked, setBlocked] = useState<BlockedUser[] | null>(null);
+  const [blockedFailed, setBlockedFailed] = useState(false);
   const [reports, setReports] = useState<Report[] | null>(null);
   const [unblocking, setUnblocking] = useState<string | null>(null);
   const [undoing, setUndoing] = useState<number | null>(null);
@@ -57,7 +58,8 @@ export default function PrivacySettings() {
       .then(r => (r.ok ? r.json() as Promise<UserPreferences> : null))
       .then(p => setPrivacy({ ...DEFAULT_PRIVACY_PREFERENCES, ...(p?.privacy ?? {}) }))
       .catch(() => setPrivacy(prev => prev ?? DEFAULT_PRIVACY_PREFERENCES));
-    getBlockedUsers(tok).then(setBlocked).catch(() => setBlocked([]));
+    getBlockedUsers(tok).then(b => { setBlocked(b); setBlockedFailed(false); })
+      .catch(() => { setBlocked(prev => prev ?? []); setBlockedFailed(true); });
     getMyReports(tok).then(setReports).catch(() => setReports([]));
   }, []);
 
@@ -241,7 +243,7 @@ export default function PrivacySettings() {
 
         <SettingsGroup
           title="Blocked"
-          note={blocked && blocked.length === 0 ? 'No one. Block someone from their profile or a post\'s ··· menu.' : undefined}
+          note={blocked && blocked.length === 0 ? blockedFailed ? 'Couldn’t load the people you’ve blocked. Check your connection.' : 'No one. Block someone from their profile or a post\'s ··· menu.' : undefined}
         >
           {blocked === null
             ? <View style={styles.row}><ActivityIndicator color={C.inkMute} /></View>

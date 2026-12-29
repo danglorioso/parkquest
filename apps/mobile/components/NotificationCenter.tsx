@@ -19,6 +19,7 @@ import { Avatar } from '@/components/Avatar';
 import { AdminStar } from '@/components/AdminStar';
 import { useIsTeam } from '@/lib/team';
 import { GlassButton } from '@/components/GlassButton';
+import { LoadFailed } from '@/components/LoadFailed';
 import {
   getNotifications, getUnreadNotificationCount, markNotificationsRead,
   respondFriendRequest, dismissNotification, setNotificationRead,
@@ -657,6 +658,9 @@ export function NotificationsSheet() {
 
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Bumped to load again after a failure.
+  const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Filter>('all');
   const [headerH, setHeaderH] = useState(0);
   const [footerH, setFooterH] = useState(0);
@@ -686,19 +690,24 @@ export function NotificationsSheet() {
 
   useEffect(() => {
     Notifications.getPermissionsAsync().then(({ status }) => setPushStatus(status as PushStatus));
+  }, []);
+
+  useEffect(() => {
     let active = true;
     (async () => {
+      let ok = false;
       try {
         const tok = await getTokenRef.current();
         if (!tok) return;
         const data = await getNotifications(tok);
+        ok = true;
         if (active) setItems(data);
-      } catch { /* the empty state shows */ } finally {
-        if (active) setLoading(false);
+      } catch { /* shown as failed */ } finally {
+        if (active) { setFailed(!ok); setLoading(false); }
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const unread = items.filter(n => !n.read).length;
   const types = FILTERS.find(f => f.key === filter)?.types;
@@ -794,6 +803,8 @@ export function NotificationsSheet() {
         contentContainerStyle={{ paddingTop: headerH + 2, paddingBottom: footerH + 12 }}
         ListEmptyComponent={loading ? (
           <View style={styles.centerBox}><ActivityIndicator color={C.inkMute} /></View>
+        ) : failed ? (
+          <LoadFailed compact what="your notifications" onRetry={() => { setLoading(true); setAttempt(a => a + 1); }} />
         ) : (
           <View style={styles.centerBox}>
             <Text style={styles.emptyTitle}>{filter === 'all' ? 'All quiet here' : 'Nothing here yet'}</Text>

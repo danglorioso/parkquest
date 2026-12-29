@@ -26,6 +26,7 @@ import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
 import { TopFade } from '@/components/TopFade';
@@ -168,10 +169,13 @@ export default function UserProfileScreen() {
   const isOwnProfile = me?.id === id;
 
   const load = useCallback(async () => {
-    const tok = await getTokenRef.current();
-    if (!tok || !id) { setLoading(false); return; }
-    const headers = { Authorization: `Bearer ${tok}` };
+    if (!id) { setNotFound(true); setLoading(false); return; }
+    // Only a 404 means there's no such person. Anything else, like having no
+    // signal, leaves `person` empty, and the page offers to try again.
     try {
+      const tok = await getTokenRef.current();
+      if (!tok) return;
+      const headers = { Authorization: `Bearer ${tok}` };
       const [res, postsRes, visitsRes, badgesRes] = await Promise.all([
         fetch(`${BASE}/api/profile/${id}`, { headers }),
         fetch(`${BASE}/api/feed?author=${encodeURIComponent(id)}&limit=20`, { headers }),
@@ -188,7 +192,7 @@ export default function UserProfileScreen() {
         setMyBadges(new Map((badges ?? []).map((b: BadgeCellData) => [b.id, b])));
       }
     } catch {
-      setNotFound(true);
+      // See above.
     } finally {
       setLoading(false);
     }
@@ -401,8 +405,10 @@ export default function UserProfileScreen() {
   let body: React.ReactNode;
   if (loading) {
     body = <ActivityIndicator color={T.primary} style={{ marginTop: 80 }} />;
-  } else if (notFound || !person) {
+  } else if (notFound) {
     body = <EmptyState icon="person-outline" title="User not found" subtitle="This profile doesn't exist." />;
+  } else if (!person) {
+    body = <LoadFailed what="this profile" onRetry={() => { setLoading(true); load(); }} />;
   } else {
     const status = person.friendship_status;
     const mutualCount = person.mutual_friends ?? 0;

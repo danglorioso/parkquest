@@ -10,6 +10,7 @@ import { openImageLightbox } from '@/lib/imageLightbox';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LoadFailed } from '@/components/LoadFailed';
 import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
@@ -337,6 +338,9 @@ export default function JournalEntryScreen() {
   const [people,  setPeople]  = useState<CompanionUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [token,   setToken]   = useState('');
+  // The server answered and this visit isn't there; otherwise a missing entry
+  // just couldn't be loaded, for example with no signal.
+  const [gone,    setGone]    = useState(false);
 
   // getToken is unstable across renders — dep arrays containing it loop forever
   const getTokenRef = useRef(getToken);
@@ -361,6 +365,7 @@ export default function JournalEntryScreen() {
       const all: JournalEntry[] = await res.json();
       live.current = true;
       const found = all.find(e => String(e.id) === String(id));
+      setGone(!found);
       if (!found) { setEntry(null); return; }
       setEntry(found);
       const headers = { Authorization: `Bearer ${tok}` };
@@ -440,6 +445,18 @@ export default function JournalEntryScreen() {
           {Array.from({ length: 4 }).map((_, i) => (
             <View key={i} style={{ height: 20, backgroundColor: C.surfaceAlt, borderRadius: 6, width: `${70 + i * 8}%` as any }} />
           ))}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!entry && !gone) {
+    return (
+      <SafeAreaView style={s.screen} edges={['bottom']}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 10 }]}>{backButton}</View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <LoadFailed what="this visit" onRetry={() => { setLoading(true); load(); }} />
         </View>
       </SafeAreaView>
     );
