@@ -1,5 +1,5 @@
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { STATIC } from '@/lib/palette';
 
@@ -65,5 +65,10 @@ export const SHEET = {
 export function useFitSheetMaxHeight() {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  return height - insets.top - insets.bottom;
+  const room = height - insets.top - insets.bottom;
+  return Platform.OS === 'ios' && Platform.isPad ? Math.min(room, IPAD_FIT_MAX) : room;
 }
+
+// iPad centers these sheets and stops them at about 650pt, however tall the
+// screen is, so a taller one loses its buttons off the bottom.
+const IPAD_FIT_MAX = 640;
