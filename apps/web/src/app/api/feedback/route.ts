@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { db } from '@/lib/db';
 import { feedback } from '@/lib/db/schema';
 import { notifyAdminFeedback } from '@/lib/notifyAdmin';
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'feedback');
+    if (limited) return limited;
 
     const { category, page, message, contactName, contactEmail } = await request.json();
 

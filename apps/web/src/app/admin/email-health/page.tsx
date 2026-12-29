@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+import { requireAdmin } from '@/lib/admin';
 import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { getEmailHealth, type CheckTone, type EmailLogRow } from '@/lib/adminEmail';
 import { AdminPageHeader, Panel, StatTile, StatStrip, StatusPill, dayHeading, etTime, fmt, type PillTone } from '@/components/admin/kit';
@@ -44,6 +46,7 @@ function byDay(rows: EmailLogRow[]) {
 }
 
 export default async function EmailPage() {
+  if (!(await requireAdmin())) redirect('/');
   const h = await getEmailHealth();
   const today = etDayOf(new Date().toISOString());
   const c = h.counts;

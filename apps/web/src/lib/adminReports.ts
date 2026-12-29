@@ -1,4 +1,5 @@
 import { eq, desc, inArray, sql } from 'drizzle-orm';
+import { extractPhotoUrls } from '@/lib/photoCleanup';
 import { db } from '@/lib/db';
 import { reports, userProfiles, posts, comments } from '@/lib/db/schema';
 import { etDay, getRangeBounds, type RangeBounds } from '@/lib/adminDashboard';
@@ -63,7 +64,7 @@ export async function getEnrichedReports(status: string): Promise<EnrichedReport
       target_content = p?.caption ?? null;
       targetUserId = p?.clerk_user_id ?? null;
       target_photos = Array.isArray(p?.photos)
-        ? (p.photos as Array<{ url: string } | string>).map(ph => typeof ph === 'string' ? ph : ph.url)
+        ? extractPhotoUrls(p.photos)
         : null;
     } else if (r.target_type === 'comment') {
       const c = commentMap.get(Number(r.target_id));

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and, sql } from 'drizzle-orm';
 import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
@@ -10,6 +11,7 @@ import { getBlockedIds } from '@/lib/blocks';
 import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 import { postFromLink, postLinkId } from '@/lib/postLinks';
 import { redactAnonPosts } from '@/lib/redactAnonPost';
+import { cleanPhotos, cleanText, TEXT_MAX } from '@/lib/inputs';
 
 export async function PATCH(
   req: Request,
@@ -18,6 +20,8 @@ export async function PATCH(
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'post');
+    if (limited) return limited;
 
     const { id } = await params;
     const postId = Number(id);
@@ -26,10 +30,10 @@ export async function PATCH(
     const body = await req.json();
     const set: Partial<typeof posts.$inferInsert> = { updated_at: new Date() };
     if ('caption' in body) {
-      set.caption = typeof body.caption === 'string' ? body.caption || null : null;
+      set.caption = cleanText(body.caption, TEXT_MAX.caption);
     }
     if ('photos' in body) {
-      set.photos = Array.isArray(body.photos) && body.photos.length > 0 ? body.photos : null;
+      set.photos = cleanPhotos(body.photos) as unknown as typeof set.photos;
     }
     if ('park_code' in body) {
       set.park_code = typeof body.park_code === 'string' && body.park_code ? body.park_code : null;
@@ -137,9 +141,7 @@ export async function GET(
       ...post,
       is_friend_post: isOwner,
       photos: Array.isArray(post.photos)
-        ? (post.photos as Array<{ url: string } | string>).map(ph =>
-            typeof ph === 'string' ? ph : ph.url
-          )
+        ? extractPhotoUrls(post.photos)
         : null,
       visit_date: post.visit_date ? post.visit_date.toISOString() : null,
     };

@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, desc, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { reports } from '@/lib/db/schema';
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'report');
+    if (limited) return limited;
 
     const { targetType, targetId, reason, details } = await request.json();
 

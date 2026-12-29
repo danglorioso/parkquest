@@ -33,7 +33,7 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
       {
         icon: 'user',
         title: 'Your passport',
-        body: 'A new passport card on You, with your stamps, journal and badges right below it.',
+        body: 'A new passport card on You, with your stamps, journal, and badges right below it.',
       },
       {
         icon: 'plus',
@@ -43,7 +43,7 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
       {
         icon: 'feed',
         title: 'Feed',
-        body: 'Everyone or just friends, filters for visits, firsts and badges, and you choose who sees each post.',
+        body: 'Everyone or just friends, filters for visits, firsts, and badges, and you choose who sees each post.',
       },
       {
         icon: 'map',
@@ -52,7 +52,49 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
       },
     ],
   },
+  '2.1.1': {
+    title: 'What’s new',
+    intro: 'Log visits with no signal, plus improvements across the app.',
+    items: [
+      {
+        icon: 'plus',
+        title: 'No signal? No problem',
+        body: 'Stamp a visit with no service, and it posts itself once you’re back online.',
+      },
+      {
+        icon: 'user',
+        title: 'Open your passport',
+        body: 'It opens like a book now, with your first and latest stamps in gold on the cover.',
+      },
+      {
+        icon: 'columns',
+        title: 'Stamps for every park',
+        body: 'Monuments, seashores, historic sites, and more now have illustrated stamps.',
+      },
+      {
+        icon: 'check',
+        title: 'Older trips',
+        body: 'A year is enough for the date, and you choose who sees your past trips.',
+      },
+      {
+        icon: 'share',
+        title: 'Links and shortcuts',
+        body: 'Shared parks, posts, and profiles open in the app. Touch and hold the app icon to log a visit.',
+      },
+    ],
+  },
 };
+
+/**
+ * The sheet for the versions someone hasn't seen (WHATS_NEW keys, oldest
+ * first): one version's own notes, or, for someone who skipped updates, the
+ * oldest one's title with every version's features under it.
+ */
+export function releaseFor(versions: string[]): WhatsNewRelease | null {
+  const releases = versions.map(v => WHATS_NEW[v]).filter(Boolean);
+  if (!releases.length) return null;
+  return { ...releases[0], items: releases.flatMap(r => r.items) };
+}
 
 const SEEN_KEY = 'pq-whats-new-seen';
 // Accounts younger than this just had onboarding, which covers the same ground.
@@ -72,14 +114,14 @@ function compareVersions(a: string, b: string): number {
 }
 
 /**
- * The release notes to show now (a WHATS_NEW key), or null. Call once the
- * signed-in person is on the tabs. Asks at most once a launch. Shows the
- * newest notes up to this version that this device hasn't seen, so someone
- * who skips an update (2.0.4 straight to 2.1.1) still sees the redesign's.
+ * The release notes to show now (WHATS_NEW keys, oldest first), or null. Call
+ * once the signed-in person is on the tabs. Asks at most once a launch. Gives
+ * every version up to this one that this device hasn't seen, so someone who
+ * skips an update (2.0.4 straight to 2.1.1) still sees the redesign's.
  * Anything that means "don't show" (nothing new, a new account, onboarding)
  * marks this version seen so it never comes back.
  */
-export async function whatsNewToShow(opts: { accountCreatedAt: Date | null | undefined; onboarding: boolean }): Promise<string | null> {
+export async function whatsNewToShow(opts: { accountCreatedAt: Date | null | undefined; onboarding: boolean }): Promise<string[] | null> {
   if (checkedThisLaunch) return null;
   checkedThisLaunch = true;
   const version = Application.nativeApplicationVersion;
@@ -89,15 +131,14 @@ export async function whatsNewToShow(opts: { accountCreatedAt: Date | null | und
     if (seen === version) return null;
     const created = opts.accountCreatedAt ? new Date(opts.accountCreatedAt).getTime() : 0;
     const newAccount = created > 0 && Date.now() - created < NEW_ACCOUNT_MS;
-    const release = Object.keys(WHATS_NEW)
+    const releases = Object.keys(WHATS_NEW)
       .filter(k => compareVersions(k, version) <= 0 && (!seen || compareVersions(k, seen) > 0))
-      .sort(compareVersions)
-      .pop();
-    if (!release || opts.onboarding || newAccount) {
+      .sort(compareVersions);
+    if (!releases.length || opts.onboarding || newAccount) {
       await AsyncStorage.setItem(SEEN_KEY, version);
       return null;
     }
-    return release;
+    return releases;
   } catch {
     return null;
   }

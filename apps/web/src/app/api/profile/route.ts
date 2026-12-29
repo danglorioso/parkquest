@@ -6,6 +6,7 @@ import { userProfiles } from '@/lib/db/schema';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { touchActivity } from '@/lib/activity';
 import { checkUsername } from '@/lib/usernameCheck';
+import { cleanText, isAvatarUrl, TEXT_MAX } from '@/lib/inputs';
 
 export async function GET() {
   try {
@@ -52,7 +53,12 @@ export async function PUT(request: Request) {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { username, display_name, bio, avatar_url } = await request.json();
+    const body = await request.json();
+    const { username } = body;
+    // Left out stays as it is, and so does a picture that isn't from Clerk or us.
+    const display_name = body.display_name === undefined ? undefined : cleanText(body.display_name, TEXT_MAX.name);
+    const bio = body.bio === undefined ? undefined : cleanText(body.bio, TEXT_MAX.bio);
+    const avatar_url = body.avatar_url === null || isAvatarUrl(body.avatar_url) ? body.avatar_url : undefined;
 
     const current = await db
       .select()
@@ -75,7 +81,7 @@ export async function PUT(request: Request) {
     const displayNameChanging = display_name !== undefined && display_name !== currentRow?.display_name;
 
     if (usernameChanging) {
-      if (!/^[a-z0-9_]{3,50}$/.test(username)) {
+      if (typeof username !== 'string' || !/^[a-z0-9_]{3,50}$/.test(username)) {
         return NextResponse.json(
           { error: 'Username must be 3–50 characters: lowercase letters, numbers, underscores only' },
           { status: 400 }

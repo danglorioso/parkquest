@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, desc, and, or, inArray, notInArray, sql, isNotNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, notifications, visits } from '@/lib/db/schema';
@@ -8,6 +9,7 @@ import { getReportedPostIds } from '@/lib/reportedContent';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { canViewPost, effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 import { isProfileLocked } from '@/lib/profileAccess';
+import { cleanPhotos, cleanText, TEXT_MAX } from '@/lib/inputs';
 
 const VISIBILITIES = ['public', 'friends', 'private'] as const;
 
@@ -75,9 +77,14 @@ export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'post');
+    if (limited) return limited;
     await ensureUserProfile(userId);
 
-    const { caption, photos, park_code, visit_id, quoted_post_id, badge_id, visibility, client_id } = await request.json();
+    const body = await request.json();
+    const { park_code, visit_id, quoted_post_id, badge_id, visibility, client_id } = body;
+    const caption = cleanText(body.caption, TEXT_MAX.caption);
+    const photos = cleanPhotos(body.photos);
     const postVisibility = VISIBILITIES.includes(visibility) ? visibility : 'public';
     // The app's outbox (2.1.1) sends one per queued visit and may send it more
     // than once: a retry after a dropped response gets the post it already made.
@@ -95,7 +102,7 @@ export async function POST(request: Request) {
     const isQuotePost = !!quoted_post_id;
     const isVisitPost = !!visit_id;
 
-    if (!isBadgePost && !isQuotePost && !isVisitPost && !caption && (!photos || photos.length === 0)) {
+    if (!isBadgePost && !isQuotePost && !isVisitPost && !caption && !photos) {
       return NextResponse.json({ error: 'Post must have a caption or photos' }, { status: 400 });
     }
 
@@ -131,8 +138,9 @@ export async function POST(request: Request) {
       .insert(posts)
       .values({
         clerk_user_id: userId,
-        caption: caption ?? null,
-        photos: photos ?? null,
+        caption,
+        // Stored as plain URLs; the column's type also allows an older object form.
+        photos: photos as unknown as typeof posts.$inferInsert.photos,
         park_code: park_code ?? null,
         visit_id: visit_id ?? null,
         quoted_post_id: quoted_post_id ?? null,

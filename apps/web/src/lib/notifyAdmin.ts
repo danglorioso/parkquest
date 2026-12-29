@@ -16,7 +16,8 @@ interface AdminAlert {
 // regular users.
 export const REPORTS_EMAIL = 'support@parkquest.me';
 
-export async function notifyAdmin(alert: AdminAlert) {
+/** With an `idempotencyKey`, Resend sends it once a day at most. */
+export async function notifyAdmin(alert: AdminAlert, idempotencyKey?: string) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return;
 
@@ -34,7 +35,7 @@ export async function notifyAdmin(alert: AdminAlert) {
       '',
       'Review in the admin dashboard: https://www.parkquest.me/admin/reports',
     ].filter(Boolean).join('\n'),
-  });
+  }, idempotencyKey ? { idempotencyKey } : undefined);
 }
 
 interface FeedbackAlert {

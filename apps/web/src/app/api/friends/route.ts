@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and, or, inArray, sql, desc, isNotNull, countDistinct } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { friendships, userProfiles, notifications, visits, parks } from '@/lib/db/schema';
@@ -269,6 +270,8 @@ export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'friend');
+    if (limited) return limited;
 
     const { userId: targetId } = await request.json();
     if (!targetId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
