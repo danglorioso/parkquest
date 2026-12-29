@@ -7,18 +7,21 @@ const TONE: Record<StatusState, string> = {
   loading: 'var(--ink-mute)', ok: 'var(--status-good)', warn: 'var(--status-warning)', bad: 'var(--destructive)',
 };
 
+const RADIUS = 16;
+const borderWidth = (state: StatusState) => (state === 'warn' || state === 'bad' ? 1.5 : 0.5);
+
 /** The box around a StatusButton: tinted and outlined by how things are. */
 export function statusCardStyle(state: StatusState): React.CSSProperties {
   const tone = TONE[state];
-  const base = { borderRadius: 16, boxShadow: 'var(--shadow-card)', minWidth: 0 };
-  if (state === 'loading') return { ...base, background: 'var(--surface)', border: '0.5px solid var(--hairline)' };
+  const base = { borderRadius: RADIUS, boxShadow: 'var(--shadow-card)', minWidth: 0 };
+  if (state === 'loading') return { ...base, background: 'var(--surface)', border: `${borderWidth(state)}px solid var(--hairline)` };
   if (state === 'ok') {
     return {
       ...base, background: `color-mix(in srgb, ${tone} 9%, var(--surface))`,
-      border: `0.5px solid color-mix(in srgb, ${tone} 30%, var(--hairline))`,
+      border: `${borderWidth(state)}px solid color-mix(in srgb, ${tone} 30%, var(--hairline))`,
     };
   }
-  return { ...base, background: `color-mix(in srgb, ${tone} 13%, var(--surface))`, border: `1.5px solid ${tone}` };
+  return { ...base, background: `color-mix(in srgb, ${tone} 13%, var(--surface))`, border: `${borderWidth(state)}px solid ${tone}` };
 }
 
 /**
@@ -32,13 +35,17 @@ export const StatusButton = forwardRef<HTMLButtonElement, {
 } & React.ComponentPropsWithoutRef<'button'>>(function StatusButton({ title, state, status, line, expanded, ...rest }, ref) {
   const Face = state === 'ok' ? Check : Flag;
   const Arrow = expanded === undefined ? ChevronRight : expanded ? ChevronUp : ChevronDown;
+  // The hover highlight follows the inside of the box's border exactly, and ends
+  // straight across when the box is open below it.
+  const inner = RADIUS - borderWidth(state);
   return (
     <button
       type="button"
       {...rest}
       ref={ref}
       {...(expanded === undefined ? {} : { 'aria-expanded': expanded })}
-      className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl px-5 py-3 text-left text-ink transition-colors hover:bg-ink/5"
+      className="flex w-full min-w-0 cursor-pointer items-center gap-3 px-5 py-3 text-left text-ink transition-colors hover:bg-ink/5"
+      style={{ borderRadius: expanded ? `${inner}px ${inner}px 0 0` : inner }}
     >
       <span
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
