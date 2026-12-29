@@ -9,11 +9,12 @@ import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
+import { useLargeText } from '@/lib/responsive';
 import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
 // The app's admin kit (v2.1 redesign, item 58), after the web admin's
-// components/admin/kit.tsx: the gold "Admin mode" bar, the range control,
-// stat tiles that compare each number with the period before, and the park
+// components/admin/kit.tsx: the range control,
+// stat tiles with one number and one quiet line each, and the park
 // page's cards. Plain sentence-case words; no tracked caps or icon boxes.
 
 export const GOLD_INK = dyn('#8A5D1B', '#E0B454');
@@ -188,23 +189,12 @@ export function useAdminPaged<T extends { hasMore: boolean }, I>(
 
 // ── Screen ──────────────────────────────────────────────────────────────────
 
-/** The gold strip every admin screen starts with, as on the web admin. */
-export function AdminBar() {
-  return (
-    <View style={st.bar}>
-      <Ionicons name="shield-checkmark" size={16} color={colorStr(GOLD_INK)} />
-      <Text style={st.barTitle}>Admin mode</Text>
-    </View>
-  );
-}
-
 export function AdminScreen({ children, refreshing, onRefresh, loading, error }: {
   children: React.ReactNode; refreshing: boolean; onRefresh: () => void; loading?: boolean; error?: string | null;
 }) {
   return (
     <>
       <View style={st.screen}>
-        <AdminBar />
         <ScrollView
           contentContainerStyle={st.scroll}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -225,14 +215,14 @@ export function AdminScreen({ children, refreshing, onRefresh, loading, error }:
 /** The screen's date span under the range control. */
 type RangeList = readonly { key: DashboardRange; label: string }[];
 
-export function RangeHeader({ value, start, end, priorLabel, rangeLabel, ranges }: {
-  value: DashboardRange; start?: string; end?: string; priorLabel?: string | null; rangeLabel?: string; ranges?: RangeList;
+export function RangeHeader({ value, start, end, priorLabel, ranges }: {
+  value: DashboardRange; start?: string; end?: string; priorLabel?: string | null; ranges?: RangeList;
 }) {
   const sub = !start ? ' ' : value === 'today'
     ? `${dayLabel(start)}, since midnight Eastern`
-    : priorLabel && end
-      ? `${dayLabel(start)} – ${dayLabel(end)}, compared with the ${rangeLabel ?? ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before`
-      : `Everything since ${dayLabel(start, true)}`;
+    : value === 'all' || !end
+      ? `Everything since ${dayLabel(start, true)}`
+      : `${dayLabel(start)} – ${dayLabel(end)}${priorLabel ? `. “Before” is the ${ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before that.` : ''}`;
   return (
     <View style={{ gap: 8 }}>
       <RangeControl value={value} ranges={ranges} />
@@ -258,25 +248,12 @@ export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: Dashboar
 
 // ── Numbers ─────────────────────────────────────────────────────────────────
 
-/** "↑ +21 vs +17 prior 30 days", green when it's good news, red when it isn't. */
-export function Comparison({ cur, prev, priorLabel, fallback, goodWhenUp = true, plus, percent }: {
-  cur: number | null; prev: number | null; priorLabel: string | null | undefined;
-  fallback?: string; goodWhenUp?: boolean; plus?: boolean; percent?: boolean;
+/** One gray line under a tile's number: "17 before", the period before the one shown. */
+export function Comparison({ cur, prev, priorLabel, fallback }: {
+  cur: number | null; prev: number | null; priorLabel: string | null | undefined; fallback?: string;
 }) {
-  if (cur == null || prev == null || !priorLabel) {
-    return fallback ? <Text style={st.compareMute} numberOfLines={2}>{fallback}</Text> : null;
-  }
-  const f = (n: number) => (percent ? `${n.toFixed(1)}%` : `${plus && n > 0 ? '+' : ''}${fmt(n)}`);
-  if (cur === prev) return <Text style={st.compareMute} numberOfLines={2}>Same as {priorLabel}</Text>;
-  const up = cur > prev;
-  const good = up === goodWhenUp;
-  // Something added is good news even when it's fewer than last time: only the arrow turns red.
-  const gained = !!plus && goodWhenUp && cur > 0;
-  return (
-    <Text style={[st.compare, { color: good ? GOOD : BAD }]} numberOfLines={2}>
-      {up ? '↑' : '↓'} <Text style={gained && { color: GOOD }}>{f(cur)}</Text> <Text style={st.compareMute}>vs {f(prev)} {priorLabel}</Text>
-    </Text>
-  );
+  const line = cur == null || prev == null || !priorLabel ? fallback : `${fmt(prev)} before`;
+  return line ? <Text style={st.compareMute} numberOfLines={2}>{line}</Text> : null;
 }
 
 /** `alert` turns the tile red, for something waiting on an admin. */
@@ -369,6 +346,56 @@ export function Row({ first, onPress, children, style }: {
   return onPress
     ? <TouchableOpacity activeOpacity={0.6} onPress={onPress} style={s} accessibilityRole="button">{children}</TouchableOpacity>
     : <View style={s}>{children}</View>;
+}
+
+const STATUS_CARD = {
+  loading: { tone: C.inkMute, style: null },
+  ok: { tone: GOOD, style: { backgroundColor: dyn('#ECF0E2', '#22281E'), borderColor: dyn('#B9CDB6', '#3A5140') } },
+  warn: { tone: WARN, style: { backgroundColor: dyn('#F7EBCF', '#33291A'), borderWidth: 1.5, borderColor: WARN } },
+  bad: { tone: BAD, style: { backgroundColor: dyn('#F8E3DA', '#3A211C'), borderWidth: 1.5, borderColor: BAD } },
+};
+export type StatusState = keyof typeof STATUS_CARD;
+
+/**
+ * A bar at the top of the dashboard: green with a check while all is well,
+ * amber or red with a flag when something needs a look. With `expanded` it
+ * folds open around its children; otherwise tapping it opens something else.
+ */
+export function StatusCard({ title, state, status, line, hint, expanded, onPress, children }: {
+  title: string; state: StatusState; status: string; line: string; hint?: string; expanded?: boolean;
+  onPress: () => void; children?: React.ReactNode;
+}) {
+  const large = useLargeText();
+  const { tone, style } = STATUS_CARD[state];
+  // Centered at the right, or under the title at large text sizes, where they don't fit side by side.
+  const statusText = <Text style={{ fontSize: 15, fontWeight: '700', color: tone }}>{status}</Text>;
+  return (
+    <View style={[st.panel, { flexGrow: 0, paddingVertical: 12 }, style]}>
+      <Pressable
+        onPress={onPress}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${status}, ${line}`}
+        accessibilityHint={hint}
+        accessibilityState={expanded === undefined ? undefined : { expanded }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: state === 'loading' ? undefined : tone, alignItems: 'center', justifyContent: 'center' }}>
+          {state === 'loading'
+            ? <ActivityIndicator color={C.inkMute} />
+            : <Ionicons name={state === 'ok' ? 'checkmark-sharp' : 'flag'} size={state === 'ok' ? 22 : 18} color={colorStr(C.surface)} />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{title}</Text>
+          {large && statusText}
+          <Text style={{ fontSize: 13, color: C.inkMute, marginTop: 1 }} numberOfLines={3}>{line}</Text>
+        </View>
+        {!large && statusText}
+        {expanded === undefined ? <Chevron /> : <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colorStr(C.inkMute)} />}
+      </Pressable>
+      {children}
+    </View>
+  );
 }
 
 export function Chevron() {
@@ -648,43 +675,17 @@ export function BarChart({ data, height = 110, color = GOOD, label, idle, ends }
   );
 }
 
-/** A small line with a soft fill. */
-export function Sparkline({ values, height = 30, color = GOOD }: { values: (number | null)[]; height?: number; color?: ColorValue }) {
-  const n = values.length;
-  if (n < 2) return <View style={{ height }} />;
-  const w = 100;
-  const max = Math.max(1, ...values.map(v => v ?? 0));
-  const x = (i: number) => (i / (n - 1)) * w;
-  const y = (v: number) => height - 2 - (v / max) * (height - 4);
-  let line = '';
-  values.forEach((v, i) => {
-    if (v == null) return;
-    line += `${line && values[i - 1] != null ? 'L' : 'M'}${x(i).toFixed(2)},${y(v).toFixed(2)}`;
-  });
-  const pts = values.map((v, i) => (v == null ? null : `${x(i).toFixed(2)},${y(v).toFixed(2)}`)).filter(Boolean);
-  const area = `M0,${height} L${pts.join(' L')} L${w},${height} Z`;
-  const c = colorStr(color);
-  return (
-    <Svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" style={{ marginTop: 8 }}>
-      <Path d={area} fill={c} fillOpacity={0.12} />
-      <Path d={line} stroke={c} strokeWidth={1.6} fill="none" vectorEffect="non-scaling-stroke" />
-    </Svg>
-  );
-}
-
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 export const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   bar: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16,
     backgroundColor: dyn('#EEE0C4', '#322917'),
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: dyn('rgba(216,154,58,0.45)', 'rgba(217,166,62,0.45)'),
   },
-  barTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
   scroll: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 },
   body: { width: '100%', maxWidth: BODY_MAX, alignSelf: 'center', gap: 16 },
-  spinner: { position: 'absolute', top: 52, right: 16 },
+  spinner: { position: 'absolute', top: 12, right: 16 },
   error: { fontSize: 14, color: BAD },
   sub: { fontSize: 13.5, color: C.inkMute, lineHeight: 19 },
 
@@ -700,7 +701,7 @@ export const st = StyleSheet.create({
   tile: {
     flexGrow: 1, // Tiles in a row match the tallest.
     backgroundColor: C.surface, borderRadius: 14, borderWidth: 0.5, borderColor: C.hairline,
-    paddingHorizontal: 14, paddingVertical: 13, minHeight: 104,
+    paddingHorizontal: 14, paddingVertical: 13,
   },
   tileAlert: { backgroundColor: dyn('#F8E3DA', '#3A211C'), borderWidth: 1.5, borderColor: BAD, paddingHorizontal: 13, paddingVertical: 12 },
   tileLabel: { fontSize: 13.5, fontWeight: '500', color: C.inkMute },

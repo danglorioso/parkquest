@@ -1,22 +1,22 @@
 import { createContext, useContext } from 'react';
 import { useRouter } from 'expo-router';
 
-// The app's admin is one screen (v2.1 redesign, item 58): the menu swaps the
+// The app's admin is one screen (v2.1 redesign, item 58): the tabs swap the
 // section in place instead of pushing another screen, so admin never stacks
 // deeper. Only leaving admin (a person, a post, a park) pushes.
 
 export type AdminSection = 'dashboard' | 'activity' | 'parks' | 'posts' | 'users' | 'badges' | 'visits' | 'reports';
 
 /** In the web admin sidebar's order (apps/web/src/components/admin/nav.ts). */
-export const SECTIONS: { key: AdminSection; label: string; icon: string }[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'square.grid.2x2' },
-  { key: 'activity', label: 'Activity', icon: 'waveform.path.ecg' },
-  { key: 'parks', label: 'Parks', icon: 'tree' },
-  { key: 'posts', label: 'Posts', icon: 'photo' },
-  { key: 'users', label: 'Users', icon: 'person.2' },
-  { key: 'badges', label: 'Badges', icon: 'rosette' },
-  { key: 'visits', label: 'Visits', icon: 'mappin.and.ellipse' },
-  { key: 'reports', label: 'Reports', icon: 'flag' },
+export const SECTIONS: { key: AdminSection; label: string }[] = [
+  { key: 'dashboard', label: 'Dashboard' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'parks', label: 'Parks' },
+  { key: 'posts', label: 'Posts' },
+  { key: 'users', label: 'Users' },
+  { key: 'badges', label: 'Badges' },
+  { key: 'visits', label: 'Visits' },
+  { key: 'reports', label: 'Reports' },
 ];
 
 export const isSection = (s: unknown): s is AdminSection => SECTIONS.some(x => x.key === s);

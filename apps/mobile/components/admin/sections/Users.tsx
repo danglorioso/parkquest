@@ -117,7 +117,7 @@ export default function Users() {
         <>
           <TileGrid>
             <Tile label="Members" value={fmt(all.length)}
-              compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={rangeSince(b)} />} />
+              compare={<Text style={st.compareMute}>{fmt(d.joined.cur)} joined {rangeDuring(b)}</Text>} />
             <Tile label={`Active ${rangeDuring(b)}`} value={fmt(d.active.cur)}
               compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
             <Tile label="New" value={fmt(count('new'))} onPress={() => setFilter('new')} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />

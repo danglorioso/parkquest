@@ -36,6 +36,7 @@ import { endOutboxSession, startOutboxSession } from '../lib/outbox';
 import { clearPassportCaches } from '../lib/passportCache';
 import { SHEET } from '../lib/sheets';
 import { isOnboardingPending } from '../lib/onboarding';
+import { IncomingHost } from '@/components/IncomingHost';
 import { enterApp, leftApp } from '../lib/enterApp';
 import { whatsNewToShow } from '../lib/whatsNew';
 import { useOfflineAutoUpdate } from '../lib/offlineUpdate';
@@ -299,7 +300,7 @@ function RootStack() {
       />
       <Stack.Screen
         name="admin/index"
-        options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Profile' }}
+        options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Back' }}
       />
     </Stack>
   );
@@ -330,6 +331,7 @@ function RootLayout() {
             <AuthSync />
             <RootStack />
             <WhatsNewGate appReady={appReady} />
+            <IncomingHost appReady={appReady} />
             <LoadingScreen visible={!appReady} />
             <MomentsHost />
             <OutboxHost />

@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { Text } from '@/components/Text';
 import { useAuth } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
-import { STATIC as C } from '@/lib/palette';
-import { GOOD, fmt } from '@/components/admin/AdminKit';
+import { fmt } from '@/components/admin/AdminKit';
 import { getAdminActiveNow } from '@/lib/adminPages';
 
 const EVERY_MS = 30_000;
 
 /**
- * Members active in the last 15 minutes, for a Tile's value. Checks again every
+ * Members active in the last 15 minutes, for a line of text. Checks again every
  * 30 seconds while the dashboard is showing, and on return to the app.
  */
 export function ActiveNow({ initial }: { initial: number }) {
@@ -37,10 +35,5 @@ export function ActiveNow({ initial }: { initial: number }) {
     return () => { live = false; clearInterval(id); sub.remove(); };
   }, []));
 
-  return (
-    <>
-      {fmt(now)}
-      <Text style={{ fontSize: 13, fontWeight: '600', letterSpacing: 0, color: now > 0 ? GOOD : C.inkMute }}>  ● now</Text>
-    </>
-  );
+  return <>{fmt(now)}</>;
 }

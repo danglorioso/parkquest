@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
-import { getAdminUsage, type AdminUsage, type AdminUsageMeter } from '@/lib/api';
 import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, BAD, BarChart, Chevron, Comparison, GOOD, Meter, Panel, Pie, RangeHeader, Row, Sparkline, Tile, TileGrid, WARN,
-  bucketLabel, dayLabel, fmt, fmtBytes, pctOf, st, useAdminData, useIsWide,
+  AdminScreen, BAD, BarChart, Chevron, GOOD, Meter, Panel, Pie, RangeHeader, Row, Tile, TileGrid, WARN,
+  bucketLabel, dayLabel, fmt, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
 import { AppHealthBar } from '@/components/admin/AppHealth';
+import { UsageBar } from '@/components/admin/UsageBar';
 import { MembersChart } from '@/components/admin/MembersChart';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 
@@ -44,20 +44,12 @@ export default function Dashboard() {
   const d = dash.data;
   const wide = useIsWide();
 
-  // Usage doesn't change with the range: load it once.
-  const [usage, setUsage] = useState<AdminUsage | null>(null);
-  const loadedUsage = useRef(false);
-  useEffect(() => {
-    if (loadedUsage.current) return;
-    loadedUsage.current = true;
-    dash.token().then(tok => { if (tok) return getAdminUsage(tok).then(setUsage); }).catch(() => {});
-  }, [dash.token]);
-
   return (
     <AdminScreen refreshing={dash.refreshing} onRefresh={dash.refresh} loading={dash.loading} error={dash.error}>
-      {/* Outside the range's data, so it shows even when that doesn't load. */}
+      {/* Outside the range's data, so they show even when that doesn't load. */}
       <AppHealthBar />
-      <RangeHeader value={range} start={d?.start} end={d?.end} priorLabel={d?.priorLabel} rangeLabel={d?.rangeLabel} ranges={DASHBOARD_RANGES} />
+      <UsageBar />
+      <RangeHeader value={range} start={d?.start} end={d?.end} ranges={DASHBOARD_RANGES} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           <TopTiles d={d} go={go} />
@@ -76,12 +68,7 @@ export default function Dashboard() {
           <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
           <TileGrid>
             {ENGAGEMENT.map(m => (
-              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)}
-                compare={d.today
-                  ? <Comparison cur={d.today.counts[m.key].cur} prev={d.today.counts[m.key].prev} priorLabel="yesterday by now" />
-                  : <Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={d.range === 'today' ? 'Today' : `Since ${dayLabel(d.start, true)}`} />}>
-                {!d.today && <Sparkline values={d.series.map(s => s[m.key])} />}
-              </Tile>
+              <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)} />
             ))}
           </TileGrid>
 
@@ -107,26 +94,6 @@ export default function Dashboard() {
             </View>
           </Panel>
           <LatestActivity d={d} go={go} />
-          <Panel title="Usage and limits">
-            {usage ? (
-              <View style={{ gap: 16 }}>
-                <Gauge label="Database" used={usage.database.used_bytes} limit={usage.database.limit_bytes}
-                  detail={usage.database.approximate ? 'Neon · this database’s live size' : 'Neon free plan'} />
-                <Gauge label="Photo storage" used={usage.storage.used_bytes} limit={usage.storage.limit_bytes}
-                  detail={`R2 · ${fmt(usage.storage.object_count)} objects`} />
-                {usage.services?.some(s => s.meters.some(m => m.pace)) ? (
-                  <Text style={st.rowMeta}>The line on a bar is where an even pace would be now. Past it, you’re using it faster than the cycle allows.</Text>
-                ) : null}
-                {usage.services?.map(s => (
-                  <View key={s.id} style={{ gap: 12 }}>
-                    <Text style={[st.rowTitle, { fontWeight: '700' }]}>{s.name}{s.plan ? <Text style={st.rowMeta}>  {s.plan}</Text> : null}</Text>
-                    {s.problem ? <Text style={st.rowMeta}>{s.problem}</Text> : null}
-                    {s.meters.map(m => <ServiceMeter key={m.label} {...m} />)}
-                  </View>
-                ))}
-              </View>
-            ) : <Text style={st.empty}>Loading…</Text>}
-          </Panel>
         </View>
       )}
     </AdminScreen>
@@ -143,52 +110,27 @@ function Split({ children, side }: { children: React.ReactNode; side: React.Reac
   );
 }
 
-/** "+4 today" under a tile, green when there's something new. */
-function TodayCount({ n, tone = GOOD }: { n: number; tone?: typeof GOOD }) {
-  return n > 0
-    ? <Text style={[st.compare, { color: tone }]}>+{fmt(n)} today</Text>
-    : <Text style={st.compareMute}>None today</Text>;
-}
-
-/** Today counts what's new since midnight Eastern; longer ranges compare with the period before. */
+/**
+ * One number each for the range, and a gray line where it needs explaining. No
+ * arrows, colors, or periods before: the charts below show how things moved.
+ */
 function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
   const isToday = d.range === 'today';
   const a = d.appStore;
-  const since = `since ${dayLabel(d.start, true)}`;
   // Apple hasn't reported today yet, so Today shows its latest complete day.
   const last = d.appStoreLatest;
-  const lastDay = last && <Text style={st.compareMute} numberOfLines={2}>{dayLabel(last.day)}, Apple’s latest</Text>;
+  const appleDay = last ? `${dayLabel(last.day)}, Apple’s latest` : 'Nothing from Apple yet';
   const conversion = isToday ? last?.conversion.cur : a.conversion.cur;
   const open = d.reports.open;
+  const note = (text: React.ReactNode) => <Text style={st.compareMute} numberOfLines={2}>{text}</Text>;
   return (
     <TileGrid>
-      {/* Live, then the range's own total. Today has the last 7 days under it. */}
-      <Tile label="Active members" value={<ActiveNow initial={d.activeNow.m15} />} onPress={() => go('/admin/activity')}
-        compare={isToday
-          ? <>
-              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.activeNow.today)} today</Text>
-              <Text style={st.compareMute}>{fmt(d.activeNow.d7)} in 7 days</Text>
-            </>
-          : <>
-              <Text style={[st.compare, { color: C.inkSoft }]}>{fmt(d.periods.active.cur)} {d.priorLabel ? `in ${d.rangeLabel}` : since}</Text>
-              <Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} />
-            </>} />
-      <Tile label="Members" value={fmt(d.members.total)} onPress={() => go('/admin/users')}
-        compare={isToday
-          ? <TodayCount n={d.members.added.cur} />
-          : <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${since}`} />} />
-      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.downloads.cur} prev={last.downloads.prev} priorLabel="the day before" />}</>
-          : <Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
-      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.conversion.cur} prev={last.conversion.prev} priorLabel="the day before" percent />}</>
-          : <Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={d.priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
-      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0}
-        compare={isToday
-          ? <TodayCount n={d.reports.added.cur} tone={BAD} />
-          : <Comparison cur={d.reports.added.cur} prev={d.reports.added.prev} priorLabel={d.priorLabel} plus goodWhenUp={false} fallback={`${fmt(d.reports.added.cur)} reported so far`} />} />
+      <Tile label="New members" value={fmt(d.members.added.cur)} onPress={() => go('/admin/users')} compare={note(`${fmt(d.members.total)} in total`)} />
+      <Tile label="Active members" value={fmt(isToday ? d.activeNow.today : d.periods.active.cur)} onPress={() => go('/admin/activity')}
+        compare={note(<><ActiveNow initial={d.activeNow.m15} /> active now</>)} />
+      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)} compare={note(isToday ? appleDay : 'First time, App Store')} />
+      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'} compare={note(isToday ? appleDay : 'Of unique impressions')} />
+      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0} />
     </TileGrid>
   );
 }
@@ -206,10 +148,11 @@ function Members({ d }: { d: AdminDashboard }) {
   return (
     <Panel title="Members">
       <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.members.total)}</Text>
-      <View style={{ marginTop: 4 }}>
-        <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
-          fallback={isToday ? (d.growth ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} today`) : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
-      </View>
+      <Text style={[st.rowMeta, { marginTop: 4 }]}>
+        {isToday
+          ? (d.growth ? `${fmt(joined)} joined in the last 7 days` : `${fmt(d.members.added.cur)} joined today`)
+          : `${fmt(d.members.added.cur)} joined ${d.priorLabel ? `in ${d.rangeLabel.toLowerCase()}` : `since ${dayLabel(d.start, true)}`}`}
+      </Text>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 10 }}>
         {side.map(s => (
           <View key={s.label} style={{ flex: 1 }}>
@@ -505,51 +448,5 @@ function LatestActivity({ d, go }: { d: AdminDashboard; go: (href: string) => vo
         ? <Text style={st.empty}>Nothing yet.</Text>
         : groups.map((g, i) => <ActivityRow key={`${g[0].type}-${g[0].at}-${i}`} g={g} first={i === 0} when="ago" />)}
     </Panel>
-  );
-}
-
-function ServiceMeter({ label, amount, ratio, detail, pace }: AdminUsageMeter) {
-  const pct = (ratio ?? 0) * 100;
-  // With a cycle to compare against, 90% used on the last day is fine.
-  const color = pace && (pace.projected !== null || pace.level > 0)
-    ? [GOOD, WARN, BAD, BAD][pace.level]
-    : pct > 85 ? BAD : pct > 60 ? WARN : GOOD;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginBottom: ratio === null ? 2 : 6 }}>
-        <Text style={st.rowTitle}>{label}</Text>
-        <Text style={{ fontSize: 13, color: C.inkSoft }}>{amount}{ratio === null ? '' : ` · ${pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%`}</Text>
-      </View>
-      {ratio === null ? null : (
-        <View>
-          <Meter value={Math.min(ratio, 1)} color={color} />
-          {pace ? (
-            <View style={{
-              position: 'absolute', top: -4, bottom: -4, left: `${pace.elapsed * 100}%`, marginLeft: -2.5, width: 5,
-              borderRadius: 2.5, borderWidth: 1.5, borderColor: C.surface, backgroundColor: C.ink,
-            }} />
-          ) : null}
-        </View>
-      )}
-      {detail ? <Text style={st.rowMeta}>{detail}</Text> : null}
-      {pace?.text ? <Text style={[st.rowMeta, pace.level > 0 && { color, fontWeight: '600' }]}>{pace.text}</Text> : null}
-    </View>
-  );
-}
-
-function Gauge({ label, used, limit, detail }: { label: string; used: number; limit: number; detail?: string }) {
-  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
-  const color = pct > 85 ? BAD : pct > 60 ? WARN : GOOD;
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-        <Text style={st.rowTitle}>{label}</Text>
-        <Text style={{ fontSize: 13, color: C.inkSoft }}>
-          <Text style={{ fontWeight: '700', color: C.ink }}>{fmtBytes(used)}</Text> of {fmtBytes(limit)} · {pct.toFixed(pct < 1 ? 2 : 1)}%
-        </Text>
-      </View>
-      <Meter value={pct / 100} color={color} />
-      {detail && <Text style={st.rowMeta}>{detail}</Text>}
-    </View>
   );
 }
