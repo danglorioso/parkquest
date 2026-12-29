@@ -33,6 +33,8 @@ const AMBER = '#E8A13F';
 const GREEN = '#5DB582';
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const PAGE_H = 380;
+// Opens the App Store on an iPhone, and the website anywhere else.
+const INSTALL_URL = 'https://parkquest.me/download';
 const MAX_STAMPS = 9;
 
 function typedDate(d: StampedData['date']): string {
@@ -199,9 +201,9 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
   const badge = data.badges[0];
 
   const share = () => {
-    const msg = one
-      ? `I just stamped ${data.parks[0].name} in my ParkQuest passport. ${data.npVisited} of ${data.npTotal} National Parks.`
-      : `I just stamped ${data.parks.length} parks in my ParkQuest passport. ${data.npVisited} of ${data.npTotal} National Parks.`;
+    // The link's preview shows ParkQuest's name and art, so the words don't have to.
+    const what = one ? data.parks[0].name : `${data.parks.length} parks`;
+    const msg = `I just stamped ${what} in my park passport. ${data.npVisited} of ${data.npTotal} National Parks so far. Start your own: ${INSTALL_URL}`;
     Share.share({ message: msg }).catch(() => {});
   };
 
