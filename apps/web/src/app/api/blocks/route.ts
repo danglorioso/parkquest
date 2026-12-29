@@ -1,10 +1,12 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and, or, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { blocks, reports, userProfiles, friendships } from '@/lib/db/schema';
 import { notifyAdmin } from '@/lib/notifyAdmin';
 import { isUserId } from '@/lib/userId';
+import { cleanText } from '@/lib/inputs';
 
 // GET /api/blocks — list users the current user has blocked
 export async function GET() {
@@ -43,6 +45,8 @@ export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'block');
+    if (limited) return limited;
 
     const { userId: targetId, reason } = await request.json();
     if (!targetId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
@@ -51,7 +55,7 @@ export async function POST(request: Request) {
 
     const [inserted] = await db
       .insert(blocks)
-      .values({ blocker_id: userId, blocked_id: targetId, reason: reason ?? null })
+      .values({ blocker_id: userId, blocked_id: targetId, reason: cleanText(reason, 500) })
       .onConflictDoNothing()
       .returning();
 
@@ -77,7 +81,7 @@ export async function POST(request: Request) {
           target_type: 'user',
           target_id: targetId,
           reason: 'blocked',
-          details: reason ?? 'User blocked another user.',
+          details: cleanText(reason, 500) ?? 'User blocked another user.',
         })
         .returning();
 
@@ -92,7 +96,7 @@ export async function POST(request: Request) {
           targetId,
           reason: report.reason,
           details: report.details,
-        }).catch(() => {}));
+        }, `block/${userId}/${targetId}`).catch(() => {}));
       }
     }
 

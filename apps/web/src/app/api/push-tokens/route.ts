@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { userLimit } from "@/lib/rateLimit";
 import { db } from "@/lib/db";
 import { expoPushTokens } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -13,10 +14,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = userLimit(userId, 'push');
+  if (limited) return limited;
 
   try {
     const { token } = await request.json();
-    if (!token || typeof token !== "string") {
+    if (!token || typeof token !== "string" || !/^Expo(nent)?PushToken\[[^\]]{1,200}\]$/.test(token)) {
       return NextResponse.json({ error: "token is required" }, { status: 400 });
     }
 

@@ -64,7 +64,6 @@ export async function GET(request: Request) {
     return NextResponse.json(results);
   } catch (error) {
     console.error('Error searching users:', error);
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: 'Failed to search users', detail: message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to search users' }, { status: 500 });
   }
 }

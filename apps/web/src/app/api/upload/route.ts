@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { userLimit } from "@/lib/rateLimit";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
@@ -14,6 +15,8 @@ const MAX_BYTES = 4 * 1024 * 1024;
 // hang for seconds while the app shrank them on the main thread; the same cap
 // as NPS photos (lib/npsImage.ts in the app) keeps the lightbox crisp.
 const MAX_EDGE = 2400;
+// Phones top out around 50 megapixels; a tiny file can claim to be far bigger.
+const MAX_PIXELS = 100_000_000;
 
 // Server-mediated upload: the client sends image bytes here (not a presigned R2 PUT).
 // The app's crop step already caps photos at 2048px; this pass is the cap for every
@@ -27,6 +30,8 @@ export async function POST(req: Request) {
 
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = userLimit(userId, 'upload');
+  if (limited) return limited;
 
   const contentType = req.headers.get("content-type") ?? "";
   if (!ALLOWED_TYPES.includes(contentType)) {
@@ -43,7 +48,7 @@ export async function POST(req: Request) {
 
   let output: Buffer;
   try {
-    output = await sharp(input)
+    output = await sharp(input, { limitInputPixels: MAX_PIXELS })
       .rotate() // auto-orient from EXIF before it gets stripped, then strip it
       .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 85 })

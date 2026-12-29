@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, desc, and, or, sql, notInArray } from 'drizzle-orm';
 import { visitDatePrecision } from '@/lib/visitDates';
+import { extractPhotoUrls } from '@/lib/photoCleanup';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, friendships, visits } from '@/lib/db/schema';
 import { getBlockedIds } from '@/lib/blocks';
@@ -121,7 +122,7 @@ export async function GET(
       .map((p) => ({
         ...p,
         photos: Array.isArray(p.photos)
-          ? (p.photos as Array<{ url: string } | string>).map((ph) => (typeof ph === 'string' ? ph : ph.url))
+          ? extractPhotoUrls(p.photos)
           : null,
         quoted_post: null,
         is_friend_post: p.clerk_user_id === viewerId || friendIdSet.has(p.clerk_user_id),

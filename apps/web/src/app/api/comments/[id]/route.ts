@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { comments } from '@/lib/db/schema';
+import { cleanText, TEXT_MAX } from '@/lib/inputs';
 
 // Edits your own comment: { content }. Nobody is notified again.
 export async function PATCH(
@@ -12,13 +14,15 @@ export async function PATCH(
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'comment');
+    if (limited) return limited;
 
     const { id } = await params;
     const commentId = Number(id);
     if (!Number.isInteger(commentId)) return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
 
     const body = await request.json().catch(() => null);
-    const content = typeof body?.content === 'string' ? body.content.trim() : '';
+    const content = cleanText(typeof body?.content === 'string' ? body.content.trim() : null, TEXT_MAX.comment);
     if (!content) return NextResponse.json({ error: 'content is required' }, { status: 400 });
 
     const [updated] = await db

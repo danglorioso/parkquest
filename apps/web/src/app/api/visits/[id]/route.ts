@@ -1,10 +1,12 @@
 import { NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and, sql } from 'drizzle-orm';
 import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks } from '@/lib/db/schema';
 import { notifyTaggedCompanions } from '@/lib/visitTags';
+import { cleanVisitFields, isVisibility } from '@/lib/inputs';
 
 export async function GET(
   _req: Request,
@@ -75,12 +77,17 @@ export async function PATCH(
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const limited = userLimit(userId, 'visit');
+    if (limited) return limited;
 
     const { id } = await params;
     const visitId = Number(id);
     if (isNaN(visitId)) return NextResponse.json({ error: 'Invalid visit ID' }, { status: 400 });
 
-    const body = await req.json();
+    const body = cleanVisitFields(await req.json());
+    if (body.visibility !== undefined && !isVisibility(body.visibility)) {
+      return NextResponse.json({ error: 'Invalid visibility' }, { status: 400 });
+    }
     const set: Record<string, unknown> = { updated_at: new Date() };
     if (body.park_code !== undefined && body.park_code) {
       // One visit per user per park — reject moving onto a park that already has one

@@ -1,16 +1,32 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { userLimit } from "@/lib/rateLimit";
 import { db } from "@/lib/db";
 import { pushSubscriptions } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
+
+// Notifications get sent to this address, so it has to be a browser's push service.
+const PUSH_SERVICES = ["fcm.googleapis.com", "push.apple.com", "push.services.mozilla.com", "notify.windows.com"];
+
+function isPushService(endpoint: unknown): endpoint is string {
+  if (typeof endpoint !== "string" || endpoint.length > 2000) return false;
+  try {
+    const { protocol, hostname, port } = new URL(endpoint);
+    return protocol === "https:" && port === "" && PUSH_SERVICES.some((s) => hostname === s || hostname.endsWith(`.${s}`));
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(request: Request) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const limited = userLimit(userId, 'push');
+    if (limited) return limited;
 
     const { endpoint, keys } = await request.json();
-    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    if (!isPushService(endpoint) || typeof keys?.p256dh !== "string" || typeof keys?.auth !== "string") {
       return NextResponse.json({ error: "Invalid subscription" }, { status: 400 });
     }
 

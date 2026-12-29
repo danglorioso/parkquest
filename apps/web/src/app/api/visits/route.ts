@@ -3,11 +3,13 @@ import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
 import { auth } from '@clerk/nextjs/server';
+import { userLimit } from '@/lib/rateLimit';
 import { eq, and, desc, inArray, or, sql } from 'drizzle-orm';
 import { deleteR2PhotosForUser, extractPhotoUrls } from '@/lib/photoCleanup';
 import { ensureUserProfile } from '@/lib/ensureUserProfile';
 import { revokeUnqualifiedBadges } from '@/lib/badgeRevocation';
 import { notifyTaggedCompanions } from '@/lib/visitTags';
+import { cleanVisitFields, isVisibility } from '@/lib/inputs';
 
 async function notifyFriendsOfVisit(userId: string, visitId: number, park_code: string) {
   const friends = await db
@@ -101,9 +103,11 @@ export async function POST(request: Request) {
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const limited = userLimit(userId, 'visit');
+    if (limited) return limited;
     await ensureUserProfile(userId);
 
-    const body = await request.json();
+    const body = cleanVisitFields(await request.json());
     const {
       park_code, is_bucket_list, visited_date, end_date, visited_date_exact, end_date_exact, visited_date_precision,
       rating, crowd, difficulty, weather_conditions, activities,
@@ -123,7 +127,7 @@ export async function POST(request: Request) {
     const visitDatePrecisionValue = parseDatePrecision(visited_date_precision);
     const visitDateExact = visitDatePrecisionValue ? false : visited_date_exact !== false;
     const endDateExact = end_date_exact !== false;
-    const visitVisibility = visibility || 'private';
+    const visitVisibility = isVisibility(visibility) ? visibility : 'private';
 
     const existingVisit = await db
       .select()
