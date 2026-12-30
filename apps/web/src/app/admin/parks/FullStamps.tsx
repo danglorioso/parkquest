@@ -279,7 +279,7 @@ export function FullStampSection({ parkCode, parkName }: { parkCode: string; par
         {row === undefined ? (
           <span style={{ fontSize: 13, color: "var(--ink-mute)" }}>Loading…</span>
         ) : row ? (
-          <Swatches src={t => stampImagePath(parkCode, row.version, { theme: t })} size={96} />
+          <Swatches src={t => stampImagePath(parkCode, row.version, { theme: t, format: "png", width: 96 * 3 })} size={96} />
         ) : (
           <span style={{ fontSize: 13.5, color: "var(--ink-soft)" }}>No full stamp yet.</span>
         )}
