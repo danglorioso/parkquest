@@ -9,6 +9,7 @@ import { ForgotPasswordForm } from "@/components/AuthHeroLayout";
 import { isUsernameTaken, UsernameField, useUsernameCheck } from "@/components/auth/UsernameField";
 import { signUpErrors } from "@parkquest/types";
 import { LAST_METHOD_KEY, readLastAccount, type LastAccount } from "@/lib/lastAccount";
+import { trackSignup } from "@/lib/signupSteps.client";
 
 // Sign-in and create account on the web (v2.1 redesign, session 40), the same
 // steps as the app (design doc: Sign-in, all platforms):
@@ -113,11 +114,19 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     if (!pendingSignUpDismissed && needsUsername(signUp)) setStep("username");
   }
 
+  // For the admin dashboard: which screen people leave on. One last thing
+  // reports itself, since Apple and Google sign-ups reach it on its own page.
+  useEffect(() => {
+    if (step === "create") trackSignup({ step });
+    else if (step === "verify") trackSignup({ step, method: "email" });
+  }, [step]);
+
   const go = (s: AuthStep) => { setError(null); setCodeError(null); setStep(s); };
 
   // Wrong code: clear, shake, red boxes. Expired: say so and offer Resend.
   const codeFailed = (err: unknown) => {
     const m = clerkMsg(err, "That code didn't work.");
+    if (step === "verify" && m.code) trackSignup({ problem: m.code });
     setCode("");
     if (m.code === "form_code_incorrect") { setCodeError("wrong"); setShake(n => n + 1); }
     else if (m.code === "verification_expired") setCodeError("expired");
@@ -140,6 +149,8 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
     if (!siLoaded || !suLoaded) return;
     setBusy(provider);
     setError(null);
+    // Welcome back is someone with an account already.
+    if (step !== "returning") trackSignup({ step: "provider", method: provider });
     try {
       localStorage.setItem(LAST_METHOD_KEY, provider);
       if (redirectTo) sessionStorage.setItem("pq_auth_redirect", safeRedirect(redirectTo));
@@ -148,7 +159,9 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
       if (mode === "signin") await signIn!.authenticateWithRedirect({ strategy, redirectUrl: "/sso-callback", redirectUrlComplete: safeRedirect(redirectTo) });
       else await signUp!.authenticateWithRedirect({ strategy, redirectUrl: "/sso-callback", redirectUrlComplete: "/onboarding/username" });
     } catch (e) {
-      setError(clerkMsg(e).text);
+      const m = clerkMsg(e);
+      if (m.code) trackSignup({ problem: m.code });
+      setError(m.text);
       setBusy(null);
     }
   };
@@ -210,6 +223,7 @@ export function AuthFlow({ initial, redirectTo, onDone }: {
       setCode(""); go("verify");
     } catch (err) {
       const m = clerkMsg(err);
+      if (m.code) trackSignup({ problem: m.code });
       if (m.code === "form_identifier_exists") { setIdentifier(email.trim()); go("email"); setError("That email already has an account. Sign in instead."); }
       else setError(m.text);
     } finally {
@@ -534,6 +548,8 @@ export function OneLastThing({ onDone }: { onDone?: () => void }) {
   const usernameRef = useRef<HTMLInputElement>(null);
   const check = useUsernameCheck(username, { first: firstName, last: lastName });
 
+  useEffect(() => { trackSignup({ step: "username" }); }, []);
+
   // Names from Apple or Google (or the account), once.
   const prefilled = useRef(false);
   useEffect(() => {
@@ -577,6 +593,8 @@ export function OneLastThing({ onDone }: { onDone?: () => void }) {
       onDone?.();
       router.push("/onboarding");
     } catch (err) {
+      const { code } = clerkMsg(err);
+      if (code) trackSignup({ problem: code });
       // Taken since the check: show Taken with fresh suggestions.
       if (isUsernameTaken(err)) check.retry();
       else setError(err instanceof Error && !(err as { errors?: unknown }).errors ? err.message : clerkMsg(err).text);

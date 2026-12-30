@@ -5,7 +5,8 @@ import { DASHBOARD_RANGES, type DashboardRange } from '@/lib/adminRange';
 import { getNeonUsage } from '@/lib/neonUsage';
 import { INSTALL_LINKS } from '@/lib/installLinks';
 import { signInsFor, type SignIn } from '@/lib/clerkSignIn';
-import type { SignupPlatform } from '@parkquest/types';
+import { getSignupStepStats } from '@/lib/signupSteps';
+import type { SignupPlatform, SignupStepStats } from '@parkquest/types';
 
 export { parseAdminRange, parseDashboardRange, type AdminRange, type DashboardRange } from '@/lib/adminRange';
 
@@ -102,6 +103,8 @@ export interface AdminDashboard {
     devices: { device: string; downloads: number }[];
   };
   funnel: { impressions: number; downloads: number; accounts: number; firstVisit: number; week2: number; week2Eligible: number };
+  /** Which screen people leave sign-up on, for the app and the website. Empty until someone starts one. */
+  signupSteps: SignupStepStats[];
   reports: { open: number; added: Period; oldestOpenDays: number | null };
   attention: AttentionCheck[];
   heatmap: { dow: number; hour: number; count: number }[];
@@ -207,7 +210,7 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
     funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
-    todayRes, joinedRes, weekRes, appLatestRes, growthRes,
+    todayRes, joinedRes, weekRes, appLatestRes, growthRes, signupSteps,
   ] = await Promise.all([
     db.execute(sql`
       WITH ev AS (${events}), d AS (SELECT m, u, ${etDay('t')} AS day FROM ev)
@@ -474,6 +477,11 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
       FROM b LEFT JOIN joined j ON j.day < b.until LEFT JOIN avgs v ON v.b = b.b
       GROUP BY b.b, b.until ORDER BY b.b
     `),
+    // Never takes the rest of the dashboard down with it.
+    getSignupStepStats(inCur('started_at')).catch(error => {
+      console.error('Error loading sign-up steps:', error);
+      return [] as SignupStepStats[];
+    }),
   ]);
 
   // ── Tiles ──
@@ -623,6 +631,7 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     activeNow: { m15: num(now.m15), today: num(now.today), d7: num(now.d7), stickiness },
     appStore,
     funnel,
+    signupSteps,
     reports,
     attention,
     heatmap: heatRes.rows as { dow: number; hour: number; count: number }[],

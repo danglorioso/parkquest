@@ -13,6 +13,7 @@ import {
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
 import { sectionOf, useAdminLink } from '@/components/admin/AdminNav';
 import { statesLabel } from '@/lib/stateNames';
+import { SIGNUP_STEP_LABEL, signupProblemLabel } from '@parkquest/types';
 import { AppHealthBar } from '@/components/admin/AppHealth';
 import { UsageBar } from '@/components/admin/UsageBar';
 import { MembersChart } from '@/components/admin/MembersChart';
@@ -63,6 +64,7 @@ export default function Dashboard() {
               <Funnel d={d} />
             </>
           )}
+          <SignupSteps d={d} />
           <InstallLinks d={d} />
 
           <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
@@ -194,6 +196,43 @@ function NeedsAttention({ d, go }: { d: AdminDashboard; go: (href: string) => vo
           </Row>
         );
       })}
+    </Panel>
+  );
+}
+
+function SignupSteps({ d }: { d: AdminDashboard }) {
+  if (!d.signupSteps) return null;
+  return (
+    <Panel
+      flush
+      title="Where people leave sign-up"
+      sub="The last screen someone was on when they stopped for an hour or more. Anonymous, and people who already had an account aren’t counted. The website starts counting once someone picks a way to sign up."
+    >
+      {d.signupSteps.length === 0 && <Row first><Text style={st.empty}>Nobody has started signing up in this range.</Text></Row>}
+      {d.signupSteps.map((g, i) => (
+        <View key={g.where}>
+          <Row first={i === 0}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text accessibilityRole="header" style={st.rowTitle}>{g.where === 'app' ? 'App' : 'Website'}</Text>
+              <Text style={st.rowMeta}>
+                {fmt(g.started)} started, {fmt(g.joined)} joined, {fmt(g.left)} left{g.started > g.joined + g.left ? `, ${fmt(g.started - g.joined - g.left)} still going` : ''}
+              </Text>
+            </View>
+          </Row>
+          {g.steps.map(s => (
+            <Row key={s.step}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[st.rowText, { color: C.ink }]}>{SIGNUP_STEP_LABEL[s.step]}</Text>
+                <Text style={st.rowMeta}>{fmt(s.reached)} got here{s.problem ? `. Most common error: ${signupProblemLabel(s.problem)}` : ''}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', minWidth: 64 }}>
+                <Text style={[st.rowTitle, { fontVariant: ['tabular-nums'] }]}>{fmt(s.left)} left</Text>
+                {s.left > 0 && <Text style={[st.rowMeta, { marginTop: 0 }]}>{pctOf(s.left, s.reached)}</Text>}
+              </View>
+            </Row>
+          ))}
+        </View>
+      ))}
     </Panel>
   );
 }

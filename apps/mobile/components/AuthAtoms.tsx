@@ -22,6 +22,9 @@ const BAD = '#C04040';
 
 // Clerk errors carry an array of { message, longMessage } — surface the most
 // descriptive one, with a generic fallback.
+/** Clerk's code for an error, such as form_code_incorrect. */
+export const clerkCode = (e: unknown) => (e as { errors?: { code?: string }[] })?.errors?.[0]?.code;
+
 export function clerkMsg(e: unknown): string {
   const ce = e as { errors?: { message?: string; longMessage?: string }[] };
   return ce?.errors?.[0]?.longMessage ?? ce?.errors?.[0]?.message ?? 'Something went wrong.';

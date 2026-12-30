@@ -498,3 +498,21 @@ export const reservedUsernames = pgTable('reserved_usernames', {
 });
 
 export type ReservedUsernameRow = typeof reservedUsernames.$inferSelect;
+
+// Sign-up attempts (lib/signupSteps.ts), one row each, so admins can see which
+// screen people leave on. Anonymous: `id` is random and made for the attempt,
+// and nothing here says who it was.
+export const signupAttempts = pgTable('signup_attempts', {
+  id: varchar('id', { length: 36 }).notNull().primaryKey(),
+  /** False for previews, TestFlight, and local work, which share this database. */
+  live: boolean('live').notNull(),
+  platform: varchar('platform', { length: 16 }),
+  seq: integer('seq').notNull(),
+  step: varchar('step', { length: 16 }).notNull(),
+  seen: text('seen').array().notNull(),
+  method: varchar('method', { length: 16 }),
+  problem: varchar('problem', { length: 64 }),
+  outcome: varchar('outcome', { length: 16 }),
+  started_at: timestamp('started_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+});

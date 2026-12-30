@@ -1,13 +1,13 @@
 import { AccessibilityInfo, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Text } from '@/components/Text';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignUp } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { signUpErrors } from '@parkquest/types';
 import {
-  AuthButton, AuthField, AuthHeader, clerkMsg, CodeBoxes, ErrorBox, GlassBack, OAuthButton, OrDivider,
+  AuthButton, AuthField, AuthHeader, clerkCode, clerkMsg, CodeBoxes, ErrorBox, GlassBack, OAuthButton, OrDivider,
   PasswordMeter, TermsCheckbox, useUsernameCheck,
 } from '@/components/AuthAtoms';
 import { dismissPendingSignUp, isUsernameTaken, OneLastThing } from '@/components/OneLastThing';
@@ -15,6 +15,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { markLastAuthStrategy } from '@/lib/lastAccount';
 import { enterApp } from '@/lib/enterApp';
 import { markOnboardingPending } from '@/lib/onboarding';
+import { trackSignup } from '@/lib/signupSteps';
 import { showToast } from '@/lib/toast';
 
 // Create account (v2.1 redesign): Apple or Google side by side, or with email:
@@ -44,6 +45,13 @@ export default function SignUpScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const check = useUsernameCheck(username, { first: firstName, last: lastName });
+
+  // For the admin dashboard: which screen people leave on.
+  useEffect(() => { trackSignup(step === 'create' ? { step } : { step, method: 'email' }); }, [step]);
+  const trackProblem = (e: unknown) => {
+    const code = clerkCode(e);
+    if (code) trackSignup({ problem: code });
+  };
 
   // What's wrong with the form. The email shows its own once you leave the
   // field; everything shows after a tap on Create account.
@@ -78,6 +86,7 @@ export default function SignUpScreen() {
       await signUp!.prepareEmailAddressVerification({ strategy: 'email_code' });
       setStep('verify');
     } catch (e) {
+      trackProblem(e);
       const ce = e as { errors?: { code?: string; message?: string; longMessage?: string }[] };
       const first = ce?.errors?.[0];
       setError(first?.code === 'form_identifier_exists'
@@ -113,6 +122,7 @@ export default function SignUpScreen() {
       } else if (ce?.errors?.[0]?.code === 'verification_already_verified' && signUp?.status === 'missing_requirements') {
         setStep('username');
       } else {
+        trackProblem(e);
         setError(clerkMsg(e));
       }
     } finally {
@@ -133,6 +143,7 @@ export default function SignUpScreen() {
       if (result.status === 'complete') await finish(result.createdSessionId);
       else setError('Could not finish creating your account. Please try again.');
     } catch (e) {
+      trackProblem(e);
       // Taken since the check: show Taken with fresh suggestions.
       if (isUsernameTaken(e)) check.retry();
       else setError(clerkMsg(e));

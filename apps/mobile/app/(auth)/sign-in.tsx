@@ -9,7 +9,7 @@ import { useOAuth, useSignUp, useUser } from '@clerk/clerk-expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
-  AuthButton, clerkMsg, ErrorBox, OAuthButton, OrDivider, useUsernameCheck,
+  AuthButton, clerkCode, clerkMsg, ErrorBox, OAuthButton, OrDivider, useUsernameCheck,
 } from '@/components/AuthAtoms';
 import {
   dismissPendingSignUp, isUsernameTaken, OneLastThing, pendingSignUpDismissed,
@@ -20,6 +20,7 @@ import { STATIC as C, useColors } from '@/lib/palette';
 import { clearLastAccount, getLastAccount, hasSignedInHere, markLastAuthStrategy, type LastAccount } from '@/lib/lastAccount';
 import { enterApp } from '@/lib/enterApp';
 import { markOnboardingPending } from '@/lib/onboarding';
+import { trackSignup } from '@/lib/signupSteps';
 
 const WEB = process.env.EXPO_PUBLIC_API_URL ?? 'https://www.parkquest.me';
 
@@ -84,6 +85,9 @@ export default function LandingScreen() {
   const { startOAuthFlow: googleFlow } = useOAuth({ strategy: 'oauth_google' });
   const { startOAuthFlow: appleFlow  } = useOAuth({ strategy: 'oauth_apple' });
 
+  // Set when Create account's Apple or Google button was tapped.
+  const { oauth } = useLocalSearchParams<{ oauth?: 'apple' | 'google' }>();
+
   const [mode,      setMode]      = useState<'landing' | 'username'>('landing');
   const [username,  setUsername]  = useState('');
   const [firstName, setFirstName] = useState('');
@@ -109,6 +113,14 @@ export default function LandingScreen() {
       setWelcome(before ? 'signIn' : 'create');
     });
   }, []);
+
+  // For the admin dashboard: which screen people leave on. Start your quest is
+  // a first install; the other welcomes are mostly people with an account.
+  useEffect(() => {
+    if (mode === 'username') trackSignup({ step: 'username' });
+    else if (welcome === 'create' && !lastAccount && !oauth) trackSignup({ step: 'start' });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, welcome]);
 
   const switchWelcome = (to: 'create' | 'signIn') => {
     LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
@@ -146,6 +158,8 @@ export default function LandingScreen() {
   const handleOAuth = async (provider: 'google' | 'apple') => {
     setError('');
     setOauthBusy(provider);
+    // With a last account it's Welcome back: they have one already.
+    if (!lastAccount) trackSignup({ step: 'provider', method: provider });
     try {
       const flow = provider === 'google' ? googleFlow : appleFlow;
       const { createdSessionId, setActive: sa, signUp: oauthSU } = await flow();
@@ -173,6 +187,7 @@ export default function LandingScreen() {
       const code = ce?.errors?.[0]?.code ?? ce?.code ?? '';
       // Swallow Apple-specific cancellation signals silently.
       if (code === 'user_cancelled' || code === 'cancelled' || code === 'ERR_REQUEST_CANCELLED') return;
+      if (ce?.errors?.[0]?.code) trackSignup({ problem: ce.errors[0].code });
       setError(clerkMsg(e));
     } finally {
       setOauthBusy(null);
@@ -219,6 +234,8 @@ export default function LandingScreen() {
       }
       enterApp(router);
     } catch (e) {
+      const code = clerkCode(e);
+      if (code) trackSignup({ problem: code });
       // Taken since the check: show Taken with fresh suggestions.
       if (isUsernameTaken(e)) check.retry();
       else setError(clerkMsg(e));
@@ -254,7 +271,6 @@ export default function LandingScreen() {
   }, [signUpLoaded, signUp?.id]);
 
   // Create account's Apple and Google buttons come here to run the same flow.
-  const { oauth } = useLocalSearchParams<{ oauth?: 'apple' | 'google' }>();
   const oauthStarted = useRef(false);
   useEffect(() => {
     if ((oauth === 'apple' || oauth === 'google') && !oauthStarted.current) {

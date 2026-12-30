@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { BadgeColorFamily, BadgeColors } from '@parkquest/types';
 import { req } from '@/lib/api';
-import type { SignupPlatform } from '@parkquest/types';
+import type { SignupPlatform, SignupStepStats } from '@parkquest/types';
 
 // The app's admin (v2.1 redesign, item 58) reads the web admin's own data:
 // /api/admin/dashboard and /api/admin/pages/{section}. These types mirror
@@ -102,6 +102,8 @@ export interface AdminDashboard {
     hasAnalytics: boolean;
     devices: { device: string; downloads: number }[];
   };
+  /** Missing from a website older than 2.2. */
+  signupSteps?: SignupStepStats[];
   funnel: { impressions: number; downloads: number; accounts: number; firstVisit: number; week2: number; week2Eligible: number };
   reports: { open: number; added: Period; oldestOpenDays: number | null };
   attention: AttentionCheck[];

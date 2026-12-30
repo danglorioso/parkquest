@@ -9,6 +9,7 @@ import { getAdminDashboard, parseDashboardRange, type AdminDashboard, type Check
 import { getRecentActivity, type ActivityEvent } from '@/lib/adminActivity';
 import { LatestRows } from '@/components/admin/ActivityRows';
 import { statesLabel } from '@/lib/stateNames';
+import { SIGNUP_STEP_LABEL, signupProblemLabel } from '@parkquest/types';
 import {
   AdminPageHeader, RangeControl, Panel, PanelLink, Pie, StatTile, Comparison, Sparkline, dayLabel, fmt,
 } from '@/components/admin/kit';
@@ -183,6 +184,44 @@ function Funnel({ d }: { d: AdminDashboard }) {
   );
 }
 
+function SignupSteps({ d }: { d: AdminDashboard }) {
+  return (
+    <Panel
+      title="Where people leave sign-up"
+      sub="The last screen someone was on when they stopped for an hour or more. Anonymous, and people who already had an account aren’t counted. The website starts counting once someone picks a way to sign up."
+    >
+      {d.signupSteps.length === 0 ? (
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Nobody has started signing up in this range.</p>
+      ) : (
+        <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+          {d.signupSteps.map(g => (
+            <div key={g.where} style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink)' }}>{g.where === 'app' ? 'App' : 'Website'}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-mute)', margin: '1px 0 8px' }}>
+                {fmt(g.started)} started, {fmt(g.joined)} joined, {fmt(g.left)} left{g.started > g.joined + g.left ? `, ${fmt(g.started - g.joined - g.left)} still going` : ''}
+              </div>
+              {g.steps.map(s => (
+                <div key={s.step} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderTop: '0.5px solid var(--hairline-soft)' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>{SIGNUP_STEP_LABEL[s.step]}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>
+                      {fmt(s.reached)} got here{s.problem ? `. Most common error: ${signupProblemLabel(s.problem)}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 15, fontWeight: 750, color: s.left ? 'var(--ink)' : 'var(--ink-mute)', fontVariantNumeric: 'tabular-nums' }}>{fmt(s.left)} left</div>
+                    {s.left > 0 && <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{pctOf(s.left, s.reached)}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function DownloadsByDevice({ d }: { d: AdminDashboard }) {
   const parts = d.appStore.devices.map(x => ({ label: x.device, value: x.downloads }));
   return (
@@ -343,6 +382,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           <div className="min-w-0 lg:col-span-3"><Funnel d={d} /></div>
           <DownloadsByDevice d={d} />
         </div>
+
+        <SignupSteps d={d} />
 
         <InstallLinks d={d} />
 

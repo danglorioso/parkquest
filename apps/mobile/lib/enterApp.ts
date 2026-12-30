@@ -1,4 +1,5 @@
 import { isOnboardingPending } from '@/lib/onboarding';
+import { trackSignup } from '@/lib/signupSteps';
 
 // Leaving the sign-in screens once a session is live: onboarding for a new
 // account, Explore for everyone else. Two places notice the new session at
@@ -11,6 +12,7 @@ let lastEntered = 0;
 export function enterApp(router: { replace: (href: never) => void }) {
   if (Date.now() - lastEntered < SAME_SIGN_IN_MS) return;
   lastEntered = Date.now();
+  trackSignup({ outcome: isOnboardingPending() ? 'joined' : 'signed_in' });
   router.replace((isOnboardingPending() ? '/onboarding' : '/(tabs)/parks') as never);
 }
 
