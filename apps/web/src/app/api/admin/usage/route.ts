@@ -4,7 +4,7 @@ import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { db } from '@/lib/db';
 import { r2, R2_BUCKET } from '@/lib/r2';
 import { requireAdmin } from '@/lib/admin';
-import { getNeonUsage, NEON_LIMIT_BYTES } from '@/lib/neonUsage';
+import { getNeonUsage, NEON_LIMIT_BYTES, storageNote } from '@/lib/neonUsage';
 import { getServiceUsage } from '@/lib/serviceUsage';
 
 export const maxDuration = 60;
@@ -41,10 +41,13 @@ export async function GET() {
     getServiceUsage(),
   ]);
 
+  const used = neonUsage.ok ? neonUsage.used : pgSize;
+  const limit = neonUsage.limit ?? NEON_LIMIT_BYTES;
   return NextResponse.json({
     database: {
-      used_bytes: neonUsage.ok ? neonUsage.used : pgSize,
-      limit_bytes: neonUsage.ok ? neonUsage.limit : neonUsage.limit ?? NEON_LIMIT_BYTES,
+      used_bytes: used,
+      limit_bytes: limit,
+      note: storageNote(used, limit),
       approximate: !neonUsage.ok,
     },
     storage: { used_bytes: r2Usage.bytes, limit_bytes: R2_LIMIT_BYTES, object_count: r2Usage.objects },

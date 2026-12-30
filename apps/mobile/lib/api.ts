@@ -147,7 +147,8 @@ export interface AdminUsageMeter {
 }
 
 export interface AdminUsage {
-  database: { used_bytes: number; limit_bytes: number; approximate: boolean };
+  /** `note` (2.2 servers): the plan has no storage allowance, so this stands in for the limit. */
+  database: { used_bytes: number; limit_bytes: number; approximate: boolean; note?: string | null };
   storage: { used_bytes: number; limit_bytes: number; object_count: number };
   /** Missing from servers before 2.1.1. ratio is the share of the plan's allowance, null when there's none. */
   services?: {

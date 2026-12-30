@@ -18,7 +18,10 @@ interface Service { id: string; name: string; plan: string; problem?: string; me
 function servicesOf(u: AdminUsage): Service[] {
   const size = (label: string, used: number, limit: number, detail?: string): AdminUsageMeter =>
     ({ label, amount: `${fmtBytes(used)} of ${fmtBytes(limit)}`, ratio: limit > 0 ? used / limit : 0, detail });
-  const db = size('Database size', u.database.used_bytes, u.database.limit_bytes, u.database.approximate ? 'This database’s live size' : undefined);
+  // With a note, the plan has no storage allowance to measure against.
+  const db: AdminUsageMeter = u.database.note
+    ? { label: 'Database size', amount: fmtBytes(u.database.used_bytes), ratio: null, detail: u.database.note }
+    : size('Database size', u.database.used_bytes, u.database.limit_bytes, u.database.approximate ? 'This database’s live size' : undefined);
   const sent: Service[] = u.services ?? [];
   const services = sent.some(s => s.id === 'neon')
     ? sent.map(s => (s.id === 'neon' ? { ...s, meters: [...s.meters, db] } : s))

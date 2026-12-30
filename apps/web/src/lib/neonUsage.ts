@@ -19,6 +19,19 @@ import { db } from '@/lib/db';
 /** Fallback ceiling when Neon doesn't say. Update if the plan changes. */
 export const NEON_LIMIT_BYTES = 1024 ** 3;
 
+// Paid plans have no storage allowance: every GB is billed. For them Neon
+// sends a technical ceiling as the limit (16 TiB on Launch), which says nothing
+// about the plan. Price as of December 2026: neon.com/pricing.
+const NO_ALLOWANCE_BYTES = 1000 ** 4;
+const STORAGE_PRICE_PER_GB = 0.35;
+
+/** What to say instead of "x of y" when the plan has no storage allowance, or null when it has one. */
+export function storageNote(used: number, limit: number): string | null {
+  if (limit < NO_ALLOWANCE_BYTES) return null;
+  const cost = (used / 1000 ** 3) * STORAGE_PRICE_PER_GB;
+  return `${cost < 0.01 ? 'Under $0.01' : `About $${cost.toFixed(2)}`} a month · No limit on this plan (Free includes 1 GB)`;
+}
+
 export type NeonUsage =
   | { ok: true; used: number; limit: number }
   | { ok: false; reason: 'no-key' | 'request-failed' | 'zero'; limit: number | null };

@@ -10,7 +10,8 @@ import { StatusButton, statusCardStyle } from '@/components/admin/StatusBar';
 // itself and shows only the limits in trouble, with the rest behind "Show all".
 
 interface Usage {
-  database: { used_bytes: number; limit_bytes: number; approximate: boolean };
+  /** `note`: the plan has no storage allowance, so this stands in for the limit. */
+  database: { used_bytes: number; limit_bytes: number; approximate: boolean; note?: string | null };
   storage: { used_bytes: number; limit_bytes: number; object_count: number };
   services: ServiceUsage[];
 }
@@ -41,7 +42,9 @@ type Service = Pick<ServiceUsage, 'name' | 'plan' | 'problem' | 'meters'> & { id
 function servicesOf({ database, storage, services }: Usage): Service[] {
   const size = (label: string, used: number, limit: number, detail?: string): UsageMeter =>
     ({ label, amount: `${formatBytes(used)} of ${formatBytes(limit)}`, ratio: limit > 0 ? used / limit : 0, detail });
-  const db = size('Database size', database.used_bytes, database.limit_bytes, database.approximate ? 'This database’s live size' : undefined);
+  const db: UsageMeter = database.note
+    ? { label: 'Database size', amount: formatBytes(database.used_bytes), ratio: null, detail: database.note }
+    : size('Database size', database.used_bytes, database.limit_bytes, database.approximate ? 'This database’s live size' : undefined);
   return [
     ...services.map(s => (s.id === 'neon' ? { ...s, meters: [...s.meters, db] } : s)),
     {
