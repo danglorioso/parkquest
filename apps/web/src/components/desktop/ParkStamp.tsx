@@ -202,7 +202,11 @@ export function ParkStamp({
           <img
             src={stampImagePath(parkCode, version, {
               ...(ink ? { ink } : { theme: theme ?? "light" }),
-              ...(blur && { blur: true, width: size * 2 }),
+              // A PNG, not the SVG: Safari draws an SVG image's masks at 1x, which
+              // blurs the art. 3x covers phones, and browsers zoomed in.
+              format: "png",
+              width: size * (blur ? 2 : 3),
+              blur,
             })}
             alt=""
             width={size}
