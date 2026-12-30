@@ -32,6 +32,8 @@ const WAVE_INK = "rgba(222,190,128,0.17)";
 const SEAL_INK = "rgba(190,214,170,0.2)";
 const BAND_LIGHT = "linear-gradient(90deg, rgba(255,248,230,0), rgba(255,248,230,0.07) 30%, rgba(255,250,240,0.14) 50%, rgba(255,248,230,0.07) 70%, rgba(255,248,230,0))";
 const TICKS = 64;
+// Your own passport adds Friends as a fourth, as in the app: equal quarters,
+// with one word per line in the labels when the card is narrow.
 const STAT_FLEX = [1.25, 1, 0.7];
 
 // The pattern is drawn in a fixed box and scaled to cover the card.
@@ -142,7 +144,7 @@ export function PassportCard({
   username: string | null;
   /** The band's line, e.g. "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ …". */
   microprint: string;
-  /** National Parks, Park Areas, Badges. */
+  /** National Parks, Park Areas, Badges, and Friends on your own passport. */
   stats: PassportCardStat[];
   ticksFilled: number;
   mrzLine1: string;
@@ -174,6 +176,12 @@ export function PassportCard({
     >
       <style>{`
         .pq-passport .pq-foil-text { background: ${FOIL}; background-size: 220% 220%; background-position: 50% 50%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .pq-passport .pq-stats { container-type: inline-size; }
+        @container (max-width: 500px) {
+          .pq-passport .pq-stats4 .pq-stat-label { white-space: normal !important; word-spacing: 100vw; line-height: 1.15; letter-spacing: 0.8px !important; }
+          .pq-passport .pq-stats4 .pq-stat-value { font-size: 28px !important; }
+          .pq-passport .pq-stats4 .pq-stat-of { font-size: 11.5px !important; margin-left: 1px !important; white-space: nowrap; }
+        }
         /* Phones: the tracked labels (National Parks, Park Areas) would run into each other. */
         @media (max-width: 520px) { .pq-passport .pq-stat-label { letter-spacing: 0.6px !important; } }
         .pq-passport .pq-shine { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -243,16 +251,18 @@ export function PassportCard({
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="pq-stats">
+          <div className={stats.length > 3 ? "pq-stats4" : undefined} style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
             {stats.map((s, i) => (
-              <div key={s.label} style={{ flex: STAT_FLEX[i] ?? 1, minWidth: 0 }}>
+              <div key={s.label} style={{ flex: stats.length > 3 ? 1 : STAT_FLEX[i] ?? 1, minWidth: 0 }}>
                 <div className="pq-stat-label" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1.4, color: CREAM_SOFT, textTransform: "uppercase", whiteSpace: "nowrap" }}>{s.label}</div>
                 <div style={{ display: "flex", alignItems: "baseline" }}>
-                  <span data-foil className="pq-foil-text" style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.15 }}>{s.value}</span>
-                  {s.of && <span style={{ fontSize: 13, fontWeight: 600, color: CREAM_SOFT, marginLeft: 2 }}>/ {s.of}</span>}
+                  <span data-foil className="pq-foil-text pq-stat-value" style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.15 }}>{s.value}</span>
+                  {s.of && <span className="pq-stat-of" style={{ fontSize: 13, fontWeight: 600, color: CREAM_SOFT, marginLeft: 2 }}>/ {s.of}</span>}
                 </div>
               </div>
             ))}
+          </div>
           </div>
 
           {/* 64 ticks, one per national park, peach for the ones stamped. */}
@@ -274,14 +284,14 @@ export function PassportCard({
   );
 }
 
-/** The card while it loads: the cover, held to the real card's height by a hidden one. */
-export function PassportCardSkeleton({ fill = false }: { fill?: boolean }) {
+/** The card while it loads: the cover, held to the real card's height by a hidden one. `friends`: your own card, with its fourth stat. */
+export function PassportCardSkeleton({ fill = false, friends = false }: { fill?: boolean; friends?: boolean }) {
   return (
     <div aria-hidden style={{ ...(fill && { flex: "1 0 auto" }), borderRadius: PASSPORT_RADIUS, background: COVER, opacity: 0.85 }}>
       <div style={{ visibility: "hidden" }}>
         <PassportCard
           avatarUrl={null} name="Explorer" username="explorer" microprint="" ticksFilled={0} mrzLine1="<" mrzLine2="<"
-          stats={["National Parks", "Park Areas", "Badges"].map(label => ({ label, value: "0" }))}
+          stats={["National Parks", "Park Areas", "Badges", ...(friends ? ["Friends"] : [])].map(label => ({ label, value: "0" }))}
         />
       </div>
     </div>

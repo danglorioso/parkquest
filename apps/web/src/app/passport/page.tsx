@@ -92,6 +92,8 @@ export default function PassportPage() {
   const [visits, setVisits] = useState<Visit[]>([]);
   const [allParks, setAllParks] = useState<Park[]>([]);
   const [badges, setBadges] = useState<WebBadge[]>([]);
+  // Null until it loads, and if it can't.
+  const [friendCount, setFriendCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [openStamp, setOpenStamp] = useState<StampItem | null>(null);
   const [openBadge, setOpenBadge] = useState<WebBadge | null>(null);
@@ -103,11 +105,13 @@ export default function PassportPage() {
       fetch("/api/visits").then(r => (r.ok ? r.json() : [])),
       fetch("/api/parks").then(r => (r.ok ? r.json() : [])),
       fetch("/api/badges").then(r => (r.ok ? r.json() : { badges: [] })),
-    ]).then(([p, v, pk, b]) => {
+      fetch("/api/friends?type=friends&limit=100").then(r => (r.ok ? r.json() : null)),
+    ]).then(([p, v, pk, b, f]) => {
       if (p.status === "fulfilled" && p.value) setProfile(p.value);
       if (v.status === "fulfilled") setVisits(v.value ?? []);
       if (pk.status === "fulfilled") setAllParks(pk.value ?? []);
       if (b.status === "fulfilled") setBadges(b.value?.badges ?? []);
+      if (f.status === "fulfilled" && Array.isArray(f.value)) setFriendCount(f.value.length);
       setLoading(false);
     });
   };
@@ -179,7 +183,7 @@ export default function PassportPage() {
         <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 520px", minWidth: 0 }}>
             {loading ? (
-              <PassportCardSkeleton />
+              <PassportCardSkeleton friends />
             ) : (
               // The card opens Your stats, as tapping it does in the app.
               <Link href="/stats" aria-label="Your stats" title="See your stats" style={{ display: "block", textDecoration: "none" }}>
@@ -192,6 +196,7 @@ export default function PassportPage() {
                   { label: "National Parks", value: String(stamped), of: String(nationalParks.length || 64) },
                   { label: "Park Areas", value: String(areas) },
                   { label: "Badges", value: String(earnedBadges) },
+                  { label: friendCount === 1 ? "Friend" : "Friends", value: friendCount === null ? "–" : String(friendCount) },
                 ]}
                 ticksFilled={stamped}
                 mrzLine1={mrzLine1}
