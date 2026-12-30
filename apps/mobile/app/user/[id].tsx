@@ -688,7 +688,7 @@ export default function UserProfileScreen() {
                     <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={Math.min(86, cellW - 8)} earned />
                     <Text style={[styles.cellName, { fontSize: 13 }]} numberOfLines={2}>{b.name}</Text>
                     {!isOwnProfile && mine && (
-                      <Text style={styles.cellSub}>{mine.earned ? 'You have it too' : "You don't have this yet"}</Text>
+                      <Text style={[styles.cellSub, mine.earned && { color: C.visited }]}>{mine.earned ? 'You have it too' : "You don't have this yet"}</Text>
                     )}
                   </TouchableOpacity>
                 );
