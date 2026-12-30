@@ -76,8 +76,8 @@ export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
   badges: WebBadge[];
   onOpen: (b: WebBadge) => void;
   columns?: number;
-  /** Replaces the line under the name (someone else's badges: "You have it too"). */
-  caption?: (b: WebBadge) => string | null;
+  /** Replaces the line under the name (someone else's badges: "You have it too"), in green when `shared`. */
+  caption?: (b: WebBadge) => { text: string; shared: boolean } | null;
 }) {
   return (
     // Up to `columns` across, but never narrower than a patch and its name
@@ -85,7 +85,8 @@ export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
     <div style={{ display: "grid", gridTemplateColumns: badgeColumns(columns), gap: "22px 10px" }}>
       {sortBadges(badges).map(b => {
         const p = badgeProgress(b);
-        const sub = caption ? caption(b) : b.earned
+        const custom = caption?.(b);
+        const sub = caption ? custom?.text : b.earned
           ? b.earned_at ? new Date(b.earned_at).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Earned"
           : p ? `${p.have} / ${p.goal}` : null;
         return (
@@ -100,7 +101,7 @@ export function BadgeGrid({ badges, onOpen, columns = 6, caption }: {
               <BadgePatch emoji={b.emoji} tier={b.tier} design={b} size={84} earned={b.earned} />
             </span>
             <span style={{ fontSize: 13.5, fontWeight: 700, color: b.earned ? "var(--ink)" : "var(--ink-soft)", textAlign: "center", lineHeight: 1.25 }}>{b.name}</span>
-            {sub && <span style={{ fontSize: 12.5, color: "var(--ink-mute)" }}>{sub}</span>}
+            {sub && <span style={{ fontSize: 12.5, fontWeight: custom?.shared ? 700 : 400, color: custom?.shared ? "var(--visited)" : "var(--ink-mute)" }}>{sub}</span>}
           </button>
         );
       })}

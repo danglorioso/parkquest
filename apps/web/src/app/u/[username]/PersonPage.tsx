@@ -649,7 +649,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                 onOpen={b => setBadgeOpen(person.badges.find(x => x.badge_id === b.id) ?? null)}
                 caption={isOwn ? undefined : b => {
                   const mine = myBadges.get(b.id);
-                  return mine ? (mine.earned ? "You have it too" : "You don't have this yet") : null;
+                  return mine ? { text: mine.earned ? "You have it too" : "You don't have this yet", shared: mine.earned } : null;
                 }}
               />
             ))}
