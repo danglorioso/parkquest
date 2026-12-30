@@ -9,12 +9,14 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
  * fit, and goes away at that end. Trackpads, touch, and the keyboard still
  * scroll it directly.
  */
-export function CardRail({ label, gap = 14, arrowTop, children }: {
+export function CardRail({ label, gap = 14, arrowTop, onHover = false, children }: {
   /** What the row holds, for the arrows' labels: "parks". */
   label: string;
   gap?: number;
   /** Where the arrows' centers sit, from the top of the row. */
   arrowTop: number;
+  /** Arrows only while the pointer is over the row, or the keyboard is in it. */
+  onHover?: boolean;
   children: React.ReactNode;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -49,7 +51,7 @@ export function CardRail({ label, gap = 14, arrowTop, children }: {
   };
 
   return (
-    <div style={{ position: "relative" }}>
+    <div className={onHover ? "pq-rail-hover" : undefined} style={{ position: "relative" }}>
       <div
         ref={row}
         onScroll={measure}
@@ -81,7 +83,9 @@ export function CardRail({ label, gap = 14, arrowTop, children }: {
           transition: opacity 160ms, transform 160ms, background 160ms }
         .pq-rail-arrow:hover { background: var(--surface-alt); transform: scale(1.06) }
         .pq-rail-arrow:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
-        .pq-rail-arrow:disabled { opacity: 0; pointer-events: none }`}</style>
+        .pq-rail-arrow:disabled { opacity: 0; pointer-events: none }
+        .pq-rail-hover:not(:hover, :focus-within) .pq-rail-arrow { opacity: 0 }
+        @media (hover: none) { .pq-rail-hover .pq-rail-arrow { display: none } }`}</style>
     </div>
   );
 }

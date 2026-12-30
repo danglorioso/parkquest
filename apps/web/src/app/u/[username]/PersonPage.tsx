@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
 import {
   filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
   type DatePrecision, type HiddenStamps, type StampFilter,
@@ -24,6 +24,8 @@ import { BadgeGrid, type WebBadge } from "@/components/badges/BadgeGrid";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
 import { PeopleDialog } from "@/components/PeopleDialog";
+import { ParksDialog } from "@/components/ParksDialog";
+import { CardRail } from "@/components/explore/CardRail";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ToastProvider";
 import { npsSized, shortPark } from "@/components/explore/format";
@@ -91,6 +93,10 @@ interface MyVisit extends LightboxVisit { park_code: string; is_bucket_list: boo
 interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null; is_national_park: boolean }
 
 const COLS = 6;
+// How many of the parks in common, and of the ones only they've been to, show
+// before See all (ParksDialog).
+const SHARED_SHOWN = 4;
+const IDEAS_SHOWN = 10;
 
 function Face({ url, name, size }: { url: string | null; name: string; size: number }) {
   const letters = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -125,6 +131,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
   const [friendBusy, setFriendBusy] = useState(false);
   const [mutualsOpen, setMutualsOpen] = useState(false);
+  const [parksOpen, setParksOpen] = useState<"shared" | "theirs" | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -509,21 +516,32 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                       { n: mineVisited.size, label: "Your parks" },
                       { n: shared.length, label: "In common", green: true },
                       { n: person.parks_visited, label: `${first}'s parks` },
-                    ].map((c, i) => (
-                      <div key={c.label} style={{ flex: 1, minWidth: 0, textAlign: "center", borderLeft: i === 1 || i === 2 ? "0.5px solid var(--hairline)" : "none" }}>
+                    ].map((c, i) => {
+                      const Col = c.green && c.n > 0 ? "button" : "div";
+                      return (
+                      <Col key={c.label} {...(Col === "button" && { type: "button", title: "See the parks you have in common", onClick: () => setParksOpen("shared") })} style={{
+                        flex: 1, minWidth: 0, textAlign: "center", background: "none", border: 0, padding: 0, fontFamily: "inherit", cursor: Col === "button" ? "pointer" : undefined,
+                        borderLeft: i === 1 || i === 2 ? "0.5px solid var(--hairline)" : "none",
+                      }}>
                         <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5, color: c.green ? "var(--visited)" : "var(--ink)" }}>{c.n}</div>
                         <div style={{ fontSize: 13, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", padding: "0 4px" }}>{c.label}</div>
-                      </div>
-                    ))}
+                      </Col>
+                      );
+                    })}
                   </div>
                   {shared.length > 0 && (
                     <div style={{ display: "flex", gap: 10, marginTop: 14, justifyContent: "center" }}>
-                      {shared.slice(0, 4).map(s => (
+                      {shared.slice(0, SHARED_SHOWN).map(s => (
                         <button key={s.park_code} onClick={() => setStampOpen(s)} title={s.name} style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}>
                           <ParkStamp parkCode={s.park_code} name={s.name} states={s.states} colorIdx={s.colorIdx} size={64} idSuffix="-shared" />
                         </button>
                       ))}
                     </div>
+                  )}
+                  {shared.length > SHARED_SHOWN && (
+                    <button type="button" onClick={() => setParksOpen("shared")} className="hover:underline" style={{ display: "block", margin: "10px auto 0", padding: 0, border: 0, background: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--primary)" }}>
+                      See all {shared.length} in common
+                    </button>
                   )}
                   {theirsOnly.length > 0 && (
                     <div style={{ marginTop: 16, paddingTop: 14, borderTop: "0.5px solid var(--hairline)" }}>
@@ -531,13 +549,14 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                         {theirsOnly.length} {theirsOnly.length === 1 ? "park" : "parks"} {first}&apos;s been to that you haven&apos;t
                       </div>
                       <div style={{ fontSize: 13, color: "var(--ink-mute)", marginTop: 1 }}>Add one to your bucket list with +</div>
-                      <div style={{ display: "flex", gap: 8, marginTop: 10, overflowX: "auto", paddingBottom: 2 }}>
-                        {theirsOnly.slice(0, 6).map(s => {
+                      <div style={{ marginTop: 10 }}>
+                      <CardRail label="parks" gap={8} arrowTop={74} onHover>
+                        {theirsOnly.slice(0, IDEAS_SHOWN).map(s => {
                           const added = isBucketed(s.park_code);
                           const img = npsSized(s.image_url, 400);
                           return (
                             <Link key={s.park_code} href={`/parks/${s.park_code}`} style={{
-                              position: "relative", flex: "0 0 112px", height: 140, borderRadius: 14, overflow: "hidden",
+                              position: "relative", flex: "0 0 112px", height: 140, scrollSnapAlign: "start", borderRadius: 14, overflow: "hidden",
                               background: "var(--surface-alt)", textDecoration: "none", display: "block",
                             }}>
                               {img && (
@@ -564,6 +583,16 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                             </Link>
                           );
                         })}
+                        {theirsOnly.length > 2 && (
+                          <button type="button" onClick={() => setParksOpen("theirs")} style={{
+                            flex: "0 0 112px", height: 140, borderRadius: 14, border: 0, cursor: "pointer", background: "var(--surface-alt)", scrollSnapAlign: "start",
+                            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: "var(--primary)",
+                          }}>
+                            See all {theirsOnly.length}
+                            <ArrowRight size={18} strokeWidth={2.2} />
+                          </button>
+                        )}
+                      </CardRail>
                       </div>
                     </div>
                   )}
@@ -695,6 +724,14 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
       {person && (
         <PeopleDialog open={mutualsOpen} onOpenChange={setMutualsOpen} title="Friends in common" groups={[{ people: person.mutual_preview }]} />
       )}
+      <ParksDialog open={parksOpen === "shared"} onOpenChange={o => { if (!o) setParksOpen(null); }} title="Parks in common" parks={shared} />
+      <ParksDialog
+        open={parksOpen === "theirs"}
+        onOpenChange={o => { if (!o) setParksOpen(null); }}
+        title={`${first}'s been, you haven't`}
+        parks={theirsOnly}
+        bucket={{ has: isBucketed, toggle: toggleBucket }}
+      />
       <ConfirmDialog
         open={confirm === "cancel"}
         onOpenChange={o => { if (!o) setConfirm(null); }}

@@ -25,6 +25,7 @@ import { StampLightbox } from '@/components/StampLightbox';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
+import { ParksSheet } from '@/components/ParksSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { LoadFailed } from '@/components/LoadFailed';
 import { GlassButton } from '@/components/GlassButton';
@@ -55,6 +56,10 @@ const H_PAD = 16;
 // tabs on the right. PassportCard insets itself 16pt from the width it's given.
 const PROFILE_SPLIT_W = 1020;
 const CARD_INSET = 16;
+// How many of the parks in common, and of the ones only they've been to, show
+// before See all (ParksSheet).
+const SHARED_SHOWN = 4;
+const IDEAS_SHOWN = 10;
 
 type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'accepted';
 type Tab = 'stamps' | 'journal' | 'badges';
@@ -160,6 +165,7 @@ export default function UserProfileScreen() {
   const [stampOpen, setStampOpen] = useState<Stamp | null>(null);
   const [badgeOpen, setBadgeOpen] = useState<ProfileBadge | null>(null);
   const [mutualsOpen, setMutualsOpen] = useState(false);
+  const [parksOpen, setParksOpen] = useState<'shared' | 'theirs' | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
   const [reportAfterBlock, setReportAfterBlock] = useState(false);
@@ -511,10 +517,17 @@ export default function UserProfileScreen() {
                     <Text style={styles.compareNum}>{mineVisited.size}</Text>
                     <Text style={styles.compareLabel}>Your parks</Text>
                   </View>
-                  <View style={[styles.compareCol, styles.compareMid]}>
+                  <TouchableOpacity
+                    style={[styles.compareCol, styles.compareMid]}
+                    disabled={shared.length === 0}
+                    onPress={() => setParksOpen('shared')}
+                    activeOpacity={0.6}
+                    accessibilityRole={shared.length ? 'button' : undefined}
+                    accessibilityLabel={`${shared.length} in common`}
+                  >
                     <Text style={[styles.compareNum, { color: C.visited }]}>{shared.length}</Text>
                     <Text style={styles.compareLabel}>In common</Text>
-                  </View>
+                  </TouchableOpacity>
                   <View style={styles.compareCol}>
                     <Text style={styles.compareNum}>{person.parks_visited}</Text>
                     <Text style={styles.compareLabel} numberOfLines={1}>{first}'s parks</Text>
@@ -522,7 +535,7 @@ export default function UserProfileScreen() {
                 </View>
                 {shared.length > 0 && (
                   <View style={styles.sharedStamps}>
-                    {shared.slice(0, 4).map(s => (
+                    {shared.slice(0, SHARED_SHOWN).map(s => (
                       <TouchableOpacity key={s.park_code} onPress={() => setStampOpen(s)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${s.name} stamp`}>
                         <ParkStamp
                           parkCode={s.park_code} name={s.name} states={s.states}
@@ -532,6 +545,11 @@ export default function UserProfileScreen() {
                       </TouchableOpacity>
                     ))}
                   </View>
+                )}
+                {shared.length > SHARED_SHOWN && (
+                  <TouchableOpacity style={styles.seeAll} onPress={() => setParksOpen('shared')} activeOpacity={0.6} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.seeAllText}>See all {shared.length} in common</Text>
+                  </TouchableOpacity>
                 )}
                 {theirsOnly.length > 0 && (
                   <View style={styles.ideas}>
@@ -545,7 +563,7 @@ export default function UserProfileScreen() {
                       style={styles.ideasScroll}
                       contentContainerStyle={styles.ideasRow}
                     >
-                      {theirsOnly.slice(0, 6).map(s => {
+                      {theirsOnly.slice(0, IDEAS_SHOWN).map(s => {
                         const added = isBucketed(s.park_code);
                         const img = npsImage(s.image_url);
                         return (
@@ -588,6 +606,12 @@ export default function UserProfileScreen() {
                           </TouchableOpacity>
                         );
                       })}
+                      {theirsOnly.length > 2 && (
+                        <TouchableOpacity style={[styles.idea, styles.ideaAll]} onPress={() => setParksOpen('theirs')} activeOpacity={0.7} accessibilityRole="button">
+                          <Text style={styles.ideaAllText}>See all {theirsOnly.length}</Text>
+                          <Ionicons name="arrow-forward" size={18} color={C.visited} />
+                        </TouchableOpacity>
+                      )}
                     </ScrollView>
                   </View>
                 )}
@@ -785,6 +809,15 @@ export default function UserProfileScreen() {
         <FriendsVisitedSheet friends={person.mutual_preview} title="Friends in common" inCommon onClose={() => setMutualsOpen(false)} />
       )}
 
+      {parksOpen && (
+        <ParksSheet
+          title={parksOpen === 'shared' ? 'Parks in common' : `${first}'s been, you haven't`}
+          parks={parksOpen === 'shared' ? shared : theirsOnly}
+          bucket={parksOpen === 'theirs' ? { has: isBucketed, toggle: toggleBucket } : undefined}
+          onClose={() => setParksOpen(null)}
+        />
+      )}
+
       {reportOpen && person ? (
         <ReportSheet
           targetType="user"
@@ -838,6 +871,8 @@ const styles = StyleSheet.create({
   compareNum: { fontSize: 26, fontWeight: '800', color: C.ink },
   compareLabel: { fontSize: 12.5, color: C.inkMute },
   sharedStamps: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  seeAll: { alignSelf: 'center' },
+  seeAllText: { fontSize: 14, fontWeight: '700', color: C.visited },
   ideas: { borderTopWidth: 0.5, borderTopColor: C.hairline, paddingTop: 12 },
   ideasTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
   ideasHint: { fontSize: 12.5, color: C.inkMute, marginTop: 2 },
@@ -849,6 +884,8 @@ const styles = StyleSheet.create({
     width: 30, height: 30, borderRadius: 15,
     alignItems: 'center', justifyContent: 'center',
   },
+  ideaAll: { alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: C.surfaceAlt },
+  ideaAllText: { fontSize: 15, fontWeight: '700', color: C.visited },
   ideaText: { position: 'absolute', left: 10, right: 10, bottom: 9 },
   ideaName: { fontSize: 14, fontWeight: '800', lineHeight: 17, color: '#FFFBF1' },
   ideaState: { fontSize: 11.5, color: 'rgba(255,251,241,0.8)' },
