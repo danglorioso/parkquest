@@ -4,6 +4,7 @@ import { useContentWidth } from '@/lib/tabBar';
 import { HolographicShine, prepareShine } from '@/components/HolographicShine';
 import { PASSPORT_CARD_RADIUS, PASSPORT_COVER, PASSPORT_LINES, PassportFace, passportSeal } from '@/components/PassportFace';
 import { buildMrzLines } from '@/lib/passport';
+import { NATIONAL_PARK_COUNT } from '@parkquest/types';
 
 // The holographic passport card for any person (v2.1 redesign): the same
 // face, foil, seal, microprint and MRZ as the You page, on a card of its own.
@@ -73,7 +74,7 @@ export function PassportCard({ person, onShare, foilAfter }: {
       name.toUpperCase(),
       since ? `HOLDER SINCE ${monthYear(since)}` : null,
       person.firstStamp ? `FIRST STAMP ${person.firstStamp.parkName.toUpperCase()}` : null,
-      `${person.parksVisited} OF ${person.parksTotal || 64}`,
+      `${person.parksVisited} OF ${person.parksTotal || NATIONAL_PARK_COUNT}`,
     ].filter(Boolean);
     return `${parts.join(' ✦ ')} ✦ `.repeat(3);
   }, [name, person.firstStamp, person.joinedAt, person.parksVisited, person.parksTotal]);
@@ -105,11 +106,12 @@ export function PassportCard({ person, onShare, foilAfter }: {
         username={person.username}
         microprint={microprint}
         stats={[
-          { label: 'National Parks', value: String(person.parksVisited), of: String(person.parksTotal || 64) },
+          { label: 'National Parks', value: String(person.parksVisited), of: String(person.parksTotal || NATIONAL_PARK_COUNT) },
           { label: 'Park Areas', value: String(person.areasVisited) },
           { label: 'Badges', value: String(person.badgeCount) },
         ]}
         ticksFilled={person.parksVisited}
+        ticksTotal={person.parksTotal}
         mrzLine1={mrzLine1}
         mrzLine2={mrzLine2}
         onShare={onShare}

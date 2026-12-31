@@ -1,3 +1,4 @@
+import { NATIONAL_PARK_COUNT } from "@parkquest/types";
 import type { DatePrecision } from "@parkquest/types";
 import type { WebBadge } from "@/components/badges/BadgeGrid";
 import { forgetNearBadges } from "@/lib/nearBadge.client";
@@ -77,8 +78,8 @@ export async function badgeOutcome(): Promise<{ badges: WebBadge[]; npVisited: n
     };
     const np = body.stats?.parkScopes?.national_park;
     const fresh = new Set(body.newly_earned ?? []);
-    return { badges: body.badges.filter(b => fresh.has(b.id)), npVisited: np?.visited ?? 0, npTotal: np?.total ?? 64 };
+    return { badges: body.badges.filter(b => fresh.has(b.id)), npVisited: np?.visited ?? 0, npTotal: np?.total ?? NATIONAL_PARK_COUNT };
   } catch {
-    return { badges: [], npVisited: 0, npTotal: 64 };
+    return { badges: [], npVisited: 0, npTotal: NATIONAL_PARK_COUNT };
   }
 }

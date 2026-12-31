@@ -40,7 +40,7 @@ import { relTime } from '@/lib/dates';
 import { getDefaultVisibility } from '@/lib/settings';
 import { fmtDuration } from '@/lib/hikeStats';
 import { useDistanceUnit } from '@/lib/distance';
-import { fmtDistance, fmtElevation, type DatePrecision } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, fmtDistance, fmtElevation, type DatePrecision } from '@parkquest/types';
 import { parseGpx } from '@/lib/gpx';
 import { npsImage } from '@/lib/npsImage';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -2556,7 +2556,7 @@ export default function LogVisitModal() {
       parks: [stampedPark],
       date,
       npVisited: (np?.visited ?? 0) + newNp,
-      npTotal: np?.total ?? 64,
+      npTotal: np?.total ?? NATIONAL_PARK_COUNT,
       newNp,
       badges: [],
       waiting: true,

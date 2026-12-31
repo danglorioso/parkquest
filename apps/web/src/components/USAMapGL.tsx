@@ -242,7 +242,7 @@ function buildStyle(): StyleSpecification {
       },
 
       // Park marker halos — smaller/fainter for non-National-Park pins, so
-      // the curated 64 stay visually primary when both types are on screen.
+      // the curated National Parks stay visually primary when both types are on screen.
       {
         id: "parks-halo",
         type: "circle",
@@ -386,7 +386,7 @@ export default function USAMapGL({
   const loadedRef    = useRef(false);
   const labelMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const youMarkerRef = useRef<maplibregl.Marker | null>(null);
-  // Who outranks whom when labels collide: the selected park, then the 64.
+  // Who outranks whom when labels collide: the selected park, then the National Parks.
   const parksRef = useRef(parks);
   parksRef.current = parks;
   const selectedRef = useRef(selectedParkCode);

@@ -10,7 +10,7 @@ import type { StampedData } from "@/lib/moments.client";
 // components/StampedMoment.tsx: a cream passport page on a dark blur, the
 // stamp slamming on in red ink with an ink ring, the date typing itself
 // underneath, then "Stamped / Zion National Park", the National Parks count
-// and the 64-tick bar (the new tick pops in amber), and a "New badge" row.
+// and the one-tick-per-park bar (the new tick pops in amber), and a "New badge" row.
 // Several past trips land one after another. Share and Done; no confetti.
 // Reduced motion: fades only.
 

@@ -12,7 +12,7 @@ import { stampImageUri, useStampInks, useStampVersions } from '@/lib/stampVersio
 // ── Stamp palette + helpers ───────────────────────────────────────────────────
 
 /** The URL of a park's full stamp image as ParkStamp draws it, so it can be
- *  fetched ahead (the Sixty-Four's stamp popups). */
+ *  fetched ahead (the National Parks card's stamp popups). */
 export function fullStampUri(parkCode: string, version: string, { size, dark, inkColor, blur = false }: {
   size: number;
   dark: boolean;

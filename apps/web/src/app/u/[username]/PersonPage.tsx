@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
-import {
-  filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
+import { NATIONAL_PARK_COUNT, filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
   type DatePrecision, type HiddenStamps, type StampFilter,
 } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
@@ -344,7 +343,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
     firstVisit: firstStamp ? { date: firstStamp.visited_date, parkName: firstStamp.name } : null,
     joinedAt: person?.created_at,
     stamped: person?.parks_visited ?? 0,
-    total: person?.parks_total ?? 64,
+    total: person?.parks_total ?? NATIONAL_PARK_COUNT,
   });
 
   const theirBadges: WebBadge[] = (person?.badges ?? []).map(b => ({
@@ -443,11 +442,12 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                 username={person.username}
                 microprint={microprint}
                 stats={[
-                  { label: "National Parks", value: String(person.parks_visited), of: String(person.parks_total || 64) },
+                  { label: "National Parks", value: String(person.parks_visited), of: String(person.parks_total || NATIONAL_PARK_COUNT) },
                   { label: "Park Areas", value: String(person.areas_visited ?? 0) },
                   { label: "Badges", value: String(earnedCount) },
                 ]}
                 ticksFilled={person.parks_visited}
+                ticksTotal={person.parks_total}
                 mrzLine1={mrz1}
                 mrzLine2={mrz2}
               />

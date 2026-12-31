@@ -12,11 +12,12 @@ import { useAvatarExpandViewer, useAvatarLift } from '@/lib/avatarViewer';
 import { GlassButton } from '@/components/GlassButton';
 import { TeamStar } from '@/components/AdminStar';
 import { statLabel } from '@/lib/a11y';
+import { NATIONAL_PARK_COUNT } from '@parkquest/types';
 
 // The passport card's face (v2.1 redesign): a static microprint band, the
 // share button in the corner under it, the holder row (foil-ringed avatar,
 // the passport label, name, @handle),
-// three foil stats, a 64-tick progress bar and the MRZ lines.
+// three foil stats, a progress bar of one tick per National Park and the MRZ lines.
 //
 // Drawn once, inside the passport cover in components/PassportBackdrop.tsx.
 // The profile tab shows it through a hole in its own page, so it reports
@@ -77,8 +78,7 @@ const PAD_H = 20;
 const PAD_TOP = 28;
 const AVATAR = 60;
 const SHARE = 34;
-const TICKS = 64;
-// Stat columns, as in the design (National Parks needs room for "/64").
+// Stat columns, as in the design (National Parks needs room for "/65").
 // Your own passport adds Friends as a fourth (Dan, Dec 23): equal quarters,
 // with National Parks and Park Areas on two lines (Dan, Dec 26).
 const STAT_FLEX_3 = [1.25, 1, 0.7];
@@ -97,7 +97,7 @@ export const PASSPORT_SHARE_TARGET = { top: SHARE_TOP, right: PAD_H, size: SHARE
 export interface PassportFaceStat {
   label: string;
   value: string;
-  /** Smaller, muted text after the value, e.g. "64" for "16 / 64". */
+  /** Smaller, muted text after the value, e.g. "65" for "16 / 65". */
   of?: string;
   onPress?: () => void;
 }
@@ -134,8 +134,10 @@ export interface PassportFaceProps {
   microprint: string;
   /** National Parks, Park Areas, Badges, and on your own passport Friends. */
   stats: PassportFaceStat[];
-  /** National parks stamped, out of 64 ticks. */
+  /** National parks stamped. */
   ticksFilled: number;
+  /** How many National Parks there are, one tick each. */
+  ticksTotal?: number;
   mrzLine1: string;
   mrzLine2: string;
   onShare?: () => void;
@@ -299,12 +301,13 @@ export function PassportBand({ microprint, textLeft = -150 }: { microprint: stri
   );
 }
 
-/** The 64 ticks, one per national park, peach for the ones stamped. */
-export function PassportTicks({ filled, height = 5 }: { filled: number; height?: number }) {
-  const n = Math.max(0, Math.min(TICKS, filled));
+/** The ticks, one per national park, peach for the ones stamped. */
+export function PassportTicks({ filled, total, height = 5 }: { filled: number; total?: number; height?: number }) {
+  const ticks = total || NATIONAL_PARK_COUNT;
+  const n = Math.max(0, Math.min(ticks, filled));
   return (
-    <Svg width="100%" height={height} viewBox={`0 0 ${TICKS * 10} 10`} preserveAspectRatio="none">
-      {Array.from({ length: TICKS }, (_, i) => (
+    <Svg width="100%" height={height} viewBox={`0 0 ${ticks * 10} 10`} preserveAspectRatio="none">
+      {Array.from({ length: ticks }, (_, i) => (
         <Rect key={i} x={i * 10} y={0} width={8} height={10} fill={i < n ? TICK_ON : TICK_OFF} />
       ))}
     </Svg>
@@ -334,7 +337,7 @@ function DashedRule() {
 }
 
 export function PassportFace({
-  avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2,
+  avatarUrl, name, username, microprint, stats, ticksFilled, ticksTotal, mrzLine1, mrzLine2,
   onShare, shareHidden, onStatsLayout, onAvatarLayout, extra, fill, bandless, mrzStyle, onMrzHeight,
 }: PassportFaceProps) {
   const rootViewRef = useRef<View>(null);
@@ -493,7 +496,7 @@ export function PassportFace({
         </View>
 
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <PassportTicks filled={ticksFilled} />
+          <PassportTicks filled={ticksFilled} total={ticksTotal} />
         </View>
       </View>
 
@@ -555,7 +558,7 @@ const st = StyleSheet.create({
   statLabel4: { letterSpacing: 1.1, lineHeight: 12 },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline' },
   statValue: { fontSize: 32, fontWeight: '800', letterSpacing: -0.6, color: '#000' },
-  // "/64": smaller and muted, with the same thin gap on both sides of the slash.
+  // "/65": smaller and muted, with the same thin gap on both sides of the slash.
   statOf: { fontSize: 12, fontWeight: '600', color: CREAM_SOFT },
   // The slash's own side bearings differ, so these margins even the gaps.
   statSlash: { marginLeft: 1.5, marginRight: 2.5 },

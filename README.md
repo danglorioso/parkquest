@@ -13,10 +13,10 @@ Download ParkQuest for iPhone and iPad on the [App Store](https://apps.apple.com
 
 ## What it is
 
-A web and mobile app built for people who take the parks seriously. Log the parks you've been to, document your trips, and work your way toward the legendary Sixty-Four.
+A web and mobile app built for people who take the parks seriously. Log the parks you've been to, document your trips, and work your way toward the full 65.
 
 **Features**
-- Interactive map of all 64 National Parks
+- Interactive map of all 65 National Parks
 - Personal passport — every visit, stamped
 - Journal with notes, photos, and trip details
 - Badge system across five achievement tiers

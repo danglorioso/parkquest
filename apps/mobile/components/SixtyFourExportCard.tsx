@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { EXPORT_W } from '@/components/PassportExportCard';
 import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
+import { NATIONAL_PARK_COUNT, parkDotColumns } from '@parkquest/types';
 
-// The Sixty-Four as a share image (v2.1 redesign; Dan, Dec 23): Explore's
+// The National Parks card as a share image (v2.1 redesign; Dan, Dec 23): Explore's
 // card of one dot per National Park, green for visited, a gold ring for the
 // bucket list, and a faint ring for the rest, with whose it is and the
 // ParkQuest name, since people outside the app see it. Drawn on the app's
@@ -15,7 +16,7 @@ import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
 
 export type ParkDot = 'visited' | 'bucket' | 'none';
 
-export const SIXTY_FOUR_H = 392;
+export const SIXTY_FOUR_H = 436;
 
 const BG = '#201D17';
 const EDGE = 'rgba(240,234,217,0.14)';
@@ -31,7 +32,6 @@ const SUN = '#D89A3A';
 
 const PAD = 26;
 const GAP = 5;
-const DOT = Math.floor((EXPORT_W - PAD * 2 - GAP * 15) / 16);
 
 export function SixtyFourExportCard({ name, username, avatarUrl, dots }: {
   name: string;
@@ -40,9 +40,12 @@ export function SixtyFourExportCard({ name, username, avatarUrl, dots }: {
   /** One per National Park, in Explore's order (by name). */
   dots: ParkDot[];
 }) {
-  const total = dots.length || 64;
+  const total = dots.length || NATIONAL_PARK_COUNT;
   const visited = dots.filter(d => d === 'visited').length;
   const toGo = total - visited;
+  const cols = parkDotColumns(total);
+  const dot = Math.floor((EXPORT_W - PAD * 2 - GAP * (cols - 1)) / cols);
+  const dotSize = { width: dot, height: dot, borderRadius: dot / 2 };
   const title = name || username;
 
   return (
@@ -64,7 +67,7 @@ export function SixtyFourExportCard({ name, username, avatarUrl, dots }: {
 
       {/* As on Explore: the card's name and what's left, then the count */}
       <View style={st.labelRow}>
-        <Text style={st.label}>The Sixty-Four</Text>
+        <Text style={st.label}>The National Parks</Text>
         <Text style={st.toGo}>{toGo > 0 ? `${toGo} to go` : 'Every one'}</Text>
       </View>
       <View style={st.countRow}>
@@ -72,17 +75,17 @@ export function SixtyFourExportCard({ name, username, avatarUrl, dots }: {
         <Text style={st.bigOf}>of {total} National Parks</Text>
       </View>
 
-      {/* Four rows of 16, each spread edge to edge: rounding the dot down
+      {/* Full rows (five of 13), each spread edge to edge: rounding the dot down
           leaves a few points over, and the grid should end on the same
           right edge as "to go" above it. */}
       <View style={st.dots}>
-        {[0, 1, 2, 3].map(row => (
+        {Array.from({ length: Math.ceil(total / cols) }, (_, row) => row).map(row => (
           <View key={row} style={st.dotRow}>
-            {dots.slice(row * 16, row * 16 + 16).map((d, i) => (
+            {dots.slice(row * cols, (row + 1) * cols).map((d, i) => (
               <View
                 key={i}
                 style={[
-                  st.dot,
+                  dotSize,
                   d === 'visited' ? { backgroundColor: VISITED } : { borderWidth: 1.2, borderColor: d === 'bucket' ? GOLD : NONE },
                 ]}
               />
@@ -142,7 +145,6 @@ const st = StyleSheet.create({
   bigOf: { fontSize: 17, color: INK_SOFT },
   dots: { gap: GAP, marginTop: 18 },
   dotRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   legend: { flexDirection: 'row', gap: 16, marginTop: 16 },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   keyDot: { width: 9, height: 9, borderRadius: 4.5 },

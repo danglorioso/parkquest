@@ -34,7 +34,7 @@ import {
 // "You" group (Passport, Journal, Badges, with counts), and at the bottom your
 // avatar, name and @handle beside the bell. The row opens the account menu
 // upward. Below md, the same sidebar slides in as a drawer. The old mini
-// Sixty-Four ("Quest") card is gone: Explore leads with it now.
+// National Parks ("Quest") card is gone: Explore leads with it now.
 
 // ── Nav config ───────────────────────────────────────────────────────────────
 

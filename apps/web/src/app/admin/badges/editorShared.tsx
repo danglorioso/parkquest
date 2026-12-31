@@ -43,7 +43,7 @@ const RULE_GROUPS: { label: string; rules: [BadgeConditionType, string][] }[] = 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-// 'national_park' is the curated 64, not "any area the NPS operates". That's
+// 'national_park' is the curated list, not "any area the NPS operates". That's
 // 'all', worded so it can't be mistaken for "all National Parks".
 const SCOPE_LABELS: Record<BadgeParkScope, string> = {
   national_park: 'National Parks',

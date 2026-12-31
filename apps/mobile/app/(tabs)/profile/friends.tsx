@@ -1,4 +1,4 @@
-import { shortParkName } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, shortParkName } from '@parkquest/types';
 import {
   ActivityIndicator, Alert, RefreshControl, ScrollView, Share,
   StyleSheet, TextInput, TouchableOpacity, View,
@@ -174,7 +174,7 @@ function FriendRow({ friend, onOpen, onUnfriend }: {
               <TeamStar id={friend.clerk_user_id} username={friend.username} size={14} />
             </View>
             {friend.parks_visited != null && (
-              <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || 64}</Text>
+              <Text style={styles.friendCount}>{friend.parks_visited} of {friend.parks_total || NATIONAL_PARK_COUNT}</Text>
             )}
           </View>
           <Text style={[styles.friendAct, act.live && { color: C.visited, fontWeight: '600' }]} numberOfLines={1}>

@@ -2,7 +2,7 @@ Welcome to ParkQuest, Alex!
 
 Thanks so much for joining. We’re really glad you’re here, and your passport is ready for its first stamp.
 
-64 National Parks · 323 Park Areas · 32 badges
+65 National Parks · 323 Park Areas · 32 badges
 
 Getting started
 
@@ -16,7 +16,7 @@ Getting started
 
 5. Earn badges. They come from how you travel: Utah’s Mighty Five, parks with caves, five trips in one year, and more.
 
-Open ParkQuest: https://www.parkquest.me
+Open ParkQuest: https://parkquest.me/parks?open=app
 On iPhone? Get the app: https://www.parkquest.me/iphone
 
 We can’t wait to see where your passport takes you. Happy trails!

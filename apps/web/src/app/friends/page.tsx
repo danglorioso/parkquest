@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { shortParkName } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, shortParkName } from "@parkquest/types";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -369,7 +369,7 @@ export default function FriendsPage() {
                       <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                         <span className="hover:underline" style={{ fontSize: 15.5, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nameOf(f)}</span>
                         <TeamStar id={f.clerk_user_id} username={f.username} size={14} />
-                        {f.parks_visited != null && <span style={{ fontSize: 13, color: "var(--ink-mute)", whiteSpace: "nowrap" }}>{f.parks_visited} of {f.parks_total ?? 64}</span>}
+                        {f.parks_visited != null && <span style={{ fontSize: 13, color: "var(--ink-mute)", whiteSpace: "nowrap" }}>{f.parks_visited} of {f.parks_total ?? NATIONAL_PARK_COUNT}</span>}
                       </span>
                       <span style={{ display: "block", fontSize: 13.5, fontWeight: act.live ? 700 : 400, color: act.live ? "var(--visited)" : "var(--ink-soft)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{act.text}</span>
                     </span>

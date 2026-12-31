@@ -13,7 +13,7 @@ import { privacyOptedOut } from '@/lib/preferences';
 
 // v2.1 redesign extras, all additive:
 // - your own friends list: each friend's National Parks count and latest
-//   visit you can see (public or friends-only), for "23 of 64" and
+//   visit you can see (public or friends-only), for "23 of 65" and
 //   "Logged Olympic · 2d"
 // - your incoming requests: National Parks you've both visited and friends in
 //   common, for "4 parks in common · Friends with Jon K."

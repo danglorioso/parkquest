@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { shortParkName, type Badge, type InterestId } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, shortParkName, type Badge, type InterestId } from '@parkquest/types';
 import { PassportCard } from '@/components/PassportCard';
 import { InterestTiles } from '@/components/InterestTiles';
 import { LineIcon } from '@/components/LineIcon';
@@ -101,7 +101,7 @@ export default function OnboardingScreen() {
   const [years, setYears] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [stamped, setStamped] = useState<ObPark[]>([]);
-  const [npTotal, setNpTotal] = useState(64);
+  const [npTotal, setNpTotal] = useState(NATIONAL_PARK_COUNT);
   const earned = useRef<Badge[]>([]);
 
   // The welcome passport tilts up into place.

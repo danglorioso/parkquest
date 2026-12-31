@@ -1,16 +1,17 @@
 import { ImageResponse } from 'next/og';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { NATIONAL_PARK_COUNT } from '@parkquest/types';
 
 // The site's default share card (v2.1 redesign, session 52): the app icon and
-// "Chase all 64. Leave your mark." in the v2.1 colors. Pages with their own
+// "Chase all 65. Leave your mark." in the v2.1 colors. Pages with their own
 // card (parks, posts) override it.
 //
 // Everything sits in the middle 630×630 square: Google's search results show
 // this card as a square thumbnail cut from its center (Dan, Dec 20), so
 // anything outside that square never shows there.
 
-export const alt = 'ParkQuest: chase all 64 National Parks and leave your mark';
+export const alt = `ParkQuest: chase all ${NATIONAL_PARK_COUNT} National Parks and leave your mark`;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -38,7 +39,7 @@ async function archivo(weight: number, text: string): Promise<ArrayBuffer | null
 export default async function OGImage() {
   const icon = await readFile(join(process.cwd(), 'public', 'icon-512.png'));
   const iconSrc = `data:image/png;base64,${icon.toString('base64')}`;
-  const heavyText = 'Chase all 64.Leave your mark.';
+  const heavyText = `Chase all ${NATIONAL_PARK_COUNT}.Leave your mark.`;
   const bodyText = 'Stamp a passport for every National Park.';
   const [heavy, body] = await Promise.all([archivo(800, heavyText), archivo(600, bodyText)]);
   const fonts = [
@@ -63,7 +64,7 @@ export default async function OGImage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={iconSrc} width={210} height={210} alt="" style={{ borderRadius: 47 }} />
         <div style={{ fontSize: 66, fontWeight: 800, color: CREAM, letterSpacing: -2, lineHeight: 1.04, marginTop: 34, display: 'flex' }}>
-          Chase all 64.
+          {`Chase all ${NATIONAL_PARK_COUNT}.`}
         </div>
         <div style={{ fontSize: 66, fontWeight: 800, color: ORANGE, letterSpacing: -2, lineHeight: 1.04, display: 'flex' }}>
           Leave your mark.
