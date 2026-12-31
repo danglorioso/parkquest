@@ -64,8 +64,10 @@ export default function FavoritesPage() {
   const [failed, setFailed] = useState(false);
   const [pickedFilter, setFilter] = useState<StampFilter>("all");
   // The park being dragged, and the shown list as it would be if dropped now.
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string[] | null>(null);
+  // Also in a ref: drag events can come faster than the page redraws.
+  const [drag, setDrag] = useState<{ code: string; codes: string[] } | null>(null);
+  const dragRef = useRef(drag);
+  const updateDrag = (d: typeof drag) => { dragRef.current = d; setDrag(d); };
 
   const load = useCallback(async () => {
     try {
@@ -119,7 +121,7 @@ export default function FavoritesPage() {
   const all = useMemo(() => favorites ?? [], [favorites]);
   const filter = stampFilterOptions(visited) ? pickedFilter : "all";
   const saved = useMemo(() => filterStamps(all, filter), [all, filter]);
-  const shown = preview ? preview.map(c => saved.find(p => p.park_code === c)).filter((p): p is FavoritePark => !!p) : saved;
+  const shown = drag ? drag.codes.map(c => saved.find(p => p.park_code === c)).filter((p): p is FavoritePark => !!p) : saved;
   const unranked = useMemo(() => {
     const ranked = new Set(all.map(p => p.park_code));
     return filterStamps(visited.filter(p => !ranked.has(p.park_code)), filter);
@@ -135,10 +137,16 @@ export default function FavoritesPage() {
     if (!park || index < 0 || index >= saved.length || saved[index].park_code === code) return;
     putPark(park, placeInShown(reordered(code, index), index));
   };
+  /** Dragged over another park: takes its place. */
+  const dragOver = (code: string) => {
+    const d = dragRef.current;
+    if (!d || d.code === code) return;
+    updateDrag({ code: d.code, codes: reordered(d.code, d.codes.indexOf(code)) });
+  };
   const endDrag = (drop: boolean) => {
-    if (drop && dragging && preview) moveTo(dragging, preview.indexOf(dragging));
-    setDragging(null);
-    setPreview(null);
+    const d = dragRef.current;
+    updateDrag(null);
+    if (drop && d) moveTo(d.code, d.codes.indexOf(d.code));
   };
 
   return (
@@ -166,31 +174,31 @@ export default function FavoritesPage() {
             <p style={{ fontSize: 15.5, lineHeight: 1.5, color: "var(--ink-soft)", margin: "0 0 18px" }}>
               {all.length === 0
                 ? "Put the parks you’d go back to first at the top. Only the ones you add are ranked."
-                : "Drag a park to move it, or use the arrows. Parks you’ve only logged as private stay hidden from everyone else."}
+                : "Drag a park or use its arrows to move it. Parks you’ve only logged as private stay hidden from everyone else."}
             </p>
             <StampFilterPills stamps={visited} value={filter} onChange={setFilter} />
 
             {shown.length > 0 && (
-              <ol style={{ listStyle: "none", margin: "18px 0 0", padding: 0 }} onDragOver={e => { if (dragging) e.preventDefault(); }} onDrop={e => { e.preventDefault(); endDrag(true); }}>
+              <ol style={{ listStyle: "none", margin: "18px 0 0", padding: 0 }} onDragOver={e => { if (dragRef.current) e.preventDefault(); }} onDrop={e => { e.preventDefault(); endDrag(true); }}>
                 {shown.map((p, i) => {
                   const name = shortParkName(p.name);
                   return (
                     <li
                       key={p.park_code}
                       draggable={shown.length > 1}
-                      onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); setDragging(p.park_code); }}
-                      onDragEnter={() => { if (dragging && dragging !== p.park_code) setPreview(reordered(dragging, i)); }}
+                      onDragStart={e => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); updateDrag({ code: p.park_code, codes: saved.map(s => s.park_code) }); }}
+                      onDragEnter={() => dragOver(p.park_code)}
                       onDragEnd={() => endDrag(false)}
-                      style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0", opacity: dragging === p.park_code ? 0.45 : 1 }}
+                      style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0", opacity: drag?.code === p.park_code ? 0.45 : 1 }}
                     >
                       <span style={{ width: 28, fontSize: 19, fontWeight: 800, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>
                       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, padding: "8px 10px 8px 6px", borderRadius: 16, background: "var(--surface)", border: "0.5px solid var(--hairline)" }}>
-                        <GripVertical size={18} aria-hidden style={{ color: "var(--ink-mute)", cursor: shown.length > 1 ? "grab" : undefined, flexShrink: 0, visibility: shown.length > 1 ? "visible" : "hidden" }} />
+                        <GripVertical size={18} aria-hidden className="pq-fav-grip" style={{ color: "var(--ink-mute)", cursor: shown.length > 1 ? "grab" : undefined, flexShrink: 0, visibility: shown.length > 1 ? "visible" : "hidden" }} />
                         <Link href={`/parks/${p.park_code}`} draggable={false} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 14, textDecoration: "none" }}>
                           <span style={{ flexShrink: 0 }}><ParkStamp parkCode={p.park_code} name={p.name} states={p.states} colorIdx={stampSeed(p.park_code)} size={54} idSuffix="-ranked" /></span>
                           <span style={{ minWidth: 0 }}>
                             <span style={{ display: "block", fontSize: 16, fontWeight: 700, color: "var(--ink)" }}>{name}</span>
-                            <span style={{ display: "block", fontSize: 14, color: "var(--ink-mute)" }}>{statesLabel(p.states, 34)}</span>
+                            <span style={{ display: "block", fontSize: 14, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{statesLabel(p.states, 34)}</span>
                           </span>
                         </Link>
                         <button type="button" className="pq-fav-btn" disabled={i === 0} onClick={() => moveTo(p.park_code, i - 1)} aria-label={`Move ${name} up`} title="Move up" style={iconBtn}><ArrowUp size={17} strokeWidth={2.2} /></button>
@@ -234,7 +242,8 @@ export default function FavoritesPage() {
           </>
         )}
       </div>
-      <style>{`.pq-fav-btn:hover:not(:disabled) { background: var(--surface-alt) !important } .pq-fav-btn:disabled { opacity: 0.25; cursor: default !important }`}</style>
+      {/* Touch screens can't drag these, so they get the arrows only, and the room. */}
+      <style>{`@media (max-width: 640px) { .pq-fav-grip { display: none } .pq-fav-btn { width: 30px !important } } .pq-fav-btn:hover:not(:disabled) { background: var(--surface-alt) !important } .pq-fav-btn:disabled { opacity: 0.25; cursor: default !important }`}</style>
     </DesktopShell>
   );
 }
