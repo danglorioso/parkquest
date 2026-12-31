@@ -10,7 +10,7 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { LineIcon } from "@/components/LineIcon";
-import { ParkCard, CardSkeleton } from "@/components/ParkCard";
+import { ParkCard, CardSkeleton, PARK_CARD_GRID } from "@/components/ParkCard";
 
 // A collection page (v2.1 redesign, session 33; design doc: Discover →
 // Collection page), at /collections/{slug}: the app's share button already
@@ -154,7 +154,7 @@ function CollectionPage() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
+        <div style={PARK_CARD_GRID}>
           {!collection
             ? Array.from({ length: 8 }).map((_, i) => <CardSkeleton key={i} index={i} />)
             : shown.map(p => (
