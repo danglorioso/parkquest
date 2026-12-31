@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Lock, Search, ShieldCheck } from 'lucide-react';
 import type { AdminUser, UserStatus } from '@/lib/adminUsers';
 import type { AdminRange } from '@/lib/adminRange';
-import { Chips, Meter, Panel, PersonAvatar, RangeControl, StatusPill, ago, dayLabel, type PillTone } from '@/components/admin/kit';
+import { Chips, Meter, Panel, PersonAvatar, RangeControl, StatusPill, ago, dayLabel, etDay, type PillTone } from '@/components/admin/kit';
 import { Pagination } from '../Pagination';
 import { SIGNUP_PLATFORM_LABEL } from '@parkquest/types';
 
@@ -163,7 +163,7 @@ export function UsersList({ users, statuses, thisYear }: {
               <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {[u.sign_in && SIGN_IN_LABEL[u.sign_in], u.signup_platform && SIGNUP_PLATFORM_LABEL[u.signup_platform]].filter(Boolean).join(' · ') || '—'}
               </span>
-              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== thisYear)}</span>
+              <span className="hidden md:block" style={{ fontSize: 13, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>{dayLabel(etDay(u.created_at), etDay(u.created_at).slice(0, 4) !== thisYear)}</span>
               <span className="hidden md:flex" style={{ alignItems: 'center', gap: 9, minWidth: 0 }}>
                 <span style={{ fontSize: 13, fontWeight: 650, color: 'var(--ink)', width: 22, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{u.national_parks}</span>
                 <Meter value={u.national_parks} max={maxParks} />

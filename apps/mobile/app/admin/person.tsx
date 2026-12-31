@@ -7,7 +7,7 @@ import { Avatar } from '@/components/Avatar';
 import { STATIC as C } from '@/lib/palette';
 import { setUserBanned } from '@/lib/api';
 import {
-  AdminScreen, BAD, BarChart, Panel, Pill, Row, ShowMore, Tile, TileGrid, ago, bucketLabel, dayLabel, fmt, st, useAdminData, type PillTone,
+  AdminScreen, BAD, BarChart, Panel, Pill, Row, ShowMore, Tile, TileGrid, ago, bucketLabel, dayLabel, etDay, fmt, st, useAdminData, type PillTone,
 } from '@/components/admin/AdminKit';
 import { ActivityDays } from '@/components/admin/ActivityRows';
 import { Btn, BtnRow, CODE_INPUT, EditorSheet, Field, Input, Note, confirm, useAdminAction } from '@/components/admin/AdminForm';
@@ -81,7 +81,7 @@ export default function AdminPerson() {
                   {u.private && <Pill tone="plain">Private</Pill>}
                   {u.is_admin && <Pill tone="warn">Admin</Pill>}
                 </View>
-                <Text style={st.rowMeta}>Joined {dayLabel(u.created_at, true)}{u.last_active ? ` · active ${ago(u.last_active)}` : ''}</Text>
+                <Text style={st.rowMeta}>Joined {dayLabel(etDay(u.created_at), true)}{u.last_active ? ` · active ${ago(u.last_active)}` : ''}</Text>
               </View>
             </View>
             {p.bio ? <Text style={st.rowText}>{p.bio}</Text> : null}
@@ -145,7 +145,7 @@ export default function AdminPerson() {
               {p.badges.map((x, i) => (
                 <Row key={x.name} first={i === 0}>
                   <Text style={[st.rowText, { flex: 1 }]}>{x.name}</Text>
-                  <Text style={[st.rowMeta, { marginTop: 0 }]}>{dayLabel(x.earned_at, true)}</Text>
+                  <Text style={[st.rowMeta, { marginTop: 0 }]}>{dayLabel(etDay(x.earned_at), true)}</Text>
                 </Row>
               ))}
             </Panel>
@@ -158,7 +158,7 @@ export default function AdminPerson() {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.rowTitle} numberOfLines={1}>{x.park ?? 'No park'}</Text>
                     {x.caption ? <Text style={st.rowText} numberOfLines={2}>{x.caption}</Text> : null}
-                    <Text style={st.rowMeta}>{dayLabel(x.created_at)} · {x.likes} {x.likes === 1 ? 'like' : 'likes'} · {x.comments} {x.comments === 1 ? 'comment' : 'comments'}</Text>
+                    <Text style={st.rowMeta}>{dayLabel(etDay(x.created_at))} · {x.likes} {x.likes === 1 ? 'like' : 'likes'} · {x.comments} {x.comments === 1 ? 'comment' : 'comments'}</Text>
                   </View>
                 </Row>
               ))}
@@ -187,7 +187,7 @@ function DeleteUser({ id, username, onClose, onDeleted }: { id: string; username
   const [typed, setTyped] = useState('');
   const go = async () => { if (await run('delete', tok => deleteUser(tok, id, typed))) onDeleted(); };
   return (
-    <EditorSheet title={`Delete @${username}?`} onClose={onClose}>
+    <EditorSheet title={`Delete @${username}?`} closeLabel="Cancel" onClose={onClose}>
       <Text style={st.rowText}>
         This permanently deletes their account and all their data: profile, posts, visits, badges, comments, likes, friendships, notifications, and push tokens. It can’t be undone.
       </Text>

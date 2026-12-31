@@ -10,7 +10,7 @@ import { setUserBanned } from '@/lib/api';
 import { getAdminPage, useAdminRange, type AdminUser, type UserStatus } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, Panel, Pie, Pill, RangeHeader, Row, SearchField, ShowMore, Tile, TileGrid,
-  ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
+  ago, dayLabel, etDay, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
 import { SignupAlertsPanel } from '@/components/admin/SignupAlerts';
@@ -141,7 +141,7 @@ export default function Users() {
                   </Text>
                   <Text style={st.rowMeta} numberOfLines={2}>
                     {u.national_parks} National Park{u.national_parks === 1 ? '' : 's'} · {u.park_areas} other · {u.posts} post{u.posts === 1 ? '' : 's'}
-                    {` · joined ${dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== todayET().slice(0, 4))}`}
+                    {` · joined ${dayLabel(etDay(u.created_at), etDay(u.created_at).slice(0, 4) !== todayET().slice(0, 4))}`}
                     {u.signup_platform ? ` on ${SIGNUP_PLATFORM_LABEL[u.signup_platform]}` : ''}
                     {u.sign_in ? ` with ${SIGN_IN_WORD[u.sign_in]}` : ''}
                     {u.last_active ? ` · active ${ago(u.last_active)}` : ''}

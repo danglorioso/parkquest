@@ -68,6 +68,8 @@ const ET_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York',
 
 /** Today's YYYY-MM-DD in Eastern time. */
 export const todayET = () => ET_DAY.format(new Date());
+/** The Eastern day of an ISO timestamp, as YYYY-MM-DD. */
+export const etDay = (iso: string) => ET_DAY.format(new Date(iso));
 
 /** "3:05 pm", Eastern. */
 export function etTime(iso: string) {

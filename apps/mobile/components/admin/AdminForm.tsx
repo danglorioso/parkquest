@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type TextInputProps,
+  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, TouchableOpacity, View, type TextInputProps,
 } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -59,8 +59,8 @@ export function confirm(title: string, message: string | undefined, action: stri
 // ── Sheet ────────────────────────────────────────────────────────────────────
 
 /** A full sheet with Cancel (or Done), a title, and one save button. `dirty` asks before closing. */
-export function EditorSheet({ title, onClose, save, dirty, children }: {
-  title: string; onClose: () => void; dirty?: boolean; children: React.ReactNode;
+export function EditorSheet({ title, onClose, save, dirty, closeLabel = save ? 'Cancel' : 'Done', children }: {
+  title: string; onClose: () => void; dirty?: boolean; closeLabel?: string; children: React.ReactNode;
   save?: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean };
 }) {
   const T = useColors();
@@ -74,9 +74,9 @@ export function EditorSheet({ title, onClose, save, dirty, children }: {
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={f.head}>
           <Pressable accessibilityRole="button" onPress={close} hitSlop={10} style={f.headSide}>
-            <Text style={{ fontSize: 16, color: T.primary }}>{save ? 'Cancel' : 'Done'}</Text>
+            <Text style={{ fontSize: 16, color: T.primary }}>{closeLabel}</Text>
           </Pressable>
-          <Text style={f.headTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
+          <Text style={f.headTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">{title}</Text>
           <View style={[f.headSide, { alignItems: 'flex-end' }]}>
             {save && (save.busy ? <ActivityIndicator color={C.inkMute} /> : (
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: off }} disabled={off} onPress={save.onPress} hitSlop={10}>
@@ -128,13 +128,13 @@ export function Btn({ label, onPress, tone = 'plain', icon, busy, disabled }: {
   const T = useColors();
   const fg = tone === 'primary' ? C.onPrimary : tone === 'danger' ? BAD : C.inkSoft;
   return (
-    <Pressable
-      accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress}
-      style={({ pressed }) => [f.btn, tone === 'primary' && { backgroundColor: T.primary, borderColor: T.primary }, { opacity: disabled || busy ? 0.5 : pressed ? 0.7 : 1 }]}
+    <TouchableOpacity
+      activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress}
+      style={[f.btn, tone === 'primary' && { backgroundColor: T.primary, borderColor: T.primary }, (disabled || busy) && { opacity: 0.5 }]}
     >
       {icon && <Ionicons name={icon} size={16} color={colorStr(fg)} />}
       <Text style={{ fontSize: 14.5, fontWeight: '600', color: fg, flexShrink: 1 }}>{label}</Text>
-    </Pressable>
+    </TouchableOpacity>
   );
 }
 
@@ -355,9 +355,9 @@ export const f = StyleSheet.create({
   headTitle: { flex: 1, textAlign: 'center', fontSize: 16.5, fontWeight: '700', color: C.ink },
   label: { fontSize: 14, fontWeight: '600', color: C.inkSoft },
   hint: { fontSize: 13, color: C.inkMute, lineHeight: 18 },
-  input: { fontSize: 16, color: C.ink, backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11 },
-  select: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'space-between', backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, minHeight: 42 },
-  stepper: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, borderRadius: 11 },
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 11, borderWidth: 0.5, borderColor: C.hairline, backgroundColor: C.surface },
+  input: { fontSize: 16, color: C.ink, backgroundColor: C.surfaceAlt, borderWidth: 1, borderColor: C.hairline, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11 },
+  select: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'space-between', backgroundColor: C.surfaceAlt, borderWidth: 1, borderColor: C.hairline, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, minHeight: 42 },
+  stepper: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', backgroundColor: C.surfaceAlt, borderWidth: 1, borderColor: C.hairline, borderRadius: 11 },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 11, borderWidth: 1, borderColor: C.hairline, backgroundColor: C.surfaceAlt },
   results: { backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline, borderRadius: 12 },
 });
