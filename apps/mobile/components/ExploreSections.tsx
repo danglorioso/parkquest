@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import { buildTaste, type Collection, type InterestId } from '@parkquest/types';
+import { buildTaste, parkMatch, type Collection, type InterestId } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
 import { LineIcon, isLineIconName } from '@/components/LineIcon';
 import { shortPark, type ExplorePark, type ExploreVisit } from '@/components/ExploreTop';
@@ -88,10 +88,12 @@ function CheckIn({ suggested, onLooksGood, onEdit, onClose, primary }: {
 
 // ── Picked for you ────────────────────────────────────────────────────────────
 
-function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
+function PickCard({ park, why, season, match, bucketed, onOpen, onBucket }: {
   park: ExploreSectionPark;
   why: string[];
   season: { label: string; now: boolean } | null;
+  /** How well it fits you, in percent, or null when there's nothing to say. */
+  match: number | null;
   bucketed: boolean;
   onOpen: () => void;
   onBucket: () => void;
@@ -107,6 +109,7 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
       accessibilityRole="button"
       accessibilityLabel={[
         `${shortPark(park.name)}, ${statesLabel(park.states)}${bucketed ? ', on your bucket list' : ''}`,
+        match != null ? `${match}% match` : null,
         parkHook(park.description),
         why.length ? why.join(', ') : null,
         season?.label,
@@ -120,6 +123,11 @@ function PickCard({ park, why, season, bucketed, onOpen, onBucket }: {
           locations={[0.35, 1]}
           style={StyleSheet.absoluteFill}
         />
+        {match != null && (
+          <View style={styles.pickMatch}>
+            <Text style={styles.pickMatchText} numberOfLines={1} maxFontSizeMultiplier={1.4}>{match}% match</Text>
+          </View>
+        )}
         <GlassButton
           style={styles.pickBucket}
           onPress={onBucket}
@@ -374,6 +382,7 @@ export function ExploreSections({ parks, visits, loaded, userLocation, primary, 
                 park={p.park}
                 why={p.why}
                 season={p.season}
+                match={parkMatch(taste?.fit(p.park.park_code) ?? null)?.pct ?? null}
                 bucketed={isBucketed(p.park.park_code)}
                 onOpen={() => openPark(p.park)}
                 onBucket={() => toggleBucket(p.park)}
@@ -445,6 +454,11 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface, borderWidth: 0.5, borderColor: C.hairline,
   },
   pickPhoto: { height: PICK_PHOTO_H },
+  pickMatch: {
+    position: 'absolute', top: 12, left: 12, paddingVertical: 5, paddingHorizontal: 11,
+    borderRadius: 999, backgroundColor: 'rgba(255,251,241,0.94)',
+  },
+  pickMatchText: { fontSize: 13, fontWeight: '800', color: '#1B1A16' },
   pickBucket: {
     position: 'absolute', top: 10, right: 10,
     width: 36, height: 36, borderRadius: 18, overflow: 'hidden',
