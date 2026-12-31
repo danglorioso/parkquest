@@ -1,6 +1,12 @@
 {
   "framework": "nextjs",
   "installCommand": "npm install -g pnpm && cd ../.. && pnpm install",
+  "functions": {
+    "src/app/api/queues/broadcasts/route.ts": {
+      "maxDuration": 60,
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "broadcasts", "retryAfterSeconds": 60 }]
+    }
+  },
   "crons": [
     { "path": "/api/cron/app-store-stats", "schedule": "0 13 * * *" },
     { "path": "/api/cron/health", "schedule": "*/10 * * * *" },

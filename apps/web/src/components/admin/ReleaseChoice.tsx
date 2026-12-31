@@ -28,7 +28,7 @@ export function releaseFrom(row: { enabled: boolean; release_at: string | null }
   };
 }
 
-function releaseDate(r: Release): Date | null {
+export function releaseDate(r: Pick<Release, "day" | "time">): Date | null {
   const at = r.day ? new Date(`${r.day}T${r.time || DEFAULT_TIME}`) : null;
   return at && !Number.isNaN(at.getTime()) ? at : null;
 }

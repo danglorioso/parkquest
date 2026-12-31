@@ -5,16 +5,17 @@ import { Text } from '@/components/Text';
 import { Avatar } from '@/components/Avatar';
 import { AdminScreen, Panel, Row, dayLabel, etTime, fmt, st, useAdminData } from '@/components/admin/AdminKit';
 import {
-  Btn, BtnRow, Field, Input, Note, ParkSearch, RemovableChips, Segments, Stepper, Tick, Toggle, confirm, useAdminAction,
+  Btn, BtnRow, Field, FutureTime, Input, Note, ParkSearch, RemovableChips, Segments, Stepper, Tick, Toggle, confirm, releaseText, tomorrowAtNine, useAdminAction,
 } from '@/components/admin/AdminForm';
 import {
-  findRecipients, getBroadcasts, sendBroadcast, type BroadcastBody, type BroadcastPerson, type ParkChoice,
+  cancelBroadcast, findRecipients, getBroadcasts, getScheduledBroadcasts, scheduleBroadcast, sendBroadcast,
+  type BroadcastBody, type BroadcastPerson, type ParkChoice, type ScheduledBroadcast,
 } from '@/lib/adminEdit';
 import { getAdminPage } from '@/lib/adminPages';
 
 // Admin › Broadcast, like the web's: a push and an in-app notification to
 // everyone or a group. It counts who would get it first, can go to just you,
-// and asks before it goes to anyone else.
+// and asks before it goes to anyone else. It can also be scheduled for later.
 
 type Audience = BroadcastBody['audience'];
 const AUDIENCES: { key: Audience; label: string }[] = [
@@ -29,7 +30,10 @@ export default function Broadcast() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const history = useAdminData(getBroadcasts, []);
+  const scheduled = useAdminData(getScheduledBroadcasts, []);
   const { run, busy, error } = useAdminAction();
+  const [later, setLater] = useState(false);
+  const [sendAt, setSendAt] = useState(tomorrowAtNine);
   const [title, setTitle] = useState('ParkQuest');
   const [message, setMessage] = useState('');
   const [audience, setAudience] = useState<Audience>('all');
@@ -115,8 +119,48 @@ export default function Broadcast() {
     }
     history.reload();
   };
+  const schedule = async () => {
+    setSent(null);
+    const r = await run('all', tok => scheduleBroadcast(tok, {
+      title: title.trim() || undefined, message: message.trim(), audience, audience_label: label, filters, user_ids: ids, send_at: sendAt,
+    }));
+    scheduled.reload();
+    if (!r) return;
+    setSent(`Scheduled for ${releaseText(r.value.send_at)}, your time.`);
+    setMessage('');
+    setPicked([]);
+    setLater(false);
+  };
+  // Editing takes it off the schedule and puts it back in the form.
+  const remove = async (b: ScheduledBroadcast, edit: boolean) => {
+    setSent(null);
+    const r = await run(`remove-${b.id}`, tok => cancelBroadcast(tok, b.id));
+    scheduled.reload();
+    if (!r || !edit) return;
+    const min = b.filters.find(x => x.type === 'min_visits');
+    setTitle(b.title);
+    setMessage(b.message);
+    setAudience(b.audience);
+    setVisitsOn(!!min);
+    if (min) setVisits(min.value);
+    setPark(b.filters.find(x => x.type === 'visited_park')?.park_code ?? null);
+    setPicked(b.people);
+    setLater(true);
+    setSendAt(Date.parse(b.send_at) > Date.now() ? b.send_at : tomorrowAtNine());
+    setSent('Taken off the schedule. It won’t go out until you schedule it again.');
+  };
+  const askRemove = (b: ScheduledBroadcast) =>
+    confirm(b.state === 'failed' ? `Remove “${b.title}”?` : `Cancel “${b.title}”?`, b.state === 'failed' ? 'This only takes it off the list.' : 'It won’t be sent.', b.state === 'failed' ? 'Remove' : 'Cancel broadcast', () => remove(b, false));
+  const edit = (b: ScheduledBroadcast) => {
+    if (message.trim()) confirm('Replace what you’ve written?', 'This one takes its place in the form.', 'Replace', () => remove(b, true));
+    else remove(b, true);
+  };
   const sendAll = () => {
     if (!count) return;
+    if (later) {
+      confirm(`Schedule for ${releaseText(sendAt)}?`, `“${message.trim()}”\n\nYou can cancel it until then.`, 'Schedule', schedule, false);
+      return;
+    }
     confirm(`Send to ${people(count.count)}?`, `“${message.trim()}”\n\nThis can’t be taken back.`, 'Send', () => send(false));
   };
   const toggle = (p: BroadcastPerson) => setPicked(prev => prev.some(x => x.clerk_user_id === p.clerk_user_id)
@@ -124,7 +168,7 @@ export default function Broadcast() {
   const nameOf = (p: BroadcastPerson) => (p.username ? `@${p.username}` : p.display_name ?? 'Someone');
 
   return (
-    <AdminScreen refreshing={history.refreshing} onRefresh={history.refresh} loading={history.loading} error={history.error}>
+    <AdminScreen refreshing={history.refreshing} onRefresh={() => { history.refresh(); scheduled.refresh(); }} loading={history.loading} error={history.error}>
       <Panel title="New broadcast" sub="A push and an in-app notification.">
         <View style={{ gap: 16 }}>
           <Field label="Title"><Input label="Title" value={title} maxLength={80} onChangeText={setTitle} placeholder="ParkQuest" /></Field>
@@ -170,15 +214,46 @@ export default function Broadcast() {
             : countError ? <Note tone="bad">Couldn’t count them: {countError}</Note>
             : count ? <Text style={st.rowText}><Text style={st.person}>{fmt(count.count)} in the app</Text> · {fmt(count.push)} by push <Text style={st.mute}>({label})</Text></Text>
             : <Note>Counting…</Note>}
+          <Field label="When">
+            <View style={{ gap: 12, alignItems: 'flex-start' }}>
+              <Segments value={later ? 'later' : 'now'} options={[{ key: 'now', label: 'Now' }, { key: 'later', label: 'Later' }]} onChange={v => { setLater(v === 'later'); if (Date.parse(sendAt) < Date.now()) setSendAt(tomorrowAtNine()); }} />
+              {later && <FutureTime value={sendAt} onChange={setSendAt} />}
+              {later && <Note>Goes out {releaseText(sendAt)}, your time, to {audience === 'all' ? 'everyone' : audience === 'users' ? 'the people you picked' : 'whoever matches then'}.</Note>}
+            </View>
+          </Field>
           {error && <Note tone="bad">{error.message}</Note>}
           {sent && <Note tone="good">{sent}</Note>}
           <BtnRow>
             <Btn label={busy === 'me' ? 'Sending…' : 'Send to myself first'} disabled={!message.trim() || !!busy || !userId} onPress={() => send(true)} />
-            <Btn tone="primary" icon="paper-plane" label={busy === 'all' ? 'Sending…' : count ? `Send to ${people(count.count)}` : 'Send'}
+            <Btn tone="primary" icon={later ? 'calendar-outline' : 'paper-plane'} label={later ? (busy === 'all' ? 'Scheduling…' : 'Schedule') : busy === 'all' ? 'Sending…' : count ? `Send to ${people(count.count)}` : 'Send'}
               disabled={!message.trim() || !ready || !count?.count || !!busy} onPress={sendAll} />
           </BtnRow>
         </View>
       </Panel>
+
+      {!!(scheduled.error || scheduled.data?.scheduled.length) && (
+        <Panel title="Scheduled" sub="Each one goes out within a minute or two of its time.">
+          {!!scheduled.error && <Note tone="bad">Couldn’t load the scheduled ones. Pull to refresh.</Note>}
+          {scheduled.data?.scheduled.map((b, i) => (
+            <Row key={b.id} first={i === 0} style={{ alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+                <View>
+                  <Text style={st.rowTitle}>{b.title}</Text>
+                  <Text style={st.rowText}>{b.message}</Text>
+                  <Text style={st.rowMeta}>{releaseText(b.send_at)} · {b.audience_label}</Text>
+                </View>
+                {b.state === 'late' && <Note tone="bad">Late. It can still go out up to two hours after its time.</Note>}
+                {b.state === 'missed' && <Note tone="bad">Missed its time, so it won’t be sent. Edit it to pick a new one.</Note>}
+                {b.state === 'failed' && <Note tone="bad">Didn’t finish. Some people may have it: check Sent.</Note>}
+                <BtnRow>
+                  {b.state !== 'failed' && <Btn label="Edit" disabled={!!busy} onPress={() => edit(b)} />}
+                  <Btn tone="danger" label={b.state === 'failed' ? 'Remove' : 'Cancel'} busy={busy === `remove-${b.id}`} disabled={!!busy} onPress={() => askRemove(b)} />
+                </BtnRow>
+              </View>
+            </Row>
+          ))}
+        </Panel>
+      )}
 
       <Panel title="Sent" sub="Read counts people who have opened their notifications in the app since. Taps on the push aren’t tracked.">
         {history.data?.broadcasts.length === 0 && <Text style={st.empty}>Nothing sent yet.</Text>}

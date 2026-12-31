@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useUser } from '@clerk/nextjs';
-import { Search, X, Send } from 'lucide-react';
+import { CalendarClock, Search, X, Send } from 'lucide-react';
 import { AdminPageHeader, Panel, fmt, dayLabel, etTime } from '@/components/admin/kit';
+import { releaseDate, releaseText } from '@/components/admin/ReleaseChoice';
+import type { ScheduledBroadcast } from '@/lib/scheduledBroadcasts';
 
 // v2.1 redesign admin Broadcast (session 43): the composer beside a live
 // iPhone lock-screen preview, an audience estimate that follows the audience
 // ("88 in-app · 54 push"), Send to myself first, and history with how many
 // people read each one. Every send is a push plus an in-app notification.
+// It can also go out later (lib/scheduledBroadcasts.ts; Dan, Dec 31, 2026).
 
 interface ParkOption { park_code: string; name: string }
 interface Broadcast { message: string; title: string | null; audience_label: string | null; sent_at: string; recipient_count: number; read_count?: number }
@@ -32,6 +35,10 @@ const AUDIENCES: { key: Audience; label: string }[] = [
   { key: 'segment', label: 'By visits' },
   { key: 'users', label: 'Specific people' },
 ];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A date as this browser's day and time fields. */
+const fieldsFor = (d: Date) => ({ day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` });
 
 function LockScreen({ title, message }: { title: string; message: string }) {
   // Set after mount, so the server and browser never render different minutes.
@@ -90,12 +97,21 @@ export default function BroadcastPage() {
   const [sent, setSent] = useState<string | null>(null);
   const [history, setHistory] = useState<Broadcast[] | null>(null);
   const [historyTick, setHistoryTick] = useState(0);
+  const [later, setLater] = useState(false);
+  const [when, setWhen] = useState({ day: '', time: '09:00' });
+  const [scheduled, setScheduled] = useState<ScheduledBroadcast[] | null>(null);
+  const [scheduledError, setScheduledError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
 
   useEffect(() => {
     fetch('/api/admin/parks?sort=name&dir=asc').then(r => r.json()).then(d => setParks(d.parks ?? [])).catch(() => {});
   }, []);
   useEffect(() => {
     fetch('/api/admin/notifications').then(r => r.json()).then(d => setHistory(d.broadcasts ?? [])).catch(() => setHistory([]));
+    fetch('/api/admin/notifications/scheduled')
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(d => { setScheduled(d.scheduled); setScheduledError(null); })
+      .catch(() => setScheduledError('Couldn’t load the scheduled ones. Reload to try again.'));
   }, [historyTick]);
 
   useEffect(() => {
@@ -138,8 +154,12 @@ export default function BroadcastPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audienceKey, ready]);
 
+  const sendAt = releaseDate(when);
+  const whenText = releaseText({ live: 'date', ...when });
+
   const send = async (toMe: boolean) => {
     if (!message.trim() || sending) return;
+    if (!toMe && later && !sendAt) { setError('Pick a date first.'); return; }
     if (!toMe && !armed) { setArmed(true); setTimeout(() => setArmed(false), 5000); return; }
     if (toMe && !user?.id) return;
     setArmed(false);
@@ -147,23 +167,67 @@ export default function BroadcastPage() {
     setError(null);
     setSent(null);
     try {
-      const res = await fetch('/api/admin/notifications', {
+      const res = await fetch(!toMe && later ? '/api/admin/notifications/scheduled' : '/api/admin/notifications', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toMe
           ? { title: title.trim() || undefined, message: message.trim(), audience: 'users', audience_label: 'Test to myself', user_ids: [user!.id], dry_run: false }
-          : { title: title.trim() || undefined, message: message.trim(), audience, audience_label: audienceLabel, filters, user_ids: userIds, dry_run: false }),
+          : { title: title.trim() || undefined, message: message.trim(), audience, audience_label: audienceLabel, filters, user_ids: userIds, ...(later ? { send_at: sendAt!.toISOString() } : { dry_run: false }) }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? 'Couldn’t send'); return; }
       if (toMe) setSent(data.recipient_count ? 'Sent to you. Check your phone.' : 'Your account has no profile here, so nothing was sent.');
       else {
-        setSent(`Sent to ${fmt(data.recipient_count)} ${data.recipient_count === 1 ? 'person' : 'people'}.`);
+        setSent(later ? `Scheduled for ${whenText}, your time.` : `Sent to ${fmt(data.recipient_count)} ${data.recipient_count === 1 ? 'person' : 'people'}.`);
+        setLater(false);
         setMessage('');
         setSelected(new Map());
       }
       setHistoryTick(t => t + 1);
+    } catch {
+      setError('Couldn’t reach the server. Check Scheduled and Sent below before trying again.');
+      setHistoryTick(t => t + 1);
     } finally {
       setSending(null);
+    }
+  };
+
+  // Editing takes it off the schedule and puts it back in the form.
+  const remove = async (b: ScheduledBroadcast, edit: boolean) => {
+    if (removing != null) return;
+    if (!edit && !window.confirm(`Cancel “${b.title}”? It won’t be sent.`)) return;
+    if (edit && message.trim() && !window.confirm('Replace what you’ve written with this one?')) return;
+    setRemoving(b.id);
+    setError(null);
+    setSent(null);
+    try {
+      const res = await fetch(`/api/admin/notifications/scheduled?id=${b.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        setScheduledError(d?.error ?? 'Couldn’t cancel it.');
+        return;
+      }
+      setScheduled(list => list?.filter(x => x.id !== b.id) ?? null);
+      setScheduledError(null);
+      if (!edit) return;
+      const visits = b.filters.find(f => f.type === 'min_visits');
+      const park = b.filters.find(f => f.type === 'visited_park');
+      setTitle(b.title);
+      setMessage(b.message);
+      setAudience(b.audience);
+      setMinVisitsOn(!!visits);
+      if (visits) setMinVisits(visits.value);
+      setParkOn(!!park);
+      setParkCode(park?.park_code ?? '');
+      setSelected(new Map(b.people.map(p => [p.clerk_user_id, p])));
+      setLater(true);
+      setWhen(fieldsFor(new Date(b.send_at)));
+      setArmed(false);
+      setSent('Taken off the schedule. It won’t go out until you schedule it again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setScheduledError('Couldn’t reach the server.');
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -255,6 +319,37 @@ export default function BroadcastPage() {
                   : <span style={{ color: 'var(--ink-mute)' }}>Counting…</span>}
               </div>
 
+              <div>
+                <span style={label}>When</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                  <div role="radiogroup" aria-label="When" style={{ display: 'inline-flex', padding: 3, borderRadius: 11, background: 'var(--surface-alt)', border: '0.5px solid var(--hairline)' }}>
+                    {[false, true].map(l => (
+                      <button key={String(l)} type="button" role="radio" aria-checked={later === l}
+                        onClick={() => {
+                          setLater(l);
+                          setArmed(false);
+                          if (l && !when.day) setWhen({ ...fieldsFor(new Date(Date.now() + 86_400_000)), time: '09:00' });
+                        }}
+                        style={{ padding: '5px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: later === l ? 700 : 500,
+                          background: later === l ? 'var(--surface)' : 'transparent', color: later === l ? 'var(--ink)' : 'var(--ink-mute)', boxShadow: later === l ? '0 1px 3px rgba(0,0,0,0.10)' : 'none' }}>
+                        {l ? 'Later' : 'Now'}
+                      </button>
+                    ))}
+                  </div>
+                  {later && (
+                    <>
+                      <input type="date" aria-label="Date" style={{ ...field, width: 'auto' }} value={when.day} onChange={e => { setWhen(w => ({ ...w, day: e.target.value })); setArmed(false); }} />
+                      <input type="time" aria-label="Time" style={{ ...field, width: 'auto' }} value={when.time} onChange={e => { setWhen(w => ({ ...w, time: e.target.value })); setArmed(false); }} />
+                    </>
+                  )}
+                </div>
+                {later && (
+                  <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--ink-mute)' }}>
+                    {whenText ? `Goes out ${whenText}, your time, to ${audience === 'all' ? 'everyone' : audience === 'users' ? 'the people you picked' : 'whoever matches then'}.` : 'No date picked yet'}
+                  </p>
+                )}
+              </div>
+
               {error && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--destructive)' }}>{error}</p>}
               {sent && <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--status-good)' }}>{sent}</p>}
 
@@ -264,8 +359,9 @@ export default function BroadcastPage() {
                 </button>
                 <button type="button" disabled={!message.trim() || !current?.count || sending != null} onClick={() => send(false)}
                   style={{ ...btn(armed ? 'danger' : 'primary'), opacity: !message.trim() || !current?.count || sending ? 0.55 : 1 }}>
-                  <Send style={{ width: 15, height: 15 }} />
-                  {sending === 'all' ? 'Sending…' : armed ? `Click again to send to ${fmt(current?.count ?? 0)}` : `Send to ${current ? fmt(current.count) : '…'} ${current?.count === 1 ? 'person' : 'people'}`}
+                  {later ? <CalendarClock style={{ width: 15, height: 15 }} /> : <Send style={{ width: 15, height: 15 }} />}
+                  {later ? (sending === 'all' ? 'Scheduling…' : armed ? 'Click again to schedule' : 'Schedule')
+                    : sending === 'all' ? 'Sending…' : armed ? `Click again to send to ${fmt(current?.count ?? 0)}` : `Send to ${current ? fmt(current.count) : '…'} ${current?.count === 1 ? 'person' : 'people'}`}
                 </button>
               </div>
             </div>
@@ -276,6 +372,30 @@ export default function BroadcastPage() {
             <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 12.5, color: 'var(--ink-mute)' }}>How the push looks on an iPhone</p>
           </div>
         </div>
+
+        {(scheduledError || (scheduled?.length ?? 0) > 0) && (
+          <Panel title="Scheduled" sub="Each one goes out within a minute or two of its time.">
+            {scheduledError && <p style={{ margin: '0 0 8px', fontSize: 13.5, fontWeight: 600, color: 'var(--destructive)' }}>{scheduledError}</p>}
+            {scheduled?.map((b, i) => (
+              <div key={b.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', padding: '10px 0', borderTop: i ? '0.5px solid var(--hairline-soft)' : 'none', fontSize: 14 }}>
+                <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+                  <div style={{ color: 'var(--ink)', fontWeight: 650 }}>{b.title}</div>
+                  <div style={{ color: 'var(--ink-soft)', overflowWrap: 'anywhere' }}>{b.message}</div>
+                  <div style={{ marginTop: 2, fontSize: 13, color: b.state === 'waiting' ? 'var(--ink-mute)' : 'var(--destructive)' }}>
+                    {releaseText({ live: 'date', ...fieldsFor(new Date(b.send_at)) })} · {b.audience_label}
+                    {b.state === 'late' && ' · Late. It can still go out up to two hours after its time.'}
+                    {b.state === 'missed' && ' · Missed its time, so it won’t be sent. Edit it to pick a new one.'}
+                    {b.state === 'failed' && ' · Didn’t finish. Some people may have it: check Sent.'}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {b.state !== 'failed' && <button type="button" disabled={removing != null} onClick={() => remove(b, true)} style={{ ...btn(), padding: '6px 12px', fontSize: 13 }}>Edit</button>}
+                  <button type="button" disabled={removing != null} onClick={() => remove(b, false)} style={{ ...btn(), padding: '6px 12px', fontSize: 13, color: 'var(--destructive)' }}>{b.state === 'failed' ? 'Remove' : 'Cancel'}</button>
+                </div>
+              </div>
+            ))}
+          </Panel>
+        )}
 
         <Panel title="Sent" sub="Read counts people who have opened their notifications in the app since. Taps on the push aren’t tracked.">
           {history === null ? <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>Loading…</p>

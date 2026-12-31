@@ -50,6 +50,17 @@ export const getBroadcasts = (t: string) => req<{ broadcasts: Broadcast[] }>('/a
 /** With `dry_run`, only counts who would get it. */
 export const sendBroadcast = (t: string, body: BroadcastBody) =>
   req<{ recipient_count: number; push_count?: number }>('/api/admin/notifications', t, send('POST', body));
+export interface ScheduledBroadcast {
+  id: number; title: string; message: string; audience: BroadcastBody['audience']; audience_label: string;
+  filters: NonNullable<BroadcastBody['filters']>; people: BroadcastPerson[]; send_at: string;
+  /** late: its time passed, but it can still go out. missed: too late now. failed: it started, but didn't finish. */
+  state: 'waiting' | 'late' | 'missed' | 'failed';
+}
+export const getScheduledBroadcasts = (t: string) => req<{ scheduled: ScheduledBroadcast[] }>('/api/admin/notifications/scheduled', t);
+export const scheduleBroadcast = (t: string, body: Omit<BroadcastBody, 'dry_run'> & { send_at: string }) =>
+  req<{ id: number; send_at: string }>('/api/admin/notifications/scheduled', t, send('POST', body));
+export const cancelBroadcast = (t: string, id: number) =>
+  req<{ canceled: number }>(`/api/admin/notifications/scheduled?id=${id}`, t, send('DELETE'));
 export const findRecipients = (t: string, q: string) =>
   req<{ users: BroadcastPerson[] }>(`/api/admin/notifications/recipients?q=${encodeURIComponent(q)}`, t);
 

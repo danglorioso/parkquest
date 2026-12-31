@@ -527,3 +527,20 @@ export const signupAttempts = pgTable('signup_attempts', {
   started_at: timestamp('started_at').defaultNow().notNull(),
   updated_at: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Admin broadcasts waiting for their time (lib/scheduledBroadcasts.ts). A row
+// is deleted once it's sent or canceled; what was sent is in `notifications`.
+export const scheduledBroadcasts = pgTable('scheduled_broadcasts', {
+  id: serial('id').primaryKey(),
+  title: varchar('title', { length: 80 }).notNull(),
+  message: varchar('message', { length: 300 }).notNull(),
+  audience: varchar('audience', { length: 16 }).$type<'all' | 'segment' | 'users'>().notNull(),
+  audience_label: varchar('audience_label', { length: 120 }).notNull(),
+  filters: jsonb('filters').$type<({ type: 'min_visits'; value: number } | { type: 'visited_park'; park_code: string })[]>().notNull().default([]),
+  user_ids: jsonb('user_ids').$type<string[]>().notNull().default([]),
+  send_at: timestamp('send_at', { withTimezone: true }).notNull(),
+  created_by: varchar('created_by', { length: 255 }).notNull(),
+  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When sending began. Set once, so it can never go out twice. */
+  started_at: timestamp('started_at', { withTimezone: true }),
+});

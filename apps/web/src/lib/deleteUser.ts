@@ -22,6 +22,7 @@ import {
   feedback,
   reports,
   adminAlertSettings,
+  scheduledBroadcasts,
 } from '@/lib/db/schema';
 import { deleteAllR2PhotosForUser } from '@/lib/photoCleanup';
 
@@ -72,6 +73,11 @@ export async function deleteUserData(userId: string) {
       .update(visits)
       .set({ companions: sql`${visits.companions} - ${userId}::text` })
       .where(sql`${visits.companions} @> ${JSON.stringify([userId])}::jsonb`),
+    // And from broadcasts waiting to go out to people picked by hand.
+    db
+      .update(scheduledBroadcasts)
+      .set({ user_ids: sql`${scheduledBroadcasts.user_ids} - ${userId}::text` })
+      .where(sql`${scheduledBroadcasts.user_ids} @> ${JSON.stringify([userId])}::jsonb`),
     db.delete(friendships).where(
       or(eq(friendships.requester_id, userId), eq(friendships.recipient_id, userId))
     ),

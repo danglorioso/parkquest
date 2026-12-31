@@ -315,16 +315,27 @@ export const isScheduled = (x: { enabled: boolean; release_at: string | null }) 
 export const outDay = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
 
-function tomorrowAtNine() {
+export function tomorrowAtNine() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
   d.setHours(9, 0, 0, 0);
   return d.toISOString();
 }
 
-export function ReleaseChoice({ value, onChange, text }: { value: Release; onChange: (r: Release) => void; text: Record<Live, { title: string; note: string }> }) {
+/** The system's date and time button, for something still to come. */
+export function FutureTime({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
   const T = useColors();
   const scheme = useResolvedScheme();
+  return (
+    <DateTimePicker
+      value={new Date(value)} mode="datetime" display="compact" minimumDate={new Date()}
+      accentColor={T.primary} themeVariant={scheme === 'dark' ? 'dark' : 'light'}
+      onChange={(_, d) => { if (d) onChange(d.toISOString()); }}
+    />
+  );
+}
+
+export function ReleaseChoice({ value, onChange, text }: { value: Release; onChange: (r: Release) => void; text: Record<Live, { title: string; note: string }> }) {
   return (
     <View style={{ gap: 12 }}>
       <Segments value={value.live} options={(['now', 'date', 'off'] as Live[]).map(key => ({ key, label: text[key].title }))}
@@ -332,11 +343,7 @@ export function ReleaseChoice({ value, onChange, text }: { value: Release; onCha
       <Text style={f.hint}>{text[value.live].note}</Text>
       {value.live === 'date' && value.at && (
         <View style={{ gap: 6, alignItems: 'flex-start' }}>
-          <DateTimePicker
-            value={new Date(value.at)} mode="datetime" display="compact" minimumDate={new Date()}
-            accentColor={T.primary} themeVariant={scheme === 'dark' ? 'dark' : 'light'}
-            onChange={(_, d) => { if (d) onChange({ ...value, at: d.toISOString() }); }}
-          />
+          <FutureTime value={value.at} onChange={at => onChange({ ...value, at })} />
           <Text style={f.hint}>Goes live {releaseText(value.at)}, your time.</Text>
         </View>
       )}
