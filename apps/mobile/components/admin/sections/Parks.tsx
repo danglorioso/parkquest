@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { useAuth } from '@clerk/clerk-expo';
+import { MenuView } from '@react-native-menu/menu';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { STATIC as C } from '@/lib/palette';
+import { STATIC as C, colorStr, useColors } from '@/lib/palette';
+import { AddPark, EditPark, NpsUpdates, ParkChangeLog, UploadStamps } from '@/components/admin/ParkEditor';
+import { Btn, BtnRow } from '@/components/admin/AdminForm';
+import { checkNps, type NpsChange, type NpsDrift } from '@/lib/adminEdit';
 import { npsImage } from '@/lib/npsImage';
 import { fullStateName } from '@/lib/stateNames';
 import { getAdminPage, useAdminRange, type AdminPark } from '@/lib/adminPages';
@@ -14,7 +20,7 @@ import {
 
 // The app's admin parks (v2.1 redesign, item 58), on the web admin's data
 // (/api/admin/pages/parks): visits, ratings, crowds, difficulty and "would go
-// back" for every park. Editing parks and stamps stays on the web admin.
+// back" for every park. Tap one to edit it; the sheets are in ParkEditor.
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -65,6 +71,32 @@ const word = (labels: string[], v: number) => labels[Math.min(5, Math.max(1, Mat
 
 const PAGE = 50;
 
+type NpsCheck = { state: 'checking' } | { state: 'error'; message: string } | { state: 'done'; changes: NpsChange[]; drift: NpsDrift[] };
+
+/** What NPS has changed since we last took its data, checked when Parks first opens. */
+function useNpsCheck() {
+  const { getToken } = useAuth();
+  // clerk-expo returns a new getToken every render: keep it out of dep arrays.
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const [check, setCheck] = useState<NpsCheck>({ state: 'checking' });
+  const run = useCallback(async () => {
+    setCheck({ state: 'checking' });
+    try {
+      const tok = await getTokenRef.current();
+      if (!tok) throw new Error('you’re signed out');
+      const r = await checkNps(tok);
+      setCheck({ state: 'done', changes: r.changes ?? [], drift: r.drift ?? [] });
+    } catch (e) {
+      setCheck({ state: 'error', message: e instanceof Error ? e.message : 'couldn’t reach NPS' });
+    }
+  }, []);
+  useEffect(() => { run(); }, [run]);
+  return { check, run };
+}
+
+type Sheet = { kind: 'add' | 'log' | 'stamps' | 'nps' } | { kind: 'edit'; code: string; name: string };
+
 export default function Parks() {
   const router = useRouter();
   const range = useAdminRange();
@@ -73,6 +105,13 @@ export default function Parks() {
   const [sort, setSort] = useState<Sort>('visits');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const T = useColors();
+  const nps = useNpsCheck();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const close = () => setSheet(null);
+  const view = (code: string) => router.push(`/park/${code}` as never);
+  const waiting = nps.check.state === 'done' ? nps.check.changes.length : 0;
+  const drift = nps.check.state === 'done' ? nps.check.drift.length : 0;
   const d = res.data;
   const b = d?.bounds;
   const all = d?.parks ?? [];
@@ -107,6 +146,26 @@ export default function Parks() {
               compare={<Text style={st.compareMute}>The rest use the default art</Text>} />
           </TileGrid>
 
+          <Panel>
+            <View style={{ gap: 10 }}>
+              <Text style={st.rowText}>
+                {nps.check.state === 'checking' ? 'Checking NPS for updates…'
+                  : nps.check.state === 'error' ? `NPS check failed: ${nps.check.message}`
+                  : waiting + drift === 0 ? 'Up to date with NPS'
+                  : [waiting && `${waiting} ${waiting === 1 ? 'update' : 'updates'} waiting from NPS`, drift && `${drift} designation ${drift === 1 ? 'mismatch' : 'mismatches'}`].filter(Boolean).join(' · ')}
+              </Text>
+              <BtnRow>
+                {waiting + drift > 0 && <Btn tone="primary" label="Review" onPress={() => setSheet({ kind: 'nps' })} />}
+                <Btn icon="refresh" label="Check again" disabled={nps.check.state === 'checking'} onPress={nps.run} />
+              </BtnRow>
+            </View>
+          </Panel>
+          <BtnRow>
+            <Btn tone="primary" icon="add" label="Add park" onPress={() => setSheet({ kind: 'add' })} />
+            <Btn icon="cloud-upload-outline" label="Upload stamps" onPress={() => setSheet({ kind: 'stamps' })} />
+            <Btn icon="time-outline" label="Change log" onPress={() => setSheet({ kind: 'log' })} />
+          </BtnRow>
+
           <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, code or state" />
           <Chips items={FILTERS.map(f => ({ key: f.key, label: f.label, count: all.filter(MATCH[f.key]).length }))} value={filter} onChange={f => { setFilter(f); setShown(PAGE); }} />
           <Chips items={SORTS.map(s => ({ key: s.key, label: s.label }))} value={sort} onChange={setSort} />
@@ -114,7 +173,7 @@ export default function Parks() {
           <Panel flush title={`${fmt(list.length)} ${list.length === 1 ? 'park' : 'parks'}`}>
             {list.length === 0 && <Text style={st.empty}>No parks match.</Text>}
             {list.slice(0, shown).map((p, i) => (
-              <Row key={p.park_code} first={i === 0} onPress={() => router.push(`/park/${p.park_code}` as never)} style={{ alignItems: 'flex-start' }}>
+              <Row key={p.park_code} first={i === 0} onPress={() => setSheet({ kind: 'edit', code: p.park_code, name: p.name })} style={{ alignItems: 'flex-start' }}>
                 <View style={{ width: 44, height: 44, borderRadius: 9, overflow: 'hidden', backgroundColor: C.surfaceAlt }}>
                   {p.image_url && <Image source={{ uri: npsImage(p.image_url) }} style={{ width: '100%', height: '100%' }} contentFit="cover" cachePolicy="memory-disk" />}
                 </View>
@@ -147,12 +206,35 @@ export default function Parks() {
                     </Text>
                   )}
                 </View>
+                <MenuView
+                  onPressAction={({ nativeEvent }) => {
+                    if (nativeEvent.event === 'view') view(p.park_code);
+                    if (nativeEvent.event === 'edit') setSheet({ kind: 'edit', code: p.park_code, name: p.name });
+                  }}
+                  actions={[
+                    { id: 'view', title: 'View park', image: 'mappin.and.ellipse', imageColor: T.primary },
+                    { id: 'edit', title: 'Edit park', image: 'pencil', imageColor: T.primary },
+                  ]}
+                >
+                  <View style={{ padding: 6 }} accessible accessibilityRole="button" accessibilityLabel={`More for ${p.name}`}><Ionicons name="ellipsis-horizontal" size={18} color={colorStr(C.inkMute)} /></View>
+                </MenuView>
               </Row>
             ))}
             <View style={{ paddingVertical: list.length > shown ? 10 : 0 }}>
               <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
             </View>
           </Panel>
+
+          {sheet?.kind === 'add' && <AddPark onClose={close} onChanged={res.reload} />}
+          {sheet?.kind === 'log' && <ParkChangeLog onClose={close} onChanged={res.reload} />}
+          {sheet?.kind === 'stamps' && <UploadStamps parks={all} onClose={close} onChanged={res.reload} />}
+          {sheet?.kind === 'nps' && nps.check.state === 'done' && (
+            <NpsUpdates changes={nps.check.changes} drift={nps.check.drift} onClose={() => { close(); nps.run(); }} onChanged={res.reload}
+              onView={code => { close(); view(code); }} />
+          )}
+          {sheet?.kind === 'edit' && (
+            <EditPark key={sheet.code} code={sheet.code} name={sheet.name} onClose={close} onChanged={res.reload} onView={() => { close(); view(sheet.code); }} />
+          )}
         </>
       )}
     </AdminScreen>

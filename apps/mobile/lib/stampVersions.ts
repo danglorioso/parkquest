@@ -25,7 +25,14 @@ function start() {
       if (cached && versions === null) { versions = JSON.parse(cached); emit(); }
     })
     .catch(() => {});
-  fetch(`${BASE}/api/parks/stamps`)
+  load();
+}
+
+/** Reads the list again after an admin adds or removes a stamp. */
+export const refreshStampVersions = () => { started = true; load(true); };
+
+function load(fresh = false) {
+  fetch(`${BASE}/api/parks/stamps`, fresh ? { cache: 'no-store' } : undefined)
     .then(r => (r.ok ? (r.json() as Promise<StampVersionsResponse>) : null))
     .then(d => {
       if (d?.stamps) {
