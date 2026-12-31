@@ -1,6 +1,7 @@
-// Signed out, a post's photo is only ever a blurred copy made on the server
-// (api/posts/[id]/blurred-photo). The real photo's address is never sent, so
-// it can't be read from the page or the API.
+// Signed out, posts in a list (a park's community, a profile) come with a
+// blurred copy of their photo made on the server (api/posts/[id]/blurred-photo)
+// instead of the photo's address. Opening a public post by its link shows the
+// real photos (Dan, Dec 31).
 
 export const blurredPhotoUrl = (postId: number | string) => `/api/posts/${postId}/blurred-photo`;
 

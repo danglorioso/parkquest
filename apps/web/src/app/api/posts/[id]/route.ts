@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { userLimit } from '@/lib/rateLimit';
 import { eq, and, sql } from 'drizzle-orm';
+import { isPostShareId } from '@parkquest/types';
 import { visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
@@ -10,7 +11,7 @@ import { requireAdmin } from '@/lib/admin';
 import { getBlockedIds } from '@/lib/blocks';
 import { effectiveVisibility, visibilityFilter } from '@/lib/postAccess';
 import { postFromLink, postLinkId } from '@/lib/postLinks';
-import { redactAnonPosts } from '@/lib/redactAnonPost';
+import { linkedPost, redactAnonPosts } from '@/lib/redactAnonPost';
 import { cleanPhotos, cleanText, TEXT_MAX } from '@/lib/inputs';
 
 export async function PATCH(
@@ -146,7 +147,8 @@ export async function GET(
       visit_date: post.visit_date ? post.visit_date.toISOString() : null,
     };
     if (viewerId) return NextResponse.json(payload);
-    const [redacted] = await redactAnonPosts([payload]);
+    if (isPostShareId(id)) return NextResponse.json(linkedPost(payload, id));
+    const [redacted] = await redactAnonPosts([payload], { opened: true });
     return NextResponse.json(redacted);
   } catch (error) {
     console.error('Error fetching post:', error);
