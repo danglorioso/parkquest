@@ -82,7 +82,65 @@ function topoPattern(color: string, opacity: number): string {
 
 // ── Skeleton ──────────────────────────────────────────────────────────────────
 
-function Bone({ w, h, r = 8, mb = 0 }: { w?: string | number; h: number; r?: number; mb?: number }) {
+// One size for the big photo and the small ones, so a photo moving between
+// them is the same file, already loaded.
+const PHOTO_SIZES = "(max-width: 1200px) 100vw, 900px";
+
+// ── Layout ────────────────────────────────────────────────────────────────────
+// The main column can be anywhere from phone width to 2,000px and more, so the
+// page lays itself out by that width (container queries), not the window's.
+//
+// Gallery: one big photo with up to four beside it, so none is a thin strip.
+// Too narrow for that, four or three go in a row underneath instead.
+// Sections: one column in the app's order, then two, then three.
+const PARK_LAYOUT_CSS = `
+  .pq-park-main { container: park-main / inline-size; }
+  .pq-gallery { display: grid; gap: 8px; margin: 14px 32px 0; }
+  .pq-gallery > * { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 10px; }
+  .pq-gallery > :first-child { border-radius: 14px; }
+  .pq-gallery-0 { grid-template-rows: clamp(360px, 30cqw, 640px); }
+  .pq-gallery-1, .pq-gallery-2 { height: clamp(360px, 23cqw, 640px); grid-template-columns: 2fr 1fr; }
+  .pq-gallery-2 { grid-template-rows: 1fr 1fr; }
+  .pq-gallery-2 > :first-child { grid-row: 1 / -1; }
+  .pq-gallery-3, .pq-gallery-4 { grid-template-rows: 360px 120px; }
+  .pq-gallery-3 { grid-template-columns: repeat(3, 1fr); }
+  .pq-gallery-4 { grid-template-columns: repeat(4, 1fr); }
+  .pq-gallery-3 > :first-child, .pq-gallery-4 > :first-child { grid-column: 1 / -1; }
+
+  .pq-sections { display: flex; flex-direction: column; gap: 24px; padding: 24px 32px 40px; }
+  .pq-sections > div { display: contents; }
+  .pq-group { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+  .pq-group:empty { display: none; }
+  .pq-group-place { order: 1; }
+  .pq-group-plan { order: 2; }
+  .pq-group-weather { order: 3; }
+
+  @container park-main (min-width: 1100px) {
+    .pq-gallery-1 { grid-template-columns: 1fr 1fr; }
+    .pq-gallery-3, .pq-gallery-4 {
+      height: clamp(380px, 23cqw, 640px); grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr;
+    }
+    .pq-gallery-3 > :first-child, .pq-gallery-4 > :first-child { grid-column: 1; grid-row: 1 / -1; }
+    .pq-gallery-3 > :nth-child(2) { grid-column: 2 / -1; }
+  }
+  @container park-main (min-width: 1000px) {
+    .pq-sections {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+      column-gap: 40px; align-items: start;
+    }
+    .pq-sections > div { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+    .pq-sections > :nth-child(1), .pq-sections > :nth-child(2) { grid-column: 1; }
+    .pq-sections > :nth-child(3) { grid-column: 2; grid-row: 1 / -1; }
+  }
+  @container park-main (min-width: 1600px) {
+    .pq-sections { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; }
+    .pq-sections > :nth-child(1) { grid-column: 1; }
+    .pq-sections > :nth-child(2) { grid-column: 2; }
+    .pq-sections > :nth-child(3) { grid-column: 3; grid-row: 1; }
+  }
+`;
+
+function Bone({ w, h, r = 8, mb = 0 }: { w?: string | number; h: number | string; r?: number; mb?: number }) {
   return (
     <div
       style={{
@@ -110,7 +168,8 @@ function ParkPageSkeleton() {
       <div style={{ display: "flex", height: "100%" }}>
 
         {/* ── Left column ── */}
-        <div style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--bg)" }}>
+        <div className="pq-park-main" style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--bg)" }}>
+          <style>{PARK_LAYOUT_CSS}</style>
 
           {/* Breadcrumb */}
           <div style={{ padding: "18px 32px 0", display: "flex", alignItems: "center", gap: 8 }}>
@@ -118,20 +177,15 @@ function ParkPageSkeleton() {
             <Bone w={120} h={14} r={6} />
           </div>
 
-          {/* Hero */}
-          <div style={{ padding: "14px 32px 0" }}>
-            <div style={{ borderRadius: 14, overflow: "hidden", height: 360 }}>
-              <Bone h={360} r={14} />
-            </div>
+          {/* Photos */}
+          <div className="pq-gallery pq-gallery-4">
+            {[0,1,2,3,4].map((i) => <div key={i}><Bone h="100%" r={0} /></div>)}
           </div>
 
-          {/* Photo strip */}
-          <div style={{ padding: "14px 32px 0", display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 8 }}>
-            {[0,1,2,3].map((i) => <Bone key={i} h={120} r={10} />)}
-          </div>
-
+          <div className="pq-sections">
+          <div>
           {/* About */}
-          <div style={{ padding: "24px 32px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <Bone w={60} h={10} r={4} mb={2} />
             <Bone h={14} r={4} />
             <Bone h={14} r={4} />
@@ -139,7 +193,7 @@ function ParkPageSkeleton() {
           </div>
 
           {/* Quick stats */}
-          <div style={{ padding: "0 32px 24px" }}>
+          <div>
             <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "18px 0", display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, paddingLeft: 16, paddingRight: 16 }}>
               {[0,1,2,3].map((i) => (
                 <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
@@ -150,22 +204,26 @@ function ParkPageSkeleton() {
             </div>
           </div>
 
+          </div>
+          <div>
           {/* Activities */}
-          <div style={{ padding: "0 32px 24px" }}>
+          <div>
             <Bone w={80} h={10} r={4} mb={10} />
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {[90, 70, 110, 80, 95, 65].map((w, i) => <Bone key={i} w={w} h={28} r={100} />)}
             </div>
           </div>
 
+          </div>
+          <div>
           {/* Map */}
-          <div style={{ padding: "0 32px 24px" }}>
+          <div>
             <Bone w={50} h={10} r={4} mb={10} />
             <Bone h={260} r={12} />
           </div>
 
           {/* Hours */}
-          <div style={{ padding: "0 32px 24px" }}>
+          <div>
             <Bone w={70} h={10} r={4} mb={10} />
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {[0,1,2,3,4,5,6].map((i) => (
@@ -178,11 +236,13 @@ function ParkPageSkeleton() {
           </div>
 
           {/* Weather */}
-          <div style={{ padding: "0 32px 40px" }}>
+          <div>
             <Bone w={90} h={10} r={4} mb={12} />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8 }}>
               {[0,1,2,3,4,5,6].map((i) => <Bone key={i} h={90} r={10} />)}
             </div>
+          </div>
+          </div>
           </div>
         </div>
 
@@ -925,8 +985,10 @@ function ParkPosts({
           {tab === "yours" ? "You haven't posted about this park yet." : "No community posts yet."}
         </div>
       ) : (
+        // The sidebar list scrolls. Rows are max-content because post cards clip
+        // their overflow, so a flex column would squash them to fit instead.
         <div style={variant === "sidebar"
-          ? { display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
+          ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: "max-content", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
           : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
           {activeList.map((post) => (
             <PostCard
@@ -1065,19 +1127,19 @@ function ParkInfoContent({
 
   // Hero image and strip computation
   const totalImgs = nps?.images?.length ?? 0;
-  const heroImg = nps && totalImgs > 0 ? nps.images[heroIdx] : undefined;
-  const stripImages = Array.from({ length: 4 }, (_, i) => {
-    if (!nps || totalImgs <= 1) {
-      return { img: nps?.images?.[i + 1], actualIdx: i + 1 };
-    }
-    const actualIdx = (heroIdx + 1 + i) % totalImgs;
-    return { img: nps.images[actualIdx], actualIdx };
+  // The next photos after the big one, never repeating it: up to four, or
+  // four placeholders until the photos arrive.
+  const sideCount = nps ? Math.max(0, Math.min(4, totalImgs - 1)) : 4;
+  const sideImages = Array.from({ length: sideCount }, (_, i) => {
+    const actualIdx = totalImgs > 0 ? (heroIdx + 1 + i) % totalImgs : i;
+    return { img: nps?.images[actualIdx], actualIdx };
   });
 
   const gradient = parkGradient(park.park_code);
 
   return (
-    <div style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--bg)" }}>
+    <div className="pq-park-main" style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--bg)" }}>
+      <style>{PARK_LAYOUT_CSS}</style>
       {/* Breadcrumb */}
       <div style={{ padding: "18px 32px 0", display: "flex", alignItems: "center", gap: 6 }}>
         <Link
@@ -1090,9 +1152,9 @@ function ParkInfoContent({
         <span style={{ fontSize: 12.5, color: "var(--ink)", fontWeight: 700 }}>{park.name}</span>
       </div>
 
-      {/* Hero */}
-      <div style={{ padding: "14px 32px 0" }}>
-        <div style={{ position: "relative", borderRadius: 14, overflow: "hidden", height: 360 }}>
+      {/* Photos: the big one, then the next few */}
+      <div className={`pq-gallery pq-gallery-${sideCount}`}>
+        <div>
           <style>{`@keyframes parkHeroFadeIn { from { opacity: 0; } to { opacity: 1; } }`}</style>
           <div style={{ position: "absolute", inset: 0, background: gradient, backgroundImage: topoPattern("#ffffff", 0.10), pointerEvents: "none" }} />
           {/* Every slide stays mounted and cross-fades by opacity — remounting
@@ -1103,7 +1165,7 @@ function ParkInfoContent({
               src={img.url}
               alt={img.altText || park.name}
               fill
-              sizes="(max-width: 1200px) 100vw, 900px"
+              sizes={PHOTO_SIZES}
               onLoad={() => { if (!heroLoaded) setHeroLoaded(true); }}
               onClick={() => onLightbox(nps.images.map((im) => ({ url: im.url, caption: im.title || undefined, credit: im.credit || undefined })), heroIdx)}
               style={{
@@ -1124,19 +1186,15 @@ function ParkInfoContent({
             <div style={{ fontWeight: 800, fontSize: 44, letterSpacing: -1, lineHeight: 1 }}>{park.name}</div>
           </div>
         </div>
-      </div>
-
-      {/* Photo strip */}
-      <div style={{ padding: "14px 32px 0", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-        {stripImages.map(({ img, actualIdx }, i) => (
-          <div key={i} style={{ position: "relative", height: 120, borderRadius: 10, overflow: "hidden", background: gradient, backgroundImage: topoPattern("#ffffff", 0.10) }}>
+        {sideImages.map(({ img, actualIdx }, i) => (
+          <div key={i} style={{ background: gradient, backgroundImage: topoPattern("#ffffff", 0.10) }}>
             {img && (
               <Image
                 key={img.url}
                 src={img.url}
                 alt={img.altText || ""}
                 fill
-                sizes="200px"
+                sizes={PHOTO_SIZES}
                 onClick={() => onLightbox(nps!.images.map((im) => ({ url: im.url, caption: im.title || undefined, credit: im.credit || undefined })), actualIdx)}
                 style={{ objectFit: "cover", cursor: "pointer", animation: "parkHeroFadeIn 0.8s ease both" }}
               />
@@ -1145,9 +1203,11 @@ function ParkInfoContent({
         ))}
       </div>
 
+      <div className="pq-sections">
+      <div>
       {/* About */}
       {park.description && (
-        <div style={{ padding: "24px 32px 16px" }}>
+        <div>
           <CollapsibleSection label="ABOUT">
             <div style={{ fontSize: 16, color: "var(--ink-soft)", lineHeight: 1.6 }}>{park.description}</div>
           </CollapsibleSection>
@@ -1156,7 +1216,7 @@ function ParkInfoContent({
 
       {/* Quick stats — only for signed-in users */}
       {isSignedIn && (
-        <div style={{ padding: "0 32px 24px" }}>
+        <div>
           {/* Same tiles, in the same order, as the app's stat row: Distance
               only when it's known. A multi-state park's states fall back to
               codes ("WY, MT, ID") where the full names won't fit a tile. */}
@@ -1171,23 +1231,21 @@ function ParkInfoContent({
 
       {/* Who's been here, then the guide: the match line (signed in, not
           stamped) and when people visit (v2.1 redesign, session 34). */}
-      <div style={{ padding: "0 32px 20px" }}>
+      <div>
         <VisitorsRow parkCode={park.park_code} signedOut={!isSignedIn} />
       </div>
       <ParkGuide
         parkCode={park.park_code}
         trips={isSignedIn && status !== "visited" ? trips : null}
         frame={(guide) => (
-          <div style={{ padding: "0 32px 24px" }}>
-            <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
-              {guide}
-            </div>
+          <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 18, padding: "16px 18px" }}>
+            {guide}
           </div>
         )}
       />
 
       {/* Quick actions */}
-      <div style={{ padding: "0 32px 32px", display: "flex", gap: 10 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
         {isSignedIn ? (
           <>
             {status !== "visited" ? (
@@ -1222,9 +1280,12 @@ function ParkInfoContent({
         )}
       </div>
 
-      {/* ── Info sections, in the app's order, open or closed as there ── */}
-      <div style={{ padding: "0 32px 28px", display: "flex", flexDirection: "column", gap: 24 }}>
+      </div>
 
+      {/* ── Info sections, open or closed as in the app. In one column they're
+          in the app's order too, by the groups' CSS order. ── */}
+      <div>
+        <div className="pq-group">
         {/* Activities */}
         {nps?.activities && nps.activities.length > 0 && (() => {
           const LIMIT = 8;
@@ -1308,28 +1369,8 @@ function ParkInfoContent({
           </CollapsibleSection>
         )}
 
-        {/* Location map */}
-        {park.latitude && park.longitude && (
-          <CollapsibleSection
-            label="LOCATION"
-            icon={<MapPin size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
-          >
-            <div style={{ height: 220, borderRadius: 12, overflow: "hidden", border: "0.5px solid var(--hairline)" }}>
-              <ParkMiniMap
-                parkCode={park.park_code}
-                lat={parseFloat(park.latitude)}
-                lng={parseFloat(park.longitude)}
-                allParks={allParks}
-              />
-            </div>
-            {isSignedIn && (
-              <Link href={`/map?park=${park.park_code}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, padding: "7px 0", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 8, fontSize: 11.5, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
-                <ArrowUpRight size={12} strokeWidth={2.2} /> Open full map
-              </Link>
-            )}
-          </CollapsibleSection>
-        )}
-
+        </div>
+        <div className="pq-group pq-group-plan">
         {/* Entrance fees */}
         {nps?.entranceFees && nps.entranceFees.length > 0 && (
           <CollapsibleSection
@@ -1398,11 +1439,37 @@ function ParkInfoContent({
             </div>
           </CollapsibleSection>
         )}
+        </div>
       </div>
 
+      <div>
+        <div className="pq-group pq-group-place">
+        {/* Location map */}
+        {park.latitude && park.longitude && (
+          <CollapsibleSection
+            label="LOCATION"
+            icon={<MapPin size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
+          >
+            <div style={{ height: 220, borderRadius: 12, overflow: "hidden", border: "0.5px solid var(--hairline)" }}>
+              <ParkMiniMap
+                parkCode={park.park_code}
+                lat={parseFloat(park.latitude)}
+                lng={parseFloat(park.longitude)}
+                allParks={allParks}
+              />
+            </div>
+            {isSignedIn && (
+              <Link href={`/map?park=${park.park_code}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, padding: "7px 0", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 8, fontSize: 11.5, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
+                <ArrowUpRight size={12} strokeWidth={2.2} /> Open full map
+              </Link>
+            )}
+          </CollapsibleSection>
+        )}
+        </div>
+        <div className="pq-group pq-group-weather">
       {/* Weather — last, as in the app */}
       {(forecast || nps?.weatherInfo) && (
-        <div style={{ padding: "0 32px 40px" }}>
+        <div>
           <CollapsibleSection
             label="WEATHER"
             icon={<Cloud size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
@@ -1441,6 +1508,9 @@ function ParkInfoContent({
           </CollapsibleSection>
         </div>
       )}
+        </div>
+      </div>
+      </div>
 
       {showCommunity && (
         <ParkPosts key={park.park_code} parkCode={park.park_code} isSignedIn={isSignedIn} onEditVisit={onEditVisit} />

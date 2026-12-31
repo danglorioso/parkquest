@@ -12,7 +12,7 @@ import { ALL_TYPES, ExploreAllParks, ParkRows, ParkTypeTabs, isParkType, parksOf
 import { ExploreRail } from "@/components/explore/ExploreRail";
 import { FillPassport } from "@/components/explore/FillPassport";
 import { ParkFiltersDialog } from "@/components/explore/ParkFiltersDialog";
-import { ParkCard, CardSkeleton } from "@/components/ParkCard";
+import { ParkCard, CardSkeleton, PARK_CARD_GRID } from "@/components/ParkCard";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { SignUpBanner } from "@/components/public/SignUpBanner";
@@ -589,11 +589,11 @@ function ParksPageContent() {
           parks={filtered} statusOf={statusOf} milesOf={milesOf} showKind={type === ALL_TYPES} bones={waiting ? 18 : 0}
         />
       ) : waiting ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
+        <div style={PARK_CARD_GRID}>
           {Array.from({ length: 18 }).map((_, i) => <CardSkeleton key={i} index={i} />)}
         </div>
       ) : filtered.length > 0 ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
+        <div style={PARK_CARD_GRID}>
           {filtered.map((park) => (
             <ParkCard key={park.park_code} park={park} status={statusOf(park.park_code)} showStatus={isSignedIn} />
           ))}

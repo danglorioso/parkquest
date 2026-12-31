@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Check, Bookmark, Plus } from "lucide-react";
@@ -19,6 +19,15 @@ export interface CardPark {
   image_url: string | null;
   is_national_park?: boolean;
 }
+
+// Every row is as tall as the tallest, so all the cards match however many
+// lines their names take.
+export const PARK_CARD_GRID: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+  gridAutoRows: "1fr",
+  gap: 14,
+};
 
 const STATUS_LABEL: Record<string, string> = {
   visited: "Visited",
@@ -74,9 +83,11 @@ export function ParkCard({ park, status, showStatus = true }: { park: CardPark; 
   const state = statesLabel(park.states, 26);
 
   return (
-    <Link href={`/parks/${park.park_code}`} style={{ textDecoration: "none", display: "block" }}>
+    <Link href={`/parks/${park.park_code}`} style={{ textDecoration: "none", display: "block", height: "100%" }}>
       <div
         style={{
+          height: "100%",
+          boxSizing: "border-box",
           background: "var(--surface)",
           border: park.is_national_park ? "1.5px solid var(--primary)" : "0.5px solid var(--hairline)",
           borderRadius: 14,
