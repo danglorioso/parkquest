@@ -84,6 +84,8 @@ export default function Users() {
   for (const u of all) if (u.signup_platform && u.signup_platform in platforms) platforms[u.signup_platform]++;
   const notRecorded = all.filter(u => !u.signup_platform).length;
 
+  const open = (u: AdminUser) => router.push(`/admin/person?username=${encodeURIComponent(u.username)}` as never);
+
   const toggleBan = (u: AdminUser) => {
     const go = async () => {
       setBusy(u.clerk_user_id);
@@ -126,7 +128,7 @@ export default function Users() {
           <Panel flush title={`${fmt(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
             {list.length === 0 && <Text style={st.empty}>Nobody matches.</Text>}
             {list.slice(0, shown).map((u, i) => (
-              <Row key={u.clerk_user_id} first={i === 0} onPress={() => router.push(`/user/${u.clerk_user_id}` as never)} style={u.deleted && { opacity: 0.5 }}>
+              <Row key={u.clerk_user_id} first={i === 0} onPress={() => open(u)} style={u.deleted && { opacity: 0.5 }}>
                 <Avatar url={u.avatar_url} name={u.display_name ?? u.username} size={40} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -148,10 +150,12 @@ export default function Users() {
                 {!u.deleted && (
                   <MenuView
                     onPressAction={({ nativeEvent }) => {
+                      if (nativeEvent.event === 'details') open(u);
                       if (nativeEvent.event === 'profile') router.push(`/user/${u.clerk_user_id}` as never);
                       if (nativeEvent.event === 'ban') toggleBan(u);
                     }}
                     actions={[
+                      { id: 'details', title: 'Details', image: 'info.circle', imageColor: T.primary },
                       { id: 'profile', title: 'View profile', image: 'person.crop.circle', imageColor: T.primary },
                       u.banned
                         ? { id: 'ban', title: 'Unban user', image: 'checkmark.shield', imageColor: T.primary }
