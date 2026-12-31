@@ -11,8 +11,10 @@ import type { SignupPlatform, SignupStepStats } from '@parkquest/types';
 export { parseAdminRange, parseDashboardRange, type AdminRange, type DashboardRange } from '@/lib/adminRange';
 
 // The v2.1 redesign's admin dashboard (session 41). One range (7 days, 30 days,
-// 90 days or all time) drives every number on the page, and each number is
-// compared with the period of the same length just before it. All days are
+// 90 days or all time) drives the cards at the top (`top`), each compared with
+// the period just before it. Everything under them covers `detail`: the same
+// range, except that Today shows the last 7 days there (Dan, Dec 30), since
+// Apple's reports run 2 days behind and one day makes an empty chart. All days are
 // Eastern; timestamps are stored naive-UTC, hence the double AT TIME ZONE.
 // Every series is zero-filled in SQL (generate_series) so the client never
 // builds its own day keys.
@@ -91,6 +93,10 @@ export interface AdminDashboard {
   start: string;
   end: string;
   unit: 'day' | 'week';
+  /** What everything under the top cards covers: the range, or the last 7 days for Today. `periods`, `series`, `appStore`, `funnel`, `heatmap` and `installLinks` are all in it. */
+  detail: { label: string; start: string; priorLabel: string | null };
+  /** The cards at the top, in the range itself. Today compares with yesterday up to this time of day. */
+  top: { priorLabel: string | null; active: Period; visits: Period; posts: Period };
   members: { total: number; added: Period };
   periods: Record<Metric, Period>;
   series: SeriesPoint[];
@@ -109,8 +115,8 @@ export interface AdminDashboard {
   attention: AttentionCheck[];
   heatmap: { dow: number; hour: number; count: number }[];
   calendar: { day: string; count: number }[];
+  /** Of all time, whatever the range. */
   topParks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null; visits: number; rating: number | null; ratings: number }[];
-  latest: LatestEvent[];
   installLinks: InstallLinkRow[];
   /** Only for the Today range. The app's dashboard shows all of it; the web's uses the counts. */
   today: TodayStats | null;
@@ -120,17 +126,6 @@ export interface AdminDashboard {
   activeWeek: { bucket: string; active: number }[] | null;
   /** Only for the Today range: Apple's latest complete day (it runs about 2 days behind), against the day before. */
   appStoreLatest: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
-}
-
-export interface LatestEvent {
-  type: 'joined' | 'visit' | 'bucket' | 'post' | 'comment' | 'friends' | 'badge' | 'report';
-  at: string;
-  actor: string | null;
-  target: string | null;
-  park: string | null;
-  park_code: string | null;
-  badge: string | null;
-  detail: string | null;
 }
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -178,13 +173,16 @@ export async function getRangeBounds(range: DashboardRange): Promise<RangeBounds
 
 export async function getAdminDashboard(range: DashboardRange): Promise<AdminDashboard> {
   const def = DASHBOARD_RANGES.find(r => r.key === range)!;
-  const { start, end, prevStart, prevEnd, since, unit, priorLabel } = await getRangeBounds(range);
   const isToday = range === 'today';
+  const bounds = await getRangeBounds(range);
+  const detail = isToday ? await getRangeBounds('7d') : bounds;
+  // Everything but the cards at the top.
+  const { start, end, prevStart, prevEnd, since, unit } = detail;
   const none = Promise.resolve({ rows: [] as Record<string, unknown>[] });
 
-  const inCur = (col: string) => sql`${etDay(col)} BETWEEN ${start}::date AND ${end}::date`;
-  const inPrev = (col: string) => prevStart
-    ? sql`${etDay(col)} BETWEEN ${prevStart}::date AND ${prevEnd}::date`
+  const inCur = (col: string, b = detail) => sql`${etDay(col)} BETWEEN ${b.start}::date AND ${b.end}::date`;
+  const inPrev = (col: string, b = detail) => b.prevStart
+    ? sql`${etDay(col)} BETWEEN ${b.prevStart}::date AND ${b.prevEnd}::date`
     : sql`false`;
   const sinceTs = sql`(${since}::date - 1)::timestamp`;
 
@@ -209,7 +207,7 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
 
   const [
     periodsRes, seriesRes, membersRes, nowRes, appRes, devicesRes,
-    funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, latestRes, neon, installRes,
+    funnelRes, reportsRes, lagRes, heatRes, calRes, parksRes, neon, installRes,
     todayRes, joinedRes, weekRes, appLatestRes, growthRes, signupSteps,
   ] = await Promise.all([
     db.execute(sql`
@@ -305,8 +303,8 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     db.execute(sql`
       SELECT
         COUNT(*) FILTER (WHERE status = 'open')::int AS open,
-        COUNT(*) FILTER (WHERE ${inCur('created_at')})::int AS cur,
-        COUNT(*) FILTER (WHERE ${inPrev('created_at')})::int AS prev,
+        COUNT(*) FILTER (WHERE ${inCur('created_at', bounds)})::int AS cur,
+        COUNT(*) FILTER (WHERE ${inPrev('created_at', bounds)})::int AS prev,
         EXTRACT(DAY FROM NOW() - MIN(created_at) FILTER (WHERE status = 'open'))::int AS oldest_open_days
       FROM reports
     `),
@@ -348,44 +346,10 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
              ROUND(AVG(v.rating)::numeric, 1)::float AS rating,
              COUNT(v.rating)::int AS ratings
       FROM visits v JOIN parks p ON p.park_code = v.park_code
-      WHERE v.is_bucket_list = false AND v.visited_date IS NOT NULL AND ${inCur('v.created_at')}
+      WHERE v.is_bucket_list = false AND v.visited_date IS NOT NULL
       GROUP BY p.park_code, p.name, p.designation, p.states, p.image_url
       ORDER BY visits DESC, p.name
       LIMIT 6
-    `),
-    db.execute(sql`
-      WITH ev AS (
-        (SELECT 'joined' AS type, created_at AS at, clerk_user_id AS actor_id, NULL::varchar AS target_id, NULL::varchar AS park_code, NULL::varchar AS badge_id, NULL::text AS detail
-         FROM user_profiles ORDER BY created_at DESC LIMIT 10)
-        UNION ALL
-        (SELECT CASE WHEN is_bucket_list THEN 'bucket' ELSE 'visit' END, created_at, clerk_user_id, NULL, park_code, NULL, NULL
-         FROM visits ORDER BY created_at DESC LIMIT 10)
-        UNION ALL
-        (SELECT 'post', created_at, clerk_user_id, NULL, park_code, NULL, LEFT(caption, 80)
-         FROM posts WHERE badge_id IS NULL ORDER BY created_at DESC LIMIT 10)
-        UNION ALL
-        (SELECT 'comment', c.created_at, c.user_id, po.clerk_user_id, po.park_code, NULL, LEFT(c.content, 80)
-         FROM comments c JOIN posts po ON po.id = c.post_id ORDER BY c.created_at DESC LIMIT 10)
-        UNION ALL
-        -- The recipient is the one who accepted, as in lib/adminActivity.ts.
-        (SELECT 'friends', updated_at, recipient_id, requester_id, NULL, NULL, NULL
-         FROM friendships WHERE status = 'accepted' ORDER BY updated_at DESC LIMIT 10)
-        UNION ALL
-        (SELECT 'badge', earned_at, clerk_user_id, NULL, NULL, badge_id, NULL
-         FROM user_badges ORDER BY earned_at DESC LIMIT 10)
-        UNION ALL
-        (SELECT 'report', created_at, reporter_id, NULL, NULL, NULL, target_type
-         FROM reports ORDER BY created_at DESC LIMIT 10)
-      )
-      SELECT ev.type, to_char(ev.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at, au.username AS actor, tu.username AS target,
-             p.name AS park, ev.park_code, cb.name AS badge, ev.detail
-      FROM ev
-      LEFT JOIN user_profiles au ON au.clerk_user_id = ev.actor_id
-      LEFT JOIN user_profiles tu ON tu.clerk_user_id = ev.target_id
-      LEFT JOIN parks p ON p.park_code = ev.park_code
-      LEFT JOIN custom_badges cb ON cb.badge_id = ev.badge_id
-      ORDER BY ev.at DESC
-      LIMIT 40
     `),
     getNeonUsage(),
     // Install links (lib/installLinks.ts): taps we counted, beside Apple's
@@ -514,6 +478,8 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     })),
   };
 
+  const top = today?.counts ?? periods;
+
   const series = (seriesRes.rows as Record<string, unknown>[]).map(r => ({
     bucket: String(r.bucket),
     signups: num(r.signups), active: num(r.active), visits: num(r.visits), posts: num(r.posts),
@@ -559,7 +525,7 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
   const rep = reportsRes.rows[0] as { open: number; cur: number; prev: number; oldest_open_days: number | null };
   const reports = {
     open: num(rep.open),
-    added: { cur: num(rep.cur), prev: prevStart ? num(rep.prev) : null },
+    added: { cur: num(rep.cur), prev: bounds.prevStart ? num(rep.prev) : null },
     oldestOpenDays: numOrNull(rep.oldest_open_days),
   };
 
@@ -621,11 +587,16 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
   return {
     range,
     rangeLabel: def.label,
-    priorLabel,
-    start,
+    priorLabel: bounds.priorLabel,
+    start: bounds.start,
     end,
     unit,
-    members: { total: num((membersRes.rows[0] as { total: number }).total), added: periods.signups },
+    detail: { label: detail.range === 'all' ? 'All time' : `Last ${detail.label}`, start, priorLabel: detail.priorLabel },
+    top: {
+      priorLabel: today ? 'yesterday by now' : bounds.priorLabel,
+      active: top.active, visits: top.visits, posts: top.posts,
+    },
+    members: { total: num((membersRes.rows[0] as { total: number }).total), added: today ? { cur: top.signups.cur, prev: null } : periods.signups },
     periods,
     series,
     activeNow: { m15: num(now.m15), today: num(now.today), d7: num(now.d7), stickiness },
@@ -637,16 +608,6 @@ export async function getAdminDashboard(range: DashboardRange): Promise<AdminDas
     heatmap: heatRes.rows as { dow: number; hour: number; count: number }[],
     calendar: calRes.rows as { day: string; count: number }[],
     topParks: parksRes.rows as AdminDashboard['topParks'],
-    latest: (latestRes.rows as Record<string, unknown>[]).map(r => ({
-      type: r.type as LatestEvent['type'],
-      at: String(r.at),
-      actor: (r.actor as string) ?? null,
-      target: (r.target as string) ?? null,
-      park: (r.park as string) ?? null,
-      park_code: (r.park_code as string) ?? null,
-      badge: (r.badge as string) ?? null,
-      detail: (r.detail as string) ?? null,
-    })),
     installLinks: installLinkRows(installRes.rows as { campaign: string; ios: number; android: number; other: number; downloads: number }[]),
     today,
     growth: (growthRes.rows as Record<string, unknown>[]).map(g => ({

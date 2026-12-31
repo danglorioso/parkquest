@@ -19,7 +19,7 @@ import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { prefetchLightboxStamps, StampLightbox } from '@/components/StampLightbox';
 import { prefetchMomentStamps } from '@/components/StampedMoment';
-import { shortParkName } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, parkCountName, parkDotColumns, shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -34,7 +34,7 @@ import { useFormatTemp } from '@/lib/temperature';
 // The top of Explore (v2.1 redesign): the date over a greeting that changes
 // with context, season and time of day (lib/greeting.ts), the bell and your
 // avatar, then one card: "You're in {park}" while you're in a National Park,
-// otherwise the Sixty-Four. ("Just back" and "Trip soon" come once there's trip
+// otherwise the National Parks card. ("Just back" and "Trip soon" come once there's trip
 // data to build them from.) Until your parks and visits load, the greeting,
 // the count, "to go" and the dots are a pulsing skeleton, as on the web, so
 // the card never says 0 first.
@@ -123,14 +123,14 @@ function Bone({ w, h, r = 8, pulse, style }: {
 }
 
 // The count's digits the last time it loaded, so its placeholder is as wide
-// as the number that replaces it and "of 64" doesn't move. One until it's
+// as the number that replaces it and "of 65" doesn't move. One until it's
 // known: most people have stamped fewer than 10. Read at startup, well
 // before Explore draws.
 const COUNT_DIGITS_KEY = 'pq_sixty_four_digits';
 let countDigits = 1;
 AsyncStorage.getItem(COUNT_DIGITS_KEY).then(v => { if (v === '2') countDigits = 2; }).catch(() => {});
 
-// ── The Sixty-Four ────────────────────────────────────────────────────────────
+// ── The National Parks card ────────────────────────────────────────────────────────────
 
 function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse, onPress, onOpenStamp }: {
   nationalParks: ExplorePark[];
@@ -146,17 +146,18 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   onOpenStamp: (park: ExplorePark) => void;
 }) {
   const width = useContentWidth();
-  const total = nationalParks.length || 64;
+  const total = nationalParks.length || NATIONAL_PARK_COUNT;
   const count = nationalParks.filter(p => visited.has(p.park_code)).length;
   const inner = width - H_PAD * 2 - 36;
-  const dot = Math.floor((inner - 15 * 5) / 16);
-  // VoiceOver: the 64 dots are one adjustable element. Swiping up or down
+  // Every row full: 65 parks are five rows of 13.
+  const cols = parkDotColumns(total);
+  const dot = Math.floor((inner - (cols - 1) * 5) / cols);
+  // VoiceOver: the dots are one adjustable element. Swiping up or down
   // steps through the parks; a double-tap opens the one it's on.
   const [a11yIdx, setA11yIdx] = useState(0);
-  const dotParks = nationalParks.slice(0, 64);
-  const a11yPark = dotParks[Math.min(a11yIdx, dotParks.length - 1)];
+  const a11yPark = nationalParks[Math.min(a11yIdx, nationalParks.length - 1)];
   const parkStatus = (p: ExplorePark) => visited.has(p.park_code) ? 'stamped' : bucket.has(p.park_code) ? 'on your bucket list' : 'not stamped yet';
-  const bucketCount = dotParks.filter(p => !visited.has(p.park_code) && bucket.has(p.park_code)).length;
+  const bucketCount = nationalParks.filter(p => !visited.has(p.park_code) && bucket.has(p.park_code)).length;
   useEffect(() => {
     const digits = String(count).length;
     if (!loaded || digits === countDigits) return;
@@ -204,7 +205,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   return (
     <View style={styles.sixty}>
       <View style={styles.sixtyTop}>
-        <Text style={styles.sixtyLabel}>The Sixty-Four</Text>
+        <Text style={styles.sixtyLabel}>The {parkCountName(total)}</Text>
         {!loaded ? (
           <Bone w={72} h={15} r={6} pulse={pulse} />
         ) : total - count > 0 && (
@@ -246,7 +247,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
         onAccessibilityAction={e => {
           if (!a11yPark) return;
           switch (e.nativeEvent.actionName) {
-            case 'increment': setA11yIdx(i => Math.min(i + 1, dotParks.length - 1)); break;
+            case 'increment': setA11yIdx(i => Math.min(i + 1, nationalParks.length - 1)); break;
             case 'decrement': setA11yIdx(i => Math.max(i - 1, 0)); break;
             case 'activate': onOpenStamp(a11yPark); break;
           }
@@ -254,12 +255,12 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
       >
         {!loaded && (
           <Animated.View style={[styles.dots, styles.dotsSkeleton, { opacity: pulse }]} pointerEvents="none">
-            {Array.from({ length: 64 }, (_, i) => (
+            {Array.from({ length: total }, (_, i) => (
               <View key={i} style={{ width: dot, height: dot, borderRadius: dot / 2, borderWidth: 1.2, borderColor: C.hairline }} />
             ))}
           </Animated.View>
         )}
-        {loaded && nationalParks.slice(0, 64).map((p, i) => {
+        {loaded && nationalParks.map((p, i) => {
           const v = visited.has(p.park_code);
           const bk = !v && bucket.has(p.park_code);
           const dotStyle = [
@@ -289,8 +290,8 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
             styles.dotRing,
             {
               width: dot + RING_OUT * 2, height: dot + RING_OUT * 2,
-              left: (touched ? touched.i % 16 : 0) * (dot + 5) - RING_OUT,
-              top: (touched ? Math.floor(touched.i / 16) : 0) * (dot + 5) - RING_OUT,
+              left: (touched ? touched.i % cols : 0) * (dot + 5) - RING_OUT,
+              top: (touched ? Math.floor(touched.i / cols) : 0) * (dot + 5) - RING_OUT,
               opacity: ring,
               transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }],
             },
@@ -307,8 +308,8 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
         <TouchableOpacity accessibilityRole="button"
           hitSlop={8}
           onPress={() => Alert.alert(
-            'What counts toward the 64?',
-            'Only the 64 designated National Parks count. Monuments, historic sites, seashores and other NPS units are Park Areas. They still go in your passport and earn badges.',
+            `What counts toward the ${total}?`,
+            `Only the ${total} designated National Parks count. Monuments, historic sites, seashores, and other NPS units are Park Areas. They still go in your passport and earn badges.`,
           )}
         >
           <Text style={styles.whatCounts}>What counts?</Text>
@@ -482,7 +483,7 @@ export function ExploreTop({ parks, visits, loaded, userLocation, onHeaderHeight
   // That badge, for its popup from the greeting's link.
   const [nearBadge, setNearBadge] = useState<LightboxBadge | null>(null);
   const [badgeOpen, setBadgeOpen] = useState(false);
-  // A stamped park from The Sixty-Four, for its stamp popup.
+  // A stamped park from the National Parks card, for its stamp popup.
   const [stampPark, setStampPark] = useState<ExplorePark | null>(null);
   const [now] = useState(() => new Date());
   // Location only counts if it's already allowed. Then give it a moment to

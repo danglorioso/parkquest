@@ -5,7 +5,7 @@ import { HolographicShine } from '@/components/HolographicShine';
 import {
   PASSPORT_COVER, PASSPORT_INK, PASSPORT_LINES, PassportFace, passportSeal,
 } from '@/components/PassportFace';
-import { shortParkName } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, shortParkName } from '@parkquest/types';
 import { ParkStamp } from '@/components/ParkStamp';
 import { stampDateStr } from '@/lib/passport';
 
@@ -73,7 +73,7 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
       (data.name || data.username || 'Explorer').toUpperCase(),
       data.joinDate ? `JOINED ${data.joinDate.toUpperCase()}` : null,
       data.firstStamp ? `FIRST STAMP ${shortPark(data.firstStamp.name).toUpperCase()}` : null,
-      `${data.visitedCount} OF ${data.totalParks || 64}`,
+      `${data.visitedCount} OF ${data.totalParks || NATIONAL_PARK_COUNT}`,
       'PARKQUEST.ME',
     ].filter(Boolean);
     return `${parts.join(' ✦ ')} ✦ `.repeat(3);
@@ -131,12 +131,13 @@ export function PassportExportCard({ data, variant }: { data: PassportExportData
         username={data.username || null}
         microprint={microprint}
         stats={[
-          { label: 'National Parks', value: String(data.visitedCount), of: String(data.totalParks || 64) },
+          { label: 'National Parks', value: String(data.visitedCount), of: String(data.totalParks || NATIONAL_PARK_COUNT) },
           { label: 'Park Areas', value: String(data.areasVisited) },
           { label: 'Badges', value: String(data.badgeCount) },
           ...(data.friendCount == null ? [] : [{ label: data.friendCount === 1 ? 'Friend' : 'Friends', value: String(data.friendCount) }]),
         ]}
         ticksFilled={data.visitedCount}
+        ticksTotal={data.totalParks}
         mrzLine1={data.mrzLine1}
         mrzLine2={data.mrzLine2}
         extra={extra}

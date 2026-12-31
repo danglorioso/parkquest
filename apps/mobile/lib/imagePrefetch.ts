@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 // plain URL. It turns SDWebImage's normal cache lookup off for prefetches and
 // relies on the "original image" cache instead, which SDWebImage 5.21 only
 // reads when a transform changes the cache key. So every call downloaded the
-// image again, even with the file already on disk. Explore's 64 stamp popups
+// image again, even with the file already on disk. Explore's National Park stamp popups
 // downloaded about three times a launch (Dec 23, 2026: ~45 requests a day for
 // each stamp from two test devices). Image views aren't affected: they read
 // the normal cache, which is the same file.

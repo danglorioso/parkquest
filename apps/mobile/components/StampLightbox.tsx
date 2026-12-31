@@ -46,7 +46,7 @@ const unearnedInk = (dark: boolean) => (dark ? '#8C877C' : '#9A958A');
 
 /** Saves each park's popup stamp to disk ahead of a tap, as the popup will
  *  draw it (earned or not, light or dark), so it's there the moment it
- *  opens and the press plays on the stamp (the Sixty-Four, Dan, Dec 18). */
+ *  opens and the press plays on the stamp (the National Parks card, Dan, Dec 18). */
 export function prefetchLightboxStamps(
   versions: Record<string, string>,
   parks: { code: string; earned: boolean }[],
@@ -147,7 +147,7 @@ export function StampLightbox({
   designation?: string;
   /** Someone else's stamp. */
   owner?: StampOwner;
-  /** Your stamp still to earn (Explore's Sixty-Four, Dan, Dec 5): shown as
+  /** Your stamp still to earn (Explore's National Parks card, Dan, Dec 5): shown as
       a gray blur, with Log a visit first. */
   unearned?: { bucketListed: boolean };
   onClose: () => void;

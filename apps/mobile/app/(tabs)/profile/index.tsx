@@ -29,7 +29,7 @@ import { journalCount, setSidebarCounts } from '@/lib/sidebarCounts';
 import { YOU_COLUMN, YOU_LEFT_W, YOU_SPLIT_GAP, YOU_SPLIT_PAD, useYouSplit } from '@/lib/responsive';
 import { useSignOut } from '@/components/SettingsKit';
 import Svg, { Path } from 'react-native-svg';
-import { mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, mrzHandle, mrzNameParts, type BadgeDesign } from '@parkquest/types';
 import { CLIENT_HEADERS } from '@/lib/clientPlatform';
 import { loadPassportCache, savePassportCache, type PassportCache, type PassportParkScopes } from '@/lib/passportCache';
 import { countPassportParks, type PassportParkCounts } from '@/lib/passport';
@@ -220,7 +220,7 @@ export default function ProfileScreen() {
   const HEADER_TOP = topInset + 13;
 
   const [profile,      setProfile]      = useState<ProfileInfo | null>(null);
-  // The cover's park numbers (National Parks of the curated 64, and every
+  // The cover's park numbers (National Parks on the curated list, and every
   // park area): /api/badges' own stats.parkScopes once that request has
   // returned this session; until then counted on the phone from the visits
   // and the parks list (countPassportParks, same rules), so the card doesn't
@@ -697,7 +697,7 @@ export default function ProfileScreen() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.compactName} numberOfLines={1} maxFontSizeMultiplier={1.2}>{displayName}</Text>
           <Text style={styles.compactSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-            {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || 64}
+            {username ? `@${username} · ` : ''}{parksVisited} of {parksTotal || NATIONAL_PARK_COUNT}
             {friendCount > 0 ? ` · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : ''}
           </Text>
         </View>
@@ -945,7 +945,7 @@ export default function ProfileScreen() {
                 hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel={[
-                  statLabel('National Parks', parkCounts != null ? parksVisited : null, parksTotal || 64),
+                  statLabel('National Parks', parkCounts != null ? parksVisited : null, parksTotal || NATIONAL_PARK_COUNT),
                   statLabel('Park Areas', parkCounts != null ? areasVisited : null),
                   statLabel('Badges', badgesLoaded ? badgesEarned : null),
                   statLabel(friendCount === 1 ? 'Friend' : 'Friends', friendsLoaded ? friendCount : null),

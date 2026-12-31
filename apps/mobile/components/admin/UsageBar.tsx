@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useAuth } from '@clerk/clerk-expo';
-import { useFocusEffect } from 'expo-router';
+import { useSectionFocus } from '@/components/admin/AdminNav';
 import { STATIC as C, useColors } from '@/lib/palette';
 import { getAdminUsage, type AdminUsage, type AdminUsageMeter } from '@/lib/api';
 import { BAD, GOOD, Meter, StatusCard, WARN, fmt, fmtBytes, st } from '@/components/admin/AdminKit';
@@ -52,7 +52,7 @@ export function UsageBar() {
   const [open, setOpen] = useState<boolean | null>(null);
   const [all, setAll] = useState(false);
 
-  useFocusEffect(useCallback(() => {
+  useSectionFocus(useCallback(() => {
     let live = true;
     (async () => {
       try {

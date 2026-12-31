@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
-import { useFocusEffect } from 'expo-router';
+import { useSectionFocus } from '@/components/admin/AdminNav';
 import { fmt } from '@/components/admin/AdminKit';
 import { getAdminActiveNow } from '@/lib/adminPages';
 
@@ -19,7 +19,7 @@ export function ActiveNow({ initial }: { initial: number }) {
   const [now, setNow] = useState(initial);
   useEffect(() => setNow(initial), [initial]);
 
-  useFocusEffect(useCallback(() => {
+  useSectionFocus(useCallback(() => {
     let live = true;
     const check = async () => {
       if (AppState.currentState !== 'active') return;

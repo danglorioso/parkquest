@@ -12,7 +12,7 @@ import { SIXTY_FOUR_H, SixtyFourExportCard, type ParkDot } from '@/components/Si
 // the image, which read a bit pixely (Dan, Dec 18): each canvas is sized
 // around it instead, so a 3x capture draws the card at full resolution
 // (Story about 1290 × 2290px, Post about 1425 × 1780px).
-// The card is the passport, or the Sixty-Four (Dan, Dec 23): the same width,
+// The card is the passport, or the National Parks card (Dan, Dec 23): the same width,
 // so Story and Post are the same canvases for both and only a Sticker, cut to
 // the card's own edge, changes height.
 
@@ -47,7 +47,7 @@ export const SHARE_BG_COLORS: Record<Exclude<ShareBackground, 'dusk' | 'none'>, 
 
 export function PassportShareCanvas({ data, dots, card, size, background }: {
   data: PassportExportData;
-  /** The Sixty-Four's dots, one per National Park in Explore's order. */
+  /** The National Parks card's dots, one per National Park in Explore's order. */
   dots: ParkDot[];
   card: ShareCard;
   size: ShareSize;

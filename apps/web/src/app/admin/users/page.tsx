@@ -11,8 +11,9 @@ import { getAdminAlertSettings } from '@/lib/adminAlerts';
 import { getAppSetting } from '@/lib/appSettings';
 import { SignupAlertsPanel } from '@/components/admin/SignupAlertsPanel';
 
-// v2.1 redesign admin Users (session 42): sign-in and sign-up pies, and
-// the list (UsersList), where clicking a row opens the person (/admin/users/[username]).
+// v2.1 redesign admin Users (session 42): the list first
+// (UsersList), where clicking a row opens the person (/admin/users/[username]),
+// then the stats and the sign-in and sign-up pies.
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,8 @@ export default async function AdminUsersPage({ searchParams }: {
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <UsersList users={all} statuses={STATUS} thisYear={b.end.slice(0, 4)} />
+
         <StatStrip>
           <StatTile label="Members" value={fmt(all.length)}
             compare={<Comparison cur={d.joined.cur} prev={d.joined.prev} priorLabel={b.priorLabel} plus fallback={rangeSince(b)} />} />
@@ -90,8 +93,6 @@ export default async function AdminUsersPage({ searchParams }: {
             Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 && ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.'}
           </p>
         </div>
-
-        <UsersList users={all} statuses={STATUS} thisYear={b.end.slice(0, 4)} />
 
         <SignupAlertsPanel initial={{ email_signups: emailSignups, push_signups: pushAlerts.push_signups }} />
       </div>

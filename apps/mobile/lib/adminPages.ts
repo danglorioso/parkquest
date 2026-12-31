@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { BadgeColorFamily, BadgeColors } from '@parkquest/types';
+import type { BadgeColorFamily, BadgeColors, BadgeCondition } from '@parkquest/types';
 import { req } from '@/lib/api';
 import type { SignupPlatform, SignupStepStats } from '@parkquest/types';
 
@@ -9,7 +9,7 @@ import type { SignupPlatform, SignupStepStats } from '@parkquest/types';
 
 /**
  * Today is on every screen (Dan, Dec 19), not just the dashboard: since
- * midnight Eastern, with no prior period. The dashboard's Engagement tiles
+ * midnight Eastern, with no prior period. The dashboard's cards
  * compare it with yesterday by now.
  */
 export type AdminRange = 'today' | '7d' | '30d' | '90d' | 'all';
@@ -26,13 +26,19 @@ export const ADMIN_RANGES: { key: AdminRange; label: string }[] = [
 
 export const DASHBOARD_RANGES = ADMIN_RANGES;
 
-// One range for every admin screen, so switching it on the dashboard carries
-// over to Users, Posts and the rest (the web keeps it in the URL instead).
+// One range for every admin screen but the dashboard, which has its own and
+// opens on Today (Dan, Dec 30). The web keeps them in the URL instead.
 let currentRange: AdminRange = '30d';
+let dashboardRange: DashboardRange = 'today';
 const listeners = new Set<() => void>();
 export function setAdminRange(r: AdminRange) {
   if (r === currentRange) return;
   currentRange = r;
+  listeners.forEach(l => l());
+}
+export function setDashboardRange(r: DashboardRange) {
+  if (r === dashboardRange) return;
+  dashboardRange = r;
   listeners.forEach(l => l());
 }
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
@@ -40,7 +46,7 @@ export function useAdminRange(): AdminRange {
   return useSyncExternalStore(subscribe, () => currentRange);
 }
 export function useDashboardRange(): DashboardRange {
-  return useSyncExternalStore(subscribe, () => currentRange);
+  return useSyncExternalStore(subscribe, () => dashboardRange);
 }
 
 export interface Period { cur: number; prev: number | null }
@@ -75,7 +81,7 @@ export type CheckStatus = 'ok' | 'warn' | 'bad';
 export interface AttentionCheck { id: string; status: CheckStatus; label: string; detail?: string; href?: string }
 
 export interface LatestEvent {
-  type: 'joined' | 'visit' | 'bucket' | 'post' | 'comment' | 'friends' | 'badge' | 'report';
+  type: ActivityType;
   at: string;
   actor: string | null;
   target: string | null;
@@ -83,6 +89,10 @@ export interface LatestEvent {
   park_code: string | null;
   badge: string | null;
   detail: string | null;
+  /** The Activity log's own fields. Missing from an older server. */
+  day?: string;
+  post_id?: number | null;
+  notified?: boolean;
 }
 
 export interface AdminDashboard {
@@ -92,6 +102,10 @@ export interface AdminDashboard {
   start: string;
   end: string;
   unit: 'day' | 'week';
+  /** What everything under the top cards covers: the range, or the last 7 days for Today. Missing from an older server, as is `top`. */
+  detail?: { label: string; start: string; priorLabel: string | null };
+  /** The cards at the top, in the range itself. */
+  top?: { priorLabel: string | null; active: Period; visits: Period; posts: Period };
   members: { total: number; added: Period };
   periods: Record<Metric, Period>;
   series: SeriesPoint[];
@@ -116,8 +130,6 @@ export interface AdminDashboard {
   today?: TodayStats | null;
   /** The members chart: each bucket of the range, or the last 7 days for Today. Missing from an older server. */
   growth?: GrowthPoint[];
-  /** Only for the Today range: Apple's latest complete day (about 2 days behind), against the day before. */
-  appStoreLatest?: { day: string; downloads: Period; conversion: { cur: number | null; prev: number | null } } | null;
 }
 
 export interface GrowthPoint {
@@ -330,6 +342,9 @@ export interface AdminBadge {
   color_family: BadgeColorFamily | null;
   icon: string | null;
   enabled: boolean;
+  conditions: BadgeCondition[];
+  /** ISO time it goes live, or null if it's live. */
+  release_at: string | null;
   earned: number;
   earned_in_range: number;
 }
@@ -340,6 +355,8 @@ export interface AdminBadges {
   members: number;
   membersWithBadge: number;
   earned: Period;
+  parks: { park_code: string; name: string }[];
+  collections: { slug: string; name: string }[];
 }
 
 // ── Parks ────────────────────────────────────────────────────────────────────
@@ -418,6 +435,15 @@ interface Sections {
   badges: AdminBadges;
   parks: AdminParks;
   reports: ReportsSummary;
+}
+
+/** The Activity log as CSV text, in the same range and filter. */
+export async function getActivityCsv(token: string, range: AdminRange, type: string): Promise<string> {
+  const res = await fetch(`${process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000'}/api/admin/activity/export?range=${range}&type=${type}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
 }
 
 export function getAdminPage<S extends keyof Sections>(

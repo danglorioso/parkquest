@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useAuth } from '@clerk/clerk-expo';
-import { useFocusEffect } from 'expo-router';
+import { useSectionFocus } from '@/components/admin/AdminNav';
 import { useColors } from '@/lib/palette';
 import { Panel, Row, st } from '@/components/admin/AdminKit';
 import { getAdminAlerts, setAdminAlerts, type AdminAlertSettings } from '@/lib/adminPages';
@@ -28,7 +28,7 @@ export function SignupAlertsPanel() {
   const [alerts, setAlerts] = useState<AdminAlertSettings | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useFocusEffect(useCallback(() => {
+  useSectionFocus(useCallback(() => {
     let live = true;
     (async () => {
       const tok = await getTokenRef.current();

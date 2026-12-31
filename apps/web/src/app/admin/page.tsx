@@ -20,10 +20,10 @@ import { UsageBar } from '@/components/admin/UsageBar';
 import { getStoredHealth } from '@/lib/appHealth';
 import { getAdminAlertSettings } from '@/lib/adminAlerts';
 
-// v2.1 redesign admin dashboard (session 41). The range control drives every
-// number; each one is compared with the period of the same length before it.
-// Today shows what's new since midnight in the top row, and engagement against
-// yesterday by now.
+// v2.1 redesign admin dashboard (session 41). The range control is for the
+// cards at the top, each against the period before (Today against yesterday by
+// now). Everything under them follows it too, except that Today shows the last
+// 7 days there, and the most-visited parks are of all time.
 
 export const dynamic = 'force-dynamic';
 
@@ -41,63 +41,83 @@ function pctOf(n: number, of: number) {
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
-/** "+4 today" under a tile, green when there's something new. */
-function TodayCount({ n, tone = 'var(--status-good)' }: { n: number; tone?: string }) {
+/** One gray line under a tile. */
+function Note({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-mute)', lineHeight: 1.35 }}>{children}</div>;
+}
+
+/** "+4 today" under a tile, in color when there's something new. */
+function Added({ n, when, tone = 'var(--status-good)' }: { n: number; when: string; tone?: string }) {
   return n > 0
-    ? <div style={{ fontSize: 12.5, fontWeight: 650, color: tone, lineHeight: 1.35 }}>+{fmt(n)} today</div>
-    : <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-mute)' }}>None today</div>;
+    ? <div style={{ fontSize: 12.5, fontWeight: 650, color: tone, lineHeight: 1.35 }}>+{fmt(n)} {when}</div>
+    : <Note>None {when}</Note>;
 }
 
-function ActiveLine({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--ink-soft)', lineHeight: 1.35 }}>{children}</div>;
-}
-
-/** The top row. Today counts what's new since midnight Eastern; longer ranges compare with the period before. */
-function TopRow({ d }: { d: AdminDashboard }) {
-  const isToday = d.range === 'today';
-  const a = d.appStore;
-  const since = `since ${dayLabel(d.start, true)}`;
-  // Apple hasn't reported today yet, so Today shows its latest complete day.
-  const last = d.appStoreLatest;
-  const lastDay = last && <div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{dayLabel(last.day)}, Apple’s latest</div>;
-  const conversion = isToday ? last?.conversion.cur : a.conversion.cur;
-  const open = d.reports.open;
+/** "+3 vs yesterday by now": how far the number moved from the period before, green up and red down. */
+function Change({ p, priorLabel, fallback }: { p: { cur: number; prev: number | null }; priorLabel: string | null; fallback: string }) {
+  if (p.prev == null || !priorLabel) return <Note>{fallback}</Note>;
+  const by = p.cur - p.prev;
+  if (by === 0) return <Note>Same as {priorLabel}</Note>;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-      {/* Live, then the range's own total. Today has the last 7 days under it. */}
-      <StatTile label="Active members" value={<ActiveNow initial={d.activeNow.m15} />} href="/admin/activity"
-        compare={isToday
-          ? <><ActiveLine>{fmt(d.activeNow.today)} today</ActiveLine><div style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>{fmt(d.activeNow.d7)} in 7 days</div></>
-          : <><ActiveLine>{fmt(d.periods.active.cur)} {d.priorLabel ? `in ${d.rangeLabel}` : since}</ActiveLine><Comparison cur={d.periods.active.cur} prev={d.periods.active.prev} priorLabel={d.priorLabel} /></>} />
-      <StatTile label="Members" value={fmt(d.members.total)} href="/admin/users"
-        compare={isToday
-          ? <TodayCount n={d.members.added.cur} />
-          : <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus fallback={`+${fmt(d.members.added.cur)} ${since}`} />} />
-      <StatTile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.downloads.cur} prev={last.downloads.prev} priorLabel="the day before" />}</>
-          : <Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={d.priorLabel} fallback="App Store" />} />
-      <StatTile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'}
-        compare={isToday
-          ? <>{lastDay}{last && <Comparison cur={last.conversion.cur} prev={last.conversion.prev} priorLabel="the day before" percent />}</>
-          : <Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={d.priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
-      <StatTile label={open > 0 ? 'Open reports to review' : 'Open reports'} value={fmt(open)} href="/admin/reports" alert={open > 0}
-        compare={isToday
-          ? <TodayCount n={d.reports.added.cur} tone="var(--destructive)" />
-          : <Comparison cur={d.reports.added.cur} prev={d.reports.added.prev} priorLabel={d.priorLabel} plus goodWhenUp={false} fallback={`${fmt(d.reports.added.cur)} reported so far`} />} />
+    <div style={{ fontSize: 12.5, fontWeight: 650, color: by > 0 ? 'var(--status-good)' : 'var(--destructive)', lineHeight: 1.35 }}>
+      {by > 0 ? '+' : '−'}{fmt(Math.abs(by))} <span style={{ color: 'var(--ink-mute)', fontWeight: 500 }}>vs {priorLabel}</span>
+    </div>
+  );
+}
+
+/** The cards the range control is for: the totals, and how each one moved. */
+function TopRow({ d }: { d: AdminDashboard }) {
+  const since = `since ${dayLabel(d.start, true)}`;
+  const when = d.range === 'today' ? 'today' : d.range === '7d' ? 'this week' : d.range === 'all' ? since : `in ${d.rangeLabel}`;
+  const { top } = d;
+  const open = d.reports.open;
+  const change = (p: { cur: number; prev: number | null }) => <Change p={p} priorLabel={top.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />;
+  return (
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <StatTile label="Total members" value={fmt(d.members.total)} href="/admin/users" compare={<Added n={d.members.added.cur} when={when} />} />
+      <StatTile label="Active members" value={fmt(top.active.cur)} href="/admin/activity" compare={change(top.active)} />
+      <StatTile label="Visits added" value={fmt(top.visits.cur)} href="/admin/visits" compare={change(top.visits)} />
+      <StatTile label="Posts made" value={fmt(top.posts.cur)} href="/admin/posts" compare={change(top.posts)} />
+      <div className="col-span-2 grid xl:col-span-1">
+        <StatTile label={open > 0 ? 'Open reports to review' : 'Open reports'} value={fmt(open)} href="/admin/reports" alert={open > 0}
+          compare={<Added n={d.reports.added.cur} when={when} tone="var(--destructive)" />} />
+      </div>
+    </div>
+  );
+}
+
+/** A section's name, and the days it covers. */
+function SectionTitle({ children, range }: { children: React.ReactNode; range: string }) {
+  return (
+    <h2 style={{ margin: '6px 0 10px', fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>
+      {children} <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--ink-mute)' }}>· {range}</span>
+    </h2>
+  );
+}
+
+function AppStoreTiles({ d }: { d: AdminDashboard }) {
+  const a = d.appStore;
+  const { priorLabel } = d.detail;
+  // Apple's last 2 days are missing, which would make any 7 days look worse than the 7 before.
+  const short = d.range === 'today' || d.range === '7d';
+  const late = <Note>Apple’s latest 2 days aren’t in yet</Note>;
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-3 md:gap-4">
+      <StatTile label="Downloads" value={fmt(a.downloads.cur)}
+        compare={short ? late : <Comparison cur={a.downloads.cur} prev={a.downloads.prev} priorLabel={priorLabel} fallback="First time, App Store" />} />
+      <StatTile label="App Store conversion" value={a.conversion.cur != null ? `${a.conversion.cur.toFixed(1)}%` : '—'}
+        compare={<Comparison cur={a.conversion.cur} prev={a.conversion.prev} priorLabel={priorLabel} percent fallback="Downloads ÷ unique impressions" />} />
     </div>
   );
 }
 
 function MembersHero({ d }: { d: AdminDashboard }) {
-  // Today still shows the last 7 days: one day alone would be a single bar.
-  const isToday = d.range === 'today';
-  const joined = d.growth.reduce((n, g) => n + g.signups, 0);
-  const side: { label: string; value: string; hint?: string }[] = [
-    { label: 'Active now', value: fmt(d.activeNow.m15), hint: 'last 15 minutes' },
+  const joined = d.periods.signups;
+  const side: { label: string; value: React.ReactNode; hint?: string }[] = [
+    { label: 'Active now', value: <ActiveNow initial={d.activeNow.m15} />, hint: 'last 15 minutes' },
     { label: 'Active today', value: fmt(d.activeNow.today) },
     { label: 'Active in 7 days', value: fmt(d.activeNow.d7) },
-    ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—', hint: 'average day’s active members ÷ the range’s' }]),
+    { label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—', hint: `${d.detail.label}: the average day’s active members ÷ everyone active` },
   ];
   return (
     <Panel title="Members" style={{ height: '100%' }}>
@@ -107,8 +127,7 @@ function MembersHero({ d }: { d: AdminDashboard }) {
             {fmt(d.members.total)}
           </div>
           <div style={{ marginTop: 6 }}>
-            <Comparison cur={d.members.added.cur} prev={d.members.added.prev} priorLabel={d.priorLabel} plus
-              fallback={isToday ? `+${fmt(joined)} in the last 7 days` : `+${fmt(d.members.added.cur)} since ${dayLabel(d.start, true)}`} />
+            <Comparison cur={joined.cur} prev={joined.prev} priorLabel={d.detail.priorLabel} plus fallback={`+${fmt(joined.cur)} since ${dayLabel(d.detail.start, true)}`} />
           </div>
         </div>
         <div style={{ display: 'flex', gap: '10px 26px', flexWrap: 'wrap' }}>
@@ -228,7 +247,7 @@ function DownloadsByDevice({ d }: { d: AdminDashboard }) {
     <Panel title="Downloads by device" style={{ height: '100%' }}>
       {parts.length > 0
         ? <Pie parts={parts} label="Downloads by device" narrow />
-        : <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-mute)' }}>No device breakdown for this range yet.</p>}
+        : <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-mute)' }}>No device breakdown yet.</p>}
     </Panel>
   );
 }
@@ -238,7 +257,7 @@ function InstallLinks({ d }: { d: AdminDashboard }) {
   return (
     <Panel
       title="Install links"
-      sub="Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."
+      sub={`${d.detail.label}. ` + "Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."}
     >
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 72px 132px', gap: 12, padding: '0 0 6px', fontSize: 12.5, color: 'var(--ink-mute)' }}>
@@ -282,9 +301,9 @@ const ENGAGEMENT: { key: 'visits' | 'posts' | 'likes' | 'comments' | 'friendship
 function TopParks({ d }: { d: AdminDashboard }) {
   const max = Math.max(1, ...d.topParks.map(p => p.visits));
   return (
-    <Panel title="Most-visited parks" sub={`Visits logged in the range, with members' average rating`} action={<PanelLink href="/admin/parks">All parks →</PanelLink>}>
+    <Panel title="Most-visited parks" sub="All time, with members’ average rating" action={<PanelLink href="/admin/parks">All parks →</PanelLink>}>
       {d.topParks.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>No visits logged in this range.</p>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>No visits logged yet.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {d.topParks.map(p => {
@@ -349,12 +368,12 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     getStoredHealth().catch(() => null),
     getAdminAlertSettings(admin.id).catch(() => ({ push_signups: false, push_health: false })),
   ]);
-  const since = `Since ${dayLabel(d.start, true)}`;
+  const since = `Since ${dayLabel(d.detail.start, true)}`;
   const a = d.appStore;
   const problems = d.attention.filter(c => c.status !== 'ok');
 
   const subtitle = range === 'today'
-    ? <>{dayLabel(d.start)}, since midnight Eastern</>
+    ? <>{dayLabel(d.start)}, since midnight Eastern. Below the top cards, the last 7 days</>
     : d.priorLabel
       ? <>{dayLabel(d.start)} – {dayLabel(d.end)}, compared with the {d.rangeLabel} before</>
       : <>Everything since {dayLabel(d.start, true)}</>;
@@ -378,9 +397,13 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           <div className="min-w-0 lg:col-span-2"><LatestActivity events={latest} /></div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-4">
-          <div className="min-w-0 lg:col-span-3"><Funnel d={d} /></div>
-          <DownloadsByDevice d={d} />
+        <div>
+          <SectionTitle range={d.detail.label}>App Store</SectionTitle>
+          <AppStoreTiles d={d} />
+          <div className="grid gap-4 lg:grid-cols-4">
+            <div className="min-w-0 lg:col-span-3"><Funnel d={d} /></div>
+            <DownloadsByDevice d={d} />
+          </div>
         </div>
 
         <SignupSteps d={d} />
@@ -388,20 +411,18 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <InstallLinks d={d} />
 
         <div>
-          <h2 style={{ margin: '6px 0 10px', fontSize: 16, fontWeight: 750, color: 'var(--ink)' }}>Engagement</h2>
+          <SectionTitle range={d.detail.label}>Engagement</SectionTitle>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {ENGAGEMENT.map(m => (
               <StatTile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} href={m.href}
-                compare={d.today
-                  ? <Comparison cur={d.today.counts[m.key].cur} prev={d.today.counts[m.key].prev} priorLabel="yesterday by now" />
-                  : <Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.priorLabel} fallback={since} />}>
-                {!d.today && <Sparkline values={d.series.map(s => s[m.key])} />}
+                compare={<Comparison cur={d.periods[m.key].cur} prev={d.periods[m.key].prev} priorLabel={d.detail.priorLabel} fallback={since} />}>
+                <Sparkline values={d.series.map(s => s[m.key])} />
               </StatTile>
             ))}
           </div>
         </div>
 
-        <Panel title="When people use ParkQuest" sub="Every action and app open in the range, by day and hour (Eastern)">
+        <Panel title="When people use ParkQuest" sub={`${d.detail.label}: every action and app open, by day and hour (Eastern)`}>
           <DayHourHeatmap cells={d.heatmap} />
         </Panel>
 
@@ -411,7 +432,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
 
         <div className="grid gap-4 lg:grid-cols-2">
           <TopParks d={d} />
-          <Panel title="Downloads and sign-ups" sub="Two separate charts on their own scales">
+          <Panel title="Downloads and sign-ups" sub={`${d.detail.label}, on two separate scales`}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div>
                 <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--ink)' }}>Downloads <span style={{ fontWeight: 500, color: 'var(--ink-mute)' }}>· {fmt(a.downloads.cur)}</span></div>

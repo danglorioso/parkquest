@@ -10,7 +10,7 @@ import { setUserBanned } from '@/lib/api';
 import { getAdminPage, useAdminRange, type AdminUser, type UserStatus } from '@/lib/adminPages';
 import {
   AdminScreen, Chips, Comparison, Panel, Pie, Pill, RangeHeader, Row, SearchField, ShowMore, Tile, TileGrid,
-  ago, dayLabel, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
+  ago, dayLabel, etDay, fmt, st, todayET, useAdminData, type PillTone, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { SIGNUP_PLATFORMS, SIGNUP_PLATFORM_LABEL, type SignupPlatform } from '@parkquest/types';
 import { SignupAlertsPanel } from '@/components/admin/SignupAlerts';
@@ -18,7 +18,8 @@ import { SignupAlertsPanel } from '@/components/admin/SignupAlerts';
 const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'email' } as const;
 
 // The app's admin people list (v2.1 redesign, item 58), on the web admin's
-// data (/api/admin/pages/users). Status, sort and search are all on the phone.
+// data (/api/admin/pages/users): the list first, then the stats, which the range
+// control is for. Status, sort and search are all on the phone.
 
 const STATUS: Record<UserStatus, { label: string; tone: PillTone }> = {
   new: { label: 'New', tone: 'info' },
@@ -83,6 +84,8 @@ export default function Users() {
   for (const u of all) if (u.signup_platform && u.signup_platform in platforms) platforms[u.signup_platform]++;
   const notRecorded = all.filter(u => !u.signup_platform).length;
 
+  const open = (u: AdminUser) => router.push(`/admin/person?username=${encodeURIComponent(u.username)}` as never);
+
   const toggleBan = (u: AdminUser) => {
     const go = async () => {
       setBusy(u.clerk_user_id);
@@ -112,18 +115,75 @@ export default function Users() {
   const b = d?.bounds;
   return (
     <AdminScreen refreshing={res.refreshing} onRefresh={res.refresh} loading={res.loading} error={res.error}>
-      <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
       {d && b && (
         <>
+          <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, @handle or email" />
+          <Chips
+            items={FILTERS.map(f => ({ key: f, label: FILTER_LABEL[f], count: count(f) }))}
+            value={filter}
+            onChange={f => { setFilter(f); setShown(PAGE); }}
+          />
+          <Chips items={SORTS.map(s => ({ key: s.key, label: s.label }))} value={sort} onChange={setSort} />
+
+          <Panel flush title={`${fmt(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
+            {list.length === 0 && <Text style={st.empty}>Nobody matches.</Text>}
+            {list.slice(0, shown).map((u, i) => (
+              <Row key={u.clerk_user_id} first={i === 0} onPress={() => open(u)} style={u.deleted && { opacity: 0.5 }}>
+                <Avatar url={u.avatar_url} name={u.display_name ?? u.username} size={40} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text style={[st.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>{u.display_name || `@${u.username}`}</Text>
+                    <Pill tone={STATUS[u.status].tone}>{STATUS[u.status].label}</Pill>
+                    {u.is_admin && <Pill tone="warn">Admin</Pill>}
+                  </View>
+                  <Text style={st.rowMeta} numberOfLines={1}>
+                    @{u.username}{u.private ? ' · private' : ''}{u.email ? ` · ${u.email}` : ''}
+                  </Text>
+                  <Text style={st.rowMeta} numberOfLines={2}>
+                    {u.national_parks} National Park{u.national_parks === 1 ? '' : 's'} · {u.park_areas} other · {u.posts} post{u.posts === 1 ? '' : 's'}
+                    {` · joined ${dayLabel(etDay(u.created_at), etDay(u.created_at).slice(0, 4) !== todayET().slice(0, 4))}`}
+                    {u.signup_platform ? ` on ${SIGNUP_PLATFORM_LABEL[u.signup_platform]}` : ''}
+                    {u.sign_in ? ` with ${SIGN_IN_WORD[u.sign_in]}` : ''}
+                    {u.last_active ? ` · active ${ago(u.last_active)}` : ''}
+                  </Text>
+                </View>
+                {!u.deleted && (
+                  <MenuView
+                    onPressAction={({ nativeEvent }) => {
+                      if (nativeEvent.event === 'details') open(u);
+                      if (nativeEvent.event === 'profile') router.push(`/user/${u.clerk_user_id}` as never);
+                      if (nativeEvent.event === 'ban') toggleBan(u);
+                    }}
+                    actions={[
+                      { id: 'details', title: 'Details', image: 'info.circle', imageColor: T.primary },
+                      { id: 'profile', title: 'View profile', image: 'person.crop.circle', imageColor: T.primary },
+                      u.banned
+                        ? { id: 'ban', title: 'Unban user', image: 'checkmark.shield', imageColor: T.primary }
+                        : { id: 'ban', title: 'Ban user', image: 'nosign', attributes: { destructive: true } },
+                    ]}
+                  >
+                    <View style={{ padding: 6, opacity: busy === u.clerk_user_id ? 0.4 : 1 }}>
+                      <Ionicons name="ellipsis-horizontal" size={18} color={colorStr(C.inkMute)} />
+                    </View>
+                  </MenuView>
+                )}
+              </Row>
+            ))}
+            <View style={{ paddingVertical: list.length > shown ? 10 : 0 }}>
+              <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
+            </View>
+          </Panel>
+
+          <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
           <TileGrid>
             <Tile label="Members" value={fmt(all.length)}
               compare={<Text style={st.compareMute}>{fmt(d.joined.cur)} joined {rangeDuring(b)}</Text>} />
             <Tile label={`Active ${rangeDuring(b)}`} value={fmt(d.active.cur)}
               compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
-            <Tile label="New" value={fmt(count('new'))} onPress={() => setFilter('new')} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />
-            <Tile label="Dormant" value={fmt(count('dormant'))} onPress={() => setFilter('dormant')} compare={<Text style={st.compareMute}>Nothing in 30 days</Text>} />
-            <Tile label="Private" value={fmt(count('private'))} onPress={() => setFilter('private')} />
-            <Tile label="Suspended" value={fmt(count('suspended'))} onPress={() => setFilter('suspended')} />
+            <Tile label="New" value={fmt(count('new'))} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />
+            <Tile label="Dormant" value={fmt(count('dormant'))} compare={<Text style={st.compareMute}>Nothing in 30 days</Text>} />
+            <Tile label="Private" value={fmt(count('private'))} />
+            <Tile label="Suspended" value={fmt(count('suspended'))} />
           </TileGrid>
 
           <View style={{ gap: 8 }}>
@@ -155,61 +215,6 @@ export default function Users() {
               Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 ? ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.' : ''}
             </Text>
           </View>
-
-          <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, @handle or email" />
-          <Chips
-            items={FILTERS.map(f => ({ key: f, label: FILTER_LABEL[f], count: count(f) }))}
-            value={filter}
-            onChange={f => { setFilter(f); setShown(PAGE); }}
-          />
-          <Chips items={SORTS.map(s => ({ key: s.key, label: s.label }))} value={sort} onChange={setSort} />
-
-          <Panel flush title={`${fmt(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
-            {list.length === 0 && <Text style={st.empty}>Nobody matches.</Text>}
-            {list.slice(0, shown).map((u, i) => (
-              <Row key={u.clerk_user_id} first={i === 0} onPress={() => router.push(`/user/${u.clerk_user_id}` as never)} style={u.deleted && { opacity: 0.5 }}>
-                <Avatar url={u.avatar_url} name={u.display_name ?? u.username} size={40} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={[st.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>{u.display_name || `@${u.username}`}</Text>
-                    <Pill tone={STATUS[u.status].tone}>{STATUS[u.status].label}</Pill>
-                    {u.is_admin && <Pill tone="warn">Admin</Pill>}
-                  </View>
-                  <Text style={st.rowMeta} numberOfLines={1}>
-                    @{u.username}{u.private ? ' · private' : ''}{u.email ? ` · ${u.email}` : ''}
-                  </Text>
-                  <Text style={st.rowMeta} numberOfLines={2}>
-                    {u.national_parks} National Park{u.national_parks === 1 ? '' : 's'} · {u.park_areas} other · {u.posts} post{u.posts === 1 ? '' : 's'}
-                    {` · joined ${dayLabel(u.created_at.slice(0, 10), u.created_at.slice(0, 4) !== todayET().slice(0, 4))}`}
-                    {u.signup_platform ? ` on ${SIGNUP_PLATFORM_LABEL[u.signup_platform]}` : ''}
-                    {u.sign_in ? ` with ${SIGN_IN_WORD[u.sign_in]}` : ''}
-                    {u.last_active ? ` · active ${ago(u.last_active)}` : ''}
-                  </Text>
-                </View>
-                {!u.deleted && (
-                  <MenuView
-                    onPressAction={({ nativeEvent }) => {
-                      if (nativeEvent.event === 'profile') router.push(`/user/${u.clerk_user_id}` as never);
-                      if (nativeEvent.event === 'ban') toggleBan(u);
-                    }}
-                    actions={[
-                      { id: 'profile', title: 'View profile', image: 'person.crop.circle', imageColor: T.primary },
-                      u.banned
-                        ? { id: 'ban', title: 'Unban user', image: 'checkmark.shield', imageColor: T.primary }
-                        : { id: 'ban', title: 'Ban user', image: 'nosign', attributes: { destructive: true } },
-                    ]}
-                  >
-                    <View style={{ padding: 6, opacity: busy === u.clerk_user_id ? 0.4 : 1 }}>
-                      <Ionicons name="ellipsis-horizontal" size={18} color={colorStr(C.inkMute)} />
-                    </View>
-                  </MenuView>
-                )}
-              </Row>
-            ))}
-            <View style={{ paddingVertical: list.length > shown ? 10 : 0 }}>
-              <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
-            </View>
-          </Panel>
 
           <SignupAlertsPanel />
         </>

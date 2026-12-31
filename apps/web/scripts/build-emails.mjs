@@ -28,7 +28,7 @@ const clerk = {
 };
 
 // An example. The real one uses the person's name and the current counts.
-const welcome = welcomeEmail({ firstName: "Alex", nationalParks: 64, parkAreas: 323, badges: 32 });
+const welcome = welcomeEmail({ firstName: "Alex", nationalParks: 65, parkAreas: 323, badges: 32 });
 
 const files = { "welcome.html": welcome.html, "welcome.txt": welcome.text };
 for (const [slug, [name, email]] of Object.entries(clerk)) {

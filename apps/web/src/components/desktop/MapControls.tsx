@@ -96,7 +96,7 @@ export interface StatusChoice { key: string; label: string; count: number; dot: 
 
 /**
  * The status filter at the top left (design, Web → Map): one glass bar of
- * "64 All · 16 Visited · 1 Bucket list · 48 To go", each with its dot, the
+ * "65 All · 16 Visited · 1 Bucket list · 48 To go", each with its dot, the
  * chosen one on a lighter segment. The same choice as Map options' Show.
  * On a narrow screen it scrolls sideways rather than wrapping.
  */

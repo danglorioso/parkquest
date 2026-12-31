@@ -28,7 +28,7 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
       {
         icon: 'compass',
         title: 'Explore',
-        body: 'Your progress toward all 64 National Parks up top, parks picked for your interests, and collections to work through.',
+        body: 'Your progress toward all 65 National Parks up top, parks picked for your interests, and collections to work through.',
       },
       {
         icon: 'user',
@@ -80,6 +80,17 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
         icon: 'share',
         title: 'Links and shortcuts',
         body: 'Shared parks, posts, and profiles open in the app. Touch and hold the app icon to log a visit.',
+      },
+    ],
+  },
+  '2.1.2': {
+    title: 'A new National Park',
+    intro: 'There are 65 National Parks now.',
+    items: [
+      {
+        icon: 'columns',
+        title: 'Ocmulgee Mounds',
+        body: 'The historical park in Macon, Georgia, became a National Park on December 30. It’s on Explore and counts toward your total.',
       },
     ],
   },

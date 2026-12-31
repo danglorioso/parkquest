@@ -26,6 +26,7 @@ import { YourStats, shortPark } from '@/components/YourStats';
 import { PassportWatermark } from '@/components/PassportWatermark';
 import { getStatsRanks, type ParkDetail } from '@/lib/api';
 import { STATIC as C } from '@/lib/palette';
+import { NATIONAL_PARK_COUNT } from '@parkquest/types';
 import type { StatsRanks } from '@parkquest/types';
 import { statLabel } from '@/lib/a11y';
 
@@ -253,7 +254,7 @@ function CompactStats({ stats, parksLoaded, badgesLoaded, friendsLoaded, onPress
   onPress: (href: string) => void;
 }) {
   const items: { label: string; value: string; of?: string; href: string | null }[] = [
-    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: parksLoaded ? String(stats.parksTotal || 64) : undefined, href: PASSPORT_STAT_LINKS[0] },
+    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: parksLoaded ? String(stats.parksTotal || NATIONAL_PARK_COUNT) : undefined, href: PASSPORT_STAT_LINKS[0] },
     { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–', href: PASSPORT_STAT_LINKS[1] },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–', href: PASSPORT_STAT_LINKS[2] },
     { label: stats.friendCount === 1 ? 'Friend' : 'Friends', value: friendsLoaded ? String(stats.friendCount) : '–', href: PASSPORT_STAT_LINKS[3] },
@@ -576,7 +577,7 @@ export function PassportBackdrop({
   const go = useCallback((path: string) => { requestClose(); router.push(path as never); }, [requestClose, router]);
 
   const faceStats: PassportFaceStat[] = [
-    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || 64) },
+    { label: 'National Parks', value: parksLoaded ? String(stats.parksVisited) : '–', of: String(stats.parksTotal || NATIONAL_PARK_COUNT) },
     { label: 'Park Areas', value: parksLoaded ? String(stats.areasVisited) : '–' },
     { label: 'Badges', value: badgesLoaded ? String(stats.badgesEarned) : '–' },
     // Friends on the face too, so your friends list is a tap from the top
@@ -593,7 +594,7 @@ export function PassportBackdrop({
   }, [pageTop, insets.top, compactH]);
 
   // The band's microprint, personal to the holder:
-  // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦"
+  // "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 65 ✦"
   const microprint = useMemo(() => {
     const visited = rawVisits
       .filter((v: any) => !v.is_bucket_list && v.visited_date)
@@ -606,7 +607,7 @@ export function PassportBackdrop({
       (profile.name || profile.username || 'Explorer').toUpperCase(),
       since ? `HOLDER SINCE ${since.toUpperCase()}` : null,
       first ? `FIRST STAMP ${String(first.park_name ?? first.park_code).toUpperCase()}` : null,
-      `${stats.parksVisited} OF ${stats.parksTotal || 64}`,
+      `${stats.parksVisited} OF ${stats.parksTotal || NATIONAL_PARK_COUNT}`,
     ].filter(Boolean);
     // Four times: enough to cross a landscape iPad on the open passport.
     return `${parts.join(' ✦ ')} ✦ `.repeat(4);
@@ -728,6 +729,7 @@ export function PassportBackdrop({
               microprint={microprint}
               stats={faceStats}
               ticksFilled={parksLoaded ? stats.parksVisited : 0}
+              ticksTotal={stats.parksTotal}
               mrzLine1={mrzLine1}
               mrzLine2={mrzLine2}
               onShare={() => go('/passport-share')}

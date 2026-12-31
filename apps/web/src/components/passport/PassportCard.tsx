@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo } from "react";
-import { mrzHandle, mrzNameParts } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, mrzHandle, mrzNameParts } from "@parkquest/types";
 import { TeamStar } from "@/components/AdminStar";
 import { HUES, RESTING_GLOW, restingBand, restingHues, usePassportShimmer } from "./usePassportShimmer";
 
@@ -11,7 +11,7 @@ import { HUES, RESTING_GLOW, restingBand, restingHues, usePassportShimmer } from
 // olive cover, dense gold guilloche waves over a pale sage seal that runs
 // off the right edge, then the face: a static microprint band, the
 // foil-ringed avatar, the 32px cream name, foil stats for National Parks,
-// Park Areas and Badges, 64 ticks and the MRZ lines. The app's tilt shimmer
+// Park Areas and Badges, one tick per National Park, and the MRZ lines. The app's tilt shimmer
 // follows the pointer here (usePassportShimmer); the card itself stays flat. Document-style caps are kept on
 // purpose (design doc: the passport's exception to sentence case).
 
@@ -31,7 +31,6 @@ const TICK_OFF = "rgba(255,251,241,0.13)";
 const WAVE_INK = "rgba(222,190,128,0.17)";
 const SEAL_INK = "rgba(190,214,170,0.2)";
 const BAND_LIGHT = "linear-gradient(90deg, rgba(255,248,230,0), rgba(255,248,230,0.07) 30%, rgba(255,250,240,0.14) 50%, rgba(255,248,230,0.07) 70%, rgba(255,248,230,0))";
-const TICKS = 64;
 // Your own passport adds Friends as a fourth, as in the app: equal quarters,
 // with one word per line in the labels when the card is narrow.
 const STAT_FLEX = [1.25, 1, 0.7];
@@ -46,7 +45,7 @@ const shortParkName = (n: string) => n.replace(/ National Park.*$/, "");
 const monthYear = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 
-/** The band's line, the app's: "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 64 ✦", repeated. */
+/** The band's line, the app's: "DAN GLORIOSO ✦ HOLDER SINCE AUG 2014 ✦ FIRST STAMP ACADIA ✦ 16 OF 65 ✦", repeated. */
 export function passportMicroprint({ name, firstVisit, joinedAt, stamped, total }: {
   name: string;
   /** The holder's first stamp, if any: since when, and where. */
@@ -60,7 +59,7 @@ export function passportMicroprint({ name, firstVisit, joinedAt, stamped, total 
     name.toUpperCase(),
     since ? `HOLDER SINCE ${since.toUpperCase()}` : null,
     firstVisit ? `FIRST STAMP ${shortParkName(firstVisit.parkName).toUpperCase()}` : null,
-    `${stamped} OF ${total || 64}`,
+    `${stamped} OF ${total || NATIONAL_PARK_COUNT}`,
   ].filter(Boolean);
   return `${parts.join(" ✦ ")} ✦ `.repeat(4);
 }
@@ -137,7 +136,7 @@ function sealShapes(cx: number, cy: number, r: number) {
 }
 
 export function PassportCard({
-  avatarUrl, name, username, microprint, stats, ticksFilled, mrzLine1, mrzLine2, fill = false,
+  avatarUrl, name, username, microprint, stats, ticksFilled, ticksTotal, mrzLine1, mrzLine2, fill = false,
 }: {
   avatarUrl: string | null;
   name: string | null;
@@ -147,6 +146,8 @@ export function PassportCard({
   /** National Parks, Park Areas, Badges, and Friends on your own passport. */
   stats: PassportCardStat[];
   ticksFilled: number;
+  /** How many National Parks there are, one tick each. */
+  ticksTotal?: number;
   mrzLine1: string;
   mrzLine2: string;
   /** Grow to the height of a flex column, spreading the face out. */
@@ -157,7 +158,8 @@ export function PassportCard({
   const waves = useMemo(() => wavePaths(), []);
   // Large and faint, partly off the right edge, clear of the stats (the landscape card is wider than the app's).
   const seal = useMemo(() => sealShapes(PW * 0.95, PH * 0.5, PW * 0.15), []);
-  const filled = Math.max(0, Math.min(TICKS, ticksFilled));
+  const ticks = ticksTotal || NATIONAL_PARK_COUNT;
+  const filled = Math.max(0, Math.min(ticks, ticksFilled));
 
   // Two layers (v2.1.1 §2.1.1.10): the outer one casts the shadow; the inner one
   // clips every layer to the 24px corners. clip-path catches what overflow
@@ -265,9 +267,9 @@ export function PassportCard({
           </div>
           </div>
 
-          {/* 64 ticks, one per national park, peach for the ones stamped. */}
-          <svg width="100%" height={6} viewBox={`0 0 ${TICKS * 10} 10`} preserveAspectRatio="none" aria-label={`${filled} of ${TICKS} national parks`}>
-            {Array.from({ length: TICKS }, (_, i) => (
+          {/* One tick per national park, peach for the ones stamped. */}
+          <svg width="100%" height={6} viewBox={`0 0 ${ticks * 10} 10`} preserveAspectRatio="none" aria-label={`${filled} of ${ticks} national parks`}>
+            {Array.from({ length: ticks }, (_, i) => (
               <rect key={i} x={i * 10} y={0} width={8} height={10} fill={i < filled ? TICK_ON : TICK_OFF} />
             ))}
           </svg>

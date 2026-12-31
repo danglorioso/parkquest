@@ -1,11 +1,12 @@
 import { DeviceEventEmitter } from 'react-native';
+import { NATIONAL_PARK_COUNT } from '@parkquest/types';
 import type { Badge, BadgesResponse, DatePrecision } from '@parkquest/types';
 
 // Logging moments (v2.1 redesign): full-screen moments shown after logging,
 // replacing the old "Visit logged!" toast. MomentsHost (components/) listens
 // for these at the app's root.
 // - Stamped: the park stamp (or stamps) landing on a passport page, the
-//   National Parks count and the 64-tick bar, and a "New badge" row.
+//   National Parks count and the bar of one tick each, and a "New badge" row.
 // - Badge earned: from that row, or on its own when a badge comes without a
 //   new stamp (an edit, say).
 
@@ -66,9 +67,9 @@ export async function badgeOutcome(token: string): Promise<{ badges: Badge[]; np
     return {
       badges: body.badges.filter(b => fresh.has(b.id)),
       npVisited: np?.visited ?? 0,
-      npTotal: np?.total ?? 64,
+      npTotal: np?.total ?? NATIONAL_PARK_COUNT,
     };
   } catch {
-    return { badges: [], npVisited: 0, npTotal: 64 };
+    return { badges: [], npVisited: 0, npTotal: NATIONAL_PARK_COUNT };
   }
 }

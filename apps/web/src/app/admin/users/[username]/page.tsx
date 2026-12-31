@@ -6,7 +6,7 @@ import { getPerson, STATUS, type PersonDetail } from '@/lib/adminUsers';
 import { getPersonActivity } from '@/lib/adminActivity';
 import { ActivityDays } from '@/components/admin/ActivityRows';
 import { YearCalendar } from '@/components/admin/DashboardCharts';
-import { Panel, StatTile, StatStrip, StatusPill, PersonAvatar, ago, dayLabel, fmt } from '@/components/admin/kit';
+import { Panel, StatTile, StatStrip, StatusPill, PersonAvatar, ago, dayLabel, etDay, fmt } from '@/components/admin/kit';
 import { UserActionsMenu } from '../UserActionsMenu';
 
 // v2.1 redesign admin person page (session 42): everything about one member in
@@ -62,7 +62,7 @@ export default async function AdminPersonPage({ params }: { params: Promise<{ us
             {u.is_admin && <StatusPill tone="warn"><ShieldCheck style={{ width: 12, height: 12 }} /> Admin</StatusPill>}
           </div>
           <p style={{ margin: '5px 0 0', fontSize: 14, color: 'var(--ink-mute)', lineHeight: 1.5 }}>
-            @{u.username} · Joined {dayLabel(u.created_at.slice(0, 10), true)}
+            @{u.username} · Joined {dayLabel(etDay(u.created_at), true)}
             {u.sign_in && <> · Signs in with {SIGN_IN[u.sign_in]}</>}
             {u.last_active && <> · Last active {ago(u.last_active)}</>}
           </p>
@@ -132,7 +132,7 @@ export default async function AdminPersonPage({ params }: { params: Promise<{ us
               {p.badges.length ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {p.badges.map(bd => (
-                    <span key={bd.name} title={`Earned ${dayLabel(bd.earned_at.slice(0, 10), true)}`} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-soft)', padding: '3px 9px', borderRadius: 999, background: 'var(--surface-alt)' }}>{bd.name}</span>
+                    <span key={bd.name} title={`Earned ${dayLabel(etDay(bd.earned_at), true)}`} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-soft)', padding: '3px 9px', borderRadius: 999, background: 'var(--surface-alt)' }}>{bd.name}</span>
                   ))}
                 </div>
               ) : <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-mute)' }}>None yet.</p>}
@@ -156,7 +156,7 @@ export default async function AdminPersonPage({ params }: { params: Promise<{ us
                       : <span style={{ fontSize: 12.5, color: 'var(--ink-mute)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 5, WebkitBoxOrient: 'vertical' }}>{po.caption || 'No photo'}</span>}
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{po.park ?? 'No park'}</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{dayLabel(po.created_at.slice(0, 10))} · {po.likes} {po.likes === 1 ? 'like' : 'likes'} · {po.comments} {po.comments === 1 ? 'comment' : 'comments'}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{dayLabel(etDay(po.created_at))} · {po.likes} {po.likes === 1 ? 'like' : 'likes'} · {po.comments} {po.comments === 1 ? 'comment' : 'comments'}</div>
                 </Link>
               ))}
             </div>
