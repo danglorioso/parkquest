@@ -24,6 +24,26 @@ index e0742c9c5c97bba076d63d5ab79fcb5356cf0174..77a729c65cd36c7a3733548f69dad71e
    }
  
    bool enableIOSTextBaselineOffsetPerLine() override {
+diff --git a/ReactCommon/react/nativemodule/core/platform/ios/ReactCommon/RCTTurboModule.mm b/ReactCommon/react/nativemodule/core/platform/ios/ReactCommon/RCTTurboModule.mm
+index 2a67797..771138b 100644
+--- a/ReactCommon/react/nativemodule/core/platform/ios/ReactCommon/RCTTurboModule.mm
++++ b/ReactCommon/react/nativemodule/core/platform/ios/ReactCommon/RCTTurboModule.mm
+@@ -435,7 +435,14 @@ TraceSection s(
+     @try {
+       [inv invokeWithTarget:strongModule];
+     } @catch (NSException *exception) {
+-      throw convertNSExceptionToJSError(runtime, exception, std::string{moduleName}, methodNameStr);
++      if (shouldVoidMethodsExecuteSync_) {
++        throw convertNSExceptionToJSError(runtime, exception, std::string{moduleName}, methodNameStr);
++      } else {
++        // Backported from React Native main: this block runs off the JS thread,
++        // where touching the JS runtime corrupts its memory. Re-throw the
++        // original exception, as performMethodInvocation does.
++        @throw exception;
++      }
+     } @finally {
+       [retainedObjectsForInvocation removeAllObjects];
+     }
 diff --git a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp b/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp
 index 961a8bb25b9b6e0b7c3e156c0fd495c992a5a31f..5126b73c86984a38282e7215f3cbb53b2be73d58 100644
 --- a/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp
