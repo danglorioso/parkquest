@@ -1,6 +1,8 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
+import { openAuth } from "@/lib/authModal.client";
+import { isBlurredPhoto } from "@/lib/blurredPhoto";
 import { useRef, useState, useCallback, useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -482,6 +484,8 @@ function PhotoCarousel({ photos, parkCode, height = 480, route }: {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const n = photos.length + (route ? 1 : 0);
   const onRoute = !!route && idx === photos.length;
+  // Signed out, the photo is a blurred copy: clicking it offers an account.
+  const blurred = isBlurredPhoto(photos[0]);
 
   return (
     <>
@@ -505,9 +509,9 @@ function PhotoCarousel({ photos, parkCode, height = 480, route }: {
           >
             {src ? (
               <div style={{ width: "100%", height: "100%", cursor: "pointer" }}
-                onClick={() => setLightboxIdx(idx)}
+                onClick={() => blurred ? openAuth("signup") : setLightboxIdx(idx)}
               >
-                <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={src} alt={blurred ? "Blurred photo. Sign up to see it." : ""} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               </div>
             ) : (
               <div style={{ width: "100%", height: "100%", background: parkGradient(parkCode ?? "xx") }} />
@@ -532,7 +536,7 @@ function PhotoCarousel({ photos, parkCode, height = 480, route }: {
               {idx + 1} / {n}
             </div>
           )}
-          {!onRoute && <button
+          {!onRoute && !blurred && <button
             className="pq-expand-btn"
             onClick={e => { e.stopPropagation(); setLightboxIdx(idx); }}
             style={{
