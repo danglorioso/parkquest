@@ -4,12 +4,12 @@ import {
 } from 'react-native';
 import { Text } from '@/components/Text';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { useLargeText } from '@/lib/responsive';
+import { usePagerLock, useSectionFocus, useSectionShown } from '@/components/admin/AdminNav';
 import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
 // The app's admin kit (v2.1 redesign, item 58), after the web admin's
@@ -148,7 +148,7 @@ export function useAdminData<T>(load: (token: string) => Promise<T>, deps: unkno
     }
   }, deps);
 
-  useFocusEffect(useCallback(() => { run(false); }, [run]));
+  useSectionFocus(useCallback(() => { run(false); }, [run]));
 
   const token = useCallback(() => getTokenRef.current(), []);
   return { data, setData, error, loading, refreshing, refresh: () => run(true), token };
@@ -192,11 +192,16 @@ export function useAdminPaged<T extends { hasMore: boolean }, I>(
 export function AdminScreen({ children, refreshing, onRefresh, loading, error }: {
   children: React.ReactNode; refreshing: boolean; onRefresh: () => void; loading?: boolean; error?: string | null;
 }) {
+  const shown = useSectionShown();
   return (
     <>
       <View style={st.screen}>
         <ScrollView
           contentContainerStyle={st.scroll}
+          scrollsToTop={shown}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           <View style={st.body}>
@@ -588,6 +593,7 @@ export function useScrub(n: number) {
   const [scrub, setScrub] = useState<number | null>(null);
   const geo = useRef({ width: 0, n: 0 });
   geo.current = { width, n };
+  const lock = usePagerLock();
   const responder = useMemo(() => {
     const at = (x: number) => {
       const { width: w, n } = geo.current;
@@ -598,12 +604,12 @@ export function useScrub(n: number) {
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: e => at(e.nativeEvent.locationX),
+      onPanResponderGrant: e => { lock(true); at(e.nativeEvent.locationX); },
       onPanResponderMove: e => at(e.nativeEvent.locationX),
-      onPanResponderRelease: () => setScrub(null),
-      onPanResponderTerminate: () => setScrub(null),
+      onPanResponderRelease: () => { lock(false); setScrub(null); },
+      onPanResponderTerminate: () => { lock(false); setScrub(null); },
     });
-  }, []);
+  }, [lock]);
   return {
     width, handlers: responder.panHandlers,
     // A new range can have fewer bars than the one being touched.

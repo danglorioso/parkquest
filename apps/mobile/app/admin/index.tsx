@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { AdminPager } from '@/components/admin/AdminPager';
 import { AdminTabs } from '@/components/admin/AdminTabs';
 import { AdminGoProvider, isSection, type AdminSection } from '@/components/admin/AdminNav';
 import Dashboard from '@/components/admin/sections/Dashboard';
@@ -12,11 +13,11 @@ import Badges from '@/components/admin/sections/Badges';
 import Visits from '@/components/admin/sections/Visits';
 import Reports from '@/components/admin/sections/Reports';
 
-// The app's admin (v2.1 redesign, item 58): one screen whose tabs swap the
-// section in place, so moving around admin never stacks screens. Back always
+// The app's admin (v2.1 redesign, item 58): one screen whose sections sit side
+// by side under their tabs, so moving around admin never stacks screens. Back always
 // leaves admin. /admin?section=reports opens a section directly.
 
-const BODY: Record<AdminSection, () => React.ReactNode> = {
+const BODY: Record<AdminSection, React.ComponentType> = {
   dashboard: Dashboard, activity: Activity, parks: Parks, posts: Posts,
   users: Users, badges: Badges, visits: Visits, reports: Reports,
 };
@@ -24,14 +25,13 @@ const BODY: Record<AdminSection, () => React.ReactNode> = {
 export default function AdminRoute() {
   const { section: initial } = useLocalSearchParams<{ section?: string }>();
   const [section, setSection] = useState<AdminSection>(isSection(initial) ? initial : 'dashboard');
-  const Body = BODY[section];
 
   return (
     <AdminGoProvider value={setSection}>
       <Stack.Screen options={{ title: 'Admin' }} />
       <View style={{ flex: 1 }}>
         <AdminTabs value={section} onChange={setSection} />
-        <Body key={section} />
+        <AdminPager value={section} onChange={setSection} bodies={BODY} />
       </View>
     </AdminGoProvider>
   );
