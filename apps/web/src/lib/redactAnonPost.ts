@@ -58,7 +58,8 @@ function tease(text: string): string {
 /**
  * `friends` are the author's friends, who could be named in the text.
  * `opened`: someone followed a link to this public post, so they get all its
- * photos and text (Dan, Dec 31). Who posted it and when stay hidden either way.
+ * photos and text (Dan, Dec 31). Who posted it and when stay hidden, since a
+ * numbered link can be guessed; see linkedPost for random ones.
  */
 export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPerson[], opened = false): T {
   const people: NamedPerson[] = [
@@ -85,6 +86,27 @@ export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPers
     // In a park's community posts, one blurred photo is enough of a teaser.
     photos: opened ? post.photos : blurredPhotos(post.id, post.photos),
   } as unknown as T;
+}
+
+/**
+ * A public post for a signed-out visitor who has its random link. That can't
+ * be guessed, so someone shared it: they see who posted it, when, and all of
+ * it. The people tagged, the notes, and the route stay hidden.
+ */
+export function linkedPost<T extends PostFields>(post: T, shareId: string): T {
+  return {
+    ...redactAnonPost(post, [], true),
+    link_id: shareId,
+    username: post.username,
+    display_name: post.display_name,
+    avatar_url: post.avatar_url,
+    created_at: post.created_at,
+    visit_date: post.visit_date,
+    visit_date_precision: post.visit_date_precision,
+    caption: post.caption,
+    visit_title: post.visit_title,
+    visit_highlight: post.visit_highlight,
+  };
 }
 
 /** Each author's friends. */

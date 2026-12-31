@@ -2,9 +2,10 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 import { isPostNumber, isPostShareId } from '@parkquest/types';
 import { posts } from '@/lib/db/schema';
 
-// Whether apps share random links. App version 2.0.5 can't open them, so keep
-// this off until most people have 2.1.0. Changing it doesn't need an app update.
-const SHARE_RANDOM_LINKS: boolean = false;
+// Whether apps share random links (Dan, Dec 31: on, so shared public posts can
+// name who posted). App version 2.0.4 can't open them, so /p hands the app the
+// post's number instead. Changing it doesn't need an app update.
+const SHARE_RANDOM_LINKS: boolean = true;
 
 const MAX_INTEGER = 2_147_483_647;
 
