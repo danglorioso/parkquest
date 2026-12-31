@@ -55,16 +55,23 @@ function tease(text: string): string {
   return `${cut.slice(0, lastSpace > 40 ? lastSpace : TEASE_CHARS)}…`;
 }
 
-/** `friends` are the author's friends, who could be named in the text. */
-export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPerson[]): T {
+/**
+ * `friends` are the author's friends, who could be named in the text.
+ * `opened`: someone followed a link to this public post, so they get all its
+ * photos and text (Dan, Dec 31). Who posted it and when stay hidden either way.
+ */
+export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPerson[], opened = false): T {
   const people: NamedPerson[] = [
     { username: post.username, display_name: post.display_name },
     ...(post.visit_companion_names ?? []),
     ...friends,
   ];
   // Hide names before cutting, so the cut can't leave part of one.
-  const cleanText = (text: string | null | undefined) =>
-    text ? tease(hideNames(text, people, post.park_name ?? '')) : text ?? null;
+  const cleanText = (text: string | null | undefined) => {
+    if (!text) return text ?? null;
+    const nameless = hideNames(text, people, post.park_name ?? '');
+    return opened ? nameless : tease(nameless);
+  };
 
   const redacted: PostFields = {};
   for (const key of Object.keys(post)) redacted[key] = PUBLIC_FIELDS.has(key) ? post[key] : null;
@@ -75,8 +82,8 @@ export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPers
     caption: cleanText(post.caption),
     ...('visit_title' in post && { visit_title: cleanText(post.visit_title) }),
     ...('visit_highlight' in post && { visit_highlight: cleanText(post.visit_highlight) }),
-    // One blurred photo is enough of a teaser: the real ones need an account.
-    photos: blurredPhotos(post.id, post.photos),
+    // In a park's community posts, one blurred photo is enough of a teaser.
+    photos: opened ? post.photos : blurredPhotos(post.id, post.photos),
   } as unknown as T;
 }
 
@@ -115,8 +122,8 @@ async function getFriendNames(authorIds: string[]): Promise<Map<string, NamedPer
   return friendsByAuthor;
 }
 
-/** Redacts posts for a signed-out caller. Use this in routes. */
-export async function redactAnonPosts<T extends PostFields>(posts: T[]): Promise<T[]> {
+/** Redacts posts for a signed-out caller. Use this in routes. `opened`: see redactAnonPost. */
+export async function redactAnonPosts<T extends PostFields>(posts: T[], { opened = false } = {}): Promise<T[]> {
   const friends = await getFriendNames([...new Set(posts.map((p) => p.clerk_user_id as string))]);
-  return posts.map((post) => redactAnonPost(post, friends.get(post.clerk_user_id) ?? []));
+  return posts.map((post) => redactAnonPost(post, friends.get(post.clerk_user_id) ?? [], opened));
 }

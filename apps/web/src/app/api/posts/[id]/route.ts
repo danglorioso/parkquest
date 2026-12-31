@@ -146,7 +146,7 @@ export async function GET(
       visit_date: post.visit_date ? post.visit_date.toISOString() : null,
     };
     if (viewerId) return NextResponse.json(payload);
-    const [redacted] = await redactAnonPosts([payload]);
+    const [redacted] = await redactAnonPosts([payload], { opened: true });
     return NextResponse.json(redacted);
   } catch (error) {
     console.error('Error fetching post:', error);
