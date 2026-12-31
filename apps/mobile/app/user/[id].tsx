@@ -102,6 +102,9 @@ interface Person {
 
 interface MyVisit {
   park_code: string;
+  park_name?: string | null;
+  states?: string | null;
+  park_image_url?: string | null;
   is_bucket_list: boolean;
   visited_date: string | null;
   is_national_park?: boolean;
@@ -165,7 +168,7 @@ export default function UserProfileScreen() {
   const [stampOpen, setStampOpen] = useState<Stamp | null>(null);
   const [badgeOpen, setBadgeOpen] = useState<ProfileBadge | null>(null);
   const [mutualsOpen, setMutualsOpen] = useState(false);
-  const [parksOpen, setParksOpen] = useState<'shared' | 'theirs' | null>(null);
+  const [parksOpen, setParksOpen] = useState<'mine' | 'shared' | 'theirs' | 'theirsAll' | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
   const [reportAfterBlock, setReportAfterBlock] = useState(false);
@@ -246,6 +249,20 @@ export default function UserProfileScreen() {
   const npStamps = stamps.filter(s => s.is_national_park);
   const shared = npStamps.filter(s => mineVisited.has(s.park_code));
   const theirsOnly = npStamps.filter(s => !mineVisited.has(s.park_code));
+  // Your National Parks, one row each from the first visit, newest first, like their stamps.
+  const mineParks = useMemo((): Stamp[] => {
+    const byPark = new Map<string, Stamp>();
+    for (const v of myVisits) {
+      if (!v.visited_date || !mineVisited.has(v.park_code) || v.is_bucket_list) continue;
+      const cur = byPark.get(v.park_code);
+      if (cur && cur.visited_date <= v.visited_date) continue;
+      byPark.set(v.park_code, {
+        park_code: v.park_code, name: v.park_name ?? v.park_code, states: v.states ?? '',
+        image_url: v.park_image_url ?? null, visited_date: v.visited_date, is_national_park: true,
+      });
+    }
+    return [...byPark.values()].sort((a, b) => b.visited_date.localeCompare(a.visited_date));
+  }, [myVisits, mineVisited]);
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
@@ -513,10 +530,17 @@ export default function UserProfileScreen() {
               <View style={styles.compare}>
                 <Text style={styles.compareTitle}>You and {first}</Text>
                 <View style={styles.compareRow}>
-                  <View style={styles.compareCol}>
+                  <TouchableOpacity
+                    style={styles.compareCol}
+                    disabled={mineParks.length === 0}
+                    onPress={() => setParksOpen('mine')}
+                    activeOpacity={0.6}
+                    accessibilityRole={mineParks.length ? 'button' : undefined}
+                    accessibilityLabel={`Your parks, ${mineVisited.size}`}
+                  >
                     <Text style={styles.compareNum}>{mineVisited.size}</Text>
                     <Text style={styles.compareLabel}>Your parks</Text>
-                  </View>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.compareCol, styles.compareMid]}
                     disabled={shared.length === 0}
@@ -528,10 +552,17 @@ export default function UserProfileScreen() {
                     <Text style={[styles.compareNum, { color: C.visited }]}>{shared.length}</Text>
                     <Text style={styles.compareLabel}>In common</Text>
                   </TouchableOpacity>
-                  <View style={styles.compareCol}>
+                  <TouchableOpacity
+                    style={styles.compareCol}
+                    disabled={npStamps.length === 0}
+                    onPress={() => setParksOpen('theirsAll')}
+                    activeOpacity={0.6}
+                    accessibilityRole={npStamps.length ? 'button' : undefined}
+                    accessibilityLabel={`${first}'s parks, ${person.parks_visited}`}
+                  >
                     <Text style={styles.compareNum}>{person.parks_visited}</Text>
                     <Text style={styles.compareLabel} numberOfLines={1}>{first}'s parks</Text>
-                  </View>
+                  </TouchableOpacity>
                 </View>
                 {shared.length > 0 && (
                   <View style={styles.sharedStamps}>
@@ -811,9 +842,16 @@ export default function UserProfileScreen() {
 
       {parksOpen && (
         <ParksSheet
-          title={parksOpen === 'shared' ? 'Parks in common' : `${first}'s been, you haven't`}
-          parks={parksOpen === 'shared' ? shared : theirsOnly}
-          bucket={parksOpen === 'theirs' ? { has: isBucketed, toggle: toggleBucket } : undefined}
+          title={{
+            mine: 'Your parks',
+            shared: 'Parks in common',
+            theirs: `${first}'s been, you haven't`,
+            theirsAll: `${first}'s parks`,
+          }[parksOpen]}
+          parks={{ mine: mineParks, shared, theirs: theirsOnly, theirsAll: npStamps }[parksOpen]}
+          bucket={parksOpen === 'theirs' || parksOpen === 'theirsAll' ? { has: isBucketed, toggle: toggleBucket } : undefined}
+          visited={parksOpen === 'theirsAll' ? mineVisited : undefined}
+          note={parksOpen === 'theirsAll' && person ? hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited) : null}
           onClose={() => setParksOpen(null)}
         />
       )}

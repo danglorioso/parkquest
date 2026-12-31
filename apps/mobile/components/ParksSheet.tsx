@@ -20,11 +20,15 @@ export interface SheetPark { park_code: string; name: string; states: string; im
 // A popup list of parks from someone's profile (2.2; Dan, Dec 30): the ones
 // you've both been to, with their stamps, or with `bucket`, the ones they've
 // been to that you haven't, with their photos and a collection page's + to
-// add each to your bucket list. Tapping a park opens its page.
-export function ParksSheet<P extends SheetPark>({ title, parks, bucket, onClose }: {
+// add each to your bucket list. Tapping a park opens its page. The counts above
+// open it too: your parks, and all of theirs, where the ones you've been to
+// (`visited`) say so in place of the +, and `note` covers any they keep private.
+export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited, note, onClose }: {
   title: string;
   parks: P[];
   bucket?: { has: (parkCode: string) => boolean; toggle: (park: P) => void };
+  visited?: Set<string>;
+  note?: string | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -40,8 +44,11 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, onClose 
           bounces={false}
           showsVerticalScrollIndicator={false}
           initialNumToRender={9}
+          ListFooterComponent={note ? <Text style={styles.note}>{note}</Text> : null}
           renderItem={({ item: p }) => {
-            const listed = !!bucket?.has(p.park_code);
+            const been = !!visited?.has(p.park_code);
+            const add = been ? undefined : bucket;
+            const listed = !!add?.has(p.park_code);
             const img = npsImage(p.image_url);
             const label = listed ? 'Remove from bucket list' : 'Add to bucket list';
             return (
@@ -49,8 +56,8 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, onClose 
                 style={styles.row}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel={`${shortParkName(p.name)}, ${statesLabel(p.states)}${listed ? ', on your bucket list' : ''}`}
-                {...rowActions([bucket && { name: 'bucket', label, run: () => bucket.toggle(p) }])}
+                accessibilityLabel={`${shortParkName(p.name)}, ${statesLabel(p.states)}${been ? ", you've been" : listed ? ', on your bucket list' : ''}`}
+                {...rowActions([add && { name: 'bucket', label, run: () => add.toggle(p) }])}
                 onPress={() => dismiss(() => router.push({
                   pathname: '/park/[id]',
                   params: { id: p.park_code, name: p.name, states: p.states, imageUrl: p.image_url ?? '' },
@@ -69,12 +76,13 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, onClose 
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name} numberOfLines={2}>{shortParkName(p.name)}</Text>
                   <Text style={styles.sub} numberOfLines={1}>{statesLabel(p.states, 30)}</Text>
+                  {been && <Text style={styles.been}>You've been</Text>}
                   {listed && <Text style={styles.listed}>On your bucket list</Text>}
                 </View>
-                {bucket ? (
+                {add ? (
                   <TouchableOpacity
                     style={[styles.btn, listed && styles.btnListed]}
-                    onPress={() => bucket.toggle(p)}
+                    onPress={() => add.toggle(p)}
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={label}
@@ -101,6 +109,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '700', color: C.ink },
   sub: { fontSize: 14, color: C.inkMute, marginTop: 1 },
   listed: { fontSize: 12.5, fontWeight: '700', color: GOLD, marginTop: 2 },
+  been: { fontSize: 12.5, fontWeight: '700', color: C.visited, marginTop: 2 },
+  note: { fontSize: 14, color: C.inkMute, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10 },
   btn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center', backgroundColor: C.surfaceAlt,

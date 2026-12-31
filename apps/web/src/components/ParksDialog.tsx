@@ -15,13 +15,17 @@ export interface DialogPark { park_code: string; name: string; states: string; c
 // A popup list of parks from someone's profile (2.2; Dan, Dec 30), like the
 // app's ParksSheet: the ones you've both been to, with their stamps, or with
 // `bucket`, the ones they've been to that you haven't, with their photos and
-// a + to add each to your bucket list. Each park links to its page.
-export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, parks, bucket }: {
+// a + to add each to your bucket list. Each park links to its page. The counts
+// above open it too: your parks, and all of theirs, where the ones you've been
+// to (`visited`) say so in place of the +, and `note` covers any kept private.
+export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, parks, bucket, visited, note }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   parks: P[];
   bucket?: { has: (parkCode: string) => boolean; toggle: (park: P) => void };
+  visited?: Set<string>;
+  note?: string | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,7 +37,9 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
         <style>{`.pq-parks-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
         <div style={{ overflowY: "auto", paddingBottom: 12 }}>
           {parks.map(p => {
-            const listed = !!bucket?.has(p.park_code);
+            const been = !!visited?.has(p.park_code);
+            const add = been ? undefined : bucket;
+            const listed = !!add?.has(p.park_code);
             const img = npsSized(p.image_url, 200);
             return (
               <div key={p.park_code} className="pq-parks-row" style={{ display: "flex", alignItems: "center", paddingRight: 20 }}>
@@ -51,14 +57,15 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 15.5, fontWeight: 700, color: "var(--ink)" }}>{shortPark(p.name)}</span>
                     <span style={{ display: "block", fontSize: 13.5, color: "var(--ink-mute)" }}>{statesLabel(p.states, 34)}</span>
+                    {been && <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: "var(--visited)", marginTop: 1 }}>You&apos;ve been</span>}
                     {listed && <span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: "var(--bucket)", marginTop: 1 }}>On your bucket list</span>}
                   </span>
-                  {!bucket && <ChevronRight size={16} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />}
+                  {!add && <ChevronRight size={16} style={{ color: "var(--ink-mute)", flexShrink: 0 }} />}
                 </Link>
-                {bucket && (
+                {add && (
                   <button
                     type="button"
-                    onClick={() => bucket.toggle(p)}
+                    onClick={() => add.toggle(p)}
                     title={listed ? "Remove from bucket list" : "Add to bucket list"}
                     aria-label={listed ? `Remove ${p.name} from your bucket list` : `Add ${p.name} to your bucket list`}
                     style={{
@@ -72,6 +79,7 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
               </div>
             );
           })}
+          {note && <p style={{ margin: 0, padding: "8px 20px 6px", fontSize: 14, color: "var(--ink-mute)" }}>{note}</p>}
         </div>
       </DialogContent>
     </Dialog>

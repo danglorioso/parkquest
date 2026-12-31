@@ -89,7 +89,7 @@ interface Person {
   visited_parks: VisitedPark[];
   hidden_stamps?: HiddenStamps;
 }
-interface MyVisit extends LightboxVisit { park_code: string; is_bucket_list: boolean }
+interface MyVisit extends LightboxVisit { park_code: string; park_name?: string | null; states?: string | null; park_image_url?: string | null; is_bucket_list: boolean }
 interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null; is_national_park: boolean }
 
 const COLS = 6;
@@ -131,7 +131,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [bucketOverrides, setBucketOverrides] = useState<Record<string, boolean>>({});
   const [friendBusy, setFriendBusy] = useState(false);
   const [mutualsOpen, setMutualsOpen] = useState(false);
-  const [parksOpen, setParksOpen] = useState<"shared" | "theirs" | null>(null);
+  const [parksOpen, setParksOpen] = useState<"mine" | "shared" | "theirs" | "theirsAll" | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -234,6 +234,21 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const npStamps = stamps.filter(s => s.is_national_park);
   const shared = npStamps.filter(s => mineVisited.has(s.park_code));
   const theirsOnly = npStamps.filter(s => !mineVisited.has(s.park_code));
+  // Your National Parks, one row each from the first visit, newest first, like their stamps.
+  const mineParks = useMemo((): Stamp[] => {
+    const byPark = new Map<string, Stamp>();
+    for (const v of myVisits) {
+      if (!v.visited_date || !mineVisited.has(v.park_code) || v.is_bucket_list) continue;
+      const cur = byPark.get(v.park_code);
+      if (cur && cur.visited_date <= v.visited_date) continue;
+      byPark.set(v.park_code, {
+        park_code: v.park_code, name: v.park_name ?? v.park_code, states: v.states ?? "",
+        colorIdx: npIndex.get(v.park_code) ?? stampSeed(v.park_code), image_url: v.park_image_url ?? null,
+        visited_date: v.visited_date, precision: v.visited_date_precision, is_national_park: true,
+      });
+    }
+    return [...byPark.values()].sort((a, b) => b.visited_date.localeCompare(a.visited_date));
+  }, [myVisits, mineVisited, npIndex]);
   const firstStamp = stamps.length ? stamps[stamps.length - 1] : null;
 
   const toggleBucket = useCallback(async (s: Stamp) => {
@@ -513,13 +528,13 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                   <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>You and {first}</div>
                   <div style={{ display: "flex", marginTop: 12 }}>
                     {[
-                      { n: mineVisited.size, label: "Your parks" },
-                      { n: shared.length, label: "In common", green: true },
-                      { n: person.parks_visited, label: `${first}'s parks` },
+                      { n: mineVisited.size, label: "Your parks", title: "See the parks you've been to", open: "mine" as const, any: mineParks.length > 0 },
+                      { n: shared.length, label: "In common", green: true, title: "See the parks you have in common", open: "shared" as const, any: shared.length > 0 },
+                      { n: person.parks_visited, label: `${first}'s parks`, title: `See the parks ${first}'s been to`, open: "theirsAll" as const, any: npStamps.length > 0 },
                     ].map((c, i) => {
-                      const Col = c.green && c.n > 0 ? "button" : "div";
+                      const Col = c.any ? "button" : "div";
                       return (
-                      <Col key={c.label} {...(Col === "button" && { type: "button", title: "See the parks you have in common", onClick: () => setParksOpen("shared") })} style={{
+                      <Col key={c.label} {...(Col === "button" && { type: "button", title: c.title, onClick: () => setParksOpen(c.open) })} style={{
                         flex: 1, minWidth: 0, textAlign: "center", background: "none", border: 0, padding: 0, fontFamily: "inherit", cursor: Col === "button" ? "pointer" : undefined,
                         borderLeft: i === 1 || i === 2 ? "0.5px solid var(--hairline)" : "none",
                       }}>
@@ -724,6 +739,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
       {person && (
         <PeopleDialog open={mutualsOpen} onOpenChange={setMutualsOpen} title="Friends in common" groups={[{ people: person.mutual_preview }]} />
       )}
+      <ParksDialog open={parksOpen === "mine"} onOpenChange={o => { if (!o) setParksOpen(null); }} title="Your parks" parks={mineParks} />
       <ParksDialog open={parksOpen === "shared"} onOpenChange={o => { if (!o) setParksOpen(null); }} title="Parks in common" parks={shared} />
       <ParksDialog
         open={parksOpen === "theirs"}
@@ -731,6 +747,15 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
         title={`${first}'s been, you haven't`}
         parks={theirsOnly}
         bucket={{ has: isBucketed, toggle: toggleBucket }}
+      />
+      <ParksDialog
+        open={parksOpen === "theirsAll"}
+        onOpenChange={o => { if (!o) setParksOpen(null); }}
+        title={`${first}'s parks`}
+        parks={npStamps}
+        bucket={{ has: isBucketed, toggle: toggleBucket }}
+        visited={mineVisited}
+        note={person && hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited)}
       />
       <ConfirmDialog
         open={confirm === "cancel"}
