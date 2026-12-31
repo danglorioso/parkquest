@@ -949,7 +949,7 @@ function MapScreen() {
     filterStatus === 'notVisited' ? visibleParks.filter(p => p.status === 'notVisited' || p.status === 'bucketList') :
     visibleParks.filter(p => p.status === filterStatus);
 
-  // National parks (all 64) always get their own dot, never absorbed into a
+  // National parks (all of them) always get their own dot, never absorbed into a
   // cluster — they're the primary content, so density-hiding them at low zoom
   // would bury the exact pins someone opens the map to find. The tapped/
   // deep-linked park is exempted too — selection and sheet-anchoring both key

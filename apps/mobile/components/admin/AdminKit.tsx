@@ -4,12 +4,12 @@ import {
 } from 'react-native';
 import { Text } from '@/components/Text';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { STATIC as C, colorStr, dyn, useColors } from '@/lib/palette';
 import { useLargeText } from '@/lib/responsive';
+import { usePagerLock, useSectionFocus, useSectionShown } from '@/components/admin/AdminNav';
 import { ADMIN_RANGES, setAdminRange, type DashboardRange } from '@/lib/adminPages';
 
 // The app's admin kit (v2.1 redesign, item 58), after the web admin's
@@ -68,6 +68,8 @@ const ET_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York',
 
 /** Today's YYYY-MM-DD in Eastern time. */
 export const todayET = () => ET_DAY.format(new Date());
+/** The Eastern day of an ISO timestamp, as YYYY-MM-DD. */
+export const etDay = (iso: string) => ET_DAY.format(new Date(iso));
 
 /** "3:05 pm", Eastern. */
 export function etTime(iso: string) {
@@ -148,10 +150,10 @@ export function useAdminData<T>(load: (token: string) => Promise<T>, deps: unkno
     }
   }, deps);
 
-  useFocusEffect(useCallback(() => { run(false); }, [run]));
+  useSectionFocus(useCallback(() => { run(false); }, [run]));
 
   const token = useCallback(() => getTokenRef.current(), []);
-  return { data, setData, error, loading, refreshing, refresh: () => run(true), token };
+  return { data, setData, error, loading, refreshing, refresh: () => run(true), /** Again without the pull-to-refresh spinner. */ reload: () => run(false), token };
 }
 
 /**
@@ -192,11 +194,16 @@ export function useAdminPaged<T extends { hasMore: boolean }, I>(
 export function AdminScreen({ children, refreshing, onRefresh, loading, error }: {
   children: React.ReactNode; refreshing: boolean; onRefresh: () => void; loading?: boolean; error?: string | null;
 }) {
+  const shown = useSectionShown();
   return (
     <>
       <View style={st.screen}>
         <ScrollView
           contentContainerStyle={st.scroll}
+          scrollsToTop={shown}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           <View style={st.body}>
@@ -215,8 +222,9 @@ export function AdminScreen({ children, refreshing, onRefresh, loading, error }:
 /** The screen's date span under the range control. */
 type RangeList = readonly { key: DashboardRange; label: string }[];
 
-export function RangeHeader({ value, start, end, priorLabel, ranges }: {
+export function RangeHeader({ value, start, end, priorLabel, ranges, onChange, note }: {
   value: DashboardRange; start?: string; end?: string; priorLabel?: string | null; ranges?: RangeList;
+  onChange?: (r: DashboardRange) => void; note?: string;
 }) {
   const sub = !start ? ' ' : value === 'today'
     ? `${dayLabel(start)}, since midnight Eastern`
@@ -225,19 +233,19 @@ export function RangeHeader({ value, start, end, priorLabel, ranges }: {
       : `${dayLabel(start)} – ${dayLabel(end)}${priorLabel ? `. “Before” is the ${ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before that.` : ''}`;
   return (
     <View style={{ gap: 8 }}>
-      <RangeControl value={value} ranges={ranges} />
-      <Text style={st.sub}>{sub}</Text>
+      <RangeControl value={value} ranges={ranges} onChange={onChange} />
+      <Text style={st.sub}>{sub}{start && note ? `. ${note}` : ''}</Text>
     </View>
   );
 }
 
-export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: DashboardRange; ranges?: RangeList }) {
+export function RangeControl({ value, ranges = ADMIN_RANGES, onChange = setAdminRange }: { value: DashboardRange; ranges?: RangeList; onChange?: (r: DashboardRange) => void }) {
   return (
     <View style={st.segTrack}>
       {ranges.map(r => {
         const on = r.key === value;
         return (
-          <Pressable accessibilityRole="button" key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
+          <Pressable accessibilityRole="button" key={r.key} onPress={() => onChange(r.key)} style={[st.seg, on && st.segOn]}>
             <Text style={[st.segText, on && st.segTextOn]}>{r.label}</Text>
           </Pressable>
         );
@@ -254,6 +262,23 @@ export function Comparison({ cur, prev, priorLabel, fallback }: {
 }) {
   const line = cur == null || prev == null || !priorLabel ? fallback : `${fmt(prev)} before`;
   return line ? <Text style={st.compareMute} numberOfLines={2}>{line}</Text> : null;
+}
+
+/** "+4 today" under a tile, in color when there's something new. */
+export function Added({ n, when, tone = GOOD }: { n: number; when: string; tone?: ColorValue }) {
+  return <Text style={n > 0 ? [st.compare, { color: tone }] : st.compareMute} numberOfLines={2}>{n > 0 ? `+${fmt(n)}` : 'None'} {when}</Text>;
+}
+
+/** "+3 vs yesterday by now": how far the number moved from the period before, green up and red down. */
+export function Change({ p, priorLabel, fallback }: { p: { cur: number; prev: number | null }; priorLabel: string | null; fallback: string }) {
+  if (p.prev == null || !priorLabel) return <Text style={st.compareMute} numberOfLines={2}>{fallback}</Text>;
+  const by = p.cur - p.prev;
+  if (by === 0) return <Text style={st.compareMute} numberOfLines={2}>Same as {priorLabel}</Text>;
+  return (
+    <Text style={[st.compare, { color: by > 0 ? GOOD : BAD }]} numberOfLines={2}>
+      {by > 0 ? '+' : '−'}{fmt(Math.abs(by))} <Text style={st.compareMute}>vs {priorLabel}</Text>
+    </Text>
+  );
 }
 
 /** `alert` turns the tile red, for something waiting on an admin. */
@@ -570,6 +595,7 @@ export function useScrub(n: number) {
   const [scrub, setScrub] = useState<number | null>(null);
   const geo = useRef({ width: 0, n: 0 });
   geo.current = { width, n };
+  const lock = usePagerLock();
   const responder = useMemo(() => {
     const at = (x: number) => {
       const { width: w, n } = geo.current;
@@ -580,12 +606,12 @@ export function useScrub(n: number) {
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: e => at(e.nativeEvent.locationX),
+      onPanResponderGrant: e => { lock(true); at(e.nativeEvent.locationX); },
       onPanResponderMove: e => at(e.nativeEvent.locationX),
-      onPanResponderRelease: () => setScrub(null),
-      onPanResponderTerminate: () => setScrub(null),
+      onPanResponderRelease: () => { lock(false); setScrub(null); },
+      onPanResponderTerminate: () => { lock(false); setScrub(null); },
     });
-  }, []);
+  }, [lock]);
   return {
     width, handlers: responder.panHandlers,
     // A new range can have fewer bars than the one being touched.

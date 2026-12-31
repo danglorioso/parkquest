@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "@clerk/nextjs";
-import { DEFAULT_GREETING } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, parkCountName, parkDotColumns, DEFAULT_GREETING } from "@parkquest/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { chooseGreeting } from "@/lib/greeting.client";
 import { nearBadge } from "@/lib/nearBadge.client";
@@ -14,7 +14,7 @@ import { openLogVisit } from "@/lib/logVisit.client";
 
 // The top of the web Explore (v2.1 redesign, session 33): the date over a
 // greeting that changes with context, season and time of day (the app's
-// rules; web lines and the first name allowed), then the Sixty-Four card:
+// rules; web lines and the first name allowed), then the National Parks card:
 // the number on the left, the 16×4 dots on the right (design doc, Web →
 // Explore). The dots are the parks A to Z, as in the app (Dan, Dec 24):
 // stamped parks solid green, bucket-list parks gold rings, the rest
@@ -89,7 +89,10 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
   );
   const [openCode, setOpenCode] = useState<string | null>(null);
   const openPark = openCode ? nps.find(p => p.park_code === openCode) ?? null : null;
-  const total = nps.length || 64;
+  const total = nps.length || NATIONAL_PARK_COUNT;
+  // Every row full: 65 parks are five rows of 13. The dots stay the same size
+  // whatever the columns (460px across 16 of them).
+  const cols = parkDotColumns(total);
   const stamped = nps.filter(p => visited.has(p.park_code)).length;
   const areasLogged = [...visited].filter(code => !nps.some(p => p.park_code === code)).length;
 
@@ -99,7 +102,7 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
       padding: "22px 26px 0", marginBottom: 30,
     }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The Sixty-Four</div>
+        <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The {parkCountName(total)}</div>
         {!loaded ? (
           <Bone w={72} h={15} r={6} style={{ alignSelf: "center" }} />
         ) : total - stamped > 0 && (
@@ -118,16 +121,16 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
         </div>
         {/* The dots fill their columns, with gaps a third of a dot (the
             design's 31 and 10 at 1.4x), so they scale with the card: up to
-            460px wide on the right, shrinking on smaller screens and taking
+            their full size on the right, shrinking on smaller screens and taking
             their own row under the number on phones. The gap is in container
             units so rows and columns stay evenly spaced at any size. */}
-        <div style={{ flex: "1 1 280px", minWidth: 0, maxWidth: 460, marginLeft: "auto", containerType: "inline-size" }}>
+        <div style={{ flex: "1 1 280px", minWidth: 0, maxWidth: Math.round(cols * 28.75), marginLeft: "auto", containerType: "inline-size" }}>
           <div
-            style={{ display: "grid", gridTemplateColumns: "repeat(16, minmax(0, 1fr))", gap: "1.54cqw" }}
+            style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: `${(24.64 / cols).toFixed(2)}cqw` }}
             role="list"
             aria-label="The National Parks, stamped and not"
           >
-            {!loaded && Array.from({ length: 64 }, (_, i) => (
+            {!loaded && Array.from({ length: total }, (_, i) => (
               <span
                 key={i}
                 aria-hidden
@@ -175,8 +178,8 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 rounded-[14px] border-[var(--hairline)] text-[14px] leading-[20px]">
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>What counts toward the 64?</div>
-            Only the 64 designated National Parks count. Monuments, historic sites, seashores and other NPS units are Park Areas. They still go in your passport and earn badges.
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>What counts toward the {total}?</div>
+            Only the {total} designated National Parks count. Monuments, historic sites, seashores, and other NPS units are Park Areas. They still go in your passport and earn badges.
           </PopoverContent>
         </Popover>
       </div>

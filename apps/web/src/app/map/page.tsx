@@ -330,7 +330,7 @@ function SignedInMap() {
 
   // The status choices for the top-left bar and Map options' Show. To go is
   // every park not yet visited, bucket list included, as the filter shows it
-  // (so the counts add up: 16 visited + 48 to go = 64).
+  // (so the counts add up: 16 visited + 49 to go = 65).
   const statusChoices: StatusChoice[] = [
     { key: "all", label: "All", count: visibleParks.length, dot: "var(--ink)" },
     { key: "visited", label: "Visited", count: visibleParks.filter(p => p.status === "visited").length, dot: "var(--visited)" },

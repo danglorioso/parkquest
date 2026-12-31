@@ -4,7 +4,7 @@ import { useUser } from "@clerk/nextjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { filterStamps, shortParkName, type DatePrecision, type StampFilter } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, filterStamps, shortParkName, type DatePrecision, type StampFilter } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp, stampSeed } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
@@ -189,11 +189,12 @@ export default function PassportPage() {
                 username={username}
                 microprint={microprint}
                 stats={[
-                  { label: "National Parks", value: String(stamped), of: String(nationalParks.length || 64) },
+                  { label: "National Parks", value: String(stamped), of: String(nationalParks.length || NATIONAL_PARK_COUNT) },
                   { label: "Park Areas", value: String(areas) },
                   { label: "Badges", value: String(earnedBadges) },
                 ]}
                 ticksFilled={stamped}
+                ticksTotal={nationalParks.length}
                 mrzLine1={mrzLine1}
                 mrzLine2={mrzLine2}
               />

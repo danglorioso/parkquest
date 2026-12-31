@@ -9,7 +9,7 @@ import { box, cloud, cut, dot, f1, flag, gull, ink, lifted, line, pine, star, su
 import { STAMP_GLYPHS } from './stampGlyphs';
 
 // The stamp for a park with no stamp art of its own: every monument, historic
-// site, seashore, and so on (the 64 National Parks have uploaded art, see
+// site, seashore, and so on (64 of the National Parks have uploaded art, see
 // packages/types/src/parkStamps.ts). Drawn by the server in the same style, so
 // the two sit together on a page: one ink, a double frame, a scene, and the
 // name cut out of a solid band.

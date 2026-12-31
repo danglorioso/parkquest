@@ -5,9 +5,9 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { STATIC as C, colorStr } from '@/lib/palette';
 import { npsImage } from '@/lib/npsImage';
-import { DASHBOARD_RANGES, getAdminDashboard, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
+import { DASHBOARD_RANGES, getAdminDashboard, setDashboardRange, useDashboardRange, type AdminDashboard, type CheckStatus } from '@/lib/adminPages';
 import {
-  AdminScreen, BAD, BarChart, Chevron, GOOD, Meter, Panel, Pie, RangeHeader, Row, Tile, TileGrid, WARN,
+  Added, AdminScreen, BAD, BarChart, Change, Chevron, GOOD, Meter, Panel, Pie, RangeHeader, Row, Tile, TileGrid, WARN,
   bucketLabel, dayLabel, fmt, pctOf, st, useAdminData, useIsWide,
 } from '@/components/admin/AdminKit';
 import { ActivityRow, fold, fromLatest } from '@/components/admin/ActivityRows';
@@ -19,8 +19,9 @@ import { MembersChart } from '@/components/admin/MembersChart';
 import { ActiveNow } from '@/components/admin/ActiveNow';
 
 // The app's admin dashboard (v2.1 redesign, item 58), on the web dashboard's
-// data (/api/admin/dashboard) and words. The range control drives every
-// number; each one is compared with the period of the same length before it.
+// data (/api/admin/dashboard) and words. The range control is for
+// the cards at the top. Everything under them follows it too, except that Today
+// shows the last 7 days there, and the top parks are of all time.
 
 const STATUS_ICON: Record<CheckStatus, { name: React.ComponentProps<typeof Ionicons>['name']; color: typeof GOOD }> = {
   ok: { name: 'checkmark-circle', color: GOOD },
@@ -43,18 +44,24 @@ export default function Dashboard() {
   const dash = useAdminData(tok => getAdminDashboard(tok, range), [range]);
   const d = dash.data;
   const wide = useIsWide();
+  const label = d ? shape(d).label : '';
 
   return (
     <AdminScreen refreshing={dash.refreshing} onRefresh={dash.refresh} loading={dash.loading} error={dash.error}>
       {/* Outside the range's data, so they show even when that doesn't load. */}
       <AppHealthBar />
       <UsageBar />
-      <RangeHeader value={range} start={d?.start} end={d?.end} ranges={DASHBOARD_RANGES} />
+      <RangeHeader value={range} start={d?.start} end={d?.end} ranges={DASHBOARD_RANGES} onChange={setDashboardRange}
+        note={range === 'today' ? 'Below the top cards, the last 7 days' : undefined} />
       {d && (
         <View style={{ gap: 16, opacity: dash.loading && d.range !== range ? 0.5 : 1 }}>
           <TopTiles d={d} go={go} />
           <NeedsAttention d={d} go={go} />
           <Members d={d} />
+          <LatestActivity d={d} go={go} />
+
+          <SectionTitle range={label}>App Store</SectionTitle>
+          <AppStoreTiles d={d} />
           {wide ? (
             <Split side={<DownloadsByDevice d={d} />}><Funnel d={d} /></Split>
           ) : (
@@ -63,21 +70,21 @@ export default function Dashboard() {
               <Funnel d={d} />
             </>
           )}
-          <InstallLinks d={d} />
+          <InstallLinks d={d} range={label} />
 
-          <Text accessibilityRole="header" style={st.sectionTitle}>Engagement</Text>
+          <SectionTitle range={label}>Engagement</SectionTitle>
           <TileGrid>
             {ENGAGEMENT.map(m => (
               <Tile key={m.key} label={m.label} value={fmt(d.periods[m.key].cur)} onPress={() => go(m.href)} />
             ))}
           </TileGrid>
 
-          <Panel title="When people use ParkQuest" sub="Every action and app open in the range, by day and hour (Eastern)">
+          <Panel title="When people use ParkQuest" sub={`${label}: every action and app open, by day and hour (Eastern)`}>
             <DayHourHeatmap cells={d.heatmap} />
           </Panel>
           <Calendar d={d} />
           <TopParks d={d} go={go} />
-          <Panel title="Downloads and sign-ups" sub="Two separate charts on their own scales">
+          <Panel title="Downloads and sign-ups" sub={`${label}, on two separate scales`}>
             <View style={{ gap: 18 }}>
               <View>
                 <Text style={st.rowTitle}>Downloads <Text style={[st.mute, { fontWeight: '500' }]}>· {fmt(d.appStore.downloads.cur)}</Text></Text>
@@ -93,7 +100,6 @@ export default function Dashboard() {
               </View>
             </View>
           </Panel>
-          <LatestActivity d={d} go={go} />
         </View>
       )}
     </AdminScreen>
@@ -110,48 +116,62 @@ function Split({ children, side }: { children: React.ReactNode; side: React.Reac
   );
 }
 
-/**
- * One number each for the range, and a gray line where it needs explaining. No
- * arrows, colors, or periods before: the charts below show how things moved.
- */
-function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
+/** What a dashboard from an older server doesn't say: the top cards, and the days under them. */
+function shape(d: AdminDashboard) {
   const isToday = d.range === 'today';
-  const a = d.appStore;
-  // Apple hasn't reported today yet, so Today shows its latest complete day.
-  const last = d.appStoreLatest;
-  const appleDay = last ? `${dayLabel(last.day)}, Apple’s latest` : 'Nothing from Apple yet';
-  const conversion = isToday ? last?.conversion.cur : a.conversion.cur;
+  return {
+    top: d.top ?? { ...(d.today?.counts ?? d.periods), priorLabel: isToday ? 'yesterday by now' : d.priorLabel },
+    label: d.detail?.label ?? (isToday ? 'Today' : d.range === 'all' ? 'All time' : `Last ${d.rangeLabel}`),
+  };
+}
+
+/** The cards the range control is for: the totals, and how each one moved. */
+function TopTiles({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
+  const { top } = shape(d);
+  const since = `since ${dayLabel(d.start, true)}`;
+  const when = d.range === 'today' ? 'today' : d.range === '7d' ? 'this week' : d.range === 'all' ? since : `in ${d.rangeLabel}`;
   const open = d.reports.open;
-  const note = (text: React.ReactNode) => <Text style={st.compareMute} numberOfLines={2}>{text}</Text>;
+  const change = (p: { cur: number; prev: number | null }) => <Change p={p} priorLabel={top.priorLabel} fallback={`Since ${dayLabel(d.start, true)}`} />;
   return (
     <TileGrid>
-      <Tile label="New members" value={fmt(d.members.added.cur)} onPress={() => go('/admin/users')} compare={note(`${fmt(d.members.total)} in total`)} />
-      <Tile label="Active members" value={fmt(isToday ? d.activeNow.today : d.periods.active.cur)} onPress={() => go('/admin/activity')}
-        compare={note(<><ActiveNow initial={d.activeNow.m15} /> active now</>)} />
-      <Tile label="Downloads" value={isToday ? (last ? fmt(last.downloads.cur) : '—') : fmt(a.downloads.cur)} compare={note(isToday ? appleDay : 'First time, App Store')} />
-      <Tile label="App Store conversion" value={conversion != null ? `${conversion.toFixed(1)}%` : '—'} compare={note(isToday ? appleDay : 'Of unique impressions')} />
-      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0} />
+      <Tile label="Total members" value={fmt(d.members.total)} onPress={() => go('/admin/users')} compare={<Added n={d.members.added.cur} when={when} />} />
+      <Tile label="Active members" value={fmt(top.active.cur)} onPress={() => go('/admin/activity')} compare={change(top.active)} />
+      <Tile label="Visits added" value={fmt(top.visits.cur)} onPress={() => go('/admin/visits')} compare={change(top.visits)} />
+      <Tile label="Posts made" value={fmt(top.posts.cur)} onPress={() => go('/admin/posts')} compare={change(top.posts)} />
+      <Tile label={open > 0 ? 'Reports to review' : 'Open reports'} value={fmt(open)} onPress={() => go('/admin/reports')} alert={open > 0}
+        compare={<Added n={d.reports.added.cur} when={when} tone={BAD} />} />
     </TileGrid>
   );
 }
 
+function AppStoreTiles({ d }: { d: AdminDashboard }) {
+  const a = d.appStore;
+  const note = (text: string) => <Text style={st.compareMute} numberOfLines={2}>{text}</Text>;
+  return (
+    <TileGrid>
+      <Tile label="Downloads" value={fmt(a.downloads.cur)} compare={note('Apple’s latest 2 days aren’t in yet')} />
+      <Tile label="App Store conversion" value={a.conversion.cur != null ? `${a.conversion.cur.toFixed(1)}%` : '—'} compare={note('Of unique impressions')} />
+    </TileGrid>
+  );
+}
+
+/** A section's name, and the days it covers. */
+function SectionTitle({ children, range }: { children: string; range: string }) {
+  return <Text accessibilityRole="header" style={st.sectionTitle}>{children} <Text style={[st.mute, { fontSize: 14, fontWeight: '500' }]}>· {range}</Text></Text>;
+}
+
 function Members({ d }: { d: AdminDashboard }) {
-  // Today still shows the last 7 days: one day alone would be a single bar.
-  const isToday = d.range === 'today';
-  const joined = (d.growth ?? []).reduce((n, g) => n + g.signups, 0);
   const side = [
-    { label: 'Active now', value: fmt(d.activeNow.m15) },
+    { label: 'Active now', value: <ActiveNow initial={d.activeNow.m15} /> },
     { label: 'Active today', value: fmt(d.activeNow.today) },
     { label: 'In 7 days', value: fmt(d.activeNow.d7) },
-    ...(isToday ? [] : [{ label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' }]),
+    { label: 'Stickiness', value: d.activeNow.stickiness != null ? `${d.activeNow.stickiness}%` : '—' },
   ];
   return (
     <Panel title="Members">
       <Text style={{ fontSize: 40, fontWeight: '800', color: C.ink, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{fmt(d.members.total)}</Text>
       <Text style={[st.rowMeta, { marginTop: 4 }]}>
-        {isToday
-          ? (d.growth ? `${fmt(joined)} joined in the last 7 days` : `${fmt(d.members.added.cur)} joined today`)
-          : `${fmt(d.members.added.cur)} joined ${d.priorLabel ? `in ${d.rangeLabel.toLowerCase()}` : `since ${dayLabel(d.start, true)}`}`}
+        {fmt(d.periods.signups.cur)} joined {d.range === 'all' ? `since ${dayLabel(d.start, true)}` : `in the ${shape(d).label.toLowerCase()}`}
       </Text>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 10 }}>
         {side.map(s => (
@@ -161,7 +181,7 @@ function Members({ d }: { d: AdminDashboard }) {
           </View>
         ))}
       </View>
-      <Text style={[st.rowMeta, { marginTop: 0, marginBottom: 14 }]}>Now is the last 15 minutes.{isToday ? '' : ' Stickiness is the average day’s active members ÷ the range’s.'}</Text>
+      <Text style={[st.rowMeta, { marginTop: 0, marginBottom: 14 }]}>Now is the last 15 minutes. Stickiness is the average day’s active members ÷ everyone active in the days shown.</Text>
       {d.growth
         ? <MembersChart points={d.growth} unit={d.unit} />
         : <Text style={st.empty}>The chart shows up once the website is updated.</Text>}
@@ -198,12 +218,12 @@ function NeedsAttention({ d, go }: { d: AdminDashboard; go: (href: string) => vo
   );
 }
 
-function InstallLinks({ d }: { d: AdminDashboard }) {
+function InstallLinks({ d, range }: { d: AdminDashboard; range: string }) {
   return (
     <Panel
       flush
       title="Install links"
-      sub="Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind."
+      sub={`${range}. Taps on each parkquest.me link, and first-time App Store downloads that came through it. Downloads come from App Store Connect, about 2 days behind.`}
     >
       {d.installLinks.map((r, i) => {
         const taps = r.taps.ios + r.taps.android + r.taps.other;
@@ -234,7 +254,7 @@ function DownloadsByDevice({ d, row = false }: { d: AdminDashboard; row?: boolea
     <Panel title="Downloads by device">
       {parts.length > 0
         ? <Pie parts={parts} label="Downloads by device" row={row} />
-        : <Text style={st.empty}>None reported for this range yet.</Text>}
+        : <Text style={st.empty}>None reported yet.</Text>}
     </Panel>
   );
 }
@@ -406,8 +426,8 @@ function Calendar({ d }: { d: AdminDashboard }) {
 function TopParks({ d, go }: { d: AdminDashboard; go: (href: string) => void }) {
   const max = Math.max(1, ...d.topParks.map(p => p.visits));
   return (
-    <Panel flush title="Top parks" link="All parks" onLink={() => go('/admin/parks')}>
-      {d.topParks.length === 0 ? <Text style={st.empty}>No visits in this range yet.</Text> : d.topParks.map((p, i) => {
+    <Panel flush title="Top parks" sub="All time" link="All parks" onLink={() => go('/admin/parks')}>
+      {d.topParks.length === 0 ? <Text style={st.empty}>No visits yet.</Text> : d.topParks.map((p, i) => {
         const state = statesLabel(p.states, 20);
         return (
           <Row key={p.park_code} first={i === 0} onPress={() => go(`/park/${p.park_code}`)}>

@@ -4,7 +4,7 @@ import { Modal } from '@/components/Modal';
 import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@clerk/clerk-expo';
-import { useFocusEffect } from 'expo-router';
+import { useSectionFocus } from '@/components/admin/AdminNav';
 import { STATIC as C, colorStr, useColors } from '@/lib/palette';
 import { BAD, GOOD, Row, StatusCard, WARN, st } from '@/components/admin/AdminKit';
 import {
@@ -54,7 +54,7 @@ export function AppHealthBar() {
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'failed'; note?: string }>({ state: 'idle' });
 
-  useFocusEffect(useCallback(() => {
+  useSectionFocus(useCallback(() => {
     let live = true;
     (async () => {
       const tok = await getTokenRef.current();

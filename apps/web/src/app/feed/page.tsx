@@ -248,7 +248,7 @@ export default function FeedPage() {
     ])
       .then(([feedPosts, visits, parks]) => {
         setPosts(feedPosts);
-        // National Parks stamped, of the 64 (not every park area, not every trip).
+        // National Parks stamped, of all of them (not every park area, not every trip).
         const progress = nationalParkProgress(parks, visits, NATIONAL_PARK_COUNT_FALLBACK);
         setVisited(progress.visited);
         setTotal(progress.total);

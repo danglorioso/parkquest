@@ -16,6 +16,7 @@ import { ParkCard, CardSkeleton } from "@/components/ParkCard";
 import { PublicNav, PUBLIC_NAV_HEIGHT } from "@/components/public/PublicNav";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { SignUpBanner } from "@/components/public/SignUpBanner";
+import { NATIONAL_PARK_COUNT } from "@parkquest/types";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -709,7 +710,7 @@ function ParksPageContent() {
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-mute)" }}>Every park, one place</div>
                 <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: -0.9, color: "var(--ink)", margin: "2px 0 2px" }}>Parks</h1>
                 <div style={{ fontSize: 15, color: "var(--ink-soft)" }}>
-                  {parks.filter(p => p.is_national_park).length || 64} National Parks · {parks.length ? `${Math.floor(parks.length / 100) * 100}+` : "300+"} Park Areas
+                  {parks.filter(p => p.is_national_park).length || NATIONAL_PARK_COUNT} National Parks · {parks.length ? `${Math.floor(parks.length / 100) * 100}+` : "300+"} Park Areas
                 </div>
               </div>
 
@@ -802,7 +803,7 @@ function ParksPageContent() {
   }
 
   // Authenticated layout: the v2.1 redesign's Explore (session 33). The date and
-  // greeting, the Sixty-Four card, the interests check-in, Picked for you and
+  // greeting, the National Parks card, the interests check-in, Picked for you and
   // the collections, with Great in {month}, recent trips and trending in the
   // right rail; then a short All parks section, whose See all is the list above.
   return (

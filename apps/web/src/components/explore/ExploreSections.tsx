@@ -19,7 +19,7 @@ import { Bone } from "@/components/explore/Bone";
 import { CardRail } from "@/components/explore/CardRail";
 
 // The middle of the web Explore (v2.1 redesign, session 33), under the
-// Sixty-Four card: the one-time interests check-in, Picked for you (ranked by
+// National Parks card: the one-time interests check-in, Picked for you (ranked by
 // the app's own pickParks, shared in @parkquest/types) with "Based on … ·
 // Edit", and the collections in a 4-column grid. "Near you" stays app-only:
 // the web doesn't ask for your location on Explore.

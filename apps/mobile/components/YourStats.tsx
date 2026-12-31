@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { ScrollView, StyleSheet, View, useColorScheme } from 'react-native';
 import { Text } from '@/components/Text';
 import { Ionicons } from '@expo/vector-icons';
-import { fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, fmtMilesLong, shortParkName, type RankMetric, type StatRank, type StatsRanks } from '@parkquest/types';
 import { useDistanceUnit } from '@/lib/distance';
 import { useLargeText } from '@/lib/responsive';
 import type { ParkDetail, VisitEntry } from '@/lib/api';
@@ -176,7 +176,7 @@ export function YourStats({ visits, parks, ranks, totals: askedTotals = ALL_TOTA
     }
     const topTen = MOST_VISITED.filter(c => parkCodes.has(c)).length;
     const totalDays = dated.reduce((s, v) => s + dayCount(v.visited_date, v.end_date), 0);
-    const totalNP = parks.filter(p => p.is_national_park).length || 64;
+    const totalNP = parks.filter(p => p.is_national_park).length || NATIONAL_PARK_COUNT;
 
     const facts: Fact[] = [];
     if (span && span.miles > 50) facts.push({ icon: 'navigate-outline', text: `Your parks span ${fmtMilesLong(span.miles, distanceUnit)}, from ${nameOf(span.a)} to ${nameOf(span.b)}.` });
@@ -399,7 +399,7 @@ function YearBars({ years, color }: { years: { year: number; n: number }[]; colo
 
 const styles = StyleSheet.create({
   column: { gap: 12 },
-  // The totals sit centered in their cells (Dan, Dec 11), so a "28/64"
+  // The totals sit centered in their cells (Dan, Dec 11), so a "28/65"
   // has room on both sides instead of running into the next divider.
   strip: {
     flexDirection: 'row', borderRadius: 18, backgroundColor: C.surface,

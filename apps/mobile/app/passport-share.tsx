@@ -19,6 +19,7 @@ import type { ExportStamp, PassportExportData } from '@/components/PassportExpor
 import {
   PassportShareCanvas, SHARE_BG_COLORS, shareSize, type ShareBackground, type ShareCard, type ShareSize,
 } from '@/components/PassportShareCanvas';
+import { NATIONAL_PARK_COUNT, parkCountName } from '@parkquest/types';
 import type { ParkDot } from '@/components/SixtyFourExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
@@ -58,13 +59,14 @@ interface Visit {
 
 const FILENAMES: Record<ShareCard, string> = {
   passport: 'parkquest-passport.png',
-  sixtyFour: 'parkquest-sixty-four.png',
+  sixtyFour: 'parkquest-national-parks.png',
 };
 
-// What to share: the passport, or Explore's Sixty-Four (Dan, Dec 23).
-const CARDS: { key: ShareCard; label: string }[] = [
-  { key: 'passport', label: 'Passport' },
-  { key: 'sixtyFour', label: 'Sixty-Four' },
+// What to share: the passport, or Explore's National Parks card (Dan, Dec 23).
+// The second is named for the count of National Parks, as on Explore.
+const CARDS: { key: ShareCard; label: (parks: number) => string }[] = [
+  { key: 'passport', label: () => 'Passport' },
+  { key: 'sixtyFour', label: parkCountName },
 ];
 // Meta's public identifier for ParkQuest. Instagram names the app on the
 // story with it; it isn't a secret (the App Secret never goes in the app).
@@ -150,15 +152,15 @@ function PassportShareInner() {
       });
 
       // Share card mirrors the passport screen: its count is National
-      // Parks only (the curated 64), not every park area the app tracks.
+      // Parks only (the curated list), not every park area the app tracks.
       const nationalParks = (parks ?? []).filter(p => p.is_national_park);
       // AREAS stat below is the one exception — it covers every designation
-      // the app tracks, not just the curated 64 (mirrors passport.tsx's own
+      // the app tracks, not just the curated National Parks (mirrors passport.tsx's own
       // AREAS tile, sourced from parkScopes.all there).
       const areasVisited = (parks ?? []).filter(p => visitedMap.has(p.park_code)).length;
       const areasTotal = (parks ?? []).length;
 
-      // The Sixty-Four's dots, in Explore's order (by name).
+      // The National Parks card's dots, in Explore's order (by name).
       const bucketSet = new Set((visits ?? []).filter(v => v.is_bucket_list).map(v => v.park_code));
       setDots(
         [...nationalParks]
@@ -354,7 +356,7 @@ function PassportShareInner() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: card === o.key }}
               >
-                <Text style={[st.cardOptionText, card === o.key && { color: INK }]}>{o.label}</Text>
+                <Text style={[st.cardOptionText, card === o.key && { color: INK }]}>{o.label(dots.length || NATIONAL_PARK_COUNT)}</Text>
               </TouchableOpacity>
             ))}
           </View>

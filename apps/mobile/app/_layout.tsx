@@ -305,6 +305,7 @@ function RootStack() {
         name="admin/index"
         options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Back' }}
       />
+      <Stack.Screen name="admin/person" options={{ ...HEADER, title: '', headerBackTitle: 'Back' }} />
     </Stack>
   );
 }

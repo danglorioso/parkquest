@@ -20,7 +20,7 @@ import type { StampedMoment as StampedData } from '@/lib/moments';
 // The Stamped moment (v2.1 redesign), after logging: a cream passport page on a
 // dark blurred backdrop, the park stamp slamming onto it in red ink (an ink
 // ring blooms, a light haptic), the visit date typed underneath, then the
-// National Parks count with the 64-tick bar (new ticks pop in amber) and, if
+// National Parks count with the one-tick-per-park bar (new ticks pop in amber) and, if
 // a badge came with it, a "New badge" row. Several past trips land one after
 // another. Share and Done; no confetti. Reduce Motion: fades only.
 

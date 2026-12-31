@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { Check, ChevronLeft } from "lucide-react";
 import { INTERESTS, type InterestId } from "@parkquest/types";
+import { useNationalParkCount } from "@/lib/useNationalParkCount";
 import { PassportCard, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
 import { LineIcon } from "@/components/LineIcon";
@@ -256,6 +257,7 @@ function Primary({ children, onClick, disabled }: { children: React.ReactNode; o
 }
 
 function Passport({ name, username, avatarUrl, userId, stamped }: { name: string; username: string | null; avatarUrl: string | null; userId?: string; stamped: number }) {
+  const nationalParks = useNationalParkCount();
   const joined = useMemo(() => new Date().toISOString(), []);
   const [mrz1, mrz2] = passportMrz({ name, userId, joinedAt: joined, username, stamped });
   return (
@@ -263,9 +265,10 @@ function Passport({ name, username, avatarUrl, userId, stamped }: { name: string
       avatarUrl={avatarUrl}
       name={name}
       username={username}
-      microprint={passportMicroprint({ name, firstVisit: null, joinedAt: joined, stamped, total: 64 })}
-      stats={[{ label: "National Parks", value: String(stamped), of: "64" }, { label: "Park Areas", value: String(stamped) }, { label: "Badges", value: "0" }]}
+      microprint={passportMicroprint({ name, firstVisit: null, joinedAt: joined, stamped, total: nationalParks })}
+      stats={[{ label: "National Parks", value: String(stamped), of: String(nationalParks) }, { label: "Park Areas", value: String(stamped) }, { label: "Badges", value: "0" }]}
       ticksFilled={stamped}
+      ticksTotal={nationalParks}
       mrzLine1={mrz1}
       mrzLine2={mrz2}
     />

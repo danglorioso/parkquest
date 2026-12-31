@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Trash2, Flag, Images } from "lucide-react";
 import type { AdminPost } from "@/lib/adminPosts";
-import { dayLabel } from "@/components/admin/kit";
+import { dayLabel, etDay } from "@/components/admin/kit";
 
 // One post in the admin Posts grid (v2.1 redesign, session 42). Open and
 // Delete show on hover (always on touch screens).
@@ -77,7 +77,7 @@ export function PostTile({ post }: { post: AdminPost }) {
         {post.park && <span style={{ color: "var(--ink-mute)" }}> · {post.park}</span>}
       </div>
       <div style={{ fontSize: 12.5, color: "var(--ink-mute)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {dayLabel(post.created_at.slice(0, 10))} · {post.likes} {post.likes === 1 ? "like" : "likes"} · {post.comments} {post.comments === 1 ? "comment" : "comments"}
+        {dayLabel(etDay(post.created_at))} · {post.likes} {post.likes === 1 ? "like" : "likes"} · {post.comments} {post.comments === 1 ? "comment" : "comments"}
         {post.visibility && post.visibility !== "public" && ` · ${post.visibility === "friends" ? "Friends" : "Private"}`}
       </div>
 

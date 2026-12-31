@@ -427,7 +427,7 @@ export function ParksScreen({ listType }: { listType?: string } = {}) {
   const [visits,  setVisits]  = useState<Visit[]>([]);
   // The first load has finished, visits included. The offline cache can paint
   // the parks (and clear loading) before visits arrive, and Explore's top
-  // card would say 0 of 64 until they did.
+  // card would say 0 of 65 until they did.
   const [firstLoadDone, setFirstLoadDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState(false);
@@ -558,7 +558,7 @@ export function ParksScreen({ listType }: { listType?: string } = {}) {
         if (userIdRef.current) savePassportCache(userIdRef.current, { visits: vs });
       } catch (e) {
         console.error('Visits load failed:', e);
-        // No signal: the visits saved last time, so the Sixty-Four isn't 0.
+        // No signal: the visits saved last time, so the National Parks card isn't 0.
         const saved = userIdRef.current ? await loadPassportCache(userIdRef.current) : null;
         if (saved?.visits) setVisits(saved.visits as Visit[]);
       }
@@ -985,7 +985,7 @@ export function ParksScreen({ listType }: { listType?: string } = {}) {
               {list}
             </ColumnWidthContext.Provider>
           </View>
-          {/* Starts level with the Sixty-Four card. */}
+          {/* Starts level with the National Parks card. */}
           <ScrollView
             ref={railRef}
             style={{ width: EXPLORE_RAIL_W }}

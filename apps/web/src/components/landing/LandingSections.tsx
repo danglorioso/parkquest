@@ -5,6 +5,7 @@ import { BADGE_FAMILIES, type BadgeColorFamily } from "@parkquest/types";
 import { BadgePatch } from "@/components/badges/BadgePatch";
 import { FOOTER_APP_LINK } from "@/components/AppStoreBadge";
 import { openAuth } from "@/lib/authModal.client";
+import { useNationalParkCount } from "@/lib/useNationalParkCount";
 
 // Below the fold on the signed-out landing page (v2.1 redesign, session 40):
 // the stat line, "Your national parks, in one place.", four feature cards
@@ -30,7 +31,8 @@ const GUILLOCHE = (() => {
 const MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const BEST = [0.18, 0.2, 0.42, 0.62, 0.82, 1, 0.96, 0.88, 0.74, 0.58, 0.3, 0.2];
 
-export function LandingSections({ npCount = 64, areaCount = 300, badgeCount = 22 }: { npCount?: number; areaCount?: number; badgeCount?: number }) {
+export function LandingSections({ areaCount = 300, badgeCount = 22 }: { areaCount?: number; badgeCount?: number }) {
+  const npCount = useNationalParkCount();
   const families = Object.keys(BADGE_FAMILIES).slice(0, 3);
   return (
     <div style={{ background: "var(--bg)" }}>
@@ -42,16 +44,16 @@ export function LandingSections({ npCount = 64, areaCount = 300, badgeCount = 22
           Your national parks, in one place.
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-          <Feature title="A passport that fills up" body="Every park you visit gets a stamp. Watch the count climb toward all 64.">
+          <Feature title="A passport that fills up" body={`Every park you visit gets a stamp. Watch the count climb toward all ${npCount}.`}>
             <div style={{ position: "relative", height: 120, borderRadius: 14, overflow: "hidden", background: "#2F4430", padding: "14px 16px", color: "#FFFCF2", boxSizing: "border-box" }}>
               <div aria-hidden style={{ position: "absolute", inset: 0, backgroundImage: GUILLOCHE, opacity: 0.9 }} />
               <div style={{ position: "relative", fontSize: 9.5, fontWeight: 700, letterSpacing: 1.2, color: "#CDC4B1" }}>NATIONAL PARKS</div>
               <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 4, marginTop: 2 }}>
                 <span className="pq-land-foil" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.1 }}>16</span>
-                <span style={{ fontSize: 14, fontWeight: 600, color: "#CDC4B1" }}>/ 64</span>
+                <span style={{ fontSize: 14, fontWeight: 600, color: "#CDC4B1" }}>/ {npCount}</span>
               </div>
               <div style={{ position: "relative", display: "flex", gap: 2, marginTop: 10 }}>
-                {Array.from({ length: 64 }, (_, i) => <span key={i} style={{ flex: 1, height: 6, background: i < 16 ? "#EAB9B3" : "rgba(255,251,241,0.13)" }} />)}
+                {Array.from({ length: npCount }, (_, i) => <span key={i} style={{ flex: 1, height: 6, background: i < 16 ? "#EAB9B3" : "rgba(255,251,241,0.13)" }} />)}
               </div>
             </div>
           </Feature>
@@ -128,13 +130,14 @@ function Feature({ title, body, children }: { title: string; body: string; child
 
 /** The landing-only footer: a deep green band with guilloche lines drifting down. */
 export function LandingFooter() {
+  const npCount = useNationalParkCount();
   return (
     <footer className="pq-land-footer" style={{ position: "relative", overflow: "hidden", background: "#1B2E22", color: "#FFFBF1" }}>
       <div aria-hidden className="pq-land-drift" style={{ position: "absolute", inset: "-120px 0 0", backgroundImage: GUILLOCHE }} />
       <div style={{ position: "relative", maxWidth: 1120, margin: "0 auto", padding: "56px 32px 28px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 32, flexWrap: "wrap", alignItems: "flex-end" }}>
           <div>
-            <h2 style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, margin: 0 }}>64 parks. One quest.</h2>
+            <h2 style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, margin: 0 }}>{npCount} parks. One quest.</h2>
             <p style={{ fontSize: 15.5, color: "rgba(255,251,241,0.72)", margin: "8px 0 18px" }}>ParkQuest is on iPhone and iPad, and here on the web.</p>
             <a href={FOOTER_APP_LINK} target="_blank" rel="noopener noreferrer" aria-label="Download on the App Store" style={{ display: "inline-block" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}

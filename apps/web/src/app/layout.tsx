@@ -8,6 +8,7 @@ import DraftsSession from "../components/DraftsSession";
 import { ThemeProvider } from "../components/ThemeProvider";
 import { ToastProvider } from "../components/ToastProvider";
 import 'leaflet/dist/leaflet.css';
+import { NATIONAL_PARK_COUNT } from "@parkquest/types";
 
 const archivo = Archivo({
   variable: "--font-archivo",
@@ -23,7 +24,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 // The site's default title, description and share card (v2.1 redesign,
 // session 52). Pages with their own (parks, profiles, posts) override them.
-const SITE_TITLE = "ParkQuest: Chase all 64 National Parks";
+const SITE_TITLE = `ParkQuest: Chase all ${NATIONAL_PARK_COUNT} National Parks`;
 const SITE_DESCRIPTION = "Stamp a passport for every park you visit, earn badges, and see where your friends have been.";
 
 export const metadata: Metadata = {

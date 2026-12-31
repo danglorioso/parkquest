@@ -5,7 +5,7 @@ import { Bone } from "@/components/explore/Bone";
 
 // How many of the National Parks you've stamped, as a ring with the count
 // inside and the percent beside it: Feed's and Explore's right rails. While
-// your visits load it's the empty ring with placeholder lines, not "0 of 64"
+// your visits load it's the empty ring with placeholder lines, not "0 of 65"
 // (Dan, Dec 24), as the app's loading cards are.
 
 export function QuestRing({ visited, total, loading = false }: { visited: number; total: number; loading?: boolean }) {

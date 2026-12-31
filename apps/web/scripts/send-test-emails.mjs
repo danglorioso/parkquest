@@ -35,7 +35,7 @@ const all = {
   code: verificationCodeEmail("482913", "28 November 2026, 14:41 UTC"),
   reset: passwordResetEmail("730146"),
   changed: emailChangedEmail("new.address@example.com"),
-  welcome: welcomeEmail({ firstName: "Alex", nationalParks: 64, parkAreas: 323, badges: 32 }),
+  welcome: welcomeEmail({ firstName: "Alex", nationalParks: 65, parkAreas: 323, badges: 32 }),
 };
 if (values.only && !(values.only in all)) {
   throw new Error(`--only takes one of: ${Object.keys(all).join(", ")}`);

@@ -8,7 +8,7 @@ import { STATIC as C } from '@/lib/palette';
 import { getAdminPage, POST_FILTERS, useAdminRange, type AdminPost, type PostFilter } from '@/lib/adminPages';
 import {
   AdminScreen, BAD, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
-  dayLabel, fmt, st, useAdminPaged, useIsWide, rangeSince, rangeDuring,
+  dayLabel, etDay, fmt, st, useAdminPaged, useIsWide, rangeSince, rangeDuring,
 } from '@/components/admin/AdminKit';
 import { useAdminLink } from '@/components/admin/AdminNav';
 
@@ -106,7 +106,7 @@ function PostTile({ post, onPress, onPerson }: { post: AdminPost; onPress: () =>
         {post.park ? <Text style={st.mute}> · {post.park}</Text> : null}
       </Text>
       <Text style={{ fontSize: 12.5, color: C.inkMute }} numberOfLines={1}>
-        {dayLabel(post.created_at.slice(0, 10))} · {post.likes} {post.likes === 1 ? 'like' : 'likes'} · {post.comments} {post.comments === 1 ? 'comment' : 'comments'}
+        {dayLabel(etDay(post.created_at))} · {post.likes} {post.likes === 1 ? 'like' : 'likes'} · {post.comments} {post.comments === 1 ? 'comment' : 'comments'}
         {post.visibility && post.visibility !== 'public' ? ` · ${post.visibility === 'friends' ? 'Friends' : 'Private'}` : ''}
       </Text>
     </View>
