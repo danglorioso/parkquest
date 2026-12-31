@@ -925,8 +925,10 @@ function ParkPosts({
           {tab === "yours" ? "You haven't posted about this park yet." : "No community posts yet."}
         </div>
       ) : (
+        // The sidebar list scrolls. Rows are max-content because post cards clip
+        // their overflow, so a flex column would squash them to fit instead.
         <div style={variant === "sidebar"
-          ? { display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
+          ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: "max-content", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
           : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
           {activeList.map((post) => (
             <PostCard
