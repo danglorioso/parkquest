@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { BadgeColorFamily, BadgeColors } from '@parkquest/types';
+import type { BadgeColorFamily, BadgeColors, BadgeCondition } from '@parkquest/types';
 import { req } from '@/lib/api';
 import type { SignupPlatform } from '@parkquest/types';
 
@@ -340,6 +340,9 @@ export interface AdminBadge {
   color_family: BadgeColorFamily | null;
   icon: string | null;
   enabled: boolean;
+  conditions: BadgeCondition[];
+  /** ISO time it goes live, or null if it's live. */
+  release_at: string | null;
   earned: number;
   earned_in_range: number;
 }
@@ -350,6 +353,8 @@ export interface AdminBadges {
   members: number;
   membersWithBadge: number;
   earned: Period;
+  parks: { park_code: string; name: string }[];
+  collections: { slug: string; name: string }[];
 }
 
 // ── Parks ────────────────────────────────────────────────────────────────────
@@ -428,6 +433,15 @@ interface Sections {
   badges: AdminBadges;
   parks: AdminParks;
   reports: ReportsSummary;
+}
+
+/** The Activity log as CSV text, in the same range and filter. */
+export async function getActivityCsv(token: string, range: AdminRange, type: string): Promise<string> {
+  const res = await fetch(`${process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000'}/api/admin/activity/export?range=${range}&type=${type}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
 }
 
 export function getAdminPage<S extends keyof Sections>(

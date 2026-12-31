@@ -10,8 +10,12 @@ import Parks from '@/components/admin/sections/Parks';
 import Posts from '@/components/admin/sections/Posts';
 import Users from '@/components/admin/sections/Users';
 import Badges from '@/components/admin/sections/Badges';
+import Collections from '@/components/admin/sections/Collections';
 import Visits from '@/components/admin/sections/Visits';
+import Broadcast from '@/components/admin/sections/Broadcast';
+import Email from '@/components/admin/sections/Email';
 import Reports from '@/components/admin/sections/Reports';
+import Usernames from '@/components/admin/sections/Usernames';
 
 // The app's admin (v2.1 redesign, item 58): one screen whose sections sit side
 // by side under their tabs, so moving around admin never stacks screens. Back always
@@ -19,7 +23,8 @@ import Reports from '@/components/admin/sections/Reports';
 
 const BODY: Record<AdminSection, React.ComponentType> = {
   dashboard: Dashboard, activity: Activity, parks: Parks, posts: Posts,
-  users: Users, badges: Badges, visits: Visits, reports: Reports,
+  users: Users, badges: Badges, collections: Collections, visits: Visits,
+  broadcast: Broadcast, email: Email, reports: Reports, usernames: Usernames,
 };
 
 export default function AdminRoute() {

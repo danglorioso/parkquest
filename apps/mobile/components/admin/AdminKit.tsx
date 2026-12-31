@@ -151,7 +151,7 @@ export function useAdminData<T>(load: (token: string) => Promise<T>, deps: unkno
   useSectionFocus(useCallback(() => { run(false); }, [run]));
 
   const token = useCallback(() => getTokenRef.current(), []);
-  return { data, setData, error, loading, refreshing, refresh: () => run(true), token };
+  return { data, setData, error, loading, refreshing, refresh: () => run(true), /** Again without the pull-to-refresh spinner. */ reload: () => run(false), token };
 }
 
 /**

@@ -16,7 +16,8 @@ export async function req<T>(path: string, token: string | null, options: Reques
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+    const { error, code } = body as { error?: string; code?: string };
+    throw Object.assign(new Error(error ?? `HTTP ${res.status}`), code ? { code } : {});
   }
   return res.json() as Promise<T>;
 }
