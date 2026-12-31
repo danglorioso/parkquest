@@ -1,7 +1,7 @@
 # ParkQuest
 Created by [Dan Glorioso](https://danglorioso.com).
 
-**Chase all 64. Leave your mark.**
+**Chase all 65. Leave your mark.**
 
 ParkQuest is your companion for exploring every U.S. National Park — track visits, earn badges, journal your adventures, and plan what's next.
 
