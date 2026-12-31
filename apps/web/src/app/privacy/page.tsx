@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy Policy" effective="December 18, 2026" sections={SECTIONS}>
+    <LegalLayout title="Privacy Policy" effective="December 31, 2026" sections={SECTIONS}>
       <PolicyContent />
     </LegalLayout>
   );
@@ -104,7 +104,7 @@ function PolicyContent() {
       </Section>
 
       <Section title="Data sharing">
-        <P><strong>With other users.</strong> Content you share publicly (posts, your visit count visible on your profile, your follower/following lists) is visible to other ParkQuest users. Journal entries and visit details are private by default unless you explicitly publish them to the feed.</P>
+        <P><strong>With other users.</strong> Content you share publicly (posts, your visit count visible on your profile, your follower/following lists) is visible to other ParkQuest users. Anyone with a link to a public post can see the post, its photos, and who posted it, even without an account. Without a link, people who don&apos;t have an account see public posts on park pages with the name hidden and the photo blurred. Journal entries and visit details are private by default unless you explicitly publish them to the feed.</P>
         <P><strong>With service providers.</strong> As described above, we share data with third-party services that help operate the app. These providers are contractually restricted from using your data for any purpose other than providing services to us.</P>
         <P><strong>Legal requirements.</strong> We may disclose your information if required by law or in response to valid legal process.</P>
         <P>We do not sell, rent, or trade your personal information to any third party.</P>
