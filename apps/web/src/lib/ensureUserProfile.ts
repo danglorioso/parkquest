@@ -1,12 +1,15 @@
 import { after } from 'next/server';
+import { headers } from 'next/headers';
 import { eq } from 'drizzle-orm';
 import { currentUser } from '@clerk/nextjs/server';
+import type { SignupPlatform } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { userProfiles, type UserProfile } from '@/lib/db/schema';
 import { notifyAdminNewUser } from '@/lib/notifyAdmin';
 import { getAppSetting } from '@/lib/appSettings';
 import { pushAdmins } from '@/lib/adminAlerts';
 import { reservedAmong } from '@/lib/reservedUsernames';
+import { platformFromHeaders, SIGNUP_PLACE, waitForSignupPlatform } from '@/lib/signupPlatform';
 
 // Minimal shape both `currentUser()` (session-bound) and the Clerk
 // `user.created` webhook payload (arbitrary user, no session) can supply.
@@ -17,7 +20,12 @@ interface ClerkUserSnapshot {
   imageUrl: string | null;
 }
 
-async function createProfileRow(userId: string, clerkUser: ClerkUserSnapshot | null): Promise<UserProfile> {
+/** `platform` finds where they signed up, for the admin alerts. It runs after the response. */
+async function createProfileRow(
+  userId: string,
+  clerkUser: ClerkUserSnapshot | null,
+  platform: () => Promise<SignupPlatform | null>,
+): Promise<UserProfile> {
   const rawUsername =
     clerkUser?.username ??
     clerkUser?.emailAddresses[0]?.emailAddress?.split('@')[0] ??
@@ -59,18 +67,26 @@ async function createProfileRow(userId: string, clerkUser: ClerkUserSnapshot | n
 
   // Admin › Users › Sign-up alerts can turn the email off for everyone.
   after(async () => {
-    if (!(await getAppSetting('email_signups'))) return;
-    await notifyAdminNewUser({
-      clerkUserId: userId,
-      username: created.username,
-      displayName: created.display_name,
-    }).catch(() => {});
+    const where = await platform().catch(() => null);
+    const place = where && SIGNUP_PLACE[where];
+    const who = created.display_name ? `${created.display_name} (@${created.username})` : `@${created.username}`;
+    await Promise.allSettled([
+      getAppSetting('email_signups').then(async (on) => {
+        if (!on) return;
+        await notifyAdminNewUser({
+          clerkUserId: userId,
+          username: created.username,
+          displayName: created.display_name,
+          place,
+        });
+      }),
+      pushAdmins('signups', {
+        title: 'New ParkQuest member',
+        body: `${who} just joined${place ? ` on ${place}` : ''}`,
+        url: `https://parkquest.me/u/${created.username}`,
+      }),
+    ]);
   });
-  after(() => pushAdmins('signups', {
-    title: 'New ParkQuest member',
-    body: created.display_name ? `${created.display_name} (@${created.username}) just joined` : `@${created.username} just joined`,
-    url: `https://parkquest.me/u/${created.username}`,
-  }).catch(() => {}));
 
   return created;
 }
@@ -90,8 +106,10 @@ export async function ensureUserProfile(userId: string): Promise<UserProfile> {
     .limit(1);
   if (existing.length > 0) return existing[0];
 
-  const clerkUser = await currentUser();
-  return createProfileRow(userId, clerkUser);
+  const [clerkUser, requestHeaders] = await Promise.all([currentUser(), headers()]);
+  // Their own request, so it says which device it's from.
+  const platform = platformFromHeaders(requestHeaders);
+  return createProfileRow(userId, clerkUser, async () => platform);
 }
 
 // Same row-creation logic, driven by a Clerk webhook payload instead of the
@@ -108,5 +126,5 @@ export async function createUserProfileFromWebhook(userId: string, clerkUser: Cl
     .limit(1);
   if (existing.length > 0) return existing[0];
 
-  return createProfileRow(userId, clerkUser);
+  return createProfileRow(userId, clerkUser, () => waitForSignupPlatform(userId));
 }

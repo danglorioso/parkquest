@@ -28,7 +28,7 @@ export function SignupAlertsPanel({ initial }: { initial: Record<Key, boolean> }
 
   const rows: { key: Key; label: string; sub: string }[] = [
     { key: 'push_signups', label: 'Push notifications', sub: 'To your own devices only. Push has to be on in the ParkQuest app on your phone.' },
-    { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username and profile link.' },
+    { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username, profile link, and where they signed up.' },
   ];
 
   return (

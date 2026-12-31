@@ -31,7 +31,7 @@ export function touchActivity(userId: string) {
     try {
       const platform = platformFromHeaders(await headers());
       // Only if they have a profile, so a deleted account isn't recorded again.
-      await db.execute(sql`
+      const { rowCount } = await db.execute(sql`
         WITH seen AS (
           UPDATE user_profiles SET last_seen_at = NOW(),
             signup_platform = COALESCE(signup_platform, CASE
@@ -44,6 +44,9 @@ export function touchActivity(userId: string) {
         SELECT clerk_user_id, (NOW() AT TIME ZONE 'America/New_York')::date, NOW() FROM seen
         ON CONFLICT (clerk_user_id, day) DO UPDATE SET last_seen_at = NOW()
       `);
+      // No profile yet, as in the first seconds of a new account: let the next
+      // request try again, or where they signed up could be missed.
+      if (!rowCount) lastTouch.delete(userId);
     } catch (err) {
       console.error('[activity] touch failed', err);
     }

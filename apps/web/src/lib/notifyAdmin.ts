@@ -73,6 +73,8 @@ interface NewUserAlert {
   clerkUserId: string;
   username: string;
   displayName: string | null;
+  /** Such as "iPhone". Null when we couldn't tell. */
+  place: string | null;
 }
 
 export async function notifyAdminNewUser(alert: NewUserAlert) {
@@ -83,9 +85,10 @@ export async function notifyAdminNewUser(alert: NewUserAlert) {
   await resend.emails.send({
     from: 'ParkQuest <notifications@parkquest.me>',
     to: REPORTS_EMAIL,
-    subject: `ParkQuest: new user — @${alert.username}`,
+    subject: `ParkQuest: new user — @${alert.username}${alert.place ? ` (${alert.place})` : ''}`,
     text: [
       `New signup: @${alert.username}${alert.displayName ? ` (${alert.displayName})` : ''}`,
+      `Signed up on: ${alert.place ?? 'not known'}`,
       `Clerk ID: ${alert.clerkUserId}`,
       '',
       `Profile: https://parkquest.me/u/${alert.username}`,

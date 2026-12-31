@@ -16,7 +16,7 @@ type Key = 'email_signups' | 'push_signups';
 
 const ROWS: { key: Key; label: string; sub: string }[] = [
   { key: 'push_signups', label: 'Push notifications', sub: 'To your own devices only. Push has to be on in Settings › Notifications.' },
-  { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username and profile link.' },
+  { key: 'email_signups', label: 'Email notifications', sub: 'To support@parkquest.me, so this switch is shared by every admin. Has the new user’s username, profile link, and where they signed up.' },
 ];
 
 export function SignupAlertsPanel() {
