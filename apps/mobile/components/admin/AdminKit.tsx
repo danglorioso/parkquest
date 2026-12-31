@@ -215,8 +215,9 @@ export function AdminScreen({ children, refreshing, onRefresh, loading, error }:
 /** The screen's date span under the range control. */
 type RangeList = readonly { key: DashboardRange; label: string }[];
 
-export function RangeHeader({ value, start, end, priorLabel, ranges }: {
+export function RangeHeader({ value, start, end, priorLabel, ranges, onChange, note }: {
   value: DashboardRange; start?: string; end?: string; priorLabel?: string | null; ranges?: RangeList;
+  onChange?: (r: DashboardRange) => void; note?: string;
 }) {
   const sub = !start ? ' ' : value === 'today'
     ? `${dayLabel(start)}, since midnight Eastern`
@@ -225,19 +226,19 @@ export function RangeHeader({ value, start, end, priorLabel, ranges }: {
       : `${dayLabel(start)} – ${dayLabel(end)}${priorLabel ? `. “Before” is the ${ADMIN_RANGES.find(r => r.key === value)?.label.toLowerCase()} before that.` : ''}`;
   return (
     <View style={{ gap: 8 }}>
-      <RangeControl value={value} ranges={ranges} />
-      <Text style={st.sub}>{sub}</Text>
+      <RangeControl value={value} ranges={ranges} onChange={onChange} />
+      <Text style={st.sub}>{sub}{start && note ? `. ${note}` : ''}</Text>
     </View>
   );
 }
 
-export function RangeControl({ value, ranges = ADMIN_RANGES }: { value: DashboardRange; ranges?: RangeList }) {
+export function RangeControl({ value, ranges = ADMIN_RANGES, onChange = setAdminRange }: { value: DashboardRange; ranges?: RangeList; onChange?: (r: DashboardRange) => void }) {
   return (
     <View style={st.segTrack}>
       {ranges.map(r => {
         const on = r.key === value;
         return (
-          <Pressable accessibilityRole="button" key={r.key} onPress={() => setAdminRange(r.key)} style={[st.seg, on && st.segOn]}>
+          <Pressable accessibilityRole="button" key={r.key} onPress={() => onChange(r.key)} style={[st.seg, on && st.segOn]}>
             <Text style={[st.segText, on && st.segTextOn]}>{r.label}</Text>
           </Pressable>
         );
@@ -254,6 +255,23 @@ export function Comparison({ cur, prev, priorLabel, fallback }: {
 }) {
   const line = cur == null || prev == null || !priorLabel ? fallback : `${fmt(prev)} before`;
   return line ? <Text style={st.compareMute} numberOfLines={2}>{line}</Text> : null;
+}
+
+/** "+4 today" under a tile, in color when there's something new. */
+export function Added({ n, when, tone = GOOD }: { n: number; when: string; tone?: ColorValue }) {
+  return <Text style={n > 0 ? [st.compare, { color: tone }] : st.compareMute} numberOfLines={2}>{n > 0 ? `+${fmt(n)}` : 'None'} {when}</Text>;
+}
+
+/** "+3 vs yesterday by now": how far the number moved from the period before, green up and red down. */
+export function Change({ p, priorLabel, fallback }: { p: { cur: number; prev: number | null }; priorLabel: string | null; fallback: string }) {
+  if (p.prev == null || !priorLabel) return <Text style={st.compareMute} numberOfLines={2}>{fallback}</Text>;
+  const by = p.cur - p.prev;
+  if (by === 0) return <Text style={st.compareMute} numberOfLines={2}>Same as {priorLabel}</Text>;
+  return (
+    <Text style={[st.compare, { color: by > 0 ? GOOD : BAD }]} numberOfLines={2}>
+      {by > 0 ? '+' : '−'}{fmt(Math.abs(by))} <Text style={st.compareMute}>vs {priorLabel}</Text>
+    </Text>
+  );
 }
 
 /** `alert` turns the tile red, for something waiting on an admin. */

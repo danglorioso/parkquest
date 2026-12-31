@@ -18,7 +18,8 @@ import { SignupAlertsPanel } from '@/components/admin/SignupAlerts';
 const SIGN_IN_WORD = { apple: 'Apple', google: 'Google', email: 'email' } as const;
 
 // The app's admin people list (v2.1 redesign, item 58), on the web admin's
-// data (/api/admin/pages/users). Status, sort and search are all on the phone.
+// data (/api/admin/pages/users): the list first, then the stats, which the range
+// control is for. Status, sort and search are all on the phone.
 
 const STATUS: Record<UserStatus, { label: string; tone: PillTone }> = {
   new: { label: 'New', tone: 'info' },
@@ -112,50 +113,8 @@ export default function Users() {
   const b = d?.bounds;
   return (
     <AdminScreen refreshing={res.refreshing} onRefresh={res.refresh} loading={res.loading} error={res.error}>
-      <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
       {d && b && (
         <>
-          <TileGrid>
-            <Tile label="Members" value={fmt(all.length)}
-              compare={<Text style={st.compareMute}>{fmt(d.joined.cur)} joined {rangeDuring(b)}</Text>} />
-            <Tile label={`Active ${rangeDuring(b)}`} value={fmt(d.active.cur)}
-              compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
-            <Tile label="New" value={fmt(count('new'))} onPress={() => setFilter('new')} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />
-            <Tile label="Dormant" value={fmt(count('dormant'))} onPress={() => setFilter('dormant')} compare={<Text style={st.compareMute}>Nothing in 30 days</Text>} />
-            <Tile label="Private" value={fmt(count('private'))} onPress={() => setFilter('private')} />
-            <Tile label="Suspended" value={fmt(count('suspended'))} onPress={() => setFilter('suspended')} />
-          </TileGrid>
-
-          <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Panel title="How people sign in">
-                  <Pie label="How people sign in" parts={[
-                    { label: 'Apple', value: signIns.apple },
-                    { label: 'Google', value: signIns.google },
-                    { label: 'Email', value: signIns.email },
-                    ...(noRecord && d.clerk === 'ok' ? [{ label: 'No record', value: noRecord, muted: true }] : []),
-                  ]} />
-                </Panel>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Panel title="Where they signed up">
-                  <Pie label="Where people signed up" parts={[
-                    ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
-                      .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
-                    ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded, muted: true }] : []),
-                  ]} />
-                </Panel>
-              </View>
-            </View>
-            <Text style={st.rowMeta}>
-              {d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails, and suspensions are missing. '
-                : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails, and suspensions are missing. '
-                : ''}
-              Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 ? ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.' : ''}
-            </Text>
-          </View>
-
           <SearchField value={q} onChange={s => { setQ(s); setShown(PAGE); }} placeholder="Name, @handle or email" />
           <Chips
             items={FILTERS.map(f => ({ key: f, label: FILTER_LABEL[f], count: count(f) }))}
@@ -210,6 +169,48 @@ export default function Users() {
               <ShowMore hasMore={list.length > shown} loading={false} onPress={() => setShown(n => n + PAGE)} />
             </View>
           </Panel>
+
+          <RangeHeader value={range} start={b?.start} end={b?.end} priorLabel={b?.priorLabel} />
+          <TileGrid>
+            <Tile label="Members" value={fmt(all.length)}
+              compare={<Text style={st.compareMute}>{fmt(d.joined.cur)} joined {rangeDuring(b)}</Text>} />
+            <Tile label={`Active ${rangeDuring(b)}`} value={fmt(d.active.cur)}
+              compare={<Comparison cur={d.active.cur} prev={d.active.prev} priorLabel={b.priorLabel} fallback={rangeSince(b)} />} />
+            <Tile label="New" value={fmt(count('new'))} compare={<Text style={st.compareMute}>Joined in the last 14 days</Text>} />
+            <Tile label="Dormant" value={fmt(count('dormant'))} compare={<Text style={st.compareMute}>Nothing in 30 days</Text>} />
+            <Tile label="Private" value={fmt(count('private'))} />
+            <Tile label="Suspended" value={fmt(count('suspended'))} />
+          </TileGrid>
+
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Panel title="How people sign in">
+                  <Pie label="How people sign in" parts={[
+                    { label: 'Apple', value: signIns.apple },
+                    { label: 'Google', value: signIns.google },
+                    { label: 'Email', value: signIns.email },
+                    ...(noRecord && d.clerk === 'ok' ? [{ label: 'No record', value: noRecord, muted: true }] : []),
+                  ]} />
+                </Panel>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Panel title="Where they signed up">
+                  <Pie label="Where people signed up" parts={[
+                    ...SIGNUP_PLATFORMS.filter(p => platforms[p] > 0 || p === 'iphone' || p === 'ipad' || p === 'web')
+                      .map(p => ({ label: SIGNUP_PLATFORM_LABEL[p], value: platforms[p] })),
+                    ...(notRecorded ? [{ label: 'Not recorded', value: notRecorded, muted: true }] : []),
+                  ]} />
+                </Panel>
+              </View>
+            </View>
+            <Text style={st.rowMeta}>
+              {d.clerk === 'down' ? 'Clerk didn’t answer, so sign-in methods, emails, and suspensions are missing. '
+                : d.clerk === 'mismatch' ? 'Clerk doesn’t know most of these people, so this is probably the development Clerk instance. Sign-in methods, emails, and suspensions are missing. '
+                : ''}
+              Where they signed up is recorded from Dec 19, 2026, on each new account’s first visit.{platforms.ios > 0 ? ' iOS app means a build older than 2.1, which doesn’t say iPhone or iPad.' : ''}
+            </Text>
+          </View>
 
           <SignupAlertsPanel />
         </>

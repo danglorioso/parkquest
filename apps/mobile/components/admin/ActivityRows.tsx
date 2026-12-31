@@ -50,10 +50,10 @@ const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', 
 export function fromLatest(events: LatestEvent[]): ActivityEvent[] {
   return events.map(e => ({
     ...e,
-    day: ET_DAY.format(new Date(e.at)),
-    post_id: null,
-    notified: false,
-    // The dashboard's report detail is just the kind ("post").
+    day: e.day ?? ET_DAY.format(new Date(e.at)),
+    post_id: e.post_id ?? null,
+    notified: e.notified ?? false,
+    // An older server's report detail is just the kind ("post").
     detail: e.type === 'report' && e.detail && !e.detail.includes(' · ') ? `${e.detail} · ` : e.detail,
   }));
 }

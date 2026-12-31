@@ -4,8 +4,8 @@
 
 /**
  * Today is on every page (Dan, Dec 19), not just the dashboard: since
- * midnight Eastern, with no prior period. The dashboard also opens it with
- * its own panel against yesterday by now.
+ * midnight Eastern, with no prior period. The dashboard's cards compare it
+ * with yesterday by now.
  */
 export type AdminRange = 'today' | '7d' | '30d' | '90d' | 'all';
 /** The dashboard's range: the same list now that every page has Today. */
@@ -25,4 +25,7 @@ export function parseAdminRange(v: string | undefined | null): AdminRange {
   return ADMIN_RANGES.some(r => r.key === v) ? (v as AdminRange) : '30d';
 }
 
-export const parseDashboardRange = parseAdminRange;
+/** The dashboard opens on Today (Dan, Dec 30); the other pages on 30 days. */
+export function parseDashboardRange(v: string | undefined | null): DashboardRange {
+  return parseAdminRange(v || 'today');
+}
