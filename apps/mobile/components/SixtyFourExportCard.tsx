@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { EXPORT_W } from '@/components/PassportExportCard';
 import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
-import { NATIONAL_PARK_COUNT, parkDotColumns } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, parkCountName, parkDotColumns } from '@parkquest/types';
 
 // The National Parks card as a share image (v2.1 redesign; Dan, Dec 23): Explore's
 // card of one dot per National Park, green for visited, a gold ring for the
@@ -67,7 +67,7 @@ export function SixtyFourExportCard({ name, username, avatarUrl, dots }: {
 
       {/* As on Explore: the card's name and what's left, then the count */}
       <View style={st.labelRow}>
-        <Text style={st.label}>The National Parks</Text>
+        <Text style={st.label}>The {parkCountName(total)}</Text>
         <Text style={st.toGo}>{toGo > 0 ? `${toGo} to go` : 'Every one'}</Text>
       </View>
       <View style={st.countRow}>

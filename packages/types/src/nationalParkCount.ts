@@ -24,3 +24,13 @@ export function parkDotColumns(total: number): number {
   }
   return best;
 }
+
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+/** The count as the dots card's name: 65 is "Sixty-Five". Digits outside 20 to 99. */
+export function parkCountName(total: number): string {
+  if (!Number.isInteger(total) || total < 20 || total > 99) return String(total);
+  const ones = ONES[total % 10];
+  return TENS[Math.floor(total / 10)] + (ones && `-${ones}`);
+}

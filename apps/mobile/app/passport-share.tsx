@@ -19,6 +19,7 @@ import type { ExportStamp, PassportExportData } from '@/components/PassportExpor
 import {
   PassportShareCanvas, SHARE_BG_COLORS, shareSize, type ShareBackground, type ShareCard, type ShareSize,
 } from '@/components/PassportShareCanvas';
+import { NATIONAL_PARK_COUNT, parkCountName } from '@parkquest/types';
 import type { ParkDot } from '@/components/SixtyFourExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
@@ -62,9 +63,10 @@ const FILENAMES: Record<ShareCard, string> = {
 };
 
 // What to share: the passport, or Explore's National Parks card (Dan, Dec 23).
-const CARDS: { key: ShareCard; label: string }[] = [
-  { key: 'passport', label: 'Passport' },
-  { key: 'sixtyFour', label: 'National Parks' },
+// The second is named for the count of National Parks, as on Explore.
+const CARDS: { key: ShareCard; label: (parks: number) => string }[] = [
+  { key: 'passport', label: () => 'Passport' },
+  { key: 'sixtyFour', label: parkCountName },
 ];
 // Meta's public identifier for ParkQuest. Instagram names the app on the
 // story with it; it isn't a secret (the App Secret never goes in the app).
@@ -354,7 +356,7 @@ function PassportShareInner() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: card === o.key }}
               >
-                <Text style={[st.cardOptionText, card === o.key && { color: INK }]}>{o.label}</Text>
+                <Text style={[st.cardOptionText, card === o.key && { color: INK }]}>{o.label(dots.length || NATIONAL_PARK_COUNT)}</Text>
               </TouchableOpacity>
             ))}
           </View>

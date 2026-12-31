@@ -19,7 +19,7 @@ import { NotificationBell } from '@/components/NotificationCenter';
 import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import { prefetchLightboxStamps, StampLightbox } from '@/components/StampLightbox';
 import { prefetchMomentStamps } from '@/components/StampedMoment';
-import { NATIONAL_PARK_COUNT, parkDotColumns, shortParkName } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, parkCountName, parkDotColumns, shortParkName } from '@parkquest/types';
 import * as Location from 'expo-location';
 import { STATIC as C } from '@/lib/palette';
 import { chooseGreeting } from '@/lib/greeting';
@@ -205,7 +205,7 @@ function SixtyFour({ nationalParks, visited, bucket, areasLogged, loaded, pulse,
   return (
     <View style={styles.sixty}>
       <View style={styles.sixtyTop}>
-        <Text style={styles.sixtyLabel}>The National Parks</Text>
+        <Text style={styles.sixtyLabel}>The {parkCountName(total)}</Text>
         {!loaded ? (
           <Bone w={72} h={15} r={6} pulse={pulse} />
         ) : total - count > 0 && (

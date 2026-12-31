@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "@clerk/nextjs";
-import { NATIONAL_PARK_COUNT, parkDotColumns, DEFAULT_GREETING } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, parkCountName, parkDotColumns, DEFAULT_GREETING } from "@parkquest/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { chooseGreeting } from "@/lib/greeting.client";
 import { nearBadge } from "@/lib/nearBadge.client";
@@ -102,7 +102,7 @@ export function SixtyFourCard({ parks, visits, loaded }: { parks: ExplorePark[];
       padding: "22px 26px 0", marginBottom: 30,
     }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The National Parks</div>
+        <div style={{ fontSize: 17, fontWeight: 800, color: "var(--ink)" }}>The {parkCountName(total)}</div>
         {!loaded ? (
           <Bone w={72} h={15} r={6} style={{ alignSelf: "center" }} />
         ) : total - stamped > 0 && (
