@@ -34,7 +34,7 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited,
   const router = useRouter();
   const isDark = useColorScheme() === 'dark';
   return (
-    <PopupCard title={title} count={`${parks.length} National ${parks.length === 1 ? 'Park' : 'Parks'}`} onClose={onClose}>
+    <PopupCard title={title} count={parks.length ? `${parks.length} National ${parks.length === 1 ? 'Park' : 'Parks'}` : undefined} onClose={onClose}>
       {dismiss => (
         <FlatList
           data={parks}

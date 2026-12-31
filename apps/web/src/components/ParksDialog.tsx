@@ -32,7 +32,7 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
       <DialogContent aria-describedby={undefined} className="flex max-h-[80vh] flex-col gap-0 overflow-hidden rounded-[22px] border-[var(--hairline)] bg-[var(--surface)] p-0 sm:max-w-[440px]">
         <div style={{ padding: "20px 20px 10px" }}>
           <DialogTitle style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, lineHeight: 1.2, color: "var(--ink)", paddingRight: 24 }}>{title}</DialogTitle>
-          <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 3 }}>{parks.length} National {parks.length === 1 ? "Park" : "Parks"}</div>
+          {parks.length > 0 && <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 3 }}>{parks.length} National {parks.length === 1 ? "Park" : "Parks"}</div>}
         </div>
         <style>{`.pq-parks-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
         <div style={{ overflowY: "auto", paddingBottom: 12 }}>

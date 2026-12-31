@@ -70,3 +70,14 @@ export interface PersonProfile extends PersonSummary {
   /** The viewer's own totals, for "You and {name}". Left out when locked and on your own profile. */
   your_totals?: PassportTotals;
 }
+
+/**
+ * "Friends with Maya R., Jon S., and 1 other" on someone's profile, as the
+ * names and what follows them. It names everyone when there are only two, so
+ * "1 other" is never one of the two faces beside it. You're never counted.
+ */
+export function friendsInCommon(names: string[]): { names: string; rest: string } {
+  if (names.length <= 2) return { names: names.join(' and '), rest: '' };
+  const others = names.length - 2;
+  return { names: `${names[0]}, ${names[1]},`, rest: ` and ${others} ${others === 1 ? 'other' : 'others'}` };
+}

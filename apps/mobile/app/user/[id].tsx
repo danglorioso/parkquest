@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, stampFilterOptions,
   type BadgeDesign, type HiddenStamps, type StampFilter,
+  friendsInCommon,
 } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
 import { Avatar } from '@/components/Avatar';
@@ -59,6 +60,8 @@ const CARD_INSET = 16;
 // How many of the parks in common, and of the ones only they've been to, show
 // before See all (ParksSheet).
 const SHARED_SHOWN = 4;
+// The counts in You and {name} are short, so taps just above or below count too.
+const COUNT_SLOP = { top: 12, bottom: 6 };
 const IDEAS_SHOWN = 10;
 
 type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'accepted';
@@ -436,8 +439,8 @@ export default function UserProfileScreen() {
     body = <LoadFailed what="this profile" onRetry={() => { setLoading(true); load(); }} />;
   } else {
     const status = person.friendship_status;
-    const mutualCount = person.mutual_friends ?? 0;
     const mutual = person.mutual_preview ?? [];
+    const inCommon = friendsInCommon(mutual.map(shortName));
     const locked = !!person.is_locked;
     const cellW = (gridW - 6 * (cols - 1)) / cols;
 
@@ -508,7 +511,7 @@ export default function UserProfileScreen() {
         )}
 
         {/* Friends in common. Left out entirely when there are none. */}
-        {!isOwnProfile && mutualCount > 0 && mutual.length > 0 && (
+        {!isOwnProfile && mutual.length > 0 && (
           <TouchableOpacity accessibilityRole="button" accessibilityHint="Shows the friends you have in common" activeOpacity={0.7} style={styles.mutual} onPress={() => setMutualsOpen(true)}>
             <View style={{ flexDirection: 'row' }}>
               {mutual.slice(0, 3).map((m, i) => (
@@ -517,9 +520,8 @@ export default function UserProfileScreen() {
                 </View>
               ))}
             </View>
-            <Text style={styles.mutualText} numberOfLines={1}>
-              Friends with {shortName(mutual[0])}
-              {mutualCount > 1 ? ` and ${mutualCount - 1} other${mutualCount > 2 ? 's' : ''}` : ''}
+            <Text style={styles.mutualText} numberOfLines={2}>
+              Friends with {inCommon.names}{inCommon.rest}
             </Text>
           </TouchableOpacity>
         )}
@@ -535,6 +537,7 @@ export default function UserProfileScreen() {
                     disabled={mineParks.length === 0}
                     onPress={() => setParksOpen('mine')}
                     activeOpacity={0.6}
+                    hitSlop={COUNT_SLOP}
                     accessibilityRole={mineParks.length ? 'button' : undefined}
                     accessibilityLabel={`Your parks, ${mineVisited.size}`}
                   >
@@ -546,6 +549,7 @@ export default function UserProfileScreen() {
                     disabled={shared.length === 0}
                     onPress={() => setParksOpen('shared')}
                     activeOpacity={0.6}
+                    hitSlop={COUNT_SLOP}
                     accessibilityRole={shared.length ? 'button' : undefined}
                     accessibilityLabel={`${shared.length} in common`}
                   >
@@ -554,10 +558,11 @@ export default function UserProfileScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.compareCol}
-                    disabled={npStamps.length === 0}
+                    disabled={!person.parks_visited}
                     onPress={() => setParksOpen('theirsAll')}
                     activeOpacity={0.6}
-                    accessibilityRole={npStamps.length ? 'button' : undefined}
+                    hitSlop={COUNT_SLOP}
+                    accessibilityRole={person.parks_visited ? 'button' : undefined}
                     accessibilityLabel={`${first}'s parks, ${person.parks_visited}`}
                   >
                     <Text style={styles.compareNum}>{person.parks_visited}</Text>
@@ -851,7 +856,12 @@ export default function UserProfileScreen() {
           parks={{ mine: mineParks, shared, theirs: theirsOnly, theirsAll: npStamps }[parksOpen]}
           bucket={parksOpen === 'theirs' || parksOpen === 'theirsAll' ? { has: isBucketed, toggle: toggleBucket } : undefined}
           visited={parksOpen === 'theirsAll' ? mineVisited : undefined}
-          note={parksOpen === 'theirsAll' && person ? hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited) : null}
+          note={parksOpen === 'theirsAll' && person
+            // None of theirs to list: say why, as their Stamps tab does.
+            ? npStamps.length
+              ? hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited)
+              : hiddenStampsLine(first, person.hidden_stamps, person.parks_visited)
+            : null}
           onClose={() => setParksOpen(null)}
         />
       )}

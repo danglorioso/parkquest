@@ -7,6 +7,7 @@ import { ArrowRight, Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share
 import {
   NATIONAL_PARK_COUNT, filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
   type DatePrecision, type HiddenStamps, type StampFilter,
+  friendsInCommon,
 } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { PublicNav } from "@/components/public/PublicNav";
@@ -195,6 +196,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
   const name = person?.display_name ?? person?.username ?? username;
   const first = name.split(/\s+/)[0] || name;
+  const inCommon = friendsInCommon((person?.mutual_preview ?? []).map(shortName));
 
   // Their stamps, one per park from its first visit, newest first.
   const stamps = useMemo((): Stamp[] => {
@@ -476,7 +478,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
               />
             )}
             {/* Friends in common. Left out entirely when there are none. */}
-            {person && !isOwn && person.mutual_friends > 0 && person.mutual_preview.length > 0 && (
+            {person && !isOwn && person.mutual_preview.length > 0 && (
               <button
                 type="button"
                 className="pq-mutuals"
@@ -492,8 +494,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                   ))}
                 </span>
                 <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>
-                  Friends with <b style={{ color: "var(--ink)" }}>{shortName(person.mutual_preview[0])}</b>
-                  {person.mutual_friends > 1 ? ` and ${person.mutual_friends - 1} other${person.mutual_friends > 2 ? "s" : ""}` : ""}
+                  Friends with <b style={{ color: "var(--ink)" }}>{inCommon.names}</b>{inCommon.rest}
                 </span>
               </button>
             )}
@@ -531,7 +532,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
                     {[
                       { n: mineVisited.size, label: "Your parks", title: "See the parks you've been to", open: "mine" as const, any: mineParks.length > 0 },
                       { n: shared.length, label: "In common", green: true, title: "See the parks you have in common", open: "shared" as const, any: shared.length > 0 },
-                      { n: person.parks_visited, label: `${first}'s parks`, title: `See the parks ${first}'s been to`, open: "theirsAll" as const, any: npStamps.length > 0 },
+                      { n: person.parks_visited, label: `${first}'s parks`, title: `See the parks ${first}'s been to`, open: "theirsAll" as const, any: person.parks_visited > 0 },
                     ].map((c, i) => {
                       const Col = c.any ? "button" : "div";
                       return (
@@ -756,7 +757,10 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
         parks={npStamps}
         bucket={{ has: isBucketed, toggle: toggleBucket }}
         visited={mineVisited}
-        note={person && hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited)}
+        // None of theirs to list: say why, as their Stamps tab does.
+        note={person && (npStamps.length
+          ? hiddenStampsMoreLine(person.hidden_stamps, npStamps.length, person.parks_visited)
+          : hiddenStampsLine(first, person.hidden_stamps, person.parks_visited))}
       />
       <ConfirmDialog
         open={confirm === "cancel"}
