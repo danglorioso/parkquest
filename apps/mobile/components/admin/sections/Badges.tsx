@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/Text';
 import { badgeFamily, badgeLevel } from '@parkquest/types';
+import { BadgeEditor, FAMILY_LABEL } from '@/components/admin/BadgeEditor';
+import { Btn, BtnRow, isScheduled, outDay } from '@/components/admin/AdminForm';
 import { BadgePatch } from '@/components/BadgePatch';
 import { getAdminPage, useAdminRange, type AdminBadge } from '@/lib/adminPages';
 import {
@@ -10,8 +12,7 @@ import {
 } from '@/components/admin/AdminKit';
 
 // The app's admin badges (v2.1 redesign, item 58), on the web admin's data
-// (/api/admin/pages/badges). Read only here: badges are made and edited on
-// the web admin.
+// (/api/admin/pages/badges). Tap one to edit it (BadgeEditor).
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -28,12 +29,11 @@ const MATCH: Record<Filter, (b: AdminBadge) => boolean> = {
   off: b => !b.enabled,
 };
 
-const FAMILY_LABEL: Record<string, string> = { forest: 'Forest', canyon: 'Canyon', glacier: 'Glacier', gold: 'Gold', ember: 'Ember', legend: 'Legend' };
-
 export default function Badges() {
   const range = useAdminRange();
   const res = useAdminData(tok => getAdminPage(tok, 'badges', range), [range]);
   const [filter, setFilter] = useState<Filter>('all');
+  const [editing, setEditing] = useState<AdminBadge | 'new' | null>(null);
   const d = res.data;
   const b = d?.bounds;
   const pct = (n: number) => (d?.members ? (n / d.members) * 100 : 0);
@@ -57,19 +57,20 @@ export default function Badges() {
               compare={<Text style={st.compareMute}>{d.badges.filter(MATCH.off).length ? `${d.badges.filter(MATCH.off).length} off` : 'All on'}</Text>} />
           </TileGrid>
 
+          <BtnRow><Btn tone="primary" icon="add" label="New badge" onPress={() => setEditing('new')} /></BtnRow>
           <Chips items={FILTERS.map(f => ({ key: f.key, label: f.label, count: d.badges.filter(MATCH[f.key]).length }))} value={filter} onChange={setFilter} />
 
-          <Panel sub={`Percentages are of all ${fmt(d.members)} members. Make and edit badges on the web admin.`}>
+          <Panel sub={`Percentages are of all ${fmt(d.members)} members. Tap a badge to edit it.`}>
             {list.length === 0 && <Text style={st.empty}>No badges here.</Text>}
             {list.map((x, i) => {
               const share = pct(x.earned);
               return (
-                <Row key={x.id} first={i === 0} style={[{ alignItems: 'flex-start', paddingVertical: 12 }, !x.enabled && { opacity: 0.6 }]}>
+                <Row key={x.id} first={i === 0} onPress={() => setEditing(x)} style={[{ alignItems: 'flex-start', paddingVertical: 12 }, !x.enabled && { opacity: 0.6 }]}>
                   <BadgePatch emoji={x.emoji} tier={x.tier} design={x} earned size={64} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                       <Text style={[st.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>{x.name}</Text>
-                      {!x.enabled && <Pill tone="plain">Off</Pill>}
+                      {!x.enabled ? <Pill tone="plain">Off</Pill> : isScheduled(x) && <Pill tone="info">Out {outDay(x.release_at!)}</Pill>}
                     </View>
                     <Text style={[st.rowMeta, { marginTop: 1 }]}>
                       Level {badgeLevel(x.tier, x)} · {FAMILY_LABEL[badgeFamily(x)]}{!x.icon ? ' · no icon yet' : ''}
@@ -89,6 +90,9 @@ export default function Badges() {
               );
             })}
           </Panel>
+          {editing && (
+            <BadgeEditor badge={editing === 'new' ? null : editing} choices={d} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); res.reload(); }} />
+          )}
         </>
       )}
     </AdminScreen>
