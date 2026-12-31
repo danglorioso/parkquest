@@ -176,3 +176,12 @@ export const getPerson = (t: string, username: string) =>
 /** Deletes the account and everything in it. The server checks the typed username again. */
 export const deleteUser = (t: string, id: string, confirmUsername: string) =>
   req(`/api/admin/users/${id}`, t, send('DELETE', { confirmUsername }));
+
+// ── Search ───────────────────────────────────────────────────────────────────
+
+export interface AdminSearchResults {
+  people: { username: string; display_name: string | null; avatar_url: string | null; joined: string }[];
+  parks: { park_code: string; name: string; designation: string | null; states: string; image_url: string | null }[];
+  posts: { id: number; caption: string | null; username: string | null; park_name: string | null; created: string }[];
+}
+export const searchAdmin = (t: string, q: string) => req<AdminSearchResults>(`/api/admin/search?q=${encodeURIComponent(q)}`, t);

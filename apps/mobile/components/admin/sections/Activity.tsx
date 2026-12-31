@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Share } from 'react-native';
+import { File, Paths } from 'expo-file-system';
 import { Text } from '@/components/Text';
-import { ACTIVITY_FILTERS, getAdminPage, useAdminRange } from '@/lib/adminPages';
+import { useSectionShown } from '@/components/admin/AdminNav';
+import { Btn, BtnRow, Note, useAdminAction } from '@/components/admin/AdminForm';
+import { ACTIVITY_FILTERS, getActivityCsv, getAdminPage, useAdminRange } from '@/lib/adminPages';
 import {
   AdminScreen, BarChart, Chips, Comparison, Panel, RangeHeader, ShowMore, Tile, TileGrid,
   bucketLabel, fmt, st, useAdminPaged, rangeSince, rangeDuring,
@@ -28,6 +32,28 @@ export default function Activity() {
     r => r.events,
     [range, type],
   );
+  // Live: reads the log again every 15 seconds while this section shows. Off by
+  // default, so leaving admin open doesn't keep the database busy.
+  const shown = useSectionShown();
+  const [live, setLive] = useState(false);
+  const reload = useRef(res.reload);
+  reload.current = res.reload;
+  useEffect(() => {
+    if (!live || !shown) return;
+    const id = setInterval(() => { if (AppState.currentState === 'active') reload.current(); }, 15_000);
+    return () => clearInterval(id);
+  }, [live, shown]);
+
+  const { run, busy, error } = useAdminAction();
+  const exportCsv = async () => {
+    const r = await run('csv', tok => getActivityCsv(tok, range, type));
+    if (!r) return;
+    const file = new File(Paths.cache, `parkquest-activity-${range}-${type}.csv`);
+    if (file.exists) file.delete();
+    file.create();
+    file.write(r.value);
+    await Share.share({ url: file.uri });
+  };
   const a = res.data;
   const b = a?.bounds;
   const filterLabel = ACTIVITY_FILTERS.find(f => f.key === type)?.label ?? 'Events';
@@ -69,6 +95,12 @@ export default function Activity() {
           )}
 
           <Chips items={ACTIVITY_FILTERS.map(f => ({ key: f.key, label: f.label, count: a.counts[f.key] ?? 0 }))} value={type} onChange={setType} />
+
+          <BtnRow>
+            <Btn icon={live ? 'pause' : 'pulse'} tone={live ? 'primary' : 'plain'} label={live ? 'Live' : 'Go live'} onPress={() => { if (!live) res.reload(); setLive(v => !v); }} />
+            <Btn icon="download-outline" label={busy ? 'Exporting…' : 'Export CSV'} disabled={!!busy} onPress={exportCsv} />
+          </BtnRow>
+          {error && <Note tone="bad">Couldn’t export: {error.message}</Note>}
 
           <Panel sub="Everything anyone did, newest first. Times are Eastern.">
             {res.all.length === 0
