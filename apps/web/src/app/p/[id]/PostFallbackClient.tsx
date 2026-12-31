@@ -37,16 +37,18 @@ export function PostFallbackClient({ id, appStoreUrl }: { id: string; appStoreUr
   const [showOverlay, setShowOverlay] = useState(false);
   const attemptedOpen = useRef(false);
 
+  // By the post's number once it's known: app version 2.0.4 can't open random links.
+  const appUrl = `parkquest://p/${post?.id ?? id}`;
   const openApp = () => {
-    window.location.href = `parkquest://p/${id}`;
+    window.location.href = appUrl;
   };
 
   useEffect(() => {
-    if (attemptedOpen.current || !isMobileBrowser()) return;
+    if (status === 'loading' || attemptedOpen.current || !isMobileBrowser()) return;
     attemptedOpen.current = true;
     setShowOverlay(true);
-    openApp();
-  }, [id]);
+    window.location.href = appUrl;
+  }, [status, appUrl]);
 
   useEffect(() => {
     fetch(`/api/posts/${id}`)

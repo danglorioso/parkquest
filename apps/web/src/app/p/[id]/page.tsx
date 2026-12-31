@@ -16,6 +16,7 @@ async function getMetaPost(id: string) {
   if (!matchesLink) return null;
   const [post] = await db
     .select({
+      id: posts.id,
       caption: posts.caption,
       photos: posts.photos,
       park_name: parks.name,
@@ -57,12 +58,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     ? (typeof post.photos[0] === 'string' ? post.photos[0] : (post.photos[0] as { url: string }).url)
     : undefined;
 
+  // The app gets the post's number, which every version can open (2.0.4 can't
+  // open random links).
   return {
     title,
     description,
     openGraph: { title, description, images: image ? [image] : undefined },
     twitter: { card: image ? 'summary_large_image' : 'summary', title, description, images: image ? [image] : undefined },
-    other: APP_STORE_ID ? { 'apple-itunes-app': `app-id=${APP_STORE_ID}, app-argument=https://parkquest.me/p/${id}` } : {},
+    other: APP_STORE_ID ? { 'apple-itunes-app': `app-id=${APP_STORE_ID}, app-argument=https://parkquest.me/p/${post.id}` } : {},
   };
 }
 
