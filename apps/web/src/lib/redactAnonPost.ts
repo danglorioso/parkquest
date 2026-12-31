@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { friendships, userProfiles } from '@/lib/db/schema';
+import { blurredPhotos } from '@/lib/blurredPhoto';
 import { hideNames, type NamedPerson } from '@/lib/hideNames';
 
 // Strips identity + personal fields from a post before it's sent to a
@@ -74,8 +75,8 @@ export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPers
     caption: cleanText(post.caption),
     ...('visit_title' in post && { visit_title: cleanText(post.visit_title) }),
     ...('visit_highlight' in post && { visit_highlight: cleanText(post.visit_highlight) }),
-    // One photo is enough of a teaser — the rest stay behind sign-up.
-    photos: Array.isArray(post.photos) ? post.photos.slice(0, 1) : null,
+    // One blurred photo is enough of a teaser: the real ones need an account.
+    photos: blurredPhotos(post.id, post.photos),
   } as unknown as T;
 }
 

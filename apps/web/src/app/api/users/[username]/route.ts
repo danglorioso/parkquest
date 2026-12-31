@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { eq, count, countDistinct, and, or, isNotNull, sql, desc } from 'drizzle-orm';
 import { visitDatePrecision } from '@/lib/visitDates';
+import { blurredPhotos } from '@/lib/blurredPhoto';
 import { extractPhotoUrls } from '@/lib/photoCleanup';
 import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
@@ -272,8 +273,8 @@ export async function GET(
         link_id:              viewerId ? p.link_id : null,
         caption:              p.caption,
         visit_id:             p.visit_id,
-        photos:               Array.isArray(p.photos)
-          ? extractPhotoUrls(p.photos)
+        photos:               !viewerId ? blurredPhotos(p.id, p.photos)
+          : Array.isArray(p.photos) ? extractPhotoUrls(p.photos)
           : null,
         park_code:            p.park_code,
         park_name:            p.park_name,
