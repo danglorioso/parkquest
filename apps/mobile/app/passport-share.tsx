@@ -6,7 +6,7 @@ import { Text } from '@/components/Text';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,7 +19,8 @@ import type { ExportStamp, PassportExportData } from '@/components/PassportExpor
 import {
   PassportShareCanvas, SHARE_BG_COLORS, shareSize, type ShareBackground, type ShareCard, type ShareSize,
 } from '@/components/PassportShareCanvas';
-import { NATIONAL_PARK_COUNT, parkCountName } from '@parkquest/types';
+import { NATIONAL_PARK_COUNT, parkCountName, type FavoritePark } from '@parkquest/types';
+import { getFavorites } from '@/lib/favorites';
 import type { ParkDot } from '@/components/SixtyFourExportCard';
 import { buildMrzLines, passportNo } from '@/lib/passport';
 import { showToast } from '@/lib/toast';
@@ -60,13 +61,16 @@ interface Visit {
 const FILENAMES: Record<ShareCard, string> = {
   passport: 'parkquest-passport.png',
   sixtyFour: 'parkquest-national-parks.png',
+  favorites: 'parkquest-favorite-parks.png',
 };
 
 // What to share: the passport, or Explore's National Parks card (Dan, Dec 23).
-// The second is named for the count of National Parks, as on Explore.
+// The second is named for the count of National Parks, as on Explore. Your top
+// favorite parks join them once you've ranked any (2.2).
 const CARDS: { key: ShareCard; label: (parks: number) => string }[] = [
   { key: 'passport', label: () => 'Passport' },
   { key: 'sixtyFour', label: parkCountName },
+  { key: 'favorites', label: () => 'Favorites' },
 ];
 // Meta's public identifier for ParkQuest. Instagram names the app on the
 // story with it; it isn't a secret (the App Secret never goes in the app).
@@ -112,7 +116,12 @@ function PassportShareInner() {
 
   const [data, setData] = useState<PassportExportData | null>(null);
   const [dots, setDots] = useState<ParkDot[]>([]);
-  const [card, setCard] = useState<ShareCard>('passport');
+  // Opened from your favorite parks, it starts on them.
+  const { card: askedCard } = useLocalSearchParams<{ card?: string }>();
+  const [favorites, setFavorites] = useState<FavoritePark[]>([]);
+  const [pickedCard, setCard] = useState<ShareCard>(askedCard === 'favorites' ? 'favorites' : 'passport');
+  const card = pickedCard === 'favorites' && !favorites.length ? 'passport' : pickedCard;
+  const cards = favorites.length ? CARDS : CARDS.filter(c => c.key !== 'favorites');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState<ShareSize>('story');
@@ -136,7 +145,7 @@ function PassportShareInner() {
       const tok = await getTokenRef.current();
       if (!tok) return;
       const auth = { headers: { Authorization: `Bearer ${tok}` } };
-      const [profile, visits, parks, badgesRes, friends] = await Promise.all([
+      const [profile, visits, parks, badgesRes, friends, ranked] = await Promise.all([
         fetch(`${BASE}/api/profile`, auth).then(r => r.ok ? r.json() : null),
         fetch(`${BASE}/api/visits`,  auth).then(r => r.ok ? r.json() : []) as Promise<Visit[]>,
         fetch(`${BASE}/api/parks`,   auth).then(r => r.ok ? r.json() : []) as Promise<Park[]>,
@@ -144,7 +153,10 @@ function PassportShareInner() {
         userId
           ? fetch(`${BASE}/api/friends?userId=${userId}&type=friends`, auth).then(r => r.ok ? r.json() : null).catch(() => null)
           : null,
+        getFavorites(tok).catch(() => []),
       ]);
+
+      setFavorites(ranked);
 
       const visitedMap = new Map<string, string>();
       (visits ?? []).forEach(v => {
@@ -345,14 +357,14 @@ function PassportShareInner() {
           <GlassButton onPress={() => router.back()} hitSlop={8} style={st.roundBtn} onMedia fallbackColor="rgba(8,16,12,0.45)" accessibilityLabel="Close">
             <Ionicons name="close" size={22} color={INK} />
           </GlassButton>
-          {/* What to share: a two-way switch in place of the title. */}
+          {/* What to share: a switch in place of the title. */}
           <View style={st.cardSwitch} accessibilityRole="tablist">
-            {CARDS.map(o => (
+            {cards.map(o => (
               <TouchableOpacity
                 key={o.key}
                 onPress={() => pick(setCard, o.key)}
                 activeOpacity={0.7}
-                style={[st.cardOption, card === o.key && st.cardOptionOn]}
+                style={[st.cardOption, cards.length > 2 && st.cardOptionTight, card === o.key && st.cardOptionOn]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: card === o.key }}
               >
@@ -360,8 +372,8 @@ function PassportShareInner() {
               </TouchableOpacity>
             ))}
           </View>
-          {/* Balances the X so the title stays centered */}
-          <View style={{ width: 44 }} />
+          {/* Balances the X so the title stays centered. Three choices need the room. */}
+          <View style={{ width: cards.length > 2 ? 0 : 44 }} />
         </View>
 
         <View style={st.previewZone} onLayout={e => setZone({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -380,7 +392,7 @@ function PassportShareInner() {
                 collapsable={false}
                 style={{ position: 'absolute', top: 0, left: 0, transform: [{ scale }], transformOrigin: 'top left' }}
               >
-                <PassportShareCanvas data={data} dots={dots} card={card} size={size} background={background} />
+                <PassportShareCanvas data={data} dots={dots} favorites={favorites} card={card} size={size} background={background} />
               </View>
             </View>
           ) : failed ? (
@@ -538,6 +550,7 @@ const st = StyleSheet.create({
     backgroundColor: 'rgba(255,252,242,0.08)',
   },
   cardOption: { paddingHorizontal: 14, minHeight: 34, paddingVertical: 4, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  cardOptionTight: { paddingHorizontal: 11 },
   cardOptionOn: { backgroundColor: 'rgba(255,252,242,0.16)' },
   cardOptionText: { fontSize: 14.5, fontWeight: '700', color: INK_SOFT, letterSpacing: -0.1 },
   previewZone: { flex: 1, alignItems: 'center', justifyContent: 'center' },

@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { FlatList, StyleSheet, TouchableOpacity, View, useColorScheme } from 'react-native';
 import { Text } from '@/components/Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { shortParkName } from '@parkquest/types';
+import { filterStamps, shortParkName, stampFilterOptions, type StampFilter } from '@parkquest/types';
 import { LineIcon } from '@/components/LineIcon';
 import { ParkStamp, stampSeed } from '@/components/ParkStamp';
 import { PopupCard } from '@/components/PopupCard';
+import { StampFilterPills } from '@/components/StampFilterPills';
 import { rowActions } from '@/lib/a11y';
 import { npsImage } from '@/lib/npsImage';
 import { STATIC as C } from '@/lib/palette';
@@ -15,7 +17,7 @@ import { statesLabel } from '@/lib/stateNames';
 
 const GOLD = '#E0A44A';
 
-export interface SheetPark { park_code: string; name: string; states: string; image_url: string | null }
+export interface SheetPark { park_code: string; name: string; states: string; image_url: string | null; is_national_park?: boolean }
 
 // A popup list of parks from someone's profile (2.2; Dan, Dec 30): the ones
 // you've both been to, with their stamps, or with `bucket`, the ones they've
@@ -23,18 +25,26 @@ export interface SheetPark { park_code: string; name: string; states: string; im
 // add each to your bucket list. Tapping a park opens its page. The counts above
 // open it too: your parks, and all of theirs, where the ones you've been to
 // (`visited`) say so in place of the +, and `note` covers any they keep private.
-export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited, note, onClose }: {
+// With `ranked` it's their favorite parks in order, of any kind, numbered from
+// 1 again when it's filtered to the National Parks.
+export function ParksSheet<P extends SheetPark>({ title, parks: allParks, bucket, visited, note, ranked = false, onClose }: {
   title: string;
   parks: P[];
   bucket?: { has: (parkCode: string) => boolean; toggle: (park: P) => void };
   visited?: Set<string>;
   note?: string | null;
+  ranked?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
   const isDark = useColorScheme() === 'dark';
+  const [filter, setFilter] = useState<StampFilter>('all');
+  const kinds = allParks.map(p => ({ park: p, is_national_park: p.is_national_park !== false }));
+  const parks = ranked ? filterStamps(kinds, filter).map(k => k.park) : allParks;
+  const noun = `${ranked ? '' : 'National '}${allParks.length === 1 ? 'Park' : 'Parks'}`;
+  const count = `${allParks.length} ${ranked ? noun.toLowerCase() : noun}`;
   return (
-    <PopupCard title={title} count={parks.length ? `${parks.length} National ${parks.length === 1 ? 'Park' : 'Parks'}` : undefined} onClose={onClose}>
+    <PopupCard title={title} count={allParks.length ? count : undefined} onClose={onClose}>
       {dismiss => (
         <FlatList
           data={parks}
@@ -44,8 +54,11 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited,
           bounces={false}
           showsVerticalScrollIndicator={false}
           initialNumToRender={9}
+          ListHeaderComponent={ranked && stampFilterOptions(kinds) ? (
+            <View style={styles.pills}><StampFilterPills stamps={kinds} value={filter} onChange={setFilter} /></View>
+          ) : null}
           ListFooterComponent={note ? <Text style={styles.note}>{note}</Text> : null}
-          renderItem={({ item: p }) => {
+          renderItem={({ item: p, index }) => {
             const been = !!visited?.has(p.park_code);
             const add = been ? undefined : bucket;
             const listed = !!add?.has(p.park_code);
@@ -56,13 +69,14 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited,
                 style={styles.row}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel={`${shortParkName(p.name)}, ${statesLabel(p.states)}${been ? ", you've been" : listed ? ', on your bucket list' : ''}`}
+                accessibilityLabel={`${ranked ? `Number ${index + 1}, ` : ''}${shortParkName(p.name)}, ${statesLabel(p.states)}${been ? ", you've been" : listed ? ', on your bucket list' : ''}`}
                 {...rowActions([add && { name: 'bucket', label, run: () => add.toggle(p) }])}
                 onPress={() => dismiss(() => router.push({
                   pathname: '/park/[id]',
                   params: { id: p.park_code, name: p.name, states: p.states, imageUrl: p.image_url ?? '' },
                 } as never))}
               >
+                {ranked && <Text style={styles.rank} maxFontSizeMultiplier={1.4}>{index + 1}</Text>}
                 {bucket ? (
                   <View style={[styles.photo, { backgroundColor: parkColor(p.park_code) }]}>
                     {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={p.park_code} /> : null}
@@ -105,6 +119,8 @@ export function ParksSheet<P extends SheetPark>({ title, parks, bucket, visited,
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 8 },
+  rank: { minWidth: 20, fontSize: 18, fontWeight: '800', color: C.ink, fontVariant: ['tabular-nums'] },
+  pills: { paddingHorizontal: 20, paddingTop: 6, marginBottom: -10 },
   photo: { width: 56, height: 56, borderRadius: 14, overflow: 'hidden' },
   name: { fontSize: 16, fontWeight: '700', color: C.ink },
   sub: { fontSize: 14, color: C.inkMute, marginTop: 1 },

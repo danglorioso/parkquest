@@ -8,6 +8,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges, posts } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { getFavorites } from '@/lib/favorites';
 import { postLinkId } from '@/lib/postLinks';
 import { isPrivateProfile } from '@/lib/profileAccess';
 import { profileFields } from '@/lib/profileFields';
@@ -57,6 +58,7 @@ export async function GET(
       viewerFriends,
       targetFriends,
       isPrivate,
+      allFavorites,
     ] = await Promise.all([
       // Distinct park_code, scoped to National Parks (the curated list) — not
       // a raw visit-log count, which double-counts repeat visits and would
@@ -185,6 +187,8 @@ export async function GET(
           ))
         : Promise.resolve([] as { friend_id: string }[]),
       isPrivateProfile(targetId),
+      // Extra to a profile: a problem here leaves them out instead of failing it.
+      getFavorites(targetId).catch(() => []),
     ]);
 
     // Resolve friendship status
@@ -227,6 +231,11 @@ export async function GET(
     const visitedParks = actualVisits.filter((v) =>
       !isLocked && canSeeVisit(v.visibility, { isOwner: isOwnProfile, isFriend })
     );
+
+    // Their favorites, only the parks with a visit the viewer can see. The ones
+    // left out aren't counted anywhere, so a hidden visit stays hidden.
+    const seenCodes = new Set(visitedParks.map((v) => v.park_code));
+    const favorites = allFavorites.filter((f) => seenCodes.has(f.park_code));
 
     const journal = visitedParks.map((v) => ({
       visit_id:     v.id,
@@ -324,6 +333,7 @@ export async function GET(
       is_locked:         isLocked,
       recent_visits:     visitedParks.slice(0, 6),
       visited_parks:     visitedParks,
+      favorites,
       recent_posts:      visiblePosts,
       journal,
     });

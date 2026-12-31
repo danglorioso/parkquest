@@ -14,7 +14,10 @@ import type { BadgeColors } from '@/lib/badges';
 import { BadgeLightbox } from '@/components/BadgeLightbox';
 import { BadgeShareSheet } from '@/components/BadgeShareSheet';
 import { StampLightbox } from '@/components/StampLightbox';
-import { YouTabs, type YouStamp } from '@/components/YouTabs';
+import { YouTabs, stampsFromVisits, type YouStamp } from '@/components/YouTabs';
+import { FavoritesTop } from '@/components/FavoritesTop';
+import { getFavorites } from '@/lib/favorites';
+import type { FavoritePark } from '@parkquest/types';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { GlassButton } from '@/components/GlassButton';
 import {
@@ -250,6 +253,8 @@ export default function ProfileScreen() {
     );
   }, []);
   const [rawVisits, setRawVisits] = useState<any[]>([]);
+  // Null until it loads, and with no signal and nothing saved: the page leaves it out.
+  const [favorites, setFavorites] = useState<FavoritePark[] | null>(null);
   const [error,        setError]        = useState(false);
   // Per-fetch success flags — sections show skeletons until their data has
   // actually arrived, so an offline/slow start never looks like an empty account
@@ -416,7 +421,7 @@ export default function ProfileScreen() {
 
   // Which parts the network has already filled in this session, so a slow
   // read of the saved copy never paints over newer data.
-  const liveRef = useRef({ profile: false, visits: false, badges: false, friends: false });
+  const liveRef = useRef({ profile: false, visits: false, badges: false, friends: false, favorites: false });
   useEffect(() => {
     const uid = user?.id;
     if (!uid) return;
@@ -428,6 +433,7 @@ export default function ProfileScreen() {
       if (Array.isArray(c.visits) && !live.visits) applyVisits(c.visits);
       if (Array.isArray(c.badges) && !live.badges) applyBadges(c.badges, c.parkScopes, false);
       if (typeof c.friendCount === 'number' && !live.friends) applyFriendCount(c.friendCount);
+      if (Array.isArray(c.favorites) && !live.favorites) setFavorites(c.favorites);
     });
     return () => { cancelled = true; };
   }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
@@ -462,6 +468,9 @@ export default function ProfileScreen() {
           const n = Array.isArray(fs) ? fs.length : 0;
           live.friends = true; applyFriendCount(n); fresh.friendCount = n;
         }),
+        getFavorites(tok).then(list => {
+          live.favorites = true; setFavorites(list); fresh.favorites = list;
+        }),
       ]);
       if (results.every(r => r.status === 'rejected')) setError(true);
       if (uid && Object.keys(fresh).length) savePassportCache(uid, fresh);
@@ -469,6 +478,20 @@ export default function ProfileScreen() {
       setRefreshing(false);
     }
   }, [user?.id, applyProfile, applyVisits, applyBadges, applyFriendCount]);
+
+  // Your top five, over the tabs. Only once there's a park to rank.
+  const youStamps = useMemo(() => stampsFromVisits(rawVisits), [rawVisits]);
+  const favoritesTop = favorites && youStamps.length > 0 ? (
+    <View style={styles.favorites}>
+      <FavoritesTop
+        own
+        title="Your favorite parks"
+        favorites={favorites}
+        onOpenPark={p => { const s = youStamps.find(x => x.park_code === p.park_code); if (s) setLightboxStamp(s); }}
+        onOpenAll={() => router.push('/favorites' as never)}
+      />
+    </View>
+  ) : null;
 
   const handleRefresh = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -993,6 +1016,8 @@ export default function ProfileScreen() {
                   <View style={styles.expandHintRule} />
                 </TouchableOpacity>
 
+                {favoritesTop}
+
                 {/* ── Support ───────────────────────────────────────────────────────── */}
                 <View style={[styles.section, styles.supportSection]}>
                   <View style={styles.sectionHeader}>
@@ -1101,6 +1126,8 @@ export default function ProfileScreen() {
           <Text style={styles.expandHintText}>See your stats</Text>
           <View style={styles.expandHintRule} />
         </TouchableOpacity>
+
+        {favoritesTop}
 
         {/* Stamps · Journal · Badges */}
         <YouTabs
@@ -1268,6 +1295,7 @@ const styles = StyleSheet.create({
     // The tabs' own 16pt top padding is the gap below (Dan, Dec 5: 34 was too much).
     marginBottom: 0,
   },
+  favorites: { paddingHorizontal: 16, paddingTop: 16 },
   expandHintRule: { flex: 1, height: 0.5, backgroundColor: C.hairline },
   expandHintText: { fontSize: 14, fontWeight: '700', color: C.inkMute },
 

@@ -301,6 +301,7 @@ function RootStack() {
         name="user/[id]"
         options={{ ...HEADER, headerBackTitle: 'Back' }}
       />
+      <Stack.Screen name="favorites" options={{ ...HEADER, title: 'Favorite parks', headerBackTitle: 'Back' }} />
       <Stack.Screen
         name="admin/index"
         options={{ ...HEADER, title: 'Admin', headerBackTitle: 'Back' }}

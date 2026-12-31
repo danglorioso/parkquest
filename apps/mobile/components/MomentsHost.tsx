@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
 import type { Badge } from '@parkquest/types';
 import { StampedMoment } from '@/components/StampedMoment';
 import { BadgeMoment } from '@/components/BadgeMoment';
@@ -16,6 +17,7 @@ import { onMoment, type Moment, type StampedMoment as StampedData } from '@/lib/
 const SHOW_DELAY = 450;
 
 export function MomentsHost() {
+  const router = useRouter();
   const [stamped, setStamped] = useState<StampedData | null>(null);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [badgeIdx, setBadgeIdx] = useState<number | null>(null);
@@ -69,6 +71,7 @@ export function MomentsHost() {
           reduceMotion={reduceMotion}
           onDone={closeAll}
           onBadge={() => setBadgeIdx(0)}
+          onRank={code => { closeAll(); router.push({ pathname: '/favorites', params: { place: code } } as never); }}
         />
       )}
       {badge && (

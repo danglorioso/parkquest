@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, ChevronLeft, Flag, Lock, MoreHorizontal, Plus, Share, UserPlus, UserX } from "lucide-react";
 import {
   NATIONAL_PARK_COUNT, filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, stampFilterOptions,
-  type DatePrecision, type HiddenStamps, type StampFilter,
+  type DatePrecision, type FavoritePark, type HiddenStamps, type StampFilter,
   friendsInCommon,
 } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
@@ -26,6 +26,7 @@ import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { PostCard, ReportDialog, type FeedPost } from "@/components/PostCard";
 import { PeopleDialog } from "@/components/PeopleDialog";
 import { ParksDialog } from "@/components/ParksDialog";
+import { FavoritesCard } from "@/components/favorites/FavoritesCard";
 import { CardRail } from "@/components/explore/CardRail";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ToastProvider";
@@ -89,6 +90,8 @@ interface Person {
   badges: PersonBadge[];
   visited_parks: VisitedPark[];
   hidden_stamps?: HiddenStamps;
+  /** Their ranked list, only the parks you can see a visit to. */
+  favorites?: FavoritePark[];
 }
 interface MyVisit extends LightboxVisit { park_code: string; park_name?: string | null; states?: string | null; park_image_url?: string | null; is_bucket_list: boolean }
 interface Stamp extends LightboxStamp { visited_date: string; precision?: DatePrecision; image_url: string | null; is_national_park: boolean }
@@ -133,6 +136,7 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
   const [friendBusy, setFriendBusy] = useState(false);
   const [mutualsOpen, setMutualsOpen] = useState(false);
   const [parksOpen, setParksOpen] = useState<"mine" | "shared" | "theirs" | "theirsAll" | null>(null);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [confirm, setConfirm] = useState<"cancel" | "unfriend" | "block" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -621,6 +625,22 @@ export function PersonPage({ userId, username, isOwn, signedOut = false }: { use
 
         {person && !locked && (
           <>
+            <FavoritesCard
+              own={isOwn}
+              title={isOwn ? "Your favorite parks" : `${first}'s favorite parks`}
+              favorites={person.favorites ?? []}
+              onOpenPark={f => setStampOpen(stamps.find(s => s.park_code === f.park_code) ?? null)}
+              onSeeAll={() => setFavoritesOpen(true)}
+              style={{ marginTop: 24 }}
+            />
+            <ParksDialog
+              open={favoritesOpen}
+              onOpenChange={setFavoritesOpen}
+              title={`${first}'s favorite parks`}
+              parks={(person.favorites ?? []).map(f => ({ ...f, colorIdx: stampSeed(f.park_code) }))}
+              ranked
+              visited={signedOut ? undefined : mineAll}
+            />
             <div role="tablist" style={{ display: "inline-flex", padding: 3, borderRadius: 13, background: "var(--surface-alt)", margin: "24px 0 20px" }}>
               {(["stamps", "journal", "badges"] as Tab[]).map(t => {
                 const on = tab === t;

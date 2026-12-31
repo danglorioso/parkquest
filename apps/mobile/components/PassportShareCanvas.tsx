@@ -1,4 +1,6 @@
 import { StyleSheet, View } from 'react-native';
+import type { FavoritePark } from '@parkquest/types';
+import { FAVORITES_H, FavoritesExportCard } from '@/components/FavoritesExportCard';
 import { DuskScene } from '@/components/DuskScene';
 import { EXPORT_H, EXPORT_W, PassportExportCard, type PassportExportData } from '@/components/PassportExportCard';
 import { PASSPORT_CARD_RADIUS } from '@/components/PassportFace';
@@ -12,13 +14,14 @@ import { SIXTY_FOUR_H, SixtyFourExportCard, type ParkDot } from '@/components/Si
 // the image, which read a bit pixely (Dan, Dec 18): each canvas is sized
 // around it instead, so a 3x capture draws the card at full resolution
 // (Story about 1290 × 2290px, Post about 1425 × 1780px).
-// The card is the passport, or the National Parks card (Dan, Dec 23): the same width,
-// so Story and Post are the same canvases for both and only a Sticker, cut to
+// The card is the passport, the National Parks card (Dan, Dec 23), or your top
+// five favorite parks (2.2): the same width,
+// so Story and Post are the same canvases for all three and only a Sticker, cut to
 // the card's own edge, changes height.
 
 export type ShareSize = 'story' | 'post' | 'sticker';
 export type ShareBackground = 'cream' | 'forest' | 'dusk' | 'none';
-export type ShareCard = 'passport' | 'sixtyFour';
+export type ShareCard = 'passport' | 'sixtyFour' | 'favorites';
 
 const CARD_H = EXPORT_H.square;
 
@@ -32,7 +35,7 @@ const CARD_SHARE: Record<ShareSize, number> = {
 };
 
 const canvasW = (size: ShareSize) => Math.round(EXPORT_W / CARD_SHARE[size]);
-const CARD_HEIGHTS: Record<ShareCard, number> = { passport: CARD_H, sixtyFour: SIXTY_FOUR_H };
+const CARD_HEIGHTS: Record<ShareCard, number> = { passport: CARD_H, sixtyFour: SIXTY_FOUR_H, favorites: FAVORITES_H };
 
 export function shareSize(size: ShareSize, card: ShareCard): { w: number; h: number } {
   if (size === 'story') return { w: canvasW('story'), h: Math.round(canvasW('story') * 16 / 9) };
@@ -45,10 +48,11 @@ export const SHARE_BG_COLORS: Record<Exclude<ShareBackground, 'dusk' | 'none'>, 
   forest: '#141D16',
 };
 
-export function PassportShareCanvas({ data, dots, card, size, background }: {
+export function PassportShareCanvas({ data, dots, favorites, card, size, background }: {
   data: PassportExportData;
   /** The National Parks card's dots, one per National Park in Explore's order. */
   dots: ParkDot[];
+  favorites: FavoritePark[];
   card: ShareCard;
   size: ShareSize;
   background: ShareBackground;
@@ -68,12 +72,14 @@ export function PassportShareCanvas({ data, dots, card, size, background }: {
       <View
         style={[
           { width: EXPORT_W, height: cardH, borderRadius: PASSPORT_CARD_RADIUS },
-          !sticker && [st.shadow, card === 'sixtyFour' && { backgroundColor: '#201D17' }],
+          !sticker && [st.shadow, card !== 'passport' && { backgroundColor: '#201D17' }],
         ]}
       >
         <View style={{ flex: 1, borderRadius: PASSPORT_CARD_RADIUS, overflow: 'hidden' }}>
           {card === 'sixtyFour'
             ? <SixtyFourExportCard name={data.name} username={data.username} avatarUrl={data.avatarUrl} dots={dots} />
+            : card === 'favorites'
+            ? <FavoritesExportCard name={data.name} username={data.username} avatarUrl={data.avatarUrl} favorites={favorites} />
             : <PassportExportCard data={data} variant="square" />}
         </View>
       </View>

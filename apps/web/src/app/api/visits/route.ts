@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import { parseDatePrecision, visitDatePrecision } from '@/lib/visitDates';
 import { db } from '@/lib/db';
-import { visits, parks, friendships, notifications, posts } from '@/lib/db/schema';
+import { visits, parks, friendships, notifications, posts, favoriteParks } from '@/lib/db/schema';
 import { auth } from '@clerk/nextjs/server';
 import { userLimit } from '@/lib/rateLimit';
 import { eq, and, desc, inArray, or, sql } from 'drizzle-orm';
@@ -309,6 +309,8 @@ export async function DELETE(request: Request) {
         db.delete(posts).where(and(linkedPosts, postIsEmpty)),
         db.update(posts).set({ visibility: 'private' }).where(linkedPosts),
         db.delete(visits).where(visitsToDelete),
+        // Not been there anymore, so it leaves their favorites too.
+        db.delete(favoriteParks).where(and(eq(favoriteParks.clerk_user_id, userId), eq(favoriteParks.park_code, park_code))),
       ]);
 
       // The visits' photos, except any a kept post still shows (posts reuse

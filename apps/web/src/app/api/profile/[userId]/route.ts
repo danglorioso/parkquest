@@ -6,6 +6,7 @@ import { db } from '@/lib/db';
 import { userProfiles, visits, friendships, parks, userBadges } from '@/lib/db/schema';
 import { getBadgeDisplayMap } from '@/lib/badgeDefs';
 import { getBlockedIds } from '@/lib/blocks';
+import { getFavorites } from '@/lib/favorites';
 import { isPrivateProfile } from '@/lib/profileAccess';
 import { profileFields } from '@/lib/profileFields';
 import { canSeeVisit } from '@/lib/visitAccess';
@@ -51,7 +52,7 @@ export async function GET(
         eq(friendships.status, 'accepted'),
       ));
 
-    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows, isPrivate, [areasRow], viewerFriends, targetFriends] = await Promise.all([
+    const [[visitStats], [parksTotalRow], [friendCountRow], earnedBadges, allVisitsRaw, friendshipRows, isPrivate, [areasRow], viewerFriends, targetFriends, allFavorites] = await Promise.all([
       // Distinct park_code, scoped to National Parks (the curated list) — not
       // a raw visit-log count, which double-counts repeat visits and would
       // include every park designation with no distinction.
@@ -114,6 +115,8 @@ export async function GET(
       // Friends in common, for "Friends with Maya R. and 1 other".
       isOtherUser ? friendIdsOf(viewerId) : Promise.resolve([] as { friend_id: string }[]),
       isOtherUser ? friendIdsOf(userId) : Promise.resolve([] as { friend_id: string }[]),
+      // Extra to a profile: a problem here leaves them out instead of failing it.
+      getFavorites(userId).catch(() => []),
     ]);
 
     const viewerFriendSet = new Set(viewerFriends.map((r) => r.friend_id));
@@ -164,6 +167,11 @@ export async function GET(
       }
       for (const code of hiddenFriends) hiddenPrivate.delete(code);
     }
+
+    // Their favorites, only the parks with a visit the viewer can see. The ones
+    // left out aren't counted anywhere, so a hidden visit stays hidden.
+    const seenCodes = new Set(visibleVisits.map((v) => v.park_code));
+    const favorites = allFavorites.filter((f) => seenCodes.has(f.park_code));
 
     const journal = visibleVisits.map((v) => ({
       visit_id:     v.visit_id,
@@ -218,6 +226,7 @@ export async function GET(
         visited_date: v.visited_date,
         visited_date_precision: v.visited_date_precision,
       })),
+      favorites,
       journal,
     });
   } catch (error) {

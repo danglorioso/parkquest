@@ -13,7 +13,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   filterStamps, hiddenStampsLine, hiddenStampsMoreLine, profileUrl, shortParkName, stampFilterOptions,
-  type BadgeDesign, type HiddenStamps, type StampFilter,
+  type BadgeDesign, type FavoritePark, type HiddenStamps, type StampFilter,
   friendsInCommon,
 } from '@parkquest/types';
 import { PostCard, ReportSheet, type FeedPost } from '@/components/PostCard';
@@ -27,6 +27,7 @@ import { BadgeLightbox, type LightboxBadge } from '@/components/BadgeLightbox';
 import type { BadgeCellData } from '@/components/BadgeCell';
 import { FriendsVisitedSheet } from '@/components/FriendsVisitedSheet';
 import { ParksSheet } from '@/components/ParksSheet';
+import { FavoritesTop } from '@/components/FavoritesTop';
 import { EmptyState } from '@/components/EmptyState';
 import { LoadFailed } from '@/components/LoadFailed';
 import { GlassButton } from '@/components/GlassButton';
@@ -101,6 +102,8 @@ interface Person {
   badges: ProfileBadge[];
   visited_parks: VisitedPark[];
   hidden_stamps?: HiddenStamps;
+  /** Their ranked list, only the parks you can see a visit to. Missing from an older API. */
+  favorites?: FavoritePark[];
 }
 
 interface MyVisit {
@@ -172,6 +175,7 @@ export default function UserProfileScreen() {
   const [badgeOpen, setBadgeOpen] = useState<ProfileBadge | null>(null);
   const [mutualsOpen, setMutualsOpen] = useState(false);
   const [parksOpen, setParksOpen] = useState<'mine' | 'shared' | 'theirs' | 'theirsAll' | null>(null);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
   const [reportAfterBlock, setReportAfterBlock] = useState(false);
@@ -528,6 +532,12 @@ export default function UserProfileScreen() {
 
         {!locked && (
           <>
+            <FavoritesTop
+              title={isOwnProfile ? 'Your favorite parks' : `${first}'s favorite parks`}
+              favorites={person.favorites ?? []}
+              onOpenPark={p => { const s = stamps.find(x => x.park_code === p.park_code); if (s) setStampOpen(s); }}
+              onOpenAll={() => setFavoritesOpen(true)}
+            />
             {!isOwnProfile && (
               <View style={styles.compare}>
                 <Text style={styles.compareTitle}>You and {first}</Text>
@@ -863,6 +873,16 @@ export default function UserProfileScreen() {
               : hiddenStampsLine(first, person.hidden_stamps, person.parks_visited)
             : null}
           onClose={() => setParksOpen(null)}
+        />
+      )}
+
+      {favoritesOpen && person?.favorites && (
+        <ParksSheet
+          title={isOwnProfile ? 'Your favorite parks' : `${first}'s favorite parks`}
+          parks={person.favorites}
+          ranked
+          visited={isOwnProfile ? undefined : mineAll}
+          onClose={() => setFavoritesOpen(false)}
         />
       )}
 

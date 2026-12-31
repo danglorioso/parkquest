@@ -22,7 +22,8 @@ import type { StampedMoment as StampedData } from '@/lib/moments';
 // ring blooms, a light haptic), the visit date typed underneath, then the
 // National Parks count with the one-tick-per-park bar (new ticks pop in amber) and, if
 // a badge came with it, a "New badge" row. Several past trips land one after
-// another. Share and Done; no confetti. Reduce Motion: fades only.
+// another. A single park can go straight into your favorites from here (2.2).
+// Share and Done; no confetti. Reduce Motion: fades only.
 
 const INK = '#8E2B2B';
 // The stamp's size when it's the only one on the page.
@@ -142,11 +143,13 @@ function FadeUp({ delay, children, style }: { delay: number; children: React.Rea
   );
 }
 
-export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
+export function StampedMoment({ data, reduceMotion, onDone, onBadge, onRank }: {
   data: StampedData;
   reduceMotion: boolean;
   onDone: () => void;
   onBadge: () => void;
+  /** Ranks the park in your favorites. */
+  onRank: (parkCode: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -288,6 +291,16 @@ export function StampedMoment({ data, reduceMotion, onDone, onBadge }: {
           </FadeUp>
         )}
 
+        {/* An offer, never a step: a new badge or no signal takes its place. */}
+        {one && !badge && !data.waiting && (
+          <FadeUp delay={after + 800} style={{ width: pageW, marginTop: 18 }}>
+            <TouchableOpacity accessibilityRole="button" style={[styles.badgeRow, styles.rankRow]} onPress={() => onRank(data.parks[0].park_code)} activeOpacity={0.8}>
+              <Text style={[styles.badgeName, { flex: 1 }]}>Rank it in your favorite parks</Text>
+              <Ionicons name="chevron-forward" size={18} color="rgba(242,235,219,0.7)" />
+            </TouchableOpacity>
+          </FadeUp>
+        )}
+
         <View style={{ flex: 1 }} />
 
         <FadeUp delay={after + 400} style={[styles.buttons, { width: pageW }]}>
@@ -340,6 +353,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10, paddingLeft: 10, paddingRight: 14, borderRadius: 18,
     backgroundColor: 'rgba(255,251,241,0.08)', borderWidth: 0.5, borderColor: 'rgba(255,251,241,0.16)',
   },
+  rankRow: { paddingLeft: 16, paddingVertical: 14 },
   badgeKicker: { fontSize: 12.5, fontWeight: '700', color: AMBER },
   badgeName: { fontSize: 15, fontWeight: '800', color: CREAM },
   buttons: { flexDirection: 'row', gap: 10 },

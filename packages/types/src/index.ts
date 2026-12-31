@@ -29,6 +29,7 @@ export * from './mrz';
 export * from './temperature';
 export * from './distance';
 export * from './route';
+export * from './favorites';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 

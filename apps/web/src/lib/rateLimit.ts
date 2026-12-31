@@ -31,6 +31,7 @@ const USER_LIMITS = {
   post: [300, 10 * MINUTE],
   comment: [30, MINUTE],
   like: [120, MINUTE],
+  favorite: [300, 10 * MINUTE],
   friend: [60, HOUR],
   push: [60, HOUR],
   // These email support@.

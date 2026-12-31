@@ -4,13 +4,14 @@ import { useUser } from "@clerk/nextjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { NATIONAL_PARK_COUNT, filterStamps, shortParkName, type DatePrecision, type StampFilter } from "@parkquest/types";
+import { NATIONAL_PARK_COUNT, filterStamps, shortParkName, type DatePrecision, type FavoritePark, type StampFilter } from "@parkquest/types";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { ParkStamp, stampSeed } from "@/components/desktop/ParkStamp";
 import { PassportWatermark } from "@/components/desktop/PassportWatermark";
 import { LogVisitModal, type VisitDraft } from "@/components/LogVisitModal";
 import { PassportCard, PassportCardSkeleton, passportMicroprint, passportMrz } from "@/components/passport/PassportCard";
 import { StampLightbox, fmtVisitDates, type LightboxStamp } from "@/components/passport/StampLightbox";
+import { FavoritesCard } from "@/components/favorites/FavoritesCard";
 import { StampFilterPills } from "@/components/passport/StampFilterPills";
 import { BadgeLightbox } from "@/components/badges/BadgeLightbox";
 import { NextUp, type WebBadge } from "@/components/badges/BadgeGrid";
@@ -94,6 +95,8 @@ export default function PassportPage() {
   const [badges, setBadges] = useState<WebBadge[]>([]);
   // Null until it loads, and if it can't.
   const [friendCount, setFriendCount] = useState<number | null>(null);
+  // Null until it loads, and if it can't.
+  const [favorites, setFavorites] = useState<FavoritePark[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [openStamp, setOpenStamp] = useState<StampItem | null>(null);
   const [openBadge, setOpenBadge] = useState<WebBadge | null>(null);
@@ -106,12 +109,14 @@ export default function PassportPage() {
       fetch("/api/parks").then(r => (r.ok ? r.json() : [])),
       fetch("/api/badges").then(r => (r.ok ? r.json() : { badges: [] })),
       fetch("/api/friends?type=friends&limit=100").then(r => (r.ok ? r.json() : null)),
-    ]).then(([p, v, pk, b, f]) => {
+      fetch("/api/favorites").then(r => (r.ok ? r.json() : null)),
+    ]).then(([p, v, pk, b, f, fav]) => {
       if (p.status === "fulfilled" && p.value) setProfile(p.value);
       if (v.status === "fulfilled") setVisits(v.value ?? []);
       if (pk.status === "fulfilled") setAllParks(pk.value ?? []);
       if (b.status === "fulfilled") setBadges(b.value?.badges ?? []);
       if (f.status === "fulfilled" && Array.isArray(f.value)) setFriendCount(f.value.length);
+      if (fav.status === "fulfilled" && fav.value) setFavorites(fav.value.favorites);
       setLoading(false);
     });
   };
@@ -231,6 +236,16 @@ export default function PassportPage() {
             <NextUp badges={badges} onOpen={setOpenBadge} compact />
           </div>
         </div>
+
+        {favorites && visitedStamps.length > 0 && (
+          <FavoritesCard
+            own
+            title="Your favorite parks"
+            favorites={favorites}
+            onOpenPark={f => setOpenStamp(visitedStamps.find(s => s.park_code === f.park_code) ?? null)}
+            style={{ marginTop: 24 }}
+          />
+        )}
 
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, margin: "34px 0 12px" }}>
           <h2 style={{ fontSize: 21, fontWeight: 800, letterSpacing: -0.5, color: "var(--ink)", margin: 0 }}>Stamps</h2>

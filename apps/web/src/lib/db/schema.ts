@@ -499,6 +499,17 @@ export const reservedUsernames = pgTable('reserved_usernames', {
 
 export type ReservedUsernameRow = typeof reservedUsernames.$inferSelect;
 
+// Favorite parks (lib/favorites.ts): each person's ranked list, one row per
+// park, lowest position first. Positions can have gaps. A park shows only while
+// they have a dated visit to it.
+export const favoriteParks = pgTable('favorite_parks', {
+  clerk_user_id: varchar('clerk_user_id', { length: 255 }).notNull(),
+  park_code: varchar('park_code', { length: 10 }).notNull().references(() => parks.park_code),
+  position: integer('position').notNull(),
+  created_at: timestamp('created_at').defaultNow().notNull(),
+  updated_at: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.clerk_user_id, t.park_code] })]);
+
 // Sign-up attempts (lib/signupSteps.ts), one row each, so admins can see which
 // screen people leave on. Anonymous: `id` is random and made for the attempt,
 // and nothing here says who it was.

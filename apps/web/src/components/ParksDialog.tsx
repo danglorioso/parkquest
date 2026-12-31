@@ -1,16 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Bookmark, ChevronRight, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { filterStamps, stampFilterOptions, type StampFilter } from "@parkquest/types";
 import { ParkStamp } from "@/components/desktop/ParkStamp";
+import { StampFilterPills } from "@/components/passport/StampFilterPills";
 import { npsSized, shortPark } from "@/components/explore/format";
 import { parkGradient } from "@/lib/parkGradient";
 import { statesLabel } from "@/lib/stateNames";
 
 const GOLD = "#E0A44A";
 
-export interface DialogPark { park_code: string; name: string; states: string; colorIdx: number; image_url: string | null }
+export interface DialogPark { park_code: string; name: string; states: string; colorIdx: number; image_url: string | null; is_national_park?: boolean }
 
 // A popup list of parks from someone's profile (2.2; Dan, Dec 30), like the
 // app's ParksSheet: the ones you've both been to, with their stamps, or with
@@ -18,7 +21,9 @@ export interface DialogPark { park_code: string; name: string; states: string; c
 // a + to add each to your bucket list. Each park links to its page. The counts
 // above open it too: your parks, and all of theirs, where the ones you've been
 // to (`visited`) say so in place of the +, and `note` covers any kept private.
-export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, parks, bucket, visited, note }: {
+// With `ranked` it's their favorite parks in order, of any kind, numbered from
+// 1 again when it's filtered to the National Parks.
+export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, parks: allParks, bucket, visited, note, ranked = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -26,17 +31,23 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
   bucket?: { has: (parkCode: string) => boolean; toggle: (park: P) => void };
   visited?: Set<string>;
   note?: string | null;
+  ranked?: boolean;
 }) {
+  const [filter, setFilter] = useState<StampFilter>("all");
+  const kinds = allParks.map(p => ({ park: p, is_national_park: p.is_national_park !== false }));
+  const parks = ranked ? filterStamps(kinds, filter).map(k => k.park) : allParks;
+  const noun = allParks.length === 1 ? "Park" : "Parks";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[80vh] flex-col gap-0 overflow-hidden rounded-[22px] border-[var(--hairline)] bg-[var(--surface)] p-0 sm:max-w-[440px]">
         <div style={{ padding: "20px 20px 10px" }}>
           <DialogTitle style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.5, lineHeight: 1.2, color: "var(--ink)", paddingRight: 24 }}>{title}</DialogTitle>
-          {parks.length > 0 && <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 3 }}>{parks.length} National {parks.length === 1 ? "Park" : "Parks"}</div>}
+          {allParks.length > 0 && <div style={{ fontSize: 14, color: "var(--ink-mute)", marginTop: 3 }}>{allParks.length} {ranked ? noun.toLowerCase() : `National ${noun}`}</div>}
+          {ranked && stampFilterOptions(kinds) && <div style={{ marginTop: 12 }}><StampFilterPills stamps={kinds} value={filter} onChange={setFilter} /></div>}
         </div>
         <style>{`.pq-parks-row:hover { background: color-mix(in srgb, var(--primary) 5%, transparent) }`}</style>
         <div style={{ overflowY: "auto", paddingBottom: 12 }}>
-          {parks.map(p => {
+          {parks.map((p, i) => {
             const been = !!visited?.has(p.park_code);
             const add = been ? undefined : bucket;
             const listed = !!add?.has(p.park_code);
@@ -44,6 +55,7 @@ export function ParksDialog<P extends DialogPark>({ open, onOpenChange, title, p
             return (
               <div key={p.park_code} className="pq-parks-row" style={{ display: "flex", alignItems: "center", paddingRight: 20 }}>
                 <Link href={`/parks/${p.park_code}`} onClick={() => onOpenChange(false)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 14, padding: "8px 12px 8px 20px", textDecoration: "none" }}>
+                  {ranked && <span style={{ minWidth: 20, fontSize: 18, fontWeight: 800, color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>}
                   {bucket ? (
                     <span style={{ width: 56, height: 56, borderRadius: 14, overflow: "hidden", flexShrink: 0, background: parkGradient(p.park_code) }}>
                       {img && (

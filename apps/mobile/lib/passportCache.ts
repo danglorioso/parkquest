@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { FavoritePark } from '@parkquest/types';
 
 // The You tab's last loaded passport (profile, visits, badges, and counts),
 // saved on the phone for each account so the page draws real data the
@@ -21,6 +22,8 @@ export interface PassportCache {
   // /api/badges' stats.parkScopes, as it came.
   parkScopes?: PassportParkScopes;
   friendCount?: number;
+  /** Your ranked favorite parks (2.2). */
+  favorites?: FavoritePark[];
   savedAt?: string; // ISO
 }
 
