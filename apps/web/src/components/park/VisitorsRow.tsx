@@ -37,7 +37,9 @@ export function VisitorsRow({ parkCode, signedOut = false }: { parkCode: string;
   const friends = data.friends ?? [];
   const others = data.others ?? [];
   const people = [...friends, ...others];
-  const total = Math.max(data.visitor_count ?? 0, people.length);
+  // Signed in, everyone in the list, as in the app. The public count has you in
+  // it too, which made you "1 other" in a list you aren't in.
+  const total = signedOut ? data.visitor_count ?? 0 : people.length;
   if (!total) return null;
   // Signed out: the count only, no faces or names (v2.1 redesign, session 39).
   if (signedOut) {
