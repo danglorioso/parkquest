@@ -20,7 +20,11 @@ export interface ForecastPeriod {
   isDaytime: boolean;
 }
 
-export interface WeatherForecast { periods: ForecastPeriod[] }
+export interface WeatherForecast {
+  periods: ForecastPeriod[];
+  /** The closest town, "Bar Harbor, ME". The forecast itself is for the park's own spot. */
+  place?: string | null;
+}
 
 export interface ForecastHour {
   startTime: string;

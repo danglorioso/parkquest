@@ -23,7 +23,21 @@ export async function parkPoint(parkCode: string): Promise<string | null> {
   return [park.latitude, park.longitude].map((v) => String(Number(parseFloat(v).toFixed(4)))).join(",");
 }
 
-/** The forecast links for a point. They almost never change. */
-export async function nwsPoint(point: string): Promise<{ forecast?: string; forecastHourly?: string } | null> {
+interface NwsPoint {
+  forecast?: string;
+  forecastHourly?: string;
+  relativeLocation?: { properties?: { city?: string; state?: string; distance?: { value?: number } } };
+}
+
+/** The forecast links and closest town for a point. They almost never change. */
+export async function nwsPoint(point: string): Promise<NwsPoint | null> {
   return (await nwsJson(`https://api.weather.gov/points/${point}`, 86400))?.properties ?? null;
+}
+
+const FAR = 80_000; // meters, about 50 miles
+
+/** "Bar Harbor, ME", or null where the closest town is too far off to mean anything. */
+export function nearestTown(point: NwsPoint): string | null {
+  const { city, state, distance } = point.relativeLocation?.properties ?? {};
+  return city && state && (distance?.value ?? 0) < FAR ? `${city}, ${state}` : null;
 }

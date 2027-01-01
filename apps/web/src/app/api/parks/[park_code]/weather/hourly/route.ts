@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { ForecastHour } from "@parkquest/types";
 import { nwsJson, nwsPoint, parkPoint } from "@/lib/nws";
 
-/** Hour by hour for about six and a half days. Asked for when a day is opened. */
+/** Hour by hour for about six and a half days. Asked for along with the week, since only days it covers can be opened. */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ park_code: string }> }

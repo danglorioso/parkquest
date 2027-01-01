@@ -118,6 +118,7 @@ const PARK_LAYOUT_CSS = `
   .pq-group-place { order: 1; }
   .pq-group-plan { order: 2; }
   .pq-group-weather { order: 3; }
+  .pq-group-reach { order: 4; }
 
   @container park-main (min-width: 1100px) {
     .pq-gallery-1 { grid-template-columns: 1fr 1fr; }
@@ -1091,6 +1092,8 @@ function ParkInfoContent({
           </CollapsibleSection>
         )}
 
+        </div>
+        <div className="pq-group pq-group-reach">
         {/* Directions */}
         {nps?.directionsInfo && (
           <CollapsibleSection
@@ -1163,14 +1166,7 @@ function ParkInfoContent({
         )}
         </div>
         <div className="pq-group pq-group-weather">
-      {webcams.length > 0 && isSignedIn != null && (
-        <div>
-          <CollapsibleSection label="WEBCAMS">
-            {isSignedIn ? <WebcamStrip webcams={webcams} /> : <WebcamSignUp count={webcams.length} onSignUp={() => onAuthRequired?.()} />}
-          </CollapsibleSection>
-        </div>
-      )}
-      {/* Weather — last, as in the app */}
+      {/* Weather */}
       {(forecast || nps?.weatherInfo || weatherAlerts.length > 0) && (
         <div>
           <CollapsibleSection
@@ -1186,6 +1182,13 @@ function ParkInfoContent({
               note={nps?.weatherInfo}
               emoji={weatherEmoji}
             />
+          </CollapsibleSection>
+        </div>
+      )}
+      {webcams.length > 0 && isSignedIn != null && (
+        <div>
+          <CollapsibleSection label="WEBCAMS">
+            {isSignedIn ? <WebcamStrip webcams={webcams} /> : <WebcamSignUp count={webcams.length} onSignUp={() => onAuthRequired?.()} />}
           </CollapsibleSection>
         </div>
       )}

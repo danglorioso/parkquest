@@ -2274,6 +2274,41 @@ export function ParkProfileScreen({
           </Section>
         ) : null}
 
+        {/* ── Weather ───────────────────────────────────────────────────────── */}
+        {/* One Section for both data sources, not two swapped by which has
+            loaded — nps.weatherInfo (bundled with the rest of the NPS fetch)
+            typically arrives well before weatherDays (a separate, slower
+            NWS call), and remounting an entirely different Section
+            ("Weather" -> "Weather Forecast") the moment the forecast caught
+            up threw away its open/animation state and popped visibly. This
+            mounts once as soon as either is available and just fills in the
+            forecast row underneath when it arrives, same as any other
+            section whose content grows while open. */}
+        {/* Also renders (with a spinner standing in for the forecast row)
+            while the NWS fetch is still in flight and nothing else has
+            landed yet — otherwise this section, sitting well below the
+            instantly-seeded name/hero/first-image, just wasn't there at
+            all for however long the forecast took, with no sign anything
+            was still coming. Disappears for good only once the fetch has
+            actually settled with nothing to show. */}
+        {(weatherDays.length > 0 || weatherAlerts.length > 0 || nps?.weatherInfo || !weatherLoaded) && (
+          <Section title="Weather" collapsedTag={weatherAlertTag(weatherAlerts)}>
+            {!weatherLoaded && weatherDays.length === 0 && sectionSpinner}
+            {(weatherDays.length > 0 || weatherAlerts.length > 0) && (
+              <ParkWeather key={park.park_code} parkCode={park.park_code} days={weatherDays} place={weather?.place} alerts={weatherAlerts} emoji={weatherEmoji} />
+            )}
+            {nps?.weatherInfo && (
+              <Text style={[styles.bodyText, (weatherDays.length > 0 || weatherAlerts.length > 0) && { marginTop: 12 }]}>{nps.weatherInfo}</Text>
+            )}
+          </Section>
+        )}
+
+        {webcams.length > 0 && (
+          <Section title="Webcams">
+            <WebcamStrip webcams={webcams} />
+          </Section>
+        )}
+
         {/* ── Directions ───────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.directionsInfo ? (
           <Section title="Directions" defaultOpen={false}>
@@ -2325,41 +2360,6 @@ export function ParkProfileScreen({
             </View>
           </Section>
         ) : null}
-
-        {webcams.length > 0 && (
-          <Section title="Webcams">
-            <WebcamStrip webcams={webcams} />
-          </Section>
-        )}
-
-        {/* ── Weather ───────────────────────────────────────────────────────── */}
-        {/* One Section for both data sources, not two swapped by which has
-            loaded — nps.weatherInfo (bundled with the rest of the NPS fetch)
-            typically arrives well before weatherDays (a separate, slower
-            NWS call), and remounting an entirely different Section
-            ("Weather" -> "Weather Forecast") the moment the forecast caught
-            up threw away its open/animation state and popped visibly. This
-            mounts once as soon as either is available and just fills in the
-            forecast row underneath when it arrives, same as any other
-            section whose content grows while open. */}
-        {/* Also renders (with a spinner standing in for the forecast row)
-            while the NWS fetch is still in flight and nothing else has
-            landed yet — otherwise this section, sitting well below the
-            instantly-seeded name/hero/first-image, just wasn't there at
-            all for however long the forecast took, with no sign anything
-            was still coming. Disappears for good only once the fetch has
-            actually settled with nothing to show. */}
-        {(weatherDays.length > 0 || weatherAlerts.length > 0 || nps?.weatherInfo || !weatherLoaded) && (
-          <Section title="Weather" collapsedTag={weatherAlertTag(weatherAlerts)}>
-            {!weatherLoaded && weatherDays.length === 0 && sectionSpinner}
-            {(weatherDays.length > 0 || weatherAlerts.length > 0) && (
-              <ParkWeather key={park.park_code} parkCode={park.park_code} days={weatherDays} alerts={weatherAlerts} emoji={weatherEmoji} />
-            )}
-            {nps?.weatherInfo && (
-              <Text style={[styles.bodyText, (weatherDays.length > 0 || weatherAlerts.length > 0) && { marginTop: 12 }]}>{nps.weatherInfo}</Text>
-            )}
-          </Section>
-        )}
 
         </View>
         </View>
