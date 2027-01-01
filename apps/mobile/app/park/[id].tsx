@@ -24,7 +24,7 @@ import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
-import { MAP_PANEL_W, PARK_WIDE_W, useCardScale, useFeedColumns, useLargeText, useParkSplit } from '@/lib/responsive';
+import { MAP_PANEL_W, PARK_WIDE_W, useFeedColumns, useLargeText, useParkSplit } from '@/lib/responsive';
 import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -45,10 +45,10 @@ import { AlertList } from '@/components/AlertList';
 import { WebcamStrip } from '@/components/WebcamStrip';
 import { useParkLive } from '@/lib/parkLive';
 import { splitAlerts } from '@parkquest/types';
+import { ParkWeather, weatherAlertTag } from '@/components/ParkWeather';
 import { ParkLocationMap, type ParkLocationMapHandle } from '@/components/ParkLocationMap';
-import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 import { useDistanceUnit } from '@/lib/distance';
-import { fmtMilesAway, openNow } from '@parkquest/types';
+import { alertStands, fmtMilesAway, forecastDays, openNow, type WeatherAlert, type WeatherForecast } from '@parkquest/types';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 let SW = Dimensions.get('window').width;
@@ -126,34 +126,7 @@ interface Visit {
   created_at: string;
 }
 
-interface ForecastPeriod {
-  name: string;
-  startTime: string;
-  temperature: number;
-  temperatureUnit: string;
-  shortForecast: string;
-  icon: string;
-  windSpeed: string;
-  windDirection: string;
-  isDaytime: boolean;
-}
-
-interface WeatherForecast {
-  periods: ForecastPeriod[];
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function dayLabel(period: ForecastPeriod): string {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const periodDate = new Date(period.startTime);
-  periodDate.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((periodDate.getTime() - today.getTime()) / 86400000);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  return period.name.replace('This ', '');
-}
 
 function weatherEmoji(shortForecast: string): string {
   const f = shortForecast.toLowerCase();
@@ -183,9 +156,6 @@ async function apiFetch<T>(path: string, token: string): Promise<T> {
 function logVisitParams(park: { park_code: string; name: string; states: string; image_url?: string | null }) {
   return { parkCode: park.park_code, parkName: park.name, parkStates: park.states, parkImageUrl: park.image_url ?? '' };
 }
-
-const WEATHER_CARD_W = 104;
-const WEATHER_GAP = 9;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -421,7 +391,6 @@ export function ParkProfileScreen({
 }: ParkProfileScreenProps) {
   const router = useRouter();
   // Forecast cards widen with the text size.
-  const weatherW = WEATHER_CARD_W * useCardScale();
   // The map sheet's cover shows only its lower part under the sheet's
   // buttons, so at the accessibility text sizes its name grows less and
   // takes two lines at most; the full page's cover has room for it.
@@ -430,8 +399,6 @@ export function ParkProfileScreen({
   const heroNameFit = sheetLarge
     ? { numberOfLines: 2, adjustsFontSizeToFit: true, minimumFontScale: 0.6, maxFontSizeMultiplier: 1.15 }
     : null;
-  const fmtTemp = useFormatTemp();
-  const tempUnit = useTemperatureUnit();
   const distanceUnit = useDistanceUnit();
   // The map already has every park loaded (it draws all the dots) — a dot
   // tap carries that data along as seed props (see parkSheetProps in
@@ -512,6 +479,7 @@ export function ParkProfileScreen({
   const [npsLoaded,  setNpsLoaded]  = useState(false);
   const [nps,          setNps]          = useState<NpsData | null>(null);
   const [weather,      setWeather]      = useState<WeatherForecast | null>(null);
+  const [weatherAlerts, setWeatherAlerts] = useState<WeatherAlert[]>([]);
   // Settles (true) once the NWS forecast fetch finishes, success or not —
   // separate from `weather` itself so the Weather section below can show a
   // spinner while genuinely still in flight, rather than either rendering
@@ -740,6 +708,13 @@ export function ParkProfileScreen({
   }, [getToken, id, user?.id, isOnline]);
 
   const loadWeather = useCallback(async () => {
+    // NWS alerts are their own request: they're kept for minutes, the forecast for an hour.
+    if (id) {
+      fetch(`${BASE}/api/parks/${id}/weather/alerts`)
+        .then(res => (res.ok ? res.json() : null))
+        .then(d => { if (d?.alerts) setWeatherAlerts(d.alerts.filter((a: WeatherAlert) => alertStands(a))); })
+        .catch(() => {});
+    }
     let tok: string | null;
     try { tok = await getToken(); } catch { tok = null; }
     if (!tok || !id) {
@@ -1427,11 +1402,7 @@ export function ParkProfileScreen({
   // Up to 7 days, each with the low from the night right after it. Pairing
   // by position instead (nth day with nth night) put tonight's low under
   // tomorrow whenever the forecast starts at night.
-  const forecastDays = (weather?.periods ?? []).flatMap((p, i, all) => {
-    if (!p.isDaytime) return [];
-    const next = all[i + 1];
-    return [{ day: p, night: next && !next.isDaytime ? next : null }];
-  }).slice(0, 7);
+  const weatherDays = forecastDays(weather?.periods ?? []);
 
   // Every photo in order, the hero's one ringed and the rest dimmed (v2.1
   // redesign; Dan, Dec 4). It used to list only the next four after the hero.
@@ -2348,7 +2319,7 @@ export function ParkProfileScreen({
         {/* ── Weather ───────────────────────────────────────────────────────── */}
         {/* One Section for both data sources, not two swapped by which has
             loaded — nps.weatherInfo (bundled with the rest of the NPS fetch)
-            typically arrives well before forecastDays (a separate, slower
+            typically arrives well before weatherDays (a separate, slower
             NWS call), and remounting an entirely different Section
             ("Weather" -> "Weather Forecast") the moment the forecast caught
             up threw away its open/animation state and popped visibly. This
@@ -2362,32 +2333,14 @@ export function ParkProfileScreen({
             all for however long the forecast took, with no sign anything
             was still coming. Disappears for good only once the fetch has
             actually settled with nothing to show. */}
-        {(forecastDays.length > 0 || nps?.weatherInfo || !weatherLoaded) && (
-          <Section title="Weather">
-            {!weatherLoaded && forecastDays.length === 0 && sectionSpinner}
-            {forecastDays.length > 0 && (
-              // A 7-day strip that snaps card by card (v2.1 redesign).
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={{ marginHorizontal: -16 }}
-                contentContainerStyle={{ gap: WEATHER_GAP, paddingHorizontal: 16, paddingBottom: 4 }}
-                snapToInterval={weatherW + WEATHER_GAP}
-                decelerationRate="fast"
-              >
-                {forecastDays.map(({ day, night }) => (
-                  <View key={day.startTime} style={[styles.weatherCard, { width: weatherW }]}>
-                    <Text style={styles.weatherDay} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{dayLabel(day)}</Text>
-                    <Text style={styles.weatherEmoji}>{weatherEmoji(day.shortForecast)}</Text>
-                    <Text style={styles.weatherTemp}>{fmtTemp(day.temperature, day.temperatureUnit)}{tempUnit}</Text>
-                    {night && <Text style={styles.weatherLow}>{fmtTemp(night.temperature, night.temperatureUnit)} low</Text>}
-                    <Text style={styles.weatherDesc} numberOfLines={2}>{day.shortForecast}</Text>
-                  </View>
-                ))}
-              </ScrollView>
+        {(weatherDays.length > 0 || weatherAlerts.length > 0 || nps?.weatherInfo || !weatherLoaded) && (
+          <Section title="Weather" collapsedTag={weatherAlertTag(weatherAlerts)}>
+            {!weatherLoaded && weatherDays.length === 0 && sectionSpinner}
+            {(weatherDays.length > 0 || weatherAlerts.length > 0) && (
+              <ParkWeather key={park.park_code} parkCode={park.park_code} days={weatherDays} alerts={weatherAlerts} emoji={weatherEmoji} />
             )}
             {nps?.weatherInfo && (
-              <Text style={[styles.bodyText, forecastDays.length > 0 && { marginTop: 12 }]}>{nps.weatherInfo}</Text>
+              <Text style={[styles.bodyText, (weatherDays.length > 0 || weatherAlerts.length > 0) && { marginTop: 12 }]}>{nps.weatherInfo}</Text>
             )}
           </Section>
         )}
@@ -3633,43 +3586,6 @@ const styles = StyleSheet.create({
   // v2.1 redesign forecast cards: day, emoji, the high in bold, the low, the
   // condition. Fixed width so the strip can snap card by card; the longest
   // day label ("Wednesday") still fits on one line.
-  weatherCard: {
-    width: WEATHER_CARD_W,
-    backgroundColor: C.surfaceAlt,
-    borderRadius: 16,
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 4,
-  },
-  weatherDay: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: C.inkSoft,
-    textAlign: 'center',
-  },
-  weatherEmoji: {
-    fontSize: 30,
-    lineHeight: 38,
-  },
-  weatherTemp: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: C.ink,
-  },
-  weatherLow: {
-    fontSize: 12,
-    color: C.inkMute,
-  },
-  weatherDesc: {
-    fontSize: 12,
-    lineHeight: 15,
-    color: C.inkMute,
-    textAlign: 'center',
-  },
-
   // Journal
   journalEmpty: {
     alignItems: 'center',

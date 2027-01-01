@@ -1,24 +1,8 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { parks } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import type { WeatherForecast } from "@parkquest/types";
+import { nwsJson, nwsPoint, parkPoint } from "@/lib/nws";
 
-export interface ForecastPeriod {
-  name: string;
-  startTime: string;
-  temperature: number;
-  temperatureUnit: string;
-  shortForecast: string;
-  icon: string;
-  windSpeed: string;
-  windDirection: string;
-  isDaytime: boolean;
-}
-
-export interface WeatherForecast {
-  periods: ForecastPeriod[];
-}
-
+/** The next seven days, day and night. */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ park_code: string }> }
@@ -26,53 +10,26 @@ export async function GET(
   const { park_code } = await params;
 
   try {
-    const [park] = await db
-      .select({ latitude: parks.latitude, longitude: parks.longitude })
-      .from(parks)
-      .where(eq(parks.park_code, park_code));
+    const point = await parkPoint(park_code);
+    if (!point) return NextResponse.json({ error: "Park location not found" }, { status: 404 });
 
-    if (!park?.latitude || !park?.longitude) {
-      return NextResponse.json({ error: "Park location not found" }, { status: 404 });
-    }
+    const forecastUrl = (await nwsPoint(point))?.forecast;
+    if (!forecastUrl) return NextResponse.json({ error: "NWS points lookup failed" }, { status: 502 });
 
-    const lat = parseFloat(park.latitude).toFixed(4);
-    const lon = parseFloat(park.longitude).toFixed(4);
-
-    const pointsRes = await fetch(
-      `https://api.weather.gov/points/${lat},${lon}`,
-      { headers: { "User-Agent": "ParkQuest/1.0 (danglorioso@icloud.com)" }, next: { revalidate: 3600 } }
-    );
-
-    if (!pointsRes.ok) {
-      return NextResponse.json({ error: "NWS points lookup failed" }, { status: 502 });
-    }
-
-    const pointsData = await pointsRes.json();
-    const forecastUrl: string = pointsData?.properties?.forecast;
-
-    if (!forecastUrl) {
-      return NextResponse.json({ error: "No forecast URL returned" }, { status: 502 });
-    }
-
-    const forecastRes = await fetch(
-      forecastUrl,
-      { headers: { "User-Agent": "ParkQuest/1.0 (danglorioso@icloud.com)" }, next: { revalidate: 3600 } }
-    );
-
-    if (!forecastRes.ok) {
-      return NextResponse.json({ error: "NWS forecast fetch failed" }, { status: 502 });
-    }
-
-    const forecastData = await forecastRes.json();
-    const rawPeriods: ForecastPeriod[] = (forecastData?.properties?.periods ?? []).slice(0, 14);
+    const data = await nwsJson(forecastUrl, 3600);
+    if (!data) return NextResponse.json({ error: "NWS forecast fetch failed" }, { status: 502 });
 
     const forecast: WeatherForecast = {
-      periods: rawPeriods.map((p) => ({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      periods: (data.properties?.periods ?? []).slice(0, 14).map((p: any) => ({
         name: p.name,
         startTime: p.startTime,
+        endTime: p.endTime,
         temperature: p.temperature,
         temperatureUnit: p.temperatureUnit,
         shortForecast: p.shortForecast,
+        detailedForecast: p.detailedForecast,
+        precip: p.probabilityOfPrecipitation?.value ?? null,
         icon: p.icon,
         windSpeed: p.windSpeed,
         windDirection: p.windDirection,

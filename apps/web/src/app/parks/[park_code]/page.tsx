@@ -24,10 +24,9 @@ import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
 import { ParkGuide } from "@/components/park/ParkGuide";
 import { statesLabel } from "@/lib/stateNames";
 import { VisitorsRow } from "@/components/park/VisitorsRow";
-import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
-import { useFormatTemp, useTemperatureUnit } from "@/lib/temperature.client";
+import { ParkWeather, alertColor, useParkAlerts } from "@/components/park/ParkWeather";
 import { useDistanceUnit } from "@/lib/distance.client";
-import { fmtMilesAway, openNow, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
+import { fmtMilesAway, openNow, type WeatherForecast, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
 import { AlertList } from "@/components/park/AlertList";
 import { WebcamStrip } from "@/components/park/WebcamStrip";
 
@@ -277,19 +276,6 @@ function ParkPageSkeleton() {
       </div>
     </DesktopShell>
   );
-}
-
-// ── Weather day label ────────────────────────────────────────────────────────
-
-function dayLabel(period: { name: string; startTime: string }): string {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const periodDate = new Date(period.startTime);
-  periodDate.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((periodDate.getTime() - today.getTime()) / 86400000);
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Tomorrow";
-  return period.name.slice(0, 3);
 }
 
 // ── Weather emoji ─────────────────────────────────────────────────────────────
@@ -1083,9 +1069,8 @@ function ParkInfoContent({
   /** Signed-out actions that need an account (log a visit, bucket list) open the sign-in prompt. */
   onAuthRequired?: () => void;
 }) {
-  const fmtTemp = useFormatTemp();
-  const tempUnit = useTemperatureUnit();
   const distanceUnit = useDistanceUnit();
+  const weatherAlerts = useParkAlerts(park.park_code);
   const [heroLoaded, setHeroLoaded] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const npsRef = useRef(nps);
@@ -1513,43 +1498,21 @@ function ParkInfoContent({
         </div>
       )}
       {/* Weather — last, as in the app */}
-      {(forecast || nps?.weatherInfo) && (
+      {(forecast || nps?.weatherInfo || weatherAlerts.length > 0) && (
         <div>
           <CollapsibleSection
             label="WEATHER"
+            collapsedTag={weatherAlerts.length > 0 ? { label: weatherAlerts.length === 1 ? weatherAlerts[0].event : `${weatherAlerts.length} alerts`, color: alertColor(weatherAlerts[0]) } : null}
             icon={<Cloud size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
           >
-          {forecast && forecast.periods.length > 0 && (() => {
-            const daytime = forecast.periods.filter((p) => p.isDaytime);
-            type Period = WeatherForecast["periods"][number];
-            const nightEntries: [string, Period][] = forecast.periods
-              .filter((p) => !p.isDaytime)
-              .map((p) => [p.name.replace(" Night", "").replace(" night", ""), p]);
-            const nightMap = new Map<string, Period>(nightEntries);
-            return (
-              // A strip that snaps day by day as it scrolls (design doc: Web → Park page).
-              <div style={{ display: "flex", gap: 8, overflowX: "auto", scrollSnapType: "x mandatory", paddingBottom: 4, marginBottom: nps?.weatherInfo ? 12 : 0 }}>
-                {daytime.slice(0, 7).map((period, i) => {
-                  const night = nightMap.get(period.name);
-                  const shortDay = dayLabel(period);
-                  return (
-                    <div key={i} style={{ flex: "0 0 112px", scrollSnapAlign: "start", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 14, padding: "12px 8px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-mute)" }}>{shortDay}</div>
-                      <div style={{ fontSize: 30, lineHeight: 1 }}>{weatherEmoji(period.shortForecast)}</div>
-                      <div style={{ fontWeight: 800, fontSize: 15, color: "var(--ink)", lineHeight: 1 }}>{fmtTemp(period.temperature, period.temperatureUnit)}{tempUnit}</div>
-                      {night && <div style={{ fontSize: 11, color: "var(--ink-mute)", fontWeight: 500 }}>{fmtTemp(night.temperature, night.temperatureUnit)}</div>}
-                      <div style={{ fontSize: 12, color: "var(--ink-soft)", lineHeight: 1.3, marginTop: 2 }}>{period.shortForecast}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })()}
-          {nps?.weatherInfo && (
-            <div style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "14px 18px", fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.6 }}>
-              {nps.weatherInfo}
-            </div>
-          )}
+            <ParkWeather
+              key={park.park_code}
+              parkCode={park.park_code}
+              forecast={forecast}
+              alerts={weatherAlerts}
+              note={nps?.weatherInfo}
+              emoji={weatherEmoji}
+            />
           </CollapsibleSection>
         </div>
       )}

@@ -331,3 +331,4 @@ export * from './visitation';
 export * from './hiddenStamps';
 export * from './signupPlatform';
 export * from './openNow';
+export * from './weather';
