@@ -31,6 +31,7 @@ export * from './distance';
 export * from './route';
 export * from './favorites';
 export * from './parkLive';
+export * from './parkPlan';
 
 export type ParkStatus = 'unvisited' | 'bucket_list' | 'visited';
 

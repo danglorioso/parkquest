@@ -11,19 +11,22 @@ import { toNpsCode } from '@/lib/npsCodeMap';
 const MINUTE = 60;
 const DAY = 86_400;
 
-async function npsList<T>(path: string): Promise<T[]> {
-  const res = await fetch(`https://developer.nps.gov/api/v1/${path}?limit=2000`, {
+/** One page of an NPS list. Throws on any failure, so a bad answer is never saved. */
+export async function npsPage<T>(path: string, start: number, limit: number): Promise<{ total: number; data: T[] }> {
+  const res = await fetch(`https://developer.nps.gov/api/v1/${path}?limit=${limit}&start=${start}`, {
     cache: 'no-store',
     headers: { 'X-Api-Key': process.env.NPS_API_KEY ?? '' },
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`NPS answered ${res.status}`);
-  const raw = await res.json() as { data?: T[] };
+  const raw = await res.json() as { total?: string; data?: T[] };
   if (!raw.data?.length) throw new Error(`NPS sent no ${path}`);
-  return raw.data;
+  return { total: Number(raw.total), data: raw.data };
 }
 
-const webUrl = (url: string | undefined): string | null =>
+const npsList = async <T,>(path: string) => (await npsPage<T>(path, 0, 2000)).data;
+
+export const webUrl = (url: string | undefined): string | null =>
   url && /^https?:\/\//i.test(url.trim()) && URL.canParse(url.trim()) ? url.trim() : null;
 
 // ── Alerts ────────────────────────────────────────────────────────────────────

@@ -1,50 +1,123 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Linking, StyleSheet, TouchableOpacity, View } from 'react-native';
+import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  outlinePath, outlineView, PLACE_LABELS, placeLine, type ParkOutline, type ParkPlace, type ParkPlaceKind,
+} from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
+import { Text } from '@/components/Text';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 
 // The Location map on a park's page (Dan, Jan 1, 2027: pinch, move it around,
-// and a home button once the pin is out of view).
+// and a home button once it's off the view it started at; then the park's outline with
+// its visitor centers and campgrounds, in place of one pin). Tapping one shows
+// its name under the map. A park with no outline keeps the pin.
 //
 // It sits in the middle of a page that scrolls, so a finger that lands on it
 // on the way past has to keep scrolling the page. Pinching always works; one
 // finger moves the map only after a tap or a pinch has picked it up, until the
 // page is scrolled again (`release`, called by the page's scroll view).
 
-const SPAN = 1.2; // degrees across at the start
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const SPAN = 1.2; // degrees across at the start, with no outline
+const PLACES: Record<ParkPlaceKind, { icon: 'information' | 'bonfire'; color: string }> = {
+  visitorCenter: { icon: 'information', color: '#1F5C7A' },
+  campground: { icon: 'bonfire', color: '#9A5320' },
+};
+// Outlines only change with an app release's worth of time, so once per session.
+const outlines = new Map<string, ParkOutline>();
+
+/** More than a hair apart, in place or in zoom. */
+function apart(a: Region, b: Region) {
+  // The short way around, for a map moved across the date line.
+  const dLng = Math.abs(((a.longitude - b.longitude + 540) % 360 + 360) % 360 - 180);
+  return Math.abs(a.latitude - b.latitude) > b.latitudeDelta * 0.03
+    || dLng > b.longitudeDelta * 0.03
+    || Math.abs(Math.log(a.longitudeDelta / b.longitudeDelta)) > 0.04;
+}
+
+const ring = (points: [number, number][]) => points.map(([longitude, latitude]) => ({ latitude, longitude }));
 
 export interface ParkLocationMapHandle { release: () => void }
 
-export const ParkLocationMap = forwardRef<ParkLocationMapHandle, { latitude: number; longitude: number }>(
-  function ParkLocationMap({ latitude, longitude }, ref) {
-    const { primary } = useColors();
-    const map = useRef<MapView>(null);
-    const [held, setHeld] = useState(false);
-    const [pinAway, setPinAway] = useState(false);
-    useImperativeHandle(ref, () => ({ release: () => setHeld(false) }), []);
+export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
+  parkCode: string; latitude: number; longitude: number;
+  /** Visitor centers and campgrounds. */
+  places: ParkPlace[];
+}>(function ParkLocationMap({ parkCode, latitude, longitude, places }, ref) {
+  const { primary } = useColors();
+  const map = useRef<MapView>(null);
+  const [ready, setReady] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [away, setAway] = useState(false);
+  const [outline, setOutline] = useState<ParkOutline | null>(() => outlines.get(parkCode) ?? null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked = places.find(p => p.id === pickedId) ?? null;
+  // Once someone moves the map, late data doesn't move it back.
+  const touched = useRef(false);
+  useImperativeHandle(ref, () => ({ release: () => setHeld(false) }), []);
 
-    const home = useMemo<Region>(
-      () => ({ latitude, longitude, latitudeDelta: SPAN, longitudeDelta: SPAN }),
-      [latitude, longitude],
-    );
+  useEffect(() => {
+    if (outlines.has(parkCode)) return;
+    let cancelled = false;
+    fetch(`${BASE}${outlinePath(parkCode)}`)
+      .then(r => (r.ok ? r.json() as Promise<ParkOutline> : null))
+      .then(o => {
+        if (!o?.polygons) return;
+        outlines.set(parkCode, o);
+        if (!cancelled) setOutline(o);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [parkCode]);
 
-    const onRegion = (r: Region) => {
-      // The short way around, for a map moved across the date line.
-      const dLng = Math.abs(((longitude - r.longitude + 540) % 360 + 360) % 360 - 180);
-      setPinAway(Math.abs(latitude - r.latitude) > r.latitudeDelta / 2 || dLng > r.longitudeDelta / 2);
-    };
+  const home = useMemo<Region>(() => {
+    if (!outline) return { latitude, longitude, latitudeDelta: SPAN, longitudeDelta: SPAN };
+    const [w, s, e, n] = outlineView(outline, places);
+    return { latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: n - s, longitudeDelta: e - w };
+  }, [outline, places, latitude, longitude]);
+  const firstRegion = useRef(home).current;
+  // Where the map came to rest at home. Apple Maps widens a region to fit the
+  // view, so this is never quite the one asked for. Only a resting place no
+  // finger has had a part in counts.
+  const homeSeen = useRef<Region | null>(null);
+  const fingered = useRef(false);
+  const goHome = (ms: number) => {
+    fingered.current = false;
+    setAway(false);
+    map.current?.animateToRegion(home, ms);
+  };
 
-    return (
+  useEffect(() => {
+    if (!ready) return;
+    if (!touched.current) { goHome(1); return; }
+    homeSeen.current = null; // home has changed under a moved map
+    setAway(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, home]);
+
+  const onRegion = (r: Region) => {
+    if (!fingered.current) homeSeen.current = r;
+    else setAway(!homeSeen.current || apart(r, homeSeen.current));
+  };
+
+  const shapes = useMemo(() => outline?.polygons.map(([edge, ...holes]) => ({ edge: ring(edge), holes: holes.map(ring) })) ?? [], [outline]);
+  const kinds = (['visitorCenter', 'campground'] as const)
+    .map(kind => ({ kind, count: places.filter(p => p.kind === kind).length }))
+    .filter(k => k.count > 0);
+
+  return (
+    <View>
       <View
         style={styles.box}
-        onTouchStart={e => { if (e.nativeEvent.touches.length >= 2) setHeld(true); }}
+        onTouchStart={e => { fingered.current = true; if (e.nativeEvent.touches.length >= 2) { touched.current = true; setHeld(true); } }}
       >
         <MapView
           ref={map}
           style={styles.map}
-          initialRegion={home}
+          initialRegion={firstRegion}
+          onMapReady={() => setReady(true)}
           scrollEnabled={held}
           zoomEnabled
           rotateEnabled={false}
@@ -54,26 +127,96 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, { latitude: num
           showsCompass={false}
           toolbarEnabled={false}
           moveOnMarkerPress={false}
-          onPress={() => setHeld(true)}
+          onPress={e => {
+            // A tap on a marker lands here too.
+            if (e.nativeEvent.action === 'marker-press') return;
+            touched.current = true;
+            setHeld(true);
+            setPickedId(null);
+          }}
           onRegionChange={onRegion}
           onRegionChangeComplete={onRegion}
         >
-          <Marker coordinate={{ latitude, longitude }} pinColor={primary} />
+          {shapes.map((s, i) => (
+            <Polygon
+              key={i}
+              coordinates={s.edge}
+              holes={s.holes.length ? s.holes : undefined}
+              strokeColor={primary}
+              strokeWidth={2}
+              fillColor={`${primary}2E`}
+            />
+          ))}
+          {!outline && <Marker coordinate={{ latitude, longitude }} pinColor={primary} />}
+          {places.map(p => {
+            const on = p.id === pickedId;
+            return (
+              <Marker
+                key={p.id}
+                coordinate={{ latitude: p.latitude, longitude: p.longitude }}
+                anchor={{ x: 0.5, y: 0.5 }}
+                zIndex={on ? 3 : p.kind === 'visitorCenter' ? 2 : 1}
+                onPress={() => { touched.current = true; setPickedId(on ? null : p.id); }}
+                accessibilityLabel={`${p.name}, ${PLACE_LABELS[p.kind].one.toLowerCase()}`}
+              >
+                <View style={styles.hit}>
+                  <View style={[styles.pin, { backgroundColor: PLACES[p.kind].color }, on && styles.pinOn]}>
+                    <Ionicons name={PLACES[p.kind].icon} size={on ? 18 : 14} color="#FFFBF1" />
+                  </View>
+                </View>
+              </Marker>
+            );
+          })}
         </MapView>
-        {pinAway && (
+        {away && (
           <GlassButton
             style={styles.home}
             fallbackColor={colorStr(C.surface)}
-            onPress={() => map.current?.animateToRegion(home, 450)}
+            onPress={() => { touched.current = false; goHome(450); }}
             accessibilityLabel="Back to the park"
           >
             <Ionicons name="home-outline" size={19} color={primary} />
           </GlassButton>
         )}
       </View>
-    );
-  },
-);
+
+      {/* What's picked, or what the markers mean. */}
+      {picked ? (
+        <View style={styles.below}>
+          <View style={styles.pickedWords}>
+            <Text style={styles.name}>{picked.name}</Text>
+            <Text style={styles.line}>{placeLine(picked)}</Text>
+          </View>
+          <View style={styles.links}>
+            <TouchableOpacity
+              accessibilityRole="link"
+              hitSlop={10}
+              onPress={() => Linking.openURL(`https://maps.apple.com/?daddr=${picked.latitude},${picked.longitude}`).catch(() => {})}
+            >
+              <Text style={[styles.link, { color: primary }]}>Directions</Text>
+            </TouchableOpacity>
+            {picked.url && (
+              <TouchableOpacity accessibilityRole="link" hitSlop={10} onPress={() => Linking.openURL(picked.url!).catch(() => {})}>
+                <Text style={[styles.link, { color: primary }]}>Hours and details</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      ) : kinds.length > 0 && (
+        <View style={styles.below}>
+          {kinds.map(({ kind, count }) => (
+            <View key={kind} style={styles.key}>
+              <View style={[styles.keyDot, { backgroundColor: PLACES[kind].color }]}>
+                <Ionicons name={PLACES[kind].icon} size={11} color="#FFFBF1" />
+              </View>
+              <Text style={styles.line}>{count} {(count === 1 ? PLACE_LABELS[kind].one : PLACE_LABELS[kind].many).toLowerCase()}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   box: {
@@ -81,7 +224,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 0.5,
     borderColor: C.hairline,
-    height: 200,
+    height: 280,
   },
   map: { flex: 1 },
   home: {
@@ -89,4 +232,16 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22,
     alignItems: 'center', justifyContent: 'center',
   },
+  // A finger-sized target around a small marker.
+  hit: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  pin: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFFBF1' },
+  pinOn: { width: 32, height: 32, borderRadius: 16, borderWidth: 2.5 },
+  below: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, minHeight: 40, marginTop: 10 },
+  pickedWords: { flexGrow: 1, flexShrink: 1, minWidth: 160 },
+  name: { fontSize: 15, fontWeight: '700', color: C.ink },
+  line: { fontSize: 13, color: C.inkMute },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 8 },
+  link: { fontSize: 14, fontWeight: '700' },
+  key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  keyDot: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
 });

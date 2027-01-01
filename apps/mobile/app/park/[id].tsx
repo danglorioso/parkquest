@@ -43,8 +43,9 @@ import { bucketInk, usePhotoInk, visitedInk } from '@/lib/photoInk';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
 import { AlertList } from '@/components/AlertList';
 import { WebcamStrip } from '@/components/WebcamStrip';
+import { ThingsToDo } from '@/components/ThingsToDo';
 import { useParkLive } from '@/lib/parkLive';
-import { splitAlerts } from '@parkquest/types';
+import { PASS_LINE, splitAlerts } from '@parkquest/types';
 import { ParkWeather, weatherAlertTag } from '@/components/ParkWeather';
 import { ParkLocationMap, type ParkLocationMapHandle } from '@/components/ParkLocationMap';
 import { useDistanceUnit } from '@/lib/distance';
@@ -823,7 +824,7 @@ export function ParkProfileScreen({
   }, [nps]);
 
   // NPS alerts and webcams. Dangers and closures go above the stats, the rest in a section.
-  const { alerts, webcams } = useParkLive(id, isOnline);
+  const { alerts, webcams, plan } = useParkLive(id, isOnline);
   const { banner: urgentAlerts, rest: otherAlerts } = splitAlerts(alerts);
 
   const totalImgs = nps?.images?.length ?? 0;
@@ -2136,6 +2137,12 @@ export function ParkProfileScreen({
           </Section>
         )}
 
+        {plan.thingsToDo.length > 0 && (
+          <Section title="Things to do">
+            <ThingsToDo key={id} things={plan.thingsToDo} />
+          </Section>
+        )}
+
         {/* ── Activities ───────────────────────────────────────────────────── */}
         {!npsLoaded ? (
           <Section title="Activities">{sectionSpinner}</Section>
@@ -2200,8 +2207,10 @@ export function ParkProfileScreen({
             <ParkLocationMap
               key={park.park_code}
               ref={locationMapRef}
+              parkCode={park.park_code}
               latitude={parseFloat(park.latitude)}
               longitude={parseFloat(park.longitude)}
+              places={plan.places}
             />
             <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}
@@ -2242,6 +2251,7 @@ export function ParkProfileScreen({
         {/* ── Entrance fees ─────────────────────────────────────────────────── */}
         {!npsLoaded ? null : nps?.entranceFees && nps.entranceFees.length > 0 ? (
           <Section title="Entrance fees" defaultOpen={false}>
+            {plan.passAccepted && <Text style={[styles.bodyText, { marginBottom: 12 }]}>{PASS_LINE}</Text>}
             {nps.entranceFees.map((fee, fi) => (
               <View key={fi} style={[styles.feeRow, fi < nps.entranceFees.length - 1 && { marginBottom: 12 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 2 }}>

@@ -30,8 +30,10 @@ import { useDistanceUnit } from "@/lib/distance.client";
 import { fmtMilesAway, openNow, type WeatherForecast, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
 import { AlertList } from "@/components/park/AlertList";
 import { WebcamStrip } from "@/components/park/WebcamStrip";
+import { ThingsToDo } from "@/components/park/ThingsToDo";
+import { PASS_LINE, type ParkPlan } from "@parkquest/types";
 
-const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
+const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: 300, background: "var(--surface-alt)", borderRadius: 12 }} /> });
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -681,6 +683,7 @@ function ParkInfoContent({
   nps,
   alerts,
   webcams,
+  plan,
   forecast,
   allParks,
   visits,
@@ -704,6 +707,7 @@ function ParkInfoContent({
   nps: NpsData | null;
   alerts: ParkAlert[];
   webcams: ParkWebcam[];
+  plan: ParkPlan;
   forecast: WeatherForecast | null;
   allParks: ParkData[];
   visits: VisitData[];
@@ -963,6 +967,14 @@ function ParkInfoContent({
         </div>
       )}
 
+      {plan.thingsToDo.length > 0 && (
+        <div>
+          <CollapsibleSection label="THINGS TO DO">
+            <ThingsToDo key={park.park_code} things={plan.thingsToDo} />
+          </CollapsibleSection>
+        </div>
+      )}
+
       </div>
 
       {/* ── Info sections, open or closed as in the app. In one column they're
@@ -1063,6 +1075,7 @@ function ParkInfoContent({
             icon={<DollarSign size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
           >
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {plan.passAccepted && <div style={{ fontSize: 13.5, color: "var(--ink-soft)" }}>{PASS_LINE}</div>}
               {nps.entranceFees.map((fee, i) => (
                 <div key={i} style={{ background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 12, padding: "12px 14px", display: "flex", alignItems: "flex-start", gap: 10 }}>
                   <div style={{ fontWeight: 900, fontSize: 18, color: "var(--primary)", letterSpacing: -0.5, lineHeight: 1, flexShrink: 0, paddingTop: 2 }}>
@@ -1134,14 +1147,13 @@ function ParkInfoContent({
             label="LOCATION"
             icon={<MapPin size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
           >
-            <div style={{ height: 220, borderRadius: 12, overflow: "hidden", border: "0.5px solid var(--hairline)" }}>
-              <ParkMiniMap
-                parkCode={park.park_code}
-                lat={parseFloat(park.latitude)}
-                lng={parseFloat(park.longitude)}
-                allParks={allParks}
-              />
-            </div>
+            <ParkMiniMap
+              parkCode={park.park_code}
+              lat={parseFloat(park.latitude)}
+              lng={parseFloat(park.longitude)}
+              allParks={allParks}
+              places={plan.places}
+            />
             {isSignedIn && (
               <Link href={`/map?park=${park.park_code}`} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, marginTop: 8, padding: "7px 0", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 8, fontSize: 11.5, fontWeight: 600, color: "var(--ink-mute)", textDecoration: "none" }}>
                 <ArrowUpRight size={12} strokeWidth={2.2} /> Open full map
@@ -1207,6 +1219,9 @@ function ParkInfoContent({
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+// Things to do, map places, and pass details, until NPS's answer is in.
+const NO_PLAN: ParkPlan = { thingsToDo: [], places: [], passAccepted: false };
+
 export default function ParkDetailPage({
   params,
 }: {
@@ -1230,6 +1245,7 @@ export default function ParkDetailPage({
   const [nps, setNps] = useState<NpsData | null>(null);
   const [alerts, setAlerts] = useState<ParkAlert[]>([]);
   const [webcams, setWebcams] = useState<ParkWebcam[]>([]);
+  const [plan, setPlan] = useState<ParkPlan>(NO_PLAN);
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);
   const [activitiesExpanded, setActivitiesExpanded] = useState(true);
   const [topicsExpanded, setTopicsExpanded] = useState(true);
@@ -1254,6 +1270,11 @@ export default function ParkDetailPage({
     // NPS alerts: optional, so a failure shows none. Cleared first, so one park's closures never show on the next.
     let cancelled = false;
     setAlerts([]);
+    setPlan(NO_PLAN);
+    fetch(`/api/parks/${park_code}/plan`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data && !cancelled) setPlan(data); })
+      .catch(() => {});
     fetch(`/api/parks/${park_code}/alerts`)
       .then((r) => r.ok ? r.json() : [])
       .then((data) => { if (!cancelled) setAlerts(data); })
@@ -1351,6 +1372,7 @@ export default function ParkDetailPage({
     nps,
     alerts,
     webcams,
+    plan,
     forecast,
     allParks,
     visits,

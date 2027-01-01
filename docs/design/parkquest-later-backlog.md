@@ -179,3 +179,6 @@ Nothing in the app updates these, so they can become wrong. NPS published its 20
 - **The idea:** pick photos (or allow photo-library access), read each photo's location and date from its metadata, match the locations to parks (the 64 first, then Park Areas with boundaries or a radius), and open Add past trips with those parks ticked and their dates filled in, for the user to confirm.
 - **Needs:** photo-library permission and its Info.plist string (hand-applied, since app.json plugins don't reach the committed `ios/`), a way to match coordinates to parks (park boundaries, or a distance check like ExploreTop's "in a park" test), and handling for photos with no location.
 
+## Where to get the paper passport stamp  (Dan, Jan 1, 2027; moved out of 2.2)
+
+NPS lists 1,083 places with the paper passport book stamp, covering nearly every park. If it's added, make it a small line on each visitor center ("Passport book stamp here"), not a section of its own, so it isn't confused with ParkQuest's stamps.
