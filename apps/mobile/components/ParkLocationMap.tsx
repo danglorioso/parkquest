@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
 import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -47,6 +47,8 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
   places: ParkPlace[];
 }>(function ParkLocationMap({ parkCode, latitude, longitude, places }, ref) {
   const { primary } = useColors();
+  // Apple's dark map is green too, so the palette's color disappears into it.
+  const edgeColor = useColorScheme() === 'dark' ? '#FFFBF1' : primary;
   const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
   const [held, setHeld] = useState(false);
@@ -142,9 +144,9 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
               key={i}
               coordinates={s.edge}
               holes={s.holes.length ? s.holes : undefined}
-              strokeColor={primary}
+              strokeColor={edgeColor}
               strokeWidth={2}
-              fillColor={`${primary}2E`}
+              fillColor={`${edgeColor}2E`}
             />
           ))}
           {!outline && <Marker coordinate={{ latitude, longitude }} pinColor={primary} />}
