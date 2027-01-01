@@ -25,7 +25,7 @@ import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
-import { MAP_PANEL_W, useCardScale, useFeedColumns, useLargeText } from '@/lib/responsive';
+import { MAP_PANEL_W, PARK_WIDE_W, useCardScale, useFeedColumns, useLargeText, useParkSplit } from '@/lib/responsive';
 import { statesLabel } from '@/lib/stateNames';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 import { GlassScrubTabs } from '@/components/GlassScrubTabs';
@@ -82,8 +82,13 @@ const visitorsCache = new Map<string, ParkVisitorsSummary>();
 // sheet. On wide screens (iPad) 30% of the window's height, 260 to 380: a
 // full-width photo that tall showed little of itself and pushed the page
 // below the fold (Dan, Dec 11), so the strip, the stats and Info show at once.
-const heroBaseFor = (inSheet: boolean, winW: number, winH: number) =>
-  inSheet || winW < 600 ? HERO_MAX : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
+// In landscape, two photos share the width, so they can be a bit taller.
+const heroBaseFor = (inSheet: boolean, wide: boolean, winW: number, winH: number) =>
+  inSheet || winW < 600 ? HERO_MAX
+    : wide ? Math.round(Math.min(Math.max(winH * 0.38, 280), 400))
+    : Math.round(Math.min(Math.max(winH * 0.3, 260), 380));
+// Between the two photos.
+const HERO_GAP = 6;
 
 // Hero collapses down to `barHeight` (derived from headerTop below, near
 // the other hero interpolations) as the page scrolls, and stretches taller
@@ -481,6 +486,9 @@ export function ParkProfileScreen({
   // For the hero's height on wide screens (see heroBase).
   const winW = useContentWidth();
   const winH = useWindowDimensions().height;
+  // iPad in landscape: two photos across the cover, and Info in two columns.
+  const split = useParkSplit();
+  const wide = split && !inSheet;
   // Only relevant inSheet: the pushed page is a root-stack screen the tab
   // navigator doesn't render chrome around at all, so FloatingTabBar
   // genuinely isn't there to clear (see the pinned action bar below).
@@ -889,8 +897,13 @@ export function ParkProfileScreen({
   // What the hero's photo strip holds: the photo shown and, once NPS's set
   // is in, the ones before and after it (wrapping), so a swipe has
   // something to bring in.
+  // In landscape the cover shows two at a time, the photo and the next one.
+  // While the photos load it's assumed there are two, so the cover keeps its
+  // place on the left when the second arrives.
+  const heroPair = wide && (nps === null ? cachedStripCount !== 0 : totalImgs >= 2);
+  const heroNextIdx = heroPair && totalImgs >= 2 ? (heroIdx + 1) % totalImgs : null;
   const heroSlots: { v: number; url: string }[] = totalImgs >= 2
-    ? [-1, 0, 1].map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
+    ? (heroPair ? [-1, 0, 1, 2] : [-1, 0, 1]).map(d => ({ v: heroV + d, url: npsImage(nps!.images[(((heroIdx + d) % totalImgs) + totalImgs) % totalImgs].url) }))
     : heroImage ? [{ v: heroV, url: heroImage }] : [];
 
   // Each header button's icon goes dark over a bright part of the photo and
@@ -898,10 +911,14 @@ export function ParkProfileScreen({
   // 44pt buttons on the right, 8pt apart.
   const inkBoxW = sidePanel ? MAP_PANEL_W : winW;
   const inkY = headerTop + 22;
-  const [backInk, slot1Ink, slot2Ink, slot3Ink] = usePhotoInk(
-    heroImage,
-    { width: inkBoxW, height: heroBaseFor(inSheet, winW, winH) + (sidePanel ? 0 : insets.top), position: 'top' },
-    [38, inkBoxW - 142, inkBoxW - 90, inkBoxW - 38].map(x => ({ x, y: inkY })),
+  // With two photos, Back is over the left one and the rest over the right.
+  const inkPhotoW = heroPair ? (inkBoxW - HERO_GAP) / 2 : inkBoxW;
+  const inkBox = { width: inkPhotoW, height: heroBaseFor(inSheet, wide, winW, winH) + (sidePanel ? 0 : insets.top), position: 'top' as const };
+  const [backInk] = usePhotoInk(heroImage, inkBox, [{ x: 38, y: inkY }]);
+  const [slot1Ink, slot2Ink, slot3Ink] = usePhotoInk(
+    heroPair ? (heroNextIdx == null ? null : npsImage(nps!.images[heroNextIdx].url)) : heroImage,
+    inkBox,
+    [142, 90, 38].map(x => ({ x: inkPhotoW - x, y: inkY })),
   );
   // "..." context-menu icon tint — menu surface follows the system scheme.
   const menuInk = isDark ? '#FFFBF1' : '#26231C';
@@ -916,7 +933,11 @@ export function ParkProfileScreen({
   // heroV counts slides and never wraps, so each photo box keeps its place
   // in the strip while it's on screen; heroIdx is the photo shown and wraps
   // both ways, so swiping back from the first photo shows the last.
-  const heroBoxW = sidePanel ? MAP_PANEL_W : winW;
+  // One photo's share of the strip, the gap after it included.
+  const heroBoxW = sidePanel ? MAP_PANEL_W : heroPair ? (winW + HERO_GAP) / 2 : winW;
+  const heroPhotoW = heroPair ? heroBoxW - HERO_GAP : heroBoxW;
+  const heroPairRef = useRef(heroPair);
+  heroPairRef.current = heroPair;
   const heroBoxWRef = useRef(heroBoxW);
   heroBoxWRef.current = heroBoxW;
   const heroVRef = useRef(0);
@@ -983,7 +1004,9 @@ export function ParkProfileScreen({
   const pickHero = useCallback((idx: number) => {
     const cur = heroIdxRef.current;
     if (idx === cur) return;
-    setHeroV(v => v + (idx > cur ? 1 : -1));
+    // With two showing, both change in place: sliding would swap the one
+    // that stays on screen halfway across.
+    if (!heroPairRef.current) setHeroV(v => v + (idx > cur ? 1 : -1));
     setHeroIdx(idx);
     setHeroSwipeEpoch(e => e + 1);
   }, []);
@@ -1614,7 +1637,7 @@ export function ParkProfileScreen({
   // locked (see `barAnim` below), not tied 1:1 to the image's shrink.
   // Taller on wide screens (iPad's pushed page), so a cover-cropped photo
   // shows more of itself (Dan, Dec 5); phones and the map's sheet keep 320.
-  const heroBase = heroBaseFor(inSheet, winW, winH);
+  const heroBase = heroBaseFor(inSheet, wide, winW, winH);
   const heroMax = heroBase + (sidePanel ? 0 : insets.top);
   // iPad's side panel: the park's full page, opened from its name.
   const openFullPage = () => router.push({
@@ -1913,13 +1936,17 @@ export function ParkProfileScreen({
               style={StyleSheet.absoluteFill}
               activeOpacity={1}
               disabled={!lightboxImages.length}
-              onPress={() => { lightboxImages.length && openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? heroIdx : 0, onClose: () => {} }); }}
+              onPress={e => {
+                if (!lightboxImages.length) return;
+                const tapped = heroNextIdx != null && e.nativeEvent.locationX > winW / 2 ? heroNextIdx : heroIdx;
+                openImageLightbox({ images: lightboxImages, initialIndex: totalImgs > 0 ? tapped : 0, onClose: () => {} });
+              }}
               accessibilityRole="imagebutton"
               accessibilityLabel="Open photos"
             />
           </View>
         )}
-        <View style={styles.readingColumn}>
+        <View style={[styles.readingColumn, wide && styles.wideColumn]}>
         {/* First thing in the scrollable content, not after the photo strip —
             in the half-sheet peek, the strip alone could push it below the
             visible fold, reading as "the banner doesn't show" even though it
@@ -1984,7 +2011,7 @@ export function ParkProfileScreen({
           >
             {stripImages.map(({ img, actualIdx }) => {
               const gc = parkGradient(park.park_code);
-              const on = actualIdx === heroIdx;
+              const on = actualIdx === heroIdx || actualIdx === heroNextIdx;
               // The hero's photo: ink ring (black in light mode, cream in
               // dark), and a tap opens it full screen. Any other: dimmed,
               // and a tap shows it in the hero.
@@ -2058,7 +2085,8 @@ export function ParkProfileScreen({
           {/* Two by two (Dan, Dec 11): four across squeezed a multi-state
               park's states into a tall, narrow column. Half the width each,
               the states fit on a line or two. */}
-          <View style={styles.statsRow}>
+          <View style={wide && styles.statsAcross}>
+          <View style={[styles.statsRow, wide && styles.half]}>
             <StatCell label={park.states.includes(',') ? 'States' : 'State'} value={statesLabel(park.states, 40)} />
             <View style={styles.statDivider} />
             <StatCell
@@ -2072,8 +2100,8 @@ export function ParkProfileScreen({
               valueColor={parkStatus === 'visited' ? C.visited : onBucket ? C.bucket : C.inkMute}
             />
           </View>
-          <View style={styles.statsRowDivider} />
-          <View style={styles.statsRow}>
+          <View style={wide ? styles.statDivider : styles.statsRowDivider} />
+          <View style={[styles.statsRow, wide && styles.half]}>
             <StatCell
               label="Visits"
               // Not 0 while loading: that's a wrong number, then a jump (Dan,
@@ -2087,6 +2115,7 @@ export function ParkProfileScreen({
                 <StatCell label="Distance" value={distanceLabel} />
               </>
             )}
+          </View>
           </View>
 
           {/* Omitted entirely at zero (no offline-fallback text/spinner
@@ -2120,7 +2149,7 @@ export function ParkProfileScreen({
             against the photo strip above it. */}
         <View style={[styles.divider, { marginTop: 0 }]} />
 
-        <View style={styles.pageTabWrap}>
+        <View style={[styles.pageTabWrap, wide && styles.pageTabWide]}>
           <GlassScrubTabs
             segments={[
               { key: 'info', label: 'Info' },
@@ -2133,6 +2162,11 @@ export function ParkProfileScreen({
 
         {pageTab === 'info' && (
         <>
+        {/* In landscape: what it's like on the left, planning on the right. The
+            groups are there in portrait too, so turning the iPad keeps every
+            section as you left it. */}
+        <View style={wide && styles.infoSplit}>
+        <View style={wide && styles.infoLeft}>
         <ParkGuideCard
           parkCode={id}
           status={parkStatus === 'visited' ? 'visited' : onBucket ? 'bucketList' : 'notVisited'}
@@ -2204,6 +2238,8 @@ export function ParkProfileScreen({
           </Section>
         ) : null}
 
+        </View>
+        <View style={wide && styles.infoRight}>
         {/* ── Location ──────────────────────────────────────────────────────── */}
         {/* No spinner of its own — About above already stands in for
             "park data is loading" (same parkLoaded flag); this just waits
@@ -2394,6 +2430,9 @@ export function ParkProfileScreen({
           </Section>
         )}
 
+        </View>
+        </View>
+
         {/* ── Attribution ───────────────────────────────────────────────────── */}
         <View style={styles.attribution}>
           <Text style={styles.attributionText}>
@@ -2502,6 +2541,9 @@ export function ParkProfileScreen({
             transform: [{ translateY: heroImageCounterY }, { scale: heroImageScale }],
           }}
         >
+          {heroPair && <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg }]} />}
+          {/* The second photo's place until it arrives. */}
+          {heroPair && totalImgs === 0 && <View style={{ position: 'absolute', top: 0, bottom: 0, left: heroBoxW, width: heroPhotoW, backgroundColor: parkColor(park.park_code) }} />}
           {/* The photo strip: the photo shown and the one either side, each
               box at its own place along the strip (heroV), slid by heroX. */}
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: heroX }] }]}>
@@ -2509,7 +2551,8 @@ export function ParkProfileScreen({
               <ExpoImage
                 key={v}
                 source={{ uri: url }}
-                style={{ position: 'absolute', top: 0, bottom: 0, left: v * heroBoxW, width: heroBoxW }}
+                style={{ position: 'absolute', top: 0, bottom: 0, left: v * heroBoxW, width: heroPhotoW, backgroundColor: heroPair ? parkColor(park.park_code) : undefined }}
+                transition={heroPair ? 200 : undefined}
                 contentFit="cover"
                 contentPosition="top"
                 cachePolicy="memory-disk"
@@ -2643,7 +2686,7 @@ export function ParkProfileScreen({
                 return (
                   <View style={styles.heroDashes}>
                     {Array.from({ length: shown }, (_, i) => (
-                      <View key={start + i} style={[styles.heroDash, start + i === idx && styles.heroDashOn]} />
+                      <View key={start + i} style={[styles.heroDash, (start + i === idx || start + i === heroNextIdx) && styles.heroDashOn]} />
                     ))}
                   </View>
                 );
@@ -3372,6 +3415,15 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   readingColumn: { width: '100%', maxWidth: READING_W, alignSelf: 'center' },
+  // iPad in landscape (useParkSplit). The cards keep their own 16pt margins,
+  // so each column gives back 8 and the gap between them is 16 as well.
+  wideColumn: { maxWidth: PARK_WIDE_W },
+  infoSplit: { flexDirection: 'row', alignItems: 'flex-start' },
+  infoLeft: { flex: 1, minWidth: 0, marginRight: -8 },
+  infoRight: { flex: 1, minWidth: 0, marginLeft: -8 },
+  statsAcross: { flexDirection: 'row' },
+  half: { flex: 1 },
+  pageTabWide: { width: 480, alignSelf: 'center' },
   heroTouch: { position: 'absolute', top: 0, left: 0, right: 0 },
   actionRow: {
     flexDirection: 'row',

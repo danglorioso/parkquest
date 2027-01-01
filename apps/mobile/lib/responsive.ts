@@ -82,6 +82,20 @@ export const YOU_LEFT_W = 460;
 export const YOU_SPLIT_PAD = 20;
 export const YOU_SPLIT_GAP = 24;
 
+// Park page (Dan, Jan 1, 2027): on an iPad on its side, two photos share the
+// cover and Info is two columns, like the website's. Every full-size iPad and
+// the mini are wider than this in landscape; portrait keeps one column, even on
+// the 13" (1024pt), because it's taller than it is wide.
+const PARK_SPLIT_MIN = 1000;
+export const PARK_WIDE_W = 1240;
+
+/** True when the park's full page is two columns (iPad in landscape). */
+export function useParkSplit() {
+  const { height } = useWindowDimensions();
+  const width = useContentWidth();
+  return width >= PARK_SPLIT_MIN && width > height;
+}
+
 /** True when You is two columns (iPad, wide enough). */
 export function useYouSplit() {
   return useContentWidth() >= YOU_SPLIT_MIN;
