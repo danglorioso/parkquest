@@ -47,7 +47,7 @@ import { ThingsToDo } from '@/components/ThingsToDo';
 import { useParkLive } from '@/lib/parkLive';
 import { PASS_LINE, splitAlerts } from '@parkquest/types';
 import { ParkWeather, weatherAlertTag } from '@/components/ParkWeather';
-import { ParkLocationMap, type ParkLocationMapHandle } from '@/components/ParkLocationMap';
+import { ParkLocationMap } from '@/components/ParkLocationMap';
 import { useDistanceUnit } from '@/lib/distance';
 import { alertStands, fmtMilesAway, forecastDays, openNow, type WeatherAlert, type WeatherForecast } from '@parkquest/types';
 
@@ -974,7 +974,14 @@ export function ParkProfileScreen({
 
   // Keep the hero's photo in view in the strip, centered where it can be.
   const stripRef = useRef<ScrollView>(null);
-  const locationMapRef = useRef<ParkLocationMapHandle>(null);
+  // A finger on the Location map moves the map, so the page (and the sheet it
+  // can be in) holds still. Set straight on the scroll view: re-rendering this
+  // whole page would be too late for the start of a drag.
+  const mapTouchedRef = useRef(false);
+  const onMapTouching = (touching: boolean) => {
+    mapTouchedRef.current = touching;
+    scrollRef.current?.setNativeProps({ scrollEnabled: !touching && (!inSheet || sheetFullRef.current) });
+  };
   const [stripW, setStripW] = useState(0);
   useEffect(() => {
     if (!stripW || totalImgs < 2) return;
@@ -1291,7 +1298,7 @@ export function ParkProfileScreen({
         // <= 2, not strictly <= 0 — a resting top scroll position can land
         // a fraction of a pixel off exact zero; negative values (iOS
         // overscroll/rubber-band past the top) are always included too.
-        inSheet && sheetFullRef.current && scrollYRef.current <= 2 &&
+        inSheet && sheetFullRef.current && !mapTouchedRef.current && scrollYRef.current <= 2 &&
         dy > 8 && dy > Math.abs(dx) * 1.5,
       onPanResponderGrant: () => {
         sheetY.stopAnimation(v => { sheetYBase.current = v; });
@@ -1810,7 +1817,6 @@ export function ParkProfileScreen({
         contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
         contentInsetAdjustmentBehavior="never"
         scrollEventThrottle={16}
-        onScrollBeginDrag={() => locationMapRef.current?.release()}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           {
@@ -2206,11 +2212,11 @@ export function ParkProfileScreen({
           <Section title="Location">
             <ParkLocationMap
               key={park.park_code}
-              ref={locationMapRef}
               parkCode={park.park_code}
               latitude={parseFloat(park.latitude)}
               longitude={parseFloat(park.longitude)}
               places={plan.places}
+              onTouching={onMapTouching}
             />
             <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}

@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type GestureResponderEvent, Linking, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
 import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -14,10 +14,8 @@ import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 // its visitor centers and campgrounds, in place of one pin). Tapping one shows
 // its name under the map. A park with no outline keeps the pin.
 //
-// It sits in the middle of a page that scrolls, so a finger that lands on it
-// on the way past has to keep scrolling the page. Pinching always works; one
-// finger moves the map only after a tap or a pinch has picked it up, until the
-// page is scrolled again (`release`, called by the page's scroll view).
+// A finger that lands on the map moves the map and never the page (Dan, Jan 1,
+// 2027): `onTouching` has the page stop scrolling until every finger is off it.
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SPAN = 1.2; // degrees across at the start, with no outline
@@ -39,26 +37,35 @@ function apart(a: Region, b: Region) {
 
 const ring = (points: [number, number][]) => points.map(([longitude, latitude]) => ({ latitude, longitude }));
 
-export interface ParkLocationMapHandle { release: () => void }
-
-export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
+export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouching }: {
   parkCode: string; latitude: number; longitude: number;
   /** Visitor centers and campgrounds. */
   places: ParkPlace[];
-}>(function ParkLocationMap({ parkCode, latitude, longitude, places }, ref) {
+  /** True while a finger is on the map. */
+  onTouching: (touching: boolean) => void;
+}) {
   const { primary } = useColors();
   // Apple's dark map is green too, so the palette's color disappears into it.
-  const edgeColor = useColorScheme() === 'dark' ? '#FFFBF1' : primary;
+  const onMap = useColorScheme() === 'dark' ? '#FFFBF1' : primary;
   const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
-  const [held, setHeld] = useState(false);
   const [away, setAway] = useState(false);
   const [outline, setOutline] = useState<ParkOutline | null>(() => outlines.get(parkCode) ?? null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = places.find(p => p.id === pickedId) ?? null;
   // Once someone moves the map, late data doesn't move it back.
   const touched = useRef(false);
-  useImperativeHandle(ref, () => ({ release: () => setHeld(false) }), []);
+
+  const touching = useRef(false);
+  const setTouching = (on: boolean) => {
+    if (touching.current === on) return;
+    touching.current = on;
+    onTouching(on);
+  };
+  const onLift = (e: GestureResponderEvent) => { if (e.nativeEvent.touches.length === 0) setTouching(false); };
+  // Gone with a finger still on it: the page gets its scrolling back.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => setTouching(false), []);
 
   useEffect(() => {
     if (outlines.has(parkCode)) return;
@@ -100,8 +107,9 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
   }, [ready, home]);
 
   const onRegion = (r: Region) => {
-    if (!fingered.current) homeSeen.current = r;
-    else setAway(!homeSeen.current || apart(r, homeSeen.current));
+    if (!fingered.current) { homeSeen.current = r; return; }
+    touched.current = true;
+    setAway(!homeSeen.current || apart(r, homeSeen.current));
   };
 
   const shapes = useMemo(() => outline?.polygons.map(([edge, ...holes]) => ({ edge: ring(edge), holes: holes.map(ring) })) ?? [], [outline]);
@@ -113,14 +121,16 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
     <View>
       <View
         style={styles.box}
-        onTouchStart={e => { fingered.current = true; if (e.nativeEvent.touches.length >= 2) { touched.current = true; setHeld(true); } }}
+        onTouchStart={() => { fingered.current = true; setTouching(true); }}
+        onTouchEnd={onLift}
+        onTouchCancel={onLift}
       >
         <MapView
           ref={map}
           style={styles.map}
           initialRegion={firstRegion}
           onMapReady={() => setReady(true)}
-          scrollEnabled={held}
+          scrollEnabled
           zoomEnabled
           rotateEnabled={false}
           pitchEnabled={false}
@@ -132,8 +142,6 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
           onPress={e => {
             // A tap on a marker lands here too.
             if (e.nativeEvent.action === 'marker-press') return;
-            touched.current = true;
-            setHeld(true);
             setPickedId(null);
           }}
           onRegionChange={onRegion}
@@ -144,9 +152,9 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
               key={i}
               coordinates={s.edge}
               holes={s.holes.length ? s.holes : undefined}
-              strokeColor={edgeColor}
+              strokeColor={onMap}
               strokeWidth={2}
-              fillColor={`${edgeColor}2E`}
+              fillColor={`${onMap}2E`}
             />
           ))}
           {!outline && <Marker coordinate={{ latitude, longitude }} pinColor={primary} />}
@@ -177,7 +185,7 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
             onPress={() => { touched.current = false; goHome(450); }}
             accessibilityLabel="Back to the park"
           >
-            <Ionicons name="home-outline" size={19} color={primary} />
+            <Ionicons name="home-outline" size={19} color={onMap} />
           </GlassButton>
         )}
       </View>
@@ -218,7 +226,7 @@ export const ParkLocationMap = forwardRef<ParkLocationMapHandle, {
       )}
     </View>
   );
-});
+}
 
 const styles = StyleSheet.create({
   box: {

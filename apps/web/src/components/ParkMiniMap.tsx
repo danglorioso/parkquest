@@ -220,6 +220,7 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
   // The map sits in the middle of a page that scrolls, so the wheel scrolls
   // the page until the map is clicked or dragged, then zooms it until the
   // pointer leaves. A trackpad pinch (or ⌘/Ctrl and the wheel) always zooms.
+  // On a touch screen, a finger on the map only ever moves the map.
   const [held, setHeld] = useState(false);
   const heldRef = useRef(false);
   heldRef.current = held;
@@ -269,8 +270,6 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
         maxZoom: 15,
         dragRotate: false,
         touchPitch: false,
-        // On a touch screen one finger scrolls the page and two move the map.
-        cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
         attributionControl: false,
       });
     } catch {
