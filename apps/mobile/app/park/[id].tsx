@@ -41,6 +41,10 @@ import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
 import { bucketInk, usePhotoInk, visitedInk } from '@/lib/photoInk';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
+import { AlertList } from '@/components/AlertList';
+import { WebcamStrip } from '@/components/WebcamStrip';
+import { useParkLive } from '@/lib/parkLive';
+import { splitAlerts } from '@parkquest/types';
 import { ParkLocationMap, type ParkLocationMapHandle } from '@/components/ParkLocationMap';
 import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 import { useDistanceUnit } from '@/lib/distance';
@@ -842,6 +846,10 @@ export function ParkProfileScreen({
     setHeroIdx(0);
     setHeroLoaded(false);
   }, [nps]);
+
+  // NPS alerts and webcams. Dangers and closures go above the stats, the rest in a section.
+  const { alerts, webcams } = useParkLive(id, isOnline);
+  const { banner: urgentAlerts, rest: otherAlerts } = splitAlerts(alerts);
 
   const totalImgs = nps?.images?.length ?? 0;
   // The photos the lightbox opens: NPS's full set once it's in, the cover
@@ -2024,6 +2032,13 @@ export function ParkProfileScreen({
             One white card, not two — a thin internal divider separates the
             stat cells from the mutuals row instead of a second
             rounded/bordered card with its own gap underneath. */}
+        {/* Under the photos, not over them: it arrives after the page opens,
+            and this way the photos stay put. Same top gap as the stats card. */}
+        {urgentAlerts.length > 0 && (
+          <View style={[styles.alertBanner, { marginTop: (nps === null || stripImages.length > 0) ? 0 : 12 }]}>
+            <AlertList key={id} alerts={urgentAlerts} />
+          </View>
+        )}
         <View
           style={[
             styles.statsCard,
@@ -2037,7 +2052,7 @@ export function ParkProfileScreen({
             // it and cause a second, smaller pop (24→12) once nps arrives
             // on top of the strip's own content pop. Falls back to 12 only
             // once nps has genuinely resolved with zero images to show.
-            { marginTop: (nps === null || stripImages.length > 0) ? 0 : 12 },
+            { marginTop: (urgentAlerts.length > 0 || nps === null || stripImages.length > 0) ? 0 : 12 },
           ]}
         >
           {/* Two by two (Dan, Dec 11): four across squeezed a multi-state
@@ -2143,6 +2158,12 @@ export function ParkProfileScreen({
             <Text style={styles.bodyText}>{park.description}</Text>
           </Section>
         ) : null}
+
+        {otherAlerts.length > 0 && (
+          <Section title="Park alerts">
+            <AlertList key={id} alerts={otherAlerts} />
+          </Section>
+        )}
 
         {/* ── Activities ───────────────────────────────────────────────────── */}
         {!npsLoaded ? (
@@ -2317,6 +2338,12 @@ export function ParkProfileScreen({
             </View>
           </Section>
         ) : null}
+
+        {webcams.length > 0 && (
+          <Section title="Webcams">
+            <WebcamStrip webcams={webcams} />
+          </Section>
+        )}
 
         {/* ── Weather ───────────────────────────────────────────────────────── */}
         {/* One Section for both data sources, not two swapped by which has
@@ -3465,6 +3492,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  alertBanner: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: C.surface,
+    borderWidth: 0.5,
+    borderColor: C.hairline,
   },
   sectionTitle: {
     fontSize: 18,

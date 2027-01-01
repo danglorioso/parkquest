@@ -27,7 +27,9 @@ import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
 import { useFormatTemp, useTemperatureUnit } from "@/lib/temperature.client";
 import { useDistanceUnit } from "@/lib/distance.client";
-import { fmtMilesAway, openNow } from "@parkquest/types";
+import { fmtMilesAway, openNow, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
+import { AlertList } from "@/components/park/AlertList";
+import { WebcamStrip } from "@/components/park/WebcamStrip";
 
 const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
 
@@ -1035,6 +1037,8 @@ function ParkPosts({
 function ParkInfoContent({
   park,
   nps,
+  alerts,
+  webcams,
   forecast,
   allParks,
   visits,
@@ -1055,6 +1059,8 @@ function ParkInfoContent({
 }: {
   park: ParkData;
   nps: NpsData | null;
+  alerts: ParkAlert[];
+  webcams: ParkWebcam[];
   forecast: WeatherForecast | null;
   allParks: ParkData[];
   visits: VisitData[];
@@ -1151,6 +1157,7 @@ function ParkInfoContent({
   });
 
   const gradient = parkGradient(park.park_code);
+  const { banner: urgentAlerts, rest: otherAlerts } = splitAlerts(alerts);
 
   return (
     <div className="pq-park-main" style={{ flex: 1, minWidth: 0, overflowY: "auto", background: "var(--bg)" }}>
@@ -1217,6 +1224,13 @@ function ParkInfoContent({
           </div>
         ))}
       </div>
+
+      {/* Dangers and closures, above everything else. Nothing when there are none. */}
+      {urgentAlerts.length > 0 && (
+        <div role="region" aria-label="Closures and dangers" style={{ margin: "14px 32px 0" }}>
+          <AlertList alerts={urgentAlerts} />
+        </div>
+      )}
 
       <div className="pq-sections">
       <div>
@@ -1294,6 +1308,14 @@ function ParkInfoContent({
           </>
         )}
       </div>
+
+      {otherAlerts.length > 0 && (
+        <div>
+          <CollapsibleSection label="PARK ALERTS">
+            <AlertList alerts={otherAlerts} />
+          </CollapsibleSection>
+        </div>
+      )}
 
       </div>
 
@@ -1483,6 +1505,13 @@ function ParkInfoContent({
         )}
         </div>
         <div className="pq-group pq-group-weather">
+      {webcams.length > 0 && (
+        <div>
+          <CollapsibleSection label="WEBCAMS">
+            <WebcamStrip webcams={webcams} />
+          </CollapsibleSection>
+        </div>
+      )}
       {/* Weather — last, as in the app */}
       {(forecast || nps?.weatherInfo) && (
         <div>
@@ -1575,6 +1604,8 @@ export default function ParkDetailPage({
   const [logVisitDraft, setLogVisitDraft] = useState<Partial<VisitDraft> | undefined>(undefined);
   const [logVisitEditMode, setLogVisitEditMode] = useState(false);
   const [nps, setNps] = useState<NpsData | null>(null);
+  const [alerts, setAlerts] = useState<ParkAlert[]>([]);
+  const [webcams, setWebcams] = useState<ParkWebcam[]>([]);
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
   const [activitiesExpanded, setActivitiesExpanded] = useState(true);
@@ -1597,6 +1628,20 @@ export default function ParkDetailPage({
       .then((r) => r.ok ? r.json() : null)
       .then((data) => data && setForecast(data))
       .catch(() => {});
+    // NPS alerts and webcams: optional, so a failure shows neither. Cleared
+    // first, so one park's closures never show on the next.
+    let cancelled = false;
+    setAlerts([]);
+    setWebcams([]);
+    fetch(`/api/parks/${park_code}/alerts`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data) => { if (!cancelled) setAlerts(data); })
+      .catch(() => {});
+    fetch(`/api/parks/${park_code}/webcams`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data) => { if (!cancelled) setWebcams(data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [park_code]);
 
   // Fetch all parks for the mini-map
@@ -1683,6 +1728,8 @@ export default function ParkDetailPage({
   const sharedInfoProps = {
     park,
     nps,
+    alerts,
+    webcams,
     forecast,
     allParks,
     visits,
