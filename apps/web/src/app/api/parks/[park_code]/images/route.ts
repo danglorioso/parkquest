@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { toNpsCode } from "@/lib/npsCodeMap";
+import { getNpsParks, NPS_CACHE_HEADERS } from "@/lib/npsParks";
 import { isParkCode } from "@/lib/parkCodes";
 
 export async function GET(
@@ -10,36 +11,11 @@ export async function GET(
   if (!(await isParkCode(park_code))) {
     return NextResponse.json({ error: "Park not found" }, { status: 404, headers: { "Cache-Control": "public, s-maxage=300" } });
   }
-  const npsCode = encodeURIComponent(toNpsCode(park_code));
-  const apiKey = process.env.NPS_API_KEY;
-
-  if (!apiKey) {
-    return NextResponse.json({ images: [] });
-  }
 
   try {
-    const res = await fetch(
-      `https://developer.nps.gov/api/v1/parks?parkCode=${npsCode}&api_key=${apiKey}&fields=images`,
-      { next: { revalidate: 86400 } }
-    );
-
-    if (!res.ok) {
-      return NextResponse.json({ images: [] });
-    }
-
-    const data = await res.json();
-    const images = (
-      data.data?.[0]?.images ?? []
-    ).map((img: { url: string; title: string; altText: string }) => ({
-      url: img.url,
-      title: img.title,
-      altText: img.altText ?? "",
-    }));
-
-    return NextResponse.json(
-      { images },
-      { headers: { "Cache-Control": "public, max-age=86400, stale-while-revalidate=3600" } }
-    );
+    const park = (await getNpsParks()).get(toNpsCode(park_code));
+    const images = (park?.images ?? []).map(({ url, title, altText }) => ({ url, title, altText }));
+    return NextResponse.json({ images }, { headers: NPS_CACHE_HEADERS });
   } catch {
     return NextResponse.json({ images: [] });
   }

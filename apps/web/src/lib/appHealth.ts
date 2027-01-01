@@ -248,6 +248,9 @@ function checkSettings(): HealthResult {
   return { id, status: 'ok', label: 'All settings are present' };
 }
 
+/** Warn when fewer NPS requests than this are left. The key allows 1,000 an hour, and the site should use about a dozen. */
+const NPS_LOW = 300;
+
 async function checkNps(): Promise<HealthResult> {
   const id = 'nps';
   const key = process.env.NPS_API_KEY;
@@ -256,6 +259,9 @@ async function checkNps(): Promise<HealthResult> {
     const res = await fetch('https://developer.nps.gov/api/v1/parks?limit=1&fields=parkCode', {
       headers: { 'X-Api-Key': key }, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (res.status === 429) return { id, status: 'warn', label: 'NPS request limit reached', detail: 'NPS refuses requests until the hourly limit frees up. Park pages fall back to saved details.' };
+    const left = Number(res.headers.get('x-ratelimit-remaining') ?? NaN);
+    if (res.ok && left < NPS_LOW) return { id, status: 'warn', label: 'NPS requests are running low', detail: `${left} of ${res.headers.get('x-ratelimit-limit') ?? '1,000'} left this hour. Something is asking NPS far more than usual.` };
     return res.ok
       ? { id, status: 'ok', label: 'NPS park info answers' }
       : { id, status: 'warn', label: `NPS park info answers ${res.status}`, detail: res.status === 401 || res.status === 403 ? 'The NPS key was refused.' : 'Park pages fall back to saved details.' };
