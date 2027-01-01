@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, FlatList, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions,
+  Animated, FlatList, Linking, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
 import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
@@ -36,6 +36,10 @@ const THUMB_PAD = 16;
 export interface LightboxImage {
   url: string;
   title?: string | null;
+  /** A button under the picture, e.g. a webcam's page on nps.gov. */
+  link?: { label: string; url: string };
+  /** A webcam's picture, replaced within minutes: shown as it is, and not saved. */
+  live?: boolean;
 }
 
 // ── Single page — owns its own zoom/pan so pinching one image never affects
@@ -256,10 +260,10 @@ function LightboxPage({
       <View style={[styles.page, { width: W }]} accessible accessibilityRole="image" accessibilityLabel={image.title || 'Photo'}>
         <Reanimated.View style={[{ width: FRAME_W, height: FRAME_H }, animatedStyle]}>
           <Image
-            source={{ uri: npsImage(image.url) }}
+            source={{ uri: image.live ? image.url : npsImage(image.url) }}
             style={StyleSheet.absoluteFill}
             contentFit="contain"
-            cachePolicy="memory-disk"
+            cachePolicy={image.live ? 'memory' : 'memory-disk'}
             onLoad={e => { naturalSize.current = { w: e.source.width, h: e.source.height }; }}
           />
         </Reanimated.View>
@@ -554,7 +558,19 @@ export function ImageLightboxView({
           {images[idx]?.title ? (
             <Text style={styles.captionText} numberOfLines={2}>{images[idx].title}</Text>
           ) : null}
-          {n > 1 && (
+          {images[idx]?.link && (
+            <TouchableOpacity
+              accessibilityRole="link"
+              onPress={() => Linking.openURL(images[idx].link!.url).catch(() => {})}
+              activeOpacity={0.7}
+              style={styles.link}
+            >
+              <Text style={styles.linkText}>{images[idx].link!.label}</Text>
+              <Ionicons name="open-outline" size={16} color="#FFFBF1" />
+            </TouchableOpacity>
+          )}
+          {/* Not for webcams: it would load every camera's full picture at once. */}
+          {n > 1 && !images[0].live && (
             <ScrollView
               ref={thumbsRef}
               horizontal
@@ -644,6 +660,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 20,
   },
+  link: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7,
+    marginHorizontal: 20, marginTop: 12, paddingHorizontal: 16, minHeight: 44, borderRadius: 22,
+    backgroundColor: 'rgba(255,251,241,0.16)',
+  },
+  linkText: { color: '#FFFBF1', fontSize: 15, fontWeight: '600' },
   thumbs: { paddingHorizontal: THUMB_PAD, gap: THUMB_GAP },
   // The park page strip's look: a cream ring round the current photo.
   thumbRing: {

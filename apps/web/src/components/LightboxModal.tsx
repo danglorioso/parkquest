@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpRight, X, ChevronLeft, ChevronRight } from "lucide-react";
 
 export interface LightboxImage {
   url: string;
   caption?: string;
   credit?: string;
+  /** A button under the picture, e.g. a webcam's page on nps.gov. */
+  link?: { label: string; url: string };
 }
 
 interface Props {
@@ -67,6 +69,7 @@ export function LightboxModal({ images, startIndex = 0, onClose }: Props) {
       <img
         src={current.url}
         alt={current.caption ?? ""}
+        referrerPolicy={current.link ? "no-referrer" : undefined}
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: "90vw", maxHeight: "78vh", objectFit: "contain", borderRadius: 10, userSelect: "none" }}
       />
@@ -87,6 +90,18 @@ export function LightboxModal({ images, startIndex = 0, onClose }: Props) {
             </div>
           )}
         </div>
+      )}
+
+      {current.link && (
+        <a
+          href={current.link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          style={{ marginTop: 14, display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 99, background: "rgba(255,255,255,0.14)", color: "#fff", fontSize: 13.5, fontWeight: 600, textDecoration: "none" }}
+        >
+          {current.link.label} <ArrowUpRight size={15} strokeWidth={2.2} />
+        </a>
       )}
 
       {images.length > 1 && (

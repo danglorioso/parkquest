@@ -6,26 +6,26 @@ import { webcamLine, type ParkWebcam } from '@parkquest/types';
 import { Text } from '@/components/Text';
 import { STATIC as C } from '@/lib/palette';
 import { useCardScale } from '@/lib/responsive';
+import { openImageLightbox } from '@/lib/imageLightbox';
 
-// A park's webcams: each camera's latest picture, which opens its page on
-// nps.gov. Cameras with live video, or no recent picture, show an icon in its
-// place. On the web: components/park/WebcamStrip.tsx.
+// A park's webcams: each camera's latest picture, which opens larger with a
+// link to its page on nps.gov. Cameras with live video, or no recent picture,
+// show an icon in its place and go straight to that page. On the web: components/park/WebcamStrip.tsx.
 
 const CARD_W = 232;
 const GAP = 10;
 
-function Cam({ cam, width }: { cam: ParkWebcam; width: number }) {
-  const [failed, setFailed] = useState(false);
+function Cam({ cam, width, failed, onFail, onOpen }: { cam: ParkWebcam; width: number; failed: boolean; onFail: () => void; onOpen: () => void }) {
   const picture = failed ? null : cam.image;
   const line = webcamLine(failed ? { ...cam, image: null } : cam);
   return (
     <TouchableOpacity
       activeOpacity={0.75}
-      onPress={() => Linking.openURL(cam.url).catch(() => {})}
+      onPress={picture ? onOpen : () => { Linking.openURL(cam.url).catch(() => {}); }}
       style={[styles.card, { width }]}
-      accessibilityRole="link"
+      accessibilityRole={picture ? 'imagebutton' : 'link'}
       accessibilityLabel={`${cam.title}. ${line}`}
-      accessibilityHint="Opens the webcam on nps.gov"
+      accessibilityHint={picture ? 'Opens the picture full screen' : 'Opens the webcam on nps.gov'}
     >
       <View style={styles.picture}>
         {picture ? (
@@ -37,7 +37,7 @@ function Cam({ cam, width }: { cam: ParkWebcam; width: number }) {
             contentFit="cover"
             cachePolicy="memory"
             transition={200}
-            onError={() => setFailed(true)}
+            onError={onFail}
           />
         ) : (
           <Ionicons name={cam.streaming ? 'play-circle-outline' : 'videocam-outline'} size={32} color={C.inkMute} />
@@ -54,6 +54,18 @@ function Cam({ cam, width }: { cam: ParkWebcam; width: number }) {
 /** Runs to both edges of a park page section (its 16pt padding). */
 export function WebcamStrip({ webcams }: { webcams: ParkWebcam[] }) {
   const width = CARD_W * useCardScale();
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const open = (id: string) => {
+    const pictured = webcams.filter(c => c.image && !failed.has(c.id));
+    openImageLightbox({
+      images: pictured.map(c => ({
+        url: c.image!.url, title: `${c.title}, ${webcamLine(c).toLowerCase()}`, live: true,
+        link: { label: 'View on nps.gov', url: c.url },
+      })),
+      initialIndex: Math.max(0, pictured.findIndex(c => c.id === id)),
+      onClose: () => {},
+    });
+  };
   return (
     // A list, not a ScrollView: some parks have 18 cameras, and each picture
     // is full size, so only the ones near the screen load.
@@ -61,7 +73,16 @@ export function WebcamStrip({ webcams }: { webcams: ParkWebcam[] }) {
       horizontal
       data={webcams}
       keyExtractor={cam => cam.id}
-      renderItem={({ item }) => <Cam cam={item} width={width} />}
+      extraData={failed}
+      renderItem={({ item }) => (
+        <Cam
+          cam={item}
+          width={width}
+          failed={failed.has(item.id)}
+          onFail={() => setFailed(f => new Set(f).add(item.id))}
+          onOpen={() => open(item.id)}
+        />
+      )}
       showsHorizontalScrollIndicator={false}
       style={styles.strip}
       contentContainerStyle={styles.content}
