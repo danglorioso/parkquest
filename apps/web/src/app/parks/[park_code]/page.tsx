@@ -29,7 +29,7 @@ import { ParkWeather, alertColor, useParkAlerts } from "@/components/park/ParkWe
 import { useDistanceUnit } from "@/lib/distance.client";
 import { fmtMilesAway, openNow, type WeatherForecast, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
 import { AlertList } from "@/components/park/AlertList";
-import { WebcamStrip } from "@/components/park/WebcamStrip";
+import { WebcamSignUp, WebcamStrip } from "@/components/park/WebcamStrip";
 import { ThingsToDo } from "@/components/park/ThingsToDo";
 import { PASS_LINE, type ParkPlan } from "@parkquest/types";
 
@@ -1163,10 +1163,10 @@ function ParkInfoContent({
         )}
         </div>
         <div className="pq-group pq-group-weather">
-      {webcams.length > 0 && (
+      {webcams.length > 0 && isSignedIn != null && (
         <div>
           <CollapsibleSection label="WEBCAMS">
-            <WebcamStrip webcams={webcams} />
+            {isSignedIn ? <WebcamStrip webcams={webcams} /> : <WebcamSignUp count={webcams.length} onSignUp={() => onAuthRequired?.()} />}
           </CollapsibleSection>
         </div>
       )}
@@ -1282,17 +1282,16 @@ export default function ParkDetailPage({
     return () => { cancelled = true; };
   }, [park_code]);
 
-  // Webcams are only for signed-in people (Dan, Jan 1, 2027).
+  // Signed out, only how many there are shows (Dan, Jan 1, 2027).
   useEffect(() => {
     setWebcams([]);
-    if (!isSignedIn) return;
     let cancelled = false;
     fetch(`/api/parks/${park_code}/webcams`)
       .then((r) => r.ok ? r.json() : [])
       .then((data) => { if (!cancelled) setWebcams(data); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [isSignedIn, park_code]);
+  }, [park_code]);
 
   // Fetch all parks for the mini-map
   useEffect(() => {

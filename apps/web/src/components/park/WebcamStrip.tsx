@@ -48,6 +48,21 @@ function Cam({ cam, failed, onFail, onOpen }: { cam: ParkWebcam; failed: boolean
     : <a href={cam.url} target="_blank" rel="noopener noreferrer" style={CARD}>{inside}</a>;
 }
 
+/** In the strip's place when signed out: how many there are, and a way to sign up. */
+export function WebcamSignUp({ count, onSignUp }: { count: number; onSignUp: () => void }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px 14px", padding: "16px 18px", background: "var(--surface)", border: "0.5px solid var(--hairline)", borderRadius: 14 }}>
+      <Video size={24} strokeWidth={1.7} aria-hidden style={{ color: "var(--ink-mute)", flexShrink: 0 }} />
+      <div style={{ flex: "1 1 180px", fontSize: 15, fontWeight: 700, lineHeight: 1.35, color: "var(--ink)" }}>
+        Sign up to see {count} live {count === 1 ? "webcam" : "webcams"}
+      </div>
+      <button type="button" onClick={onSignUp} style={{ padding: "10px 16px", border: "none", borderRadius: 10, background: "var(--primary)", color: "#FFFBF1", font: "inherit", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+        Create free account
+      </button>
+    </div>
+  );
+}
+
 export function WebcamStrip({ webcams }: { webcams: readonly ParkWebcam[] }) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
