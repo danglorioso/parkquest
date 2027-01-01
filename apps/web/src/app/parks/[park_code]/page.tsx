@@ -6,7 +6,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import {
-  ChevronLeft, ChevronRight, ChevronDown, PenLine, MapPin, Plus, Bookmark, ExternalLink, Phone, Mail, Clock, DollarSign, Navigation, Cloud, Tag, Footprints, ArrowUpRight, TreePine,
+  ChevronLeft, ChevronRight, ChevronDown, MapPin, Plus, Bookmark, ExternalLink, Phone, Mail, Clock, DollarSign, Navigation, Cloud, Tag, Footprints, ArrowUpRight, TreePine,
 } from "lucide-react";
 import { LightboxModal, type LightboxImage } from "@/components/LightboxModal";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
@@ -24,6 +24,7 @@ import type { NpsData } from "@/app/api/parks/[park_code]/nps/route";
 import { ParkGuide } from "@/components/park/ParkGuide";
 import { statesLabel } from "@/lib/stateNames";
 import { VisitorsRow } from "@/components/park/VisitorsRow";
+import { ParkJournal } from "@/components/park/ParkJournal";
 import { ParkWeather, alertColor, useParkAlerts } from "@/components/park/ParkWeather";
 import { useDistanceUnit } from "@/lib/distance.client";
 import { fmtMilesAway, openNow, type WeatherForecast, splitAlerts, type ParkAlert, type ParkWebcam } from "@parkquest/types";
@@ -247,32 +248,6 @@ function ParkPageSkeleton() {
           </div>
         </div>
 
-        {/* ── Journal column ── */}
-        <div style={{ width: 420, flexShrink: 0, borderLeft: "0.5px solid var(--hairline)", background: "#FAF3E0", padding: "18px 22px", display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 14, borderBottom: "0.5px dashed rgba(58,46,28,0.22)" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <Bone w={60} h={9} r={4} />
-              <Bone w={120} h={22} r={6} />
-            </div>
-            <Bone w={88} h={32} r={8} />
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", gap: 12 }}>
-              <Bone w={44} h={44} r={8} />
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
-                <Bone w="60%" h={13} r={4} />
-                <Bone h={11} r={4} />
-                <Bone w="80%" h={11} r={4} />
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {[100, 80, 120, 90].map((w, i) => <Bone key={i} w={w} h={80} r={8} />)}
-            </div>
-            <Bone h={13} r={4} />
-            <Bone w="70%" h={13} r={4} />
-          </div>
-        </div>
-
       </div>
     </DesktopShell>
   );
@@ -427,326 +402,7 @@ function StatTile({ label, value, unit, border, sm }: { label: string; value: st
 }
 
 
-// ── JournalColumn ─────────────────────────────────────────────────────────────
-
-function JournalColumn({
-  allVisits,
-  onEdit,
-  onAdd,
-  collapsed,
-  onToggle,
-  onImageClick,
-}: {
-  allVisits: VisitData[];
-  onEdit: (visit: VisitData) => void;
-  onAdd: () => void;
-  collapsed: boolean;
-  onToggle: () => void;
-  onImageClick: (images: LightboxImage[], index: number) => void;
-}) {
-  const paperBg = "#FAF3E0";
-  const inkPaper = "#3A2E1C";
-  const hairlinePaper = "rgba(58,46,28,0.22)";
-
-  const latestVisit = allVisits
-    .filter((v) => !v.is_bucket_list && v.visited_date)
-    .sort((a, b) => new Date(b.visited_date!).getTime() - new Date(a.visited_date!).getTime())[0] ?? null;
-
-  const earlierVisits = allVisits
-    .filter((v) => !v.is_bucket_list && v.visited_date && v !== latestVisit)
-    .sort((a, b) => new Date(b.visited_date!).getTime() - new Date(a.visited_date!).getTime());
-
-  const entryCount = allVisits.filter((v) => !v.is_bucket_list && v.visited_date).length;
-
-  const formatDate = (iso: string) => {
-    const d = new Date(iso);
-    return {
-      month: d.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
-      day: d.getDate().toString(),
-      full: d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-    };
-  };
-
-  if (collapsed) {
-    return (
-      <div
-        style={{
-          width: 48,
-          flexShrink: 0,
-          borderLeft: "0.5px solid var(--hairline)",
-          background: paperBg,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          paddingTop: 14,
-          gap: 14,
-          transition: "width 0.2s ease",
-          position: "relative",
-        }}
-      >
-        <button
-          onClick={onToggle}
-          title="Open journal"
-          style={{
-            width: 32, height: 32, borderRadius: "50%",
-            background: "rgba(58,46,28,0.08)", border: "0.5px solid rgba(58,46,28,0.15)",
-            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-            color: inkPaper, flexShrink: 0,
-          }}
-        >
-          <ChevronLeft size={16} />
-        </button>
-        {entryCount > 0 && (
-          <div
-            style={{
-              width: 26, height: 26, borderRadius: "50%",
-              background: "var(--primary)", color: "#FFFBF1",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 11, fontWeight: 700, flexShrink: 0,
-            }}
-          >
-            {entryCount}
-          </div>
-        )}
-        <div
-          style={{
-            writingMode: "vertical-rl",
-            textOrientation: "mixed",
-            transform: "rotate(180deg)",
-            fontFamily: "var(--font-mono)",
-            fontSize: 9,
-            letterSpacing: "1.6px",
-            color: "rgba(58,46,28,0.4)",
-            textTransform: "uppercase",
-            fontWeight: 600,
-            marginTop: 4,
-            userSelect: "none",
-          }}
-        >
-          Journal
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        width: 420,
-        flexShrink: 0,
-        borderLeft: "0.5px solid var(--hairline)",
-        background: paperBg,
-        display: "flex",
-        flexDirection: "column",
-        overflow: "visible",
-        transition: "width 0.2s ease",
-        position: "relative",
-      }}
-    >
-      {/* Collapse toggle — centered on left border */}
-      <button
-        onClick={onToggle}
-        title="Collapse journal"
-        style={{
-          position: "absolute",
-          left: -16,
-          top: "50%",
-          transform: "translateY(-50%)",
-          width: 32, height: 32, borderRadius: "50%",
-          background: paperBg,
-          border: "0.5px solid var(--hairline)",
-          cursor: "pointer",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          color: inkPaper,
-          zIndex: 10,
-          boxShadow: "0 1px 4px rgba(0,0,0,0.10)",
-        }}
-      >
-        <ChevronRight size={14} />
-      </button>
-
-      {/* Journal header */}
-      <div
-        style={{
-          padding: "18px 22px 14px",
-          borderBottom: `0.5px dashed ${hairlinePaper}`,
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
-            <div
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 9.5,
-                letterSpacing: "1.6px",
-                color: "var(--ink-mute)",
-                textTransform: "uppercase",
-                fontWeight: 600,
-              }}
-            >
-              JOURNAL
-            </div>
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: 22,
-                color: inkPaper,
-                letterSpacing: -0.3,
-                marginTop: 2,
-              }}
-            >
-              Your entries
-            </div>
-          </div>
-          <DesktopButton size="sm" primary onClick={onAdd}>
-            <Plus size={13} strokeWidth={2.4} /> Log a visit
-          </DesktopButton>
-        </div>
-      </div>
-
-      {/* Journal body */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "16px 22px 24px", position: "relative" }}>
-        {latestVisit ? (
-          <div>
-            {/* Date header */}
-            {(() => {
-              const d = formatDate(latestVisit.visited_date!);
-              return (
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-                  <div
-                    style={{
-                      width: 56,
-                      padding: "6px 0",
-                      textAlign: "center",
-                      background: "var(--primary)",
-                      color: "#FFFBF1",
-                      borderRadius: 8,
-                      fontWeight: 800,
-                      lineHeight: 1.1,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <div style={{ fontSize: 10, letterSpacing: "1.2px", opacity: 0.85, fontFamily: "var(--font-mono)" }}>
-                      {d.month}
-                    </div>
-                    <div style={{ fontSize: 18 }}>{d.day}</div>
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, color: inkPaper }}>{d.full}</div>
-                    <div style={{ fontSize: 12.5, color: "var(--ink-mute)", marginTop: 1 }}>
-                      {latestVisit.visibility ?? "Private"}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onEdit(latestVisit)}
-                    style={{
-                      background: "transparent", border: "0.5px solid rgba(58,46,28,0.18)",
-                      borderRadius: 8, padding: "5px 10px", cursor: "pointer",
-                      display: "flex", alignItems: "center", gap: 5,
-                      fontSize: 11, fontWeight: 600, color: inkPaper, flexShrink: 0,
-                    }}
-                  >
-                    <PenLine size={11} strokeWidth={2} /> Edit
-                  </button>
-                </div>
-              );
-            })()}
-
-            {/* Title */}
-            {latestVisit.title && (
-              <div style={{ fontWeight: 700, fontSize: 16, color: inkPaper, marginBottom: 8 }}>
-                {latestVisit.title}
-              </div>
-            )}
-
-            {/* Notes */}
-            {latestVisit.notes ? (
-              <div style={{ fontSize: 15, color: inkPaper, lineHeight: 1.65, marginBottom: 16 }}>
-                {latestVisit.notes}
-              </div>
-            ) : (
-              <p style={{ fontSize: 14, color: "var(--ink-mute)", fontStyle: "italic", marginBottom: 16 }}>
-                No notes for this visit.
-              </p>
-            )}
-
-            {/* Photos */}
-            {latestVisit.photos && latestVisit.photos.length > 0 && (
-              <div style={{ marginBottom: 18 }}>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, letterSpacing: "1.4px", color: "var(--ink-mute)", textTransform: "uppercase", marginBottom: 8, fontWeight: 600 }}>
-                  {latestVisit.photos.length} PHOTO{latestVisit.photos.length !== 1 ? "S" : ""}
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
-                  {latestVisit.photos.slice(0, 9).map((url, i) => (
-                    <Image
-                      key={i}
-                      src={url}
-                      alt=""
-                      width={400}
-                      height={88}
-                      onClick={() => onImageClick(latestVisit.photos!.map((u) => ({ url: u })), i)}
-                      style={{ width: "100%", height: 88, objectFit: "cover", borderRadius: 6, cursor: "pointer" }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Earlier visits */}
-            {earlierVisits.length > 0 && (
-              <div style={{ paddingTop: 16, borderTop: `0.5px dashed ${hairlinePaper}` }}>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, letterSpacing: "1.4px", color: "var(--ink-mute)", textTransform: "uppercase", marginBottom: 10, fontWeight: 600 }}>
-                  EARLIER VISITS
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {earlierVisits.map((v, i) => {
-                    const d = formatDate(v.visited_date!);
-                    return (
-                      <div key={i} style={{ background: "rgba(0,0,0,0.04)", borderRadius: 8, padding: "10px 12px", borderLeft: "2px solid var(--primary)" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 3 }}>
-                          <div style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, letterSpacing: "1px", color: "var(--ink-mute)", fontWeight: 600 }}>
-                            {d.full.toUpperCase()}
-                          </div>
-                          <button
-                            onClick={() => onEdit(v)}
-                            style={{ background: "transparent", border: "none", padding: "2px 4px", cursor: "pointer", color: "var(--ink-mute)", flexShrink: 0, display: "flex", alignItems: "center" }}
-                          >
-                            <PenLine size={11} strokeWidth={2} />
-                          </button>
-                        </div>
-                        {v.notes && <div style={{ fontSize: 12.5, color: inkPaper, lineHeight: 1.45 }}>{v.notes}</div>}
-                        {v.title && !v.notes && <div style={{ fontSize: 12.5, color: inkPaper }}>{v.title}</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Empty journal CTA */
-          <button
-            onClick={onAdd}
-            style={{
-              width: "100%", padding: 40,
-              border: "1.5px dashed var(--hairline)", background: "transparent",
-              borderRadius: 14, cursor: "pointer",
-              display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
-              color: "var(--ink-mute)", fontFamily: "var(--font-sans)",
-            }}
-          >
-            <PenLine size={28} strokeWidth={1.8} />
-            <div style={{ fontWeight: 700, fontSize: 15, color: "var(--ink)" }}>Start your journal</div>
-            <div style={{ fontSize: 12.5 }}>Notes, photos, companions — keep it for you.</div>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Public sign-up CTA panel (replaces journal for logged-out visitors) ────────
+// ── Public sign-up CTA panel ────────
 
 function SignUpPanel({ parkName, parkCode, open, onToggle, onSignIn, onSignUp }: {
   parkName: string;
@@ -1039,6 +695,7 @@ function ParkInfoContent({
   onLogVisit,
   onEditVisit,
   status,
+  journal,
   footer,
   showCommunity = true,
   onAuthRequired,
@@ -1062,6 +719,8 @@ function ParkInfoContent({
   onLogVisit: () => void;
   onEditVisit: (visitId: number) => void;
   status: "visited" | "bucketList" | "notVisited";
+  /** Your visits here, under the photos; signed-in pages only. */
+  journal?: React.ReactNode;
   /** Rendered at the end of the scroll column — the signed-out layout's site footer. */
   footer?: React.ReactNode;
   /** Community posts at the bottom of the column — signed-out pages show them in the sidebar instead. */
@@ -1216,6 +875,8 @@ function ParkInfoContent({
           <AlertList alerts={urgentAlerts} />
         </div>
       )}
+
+      {journal}
 
       <div className="pq-sections">
       <div>
@@ -1570,7 +1231,6 @@ export default function ParkDetailPage({
   const [alerts, setAlerts] = useState<ParkAlert[]>([]);
   const [webcams, setWebcams] = useState<ParkWebcam[]>([]);
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);
-  const [journalOpen, setJournalOpen] = useState(false);
   const [activitiesExpanded, setActivitiesExpanded] = useState(true);
   const [topicsExpanded, setTopicsExpanded] = useState(true);
   const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
@@ -1631,7 +1291,6 @@ export default function ParkDetailPage({
         const parkVisits = (allVisits as VisitData[]).filter((v) => v.park_code === park_code);
         setVisits(parkVisits);
         setTrips(allVisits as VisitData[]);
-        setJournalOpen(parkVisits.some((v) => !v.is_bucket_list && v.visited_date));
       })
       .catch(console.error)
       .finally(() => setVisitsLoaded(true));
@@ -1644,12 +1303,6 @@ export default function ParkDetailPage({
   };
 
   // The dialog loads the whole visit itself.
-  const openEditVisit = (v: VisitData) => {
-    setLogVisitDraft({ visitId: v.id, parkCode: park_code });
-    setLogVisitEditMode(true);
-    setLogVisitOpen(true);
-  };
-
   const refreshVisits = async () => {
     const res = await fetch("/api/visits");
     if (!res.ok) return;
@@ -1658,10 +1311,9 @@ export default function ParkDetailPage({
     setTrips(all as VisitData[]);
   };
 
-  // Opens the edit modal for a visit referenced by a post (e.g. from the
-  // community posts section), rather than one already in `visits`.
+  // Opens the edit modal, from your journal or a post in the community section.
   const openEditVisitById = (visitId: number) => {
-    setLogVisitDraft({ visitId });
+    setLogVisitDraft({ visitId, parkCode: park_code });
     setLogVisitEditMode(true);
     setLogVisitOpen(true);
   };
@@ -1749,15 +1401,16 @@ export default function ParkDetailPage({
   return (
     <DesktopShell fullbleed>
       <div style={{ display: "flex", height: "100%" }}>
-        <ParkInfoContent {...sharedInfoProps} />
-
-        <JournalColumn
-          allVisits={visits}
-          onEdit={(v) => openEditVisit(v)}
-          onAdd={() => openLogVisit()}
-          collapsed={!journalOpen}
-          onToggle={() => setJournalOpen((v) => !v)}
-          onImageClick={(images, index) => setLightbox({ images, index })}
+        <ParkInfoContent
+          {...sharedInfoProps}
+          journal={
+            <ParkJournal
+              key={park.park_code}
+              visits={visits}
+              onEdit={openEditVisitById}
+              onPhoto={(urls, index) => setLightbox({ images: urls.map((url) => ({ url })), index })}
+            />
+          }
         />
       </div>
 
