@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type GestureResponderEvent, Linking, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { type GestureResponderEvent, Linking, StyleSheet, TouchableOpacity, useColorScheme, View, type ViewProps } from 'react-native';
 import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { outlineView, PLACE_LABELS, placeLine, type ParkPlace } from '@parkquest/types';
@@ -15,6 +15,7 @@ import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 //
 // A finger that lands on the map moves the map and never the page (Dan, Jan 1,
 // 2027): `onTouching` has the page stop scrolling until every finger is off it.
+// While the page is still moving, a finger goes to the page instead (`gateRef`).
 
 const SPAN = 1.2; // degrees across at the start, with no outline
 
@@ -27,12 +28,24 @@ function apart(a: Region, b: Region) {
     || Math.abs(Math.log(a.longitudeDelta / b.longitudeDelta)) > 0.04;
 }
 
-export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouching }: {
+/** Lets touches through to the page behind while it moves. Its own state, so the map doesn't redraw for it. */
+function TouchGate({ gateRef, ...rest }: ViewProps & { gateRef: RefObject<((pageMoving: boolean) => void) | null> }) {
+  const [pageMoving, setPageMoving] = useState(false);
+  useEffect(() => {
+    gateRef.current = setPageMoving;
+    return () => { gateRef.current = null; };
+  }, [gateRef]);
+  return <View {...rest} pointerEvents={pageMoving ? 'none' : 'auto'} />;
+}
+
+export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouching, gateRef }: {
   parkCode: string; latitude: number; longitude: number;
   /** Visitor centers and campgrounds. */
   places: ParkPlace[];
   /** True while a finger is on the map. */
   onTouching: (touching: boolean) => void;
+  /** Filled in here; the page calls it when it starts and stops moving. */
+  gateRef: RefObject<((pageMoving: boolean) => void) | null>;
 }) {
   const { primary } = useColors();
   // Apple's dark map is green too, so the palette's color disappears into it.
@@ -95,7 +108,8 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
 
   return (
     <View>
-      <View
+      <TouchGate
+        gateRef={gateRef}
         style={styles.box}
         onTouchStart={() => { fingered.current = true; setTouching(true); }}
         onTouchEnd={onLift}
@@ -153,7 +167,7 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
             <Ionicons name="home-outline" size={19} color={onMap} />
           </GlassButton>
         )}
-      </View>
+      </TouchGate>
 
       {/* What's picked, or what the markers mean. */}
       {picked ? (

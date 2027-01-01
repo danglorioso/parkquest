@@ -217,7 +217,8 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
   // The map sits in the middle of a page that scrolls, so the wheel scrolls
   // the page until the map is clicked or dragged, then zooms it until the
   // pointer leaves. A trackpad pinch (or ⌘/Ctrl and the wheel) always zooms.
-  // On a touch screen, a finger on the map only ever moves the map.
+  // On a touch screen, a finger on the map only ever moves the map, unless it
+  // lands while the page is still gliding: then it keeps scrolling the page.
   const [held, setHeld] = useState(false);
   const heldRef = useRef(false);
   heldRef.current = held;
@@ -238,6 +239,19 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
     };
     el.addEventListener("wheel", onWheel, { capture: true });
     return () => el.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
+
+  useEffect(() => {
+    if (!window.matchMedia("(any-pointer: coarse)").matches) return;
+    let still: ReturnType<typeof setTimeout>;
+    const onScroll = () => {
+      if (containerRef.current) containerRef.current.style.pointerEvents = "none";
+      clearTimeout(still);
+      still = setTimeout(() => { if (containerRef.current) containerRef.current.style.pointerEvents = ""; }, 140);
+    };
+    // Capture: the page can scroll inside its own box, and scroll events don't bubble.
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => { clearTimeout(still); window.removeEventListener("scroll", onScroll, { capture: true }); };
   }, []);
 
   useEffect(() => {

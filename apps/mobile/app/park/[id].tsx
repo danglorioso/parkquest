@@ -982,6 +982,15 @@ export function ParkProfileScreen({
     mapTouchedRef.current = touching;
     scrollRef.current?.setNativeProps({ scrollEnabled: !touching && (!inSheet || sheetFullRef.current) });
   };
+  // But only a finger that lands while the page is at rest (Dan, Jan 1, 2027):
+  // swiping again while it's still gliding keeps scrolling the page.
+  const mapGateRef = useRef<((pageMoving: boolean) => void) | null>(null);
+  const pageStill = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onPageMoved = () => {
+    if (pageStill.current) clearTimeout(pageStill.current); else mapGateRef.current?.(true);
+    pageStill.current = setTimeout(() => { pageStill.current = null; mapGateRef.current?.(false); }, 140);
+  };
+  useEffect(() => () => { if (pageStill.current) clearTimeout(pageStill.current); }, []);
   const [stripW, setStripW] = useState(0);
   useEffect(() => {
     if (!stripW || totalImgs < 2) return;
@@ -1847,6 +1856,7 @@ export function ParkProfileScreen({
             listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
               const y = e.nativeEvent.contentOffset.y;
               scrollYRef.current = y;
+              onPageMoved();
               // Blur over the shrinking cover ramps with scroll progress,
               // hitting max exactly at the lock point (cover fully off
               // screen). JS-driven on purpose: `intensity` isn't a style
@@ -2236,6 +2246,7 @@ export function ParkProfileScreen({
               longitude={parseFloat(park.longitude)}
               places={plan.places}
               onTouching={onMapTouching}
+              gateRef={mapGateRef}
             />
             <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}
