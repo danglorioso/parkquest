@@ -1,7 +1,7 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { friendships, userProfiles } from '@/lib/db/schema';
-import { blurredPhotos } from '@/lib/blurredPhoto';
+import { blurredPhotos, postPhotoUrls } from '@/lib/blurredPhoto';
 import { hideNames, type NamedPerson } from '@/lib/hideNames';
 
 // Strips identity + personal fields from a post before it's sent to a
@@ -84,7 +84,7 @@ export function redactAnonPost<T extends PostFields>(post: T, friends: NamedPers
     ...('visit_title' in post && { visit_title: cleanText(post.visit_title) }),
     ...('visit_highlight' in post && { visit_highlight: cleanText(post.visit_highlight) }),
     // In a park's community posts, one blurred photo is enough of a teaser.
-    photos: opened ? post.photos : blurredPhotos(post.id, post.photos),
+    photos: opened ? postPhotoUrls(post.id, post.photos) : blurredPhotos(post.id, post.photos),
   } as unknown as T;
 }
 
@@ -103,6 +103,7 @@ export function linkedPost<T extends PostFields>(post: T, shareId: string): T {
     created_at: post.created_at,
     visit_date: post.visit_date,
     visit_date_precision: post.visit_date_precision,
+    photos: post.photos,
     caption: post.caption,
     visit_title: post.visit_title,
     visit_highlight: post.visit_highlight,

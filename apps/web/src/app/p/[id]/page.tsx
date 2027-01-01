@@ -3,6 +3,8 @@ import { and, eq } from 'drizzle-orm';
 import { isPostShareId } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { posts, parks, userProfiles, visits } from '@/lib/db/schema';
+import { postPhotoUrls } from '@/lib/blurredPhoto';
+import { extractPhotoUrls } from '@/lib/photoCleanup';
 import { visibilityFilter } from '@/lib/postAccess';
 import { postFromLink } from '@/lib/postLinks';
 import { PostFallbackClient } from './PostFallbackClient';
@@ -54,9 +56,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title = post.park_name ? `${author} at ${post.park_name}` : `A post from ${author}`;
     description = post.caption || `See ${author}'s national park adventure on ParkQuest.`;
   }
-  const image = Array.isArray(post.photos) && post.photos.length > 0
-    ? (typeof post.photos[0] === 'string' ? post.photos[0] : (post.photos[0] as { url: string }).url)
-    : undefined;
+  // Opened by number, the photo comes from the post's own address too.
+  const image = isPostShareId(id) ? extractPhotoUrls(post.photos)[0] : postPhotoUrls(post.id, extractPhotoUrls(post.photos))?.[0];
 
   // The app gets the post's number, which every version can open (2.0.4 can't
   // open random links).
