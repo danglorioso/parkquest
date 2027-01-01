@@ -329,3 +329,4 @@ export interface ParkWithStatus extends Park {
 export * from './visitation';
 export * from './hiddenStamps';
 export * from './signupPlatform';
+export * from './openNow';

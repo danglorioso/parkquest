@@ -27,7 +27,7 @@ import { VisitorsRow } from "@/components/park/VisitorsRow";
 import type { WeatherForecast } from "@/app/api/parks/[park_code]/weather/route";
 import { useFormatTemp, useTemperatureUnit } from "@/lib/temperature.client";
 import { useDistanceUnit } from "@/lib/distance.client";
-import { fmtMilesAway } from "@parkquest/types";
+import { fmtMilesAway, openNow } from "@parkquest/types";
 
 const ParkMiniMap = dynamic(() => import("@/components/ParkMiniMap"), { ssr: false, loading: () => <div style={{ height: "100%", background: "var(--surface-alt)", borderRadius: 12 }} /> });
 
@@ -316,15 +316,25 @@ function weatherEmoji(shortForecast: string): string {
 
 // ── CollapsibleSection ──────────────────────────────────────────────────────────
 
+// The tag beside Operating hours while it's collapsed, like the app's.
+const OPEN_TAG: Record<"open" | "closed" | "unknown", { label: string; color: string } | null> = {
+  open: { label: "Open", color: "var(--visited)" },
+  closed: { label: "Closed", color: "#C0453A" },
+  unknown: null,
+};
+
 function CollapsibleSection({
   label,
   icon,
   defaultOpen = true,
+  collapsedTag,
   children,
 }: {
   label: string;
   icon?: React.ReactNode;
   defaultOpen?: boolean;
+  /** A small tag beside the arrow while collapsed, e.g. Open / Closed. */
+  collapsedTag?: { label: string; color: string } | null;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -343,11 +353,16 @@ function CollapsibleSection({
         <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.4, color: "var(--ink)" }}>
           {label.charAt(0).toUpperCase() + label.slice(1).toLowerCase()}
         </span>
-        <ChevronDown
-          size={13}
-          strokeWidth={2.2}
-          style={{ color: "var(--ink-mute)", transform: open ? "rotate(0deg)" : "rotate(-90deg)", transition: "transform 0.15s ease", flexShrink: 0 }}
-        />
+        <span style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          {!open && collapsedTag && (
+            <span style={{ padding: "3px 9px", borderRadius: 99, fontSize: 12.5, fontWeight: 700, color: collapsedTag.color, background: `color-mix(in srgb, ${collapsedTag.color} 14%, transparent)` }}>{collapsedTag.label}</span>
+          )}
+          <ChevronDown
+            size={13}
+            strokeWidth={2.2}
+            style={{ color: "var(--ink-mute)", transform: open ? "rotate(0deg)" : "rotate(-90deg)", transition: "transform 0.15s ease" }}
+          />
+        </span>
       </button>
       {open && children}
     </div>
@@ -1346,6 +1361,7 @@ function ParkInfoContent({
           <CollapsibleSection
             label="OPERATING HOURS"
             defaultOpen={false}
+            collapsedTag={OPEN_TAG[openNow(nps.operatingHours[0], park.states) ?? "unknown"]}
             icon={<Clock size={11} strokeWidth={2} style={{ display: "inline", marginRight: 5, verticalAlign: "middle" }} />}
           >
             {nps.operatingHours.map((h, i, hours) => {
