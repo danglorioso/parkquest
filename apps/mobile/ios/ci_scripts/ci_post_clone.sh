@@ -112,6 +112,10 @@ if [ "${CI_BRANCH:-}" = "$UPDATE_BRANCH" ]; then
   API_URL="$UPDATE_API_URL"
 fi
 echo "==> API: $API_URL (branch: ${CI_BRANCH:-none})"
+# The workflow's own EXPO_PUBLIC_API_URL beats .env.local when the app is
+# bundled (build 524 used the live API because of it). The bundle phase reads
+# this file last, so the address here is the one that counts.
+echo "export EXPO_PUBLIC_API_URL=$API_URL" >> "$CI_PRIMARY_REPOSITORY_PATH/apps/mobile/ios/.xcode.env.local"
 
 echo "==> writing .env.local"
 cat > "$CI_PRIMARY_REPOSITORY_PATH/apps/mobile/.env.local" <<EOF
