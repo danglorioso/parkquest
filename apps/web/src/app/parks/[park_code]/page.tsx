@@ -1405,7 +1405,7 @@ export default function ParkDetailPage({
           {...sharedInfoProps}
           journal={
             <ParkJournal
-              key={park.park_code}
+              key={`journal-${park.park_code}`}
               visits={visits}
               onEdit={openEditVisitById}
               onPhoto={(urls, index) => setLightbox({ images: urls.map((url) => ({ url })), index })}
