@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Home } from "lucide-react";
 import * as maplibregl from "maplibre-gl";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -20,6 +21,8 @@ interface Props {
   lng: number;
   allParks: MiniPark[];
 }
+
+const HOME_ZOOM = 5.5;
 
 const FOCAL_COLOR  = "#2F7A4A";
 const OTHER_COLOR  = "#A8A29A";
@@ -149,7 +152,26 @@ function buildStyle(): StyleSpecification {
 }
 
 export default function ParkMiniMap({ parkCode, lat, lng, allParks }: Props) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const [pinAway, setPinAway] = useState(false);
+  // The map sits in the middle of a page that scrolls, so the wheel scrolls
+  // the page until the map is clicked or dragged, then zooms it until the
+  // pointer leaves. A trackpad pinch (or ⌘/Ctrl and the wheel) always zooms.
+  const [held, setHeld] = useState(false);
+  const heldRef = useRef(false);
+  heldRef.current = held;
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!heldRef.current && !e.ctrlKey && !e.metaKey) e.stopPropagation();
+    };
+    el.addEventListener("wheel", onWheel, { capture: true });
+    return () => el.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -162,16 +184,28 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks }: Props) {
         container: containerRef.current,
         style: buildStyle(),
         center: [lng, lat],
-        zoom: 5.5,
-        scrollZoom: false,
+        zoom: HOME_ZOOM,
+        minZoom: 1,
+        maxZoom: 12,
         dragRotate: false,
         touchPitch: false,
-        interactive: false,
+        // On a touch screen one finger scrolls the page and two move the map.
+        cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
         attributionControl: false,
       });
     } catch {
       return;
     }
+    mapRef.current = map;
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.getCanvas().setAttribute("aria-label", "Map of the park's location");
+
+    map.on("move", () => {
+      const p = map.project([lng, lat]);
+      const { clientWidth: w, clientHeight: h } = map.getContainer();
+      setPinAway(p.x < 0 || p.y < 0 || p.x > w || p.y > h);
+    });
 
     map.on("load", () => {
       const features: GeoJSON.Feature[] = allParks
@@ -191,12 +225,46 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks }: Props) {
       });
     });
 
-    return () => map.remove();
+    return () => {
+      mapRef.current = null;
+      setPinAway(false);
+      map.remove();
+    };
   }, [parkCode, lat, lng, allParks]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+    <div
+      ref={wrapRef}
+      className="pq-minimap"
+      onPointerDown={(e) => { if (e.pointerType === "mouse") setHeld(true); }}
+      onPointerLeave={() => setHeld(false)}
+      style={{ position: "relative", width: "100%", height: "100%" }}
+    >
+      <style>{`
+        .pq-minimap-hint { opacity: 0; transition: opacity 0.15s ease; }
+        @media (hover: hover) and (pointer: fine) { .pq-minimap:hover .pq-minimap-hint { opacity: 1; } }
+      `}</style>
       <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      {!held && !pinAway && (
+        <div
+          className="pq-minimap-hint"
+          aria-hidden
+          style={{ position: "absolute", top: 10, left: 10, padding: "4px 9px", borderRadius: 99, border: "0.5px solid rgba(90,82,64,0.25)", background: "rgba(255,251,241,0.95)", color: "#5A5240", fontSize: 11.5, fontWeight: 600, pointerEvents: "none" }}
+        >
+          Click to zoom with scroll
+        </div>
+      )}
+      {pinAway && (
+        <button
+          type="button"
+          onClick={() => mapRef.current?.easeTo({ center: [lng, lat], zoom: HOME_ZOOM, duration: 600 })}
+          aria-label="Back to the park"
+          title="Back to the park"
+          style={{ position: "absolute", top: 10, right: 10, width: 36, height: 36, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFBF1", color: FOCAL_COLOR, border: "0.5px solid rgba(90,82,64,0.3)", boxShadow: "0 1px 4px rgba(0,0,0,0.15)", cursor: "pointer" }}
+        >
+          <Home size={17} strokeWidth={2} />
+        </button>
+      )}
       {/* Attribution */}
       <div
         style={{

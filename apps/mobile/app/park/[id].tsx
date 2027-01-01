@@ -20,7 +20,6 @@ import { PostCard, type FeedPost } from '@/components/PostCard';
 import { MenuView } from '@react-native-menu/menu';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { distanceMiles } from '@/lib/location';
 import { GlassIconBg } from '@/components/GlassIconBg';
@@ -42,6 +41,7 @@ import { loadOfflineParks, loadOfflineParksNps } from '@/lib/offlineParks';
 import { npsImage } from '@/lib/npsImage';
 import { bucketInk, usePhotoInk, visitedInk } from '@/lib/photoInk';
 import { ParkGuideCard } from '@/components/ParkGuideCard';
+import { ParkLocationMap, type ParkLocationMapHandle } from '@/components/ParkLocationMap';
 import { useFormatTemp, useTemperatureUnit } from '@/lib/temperature';
 import { useDistanceUnit } from '@/lib/distance';
 import { fmtMilesAway, openNow } from '@parkquest/types';
@@ -990,6 +990,7 @@ export function ParkProfileScreen({
 
   // Keep the hero's photo in view in the strip, centered where it can be.
   const stripRef = useRef<ScrollView>(null);
+  const locationMapRef = useRef<ParkLocationMapHandle>(null);
   const [stripW, setStripW] = useState(0);
   useEffect(() => {
     if (!stripW || totalImgs < 2) return;
@@ -1829,6 +1830,7 @@ export function ParkProfileScreen({
         contentContainerStyle={{ paddingTop: heroMax, paddingBottom: bottomOverlayHeight + 12 }}
         contentInsetAdjustmentBehavior="never"
         scrollEventThrottle={16}
+        onScrollBeginDrag={() => locationMapRef.current?.release()}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           {
@@ -2203,35 +2205,12 @@ export function ParkProfileScreen({
             relative to Activities' spinner for the nps-derived block. */}
         {!parkLoaded ? null : park.latitude && park.longitude ? (
           <Section title="Location">
-            <View style={styles.miniMapContainer}>
-              <MapView
-                style={styles.miniMap}
-                scrollEnabled={false}
-                zoomEnabled={false}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                initialRegion={{
-                  latitude: parseFloat(park.latitude),
-                  longitude: parseFloat(park.longitude),
-                  latitudeDelta: 1.2,
-                  longitudeDelta: 1.2,
-                }}
-                showsUserLocation={false}
-                showsMyLocationButton={false}
-                showsCompass={false}
-                toolbarEnabled={false}
-                moveOnMarkerPress={false}
-                pointerEvents="none"
-              >
-                <Marker
-                  coordinate={{
-                    latitude: parseFloat(park.latitude),
-                    longitude: parseFloat(park.longitude),
-                  }}
-                  pinColor={C.primary}
-                />
-              </MapView>
-            </View>
+            <ParkLocationMap
+              key={park.park_code}
+              ref={locationMapRef}
+              latitude={parseFloat(park.latitude)}
+              longitude={parseFloat(park.longitude)}
+            />
             <TouchableOpacity accessibilityRole="button"
               style={[styles.viewOnMapBtn, actionBtnHeight != null && { height: actionBtnHeight, paddingVertical: 0 }]}
               // In the sheet the full map is already right underneath —
@@ -3746,16 +3725,6 @@ const styles = StyleSheet.create({
   },
 
   // Location mini-map
-  miniMapContainer: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 0.5,
-    borderColor: C.hairline,
-    height: 200,
-  },
-  miniMap: {
-    flex: 1,
-  },
   viewOnMapBtn: {
     flexDirection: 'row',
     alignItems: 'center',
