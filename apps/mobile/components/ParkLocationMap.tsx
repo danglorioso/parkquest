@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type GestureResponderEvent, Linking, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
 import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  outlinePath, outlineView, PLACE_LABELS, placeLine, type ParkOutline, type ParkPlace, type ParkPlaceKind,
-} from '@parkquest/types';
+import { outlineView, PLACE_LABELS, placeLine, type ParkPlace } from '@parkquest/types';
 import { GlassButton } from '@/components/GlassButton';
+import { outlineShapes, PlaceMarker, PLACES, useParkOutline } from '@/components/ParkPlaces';
 import { Text } from '@/components/Text';
 import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 
@@ -17,14 +16,7 @@ import { STATIC as C, useColors, colorStr } from '@/lib/palette';
 // A finger that lands on the map moves the map and never the page (Dan, Jan 1,
 // 2027): `onTouching` has the page stop scrolling until every finger is off it.
 
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const SPAN = 1.2; // degrees across at the start, with no outline
-const PLACES: Record<ParkPlaceKind, { icon: 'information' | 'bonfire'; color: string }> = {
-  visitorCenter: { icon: 'information', color: '#1F5C7A' },
-  campground: { icon: 'bonfire', color: '#9A5320' },
-};
-// Outlines only change with an app release's worth of time, so once per session.
-const outlines = new Map<string, ParkOutline>();
 
 /** More than a hair apart, in place or in zoom. */
 function apart(a: Region, b: Region) {
@@ -34,8 +26,6 @@ function apart(a: Region, b: Region) {
     || dLng > b.longitudeDelta * 0.03
     || Math.abs(Math.log(a.longitudeDelta / b.longitudeDelta)) > 0.04;
 }
-
-const ring = (points: [number, number][]) => points.map(([longitude, latitude]) => ({ latitude, longitude }));
 
 export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouching }: {
   parkCode: string; latitude: number; longitude: number;
@@ -50,7 +40,7 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
   const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
   const [away, setAway] = useState(false);
-  const [outline, setOutline] = useState<ParkOutline | null>(() => outlines.get(parkCode) ?? null);
+  const outline = useParkOutline(parkCode);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = places.find(p => p.id === pickedId) ?? null;
   // Once someone moves the map, late data doesn't move it back.
@@ -66,20 +56,6 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
   // Gone with a finger still on it: the page gets its scrolling back.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => setTouching(false), []);
-
-  useEffect(() => {
-    if (outlines.has(parkCode)) return;
-    let cancelled = false;
-    fetch(`${BASE}${outlinePath(parkCode)}`)
-      .then(r => (r.ok ? r.json() as Promise<ParkOutline> : null))
-      .then(o => {
-        if (!o?.polygons) return;
-        outlines.set(parkCode, o);
-        if (!cancelled) setOutline(o);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [parkCode]);
 
   const home = useMemo<Region>(() => {
     if (!outline) return { latitude, longitude, latitudeDelta: SPAN, longitudeDelta: SPAN };
@@ -112,7 +88,7 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
     setAway(!homeSeen.current || apart(r, homeSeen.current));
   };
 
-  const shapes = useMemo(() => outline?.polygons.map(([edge, ...holes]) => ({ edge: ring(edge), holes: holes.map(ring) })) ?? [], [outline]);
+  const shapes = useMemo(() => outlineShapes(outline), [outline]);
   const kinds = (['visitorCenter', 'campground'] as const)
     .map(kind => ({ kind, count: places.filter(p => p.kind === kind).length }))
     .filter(k => k.count > 0);
@@ -151,32 +127,21 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
             <Polygon
               key={i}
               coordinates={s.edge}
-              holes={s.holes.length ? s.holes : undefined}
+              holes={s.holes}
               strokeColor={onMap}
               strokeWidth={2}
               fillColor={`${onMap}2E`}
             />
           ))}
           {!outline && <Marker coordinate={{ latitude, longitude }} pinColor={primary} />}
-          {places.map(p => {
-            const on = p.id === pickedId;
-            return (
-              <Marker
-                key={p.id}
-                coordinate={{ latitude: p.latitude, longitude: p.longitude }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                zIndex={on ? 3 : p.kind === 'visitorCenter' ? 2 : 1}
-                onPress={() => { touched.current = true; setPickedId(on ? null : p.id); }}
-                accessibilityLabel={`${p.name}, ${PLACE_LABELS[p.kind].one.toLowerCase()}`}
-              >
-                <View style={styles.hit}>
-                  <View style={[styles.pin, { backgroundColor: PLACES[p.kind].color }, on && styles.pinOn]}>
-                    <Ionicons name={PLACES[p.kind].icon} size={on ? 18 : 14} color="#FFFBF1" />
-                  </View>
-                </View>
-              </Marker>
-            );
-          })}
+          {places.map(p => (
+            <PlaceMarker
+              key={p.id}
+              place={p}
+              on={p.id === pickedId}
+              onPress={() => { touched.current = true; setPickedId(p.id === pickedId ? null : p.id); }}
+            />
+          ))}
         </MapView>
         {away && (
           <GlassButton
@@ -242,10 +207,6 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22,
     alignItems: 'center', justifyContent: 'center',
   },
-  // A finger-sized target around a small marker.
-  hit: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  pin: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFFBF1' },
-  pinOn: { width: 32, height: 32, borderRadius: 16, borderWidth: 2.5 },
   below: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, minHeight: 40, marginTop: 10 },
   pickedWords: { flexGrow: 1, flexShrink: 1, minWidth: 160 },
   name: { fontSize: 15, fontWeight: '700', color: C.ink },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ParkAlert, ParkPlan, ParkWebcam } from '@parkquest/types';
+import type { ParkAlert, ParkPlace, ParkPlan, ParkWebcam } from '@parkquest/types';
 
 // A park's NPS alerts, webcams, and trip planning details, for its page. Public, so no sign-in token.
 // Optional: when NPS doesn't answer, or with no signal, the page shows none of them.
@@ -43,4 +43,29 @@ export function useParkLive(parkCode: string, isOnline: boolean): Live {
 
   // One park's closures never show on another, even for a frame.
   return state.id === parkCode ? state.live : NONE;
+}
+
+/**
+ * Just the visitor centers and campgrounds, for the Map tab. The park's own
+ * sheet has usually loaded them by then.
+ */
+export function useParkPlaces(parkCode: string | null): ParkPlace[] {
+  const [loaded, setLoaded] = useState<{ id: string; places: ParkPlace[] } | null>(null);
+  const ready = parkCode ? saved(parkCode).plan : NONE.plan;
+
+  useEffect(() => {
+    if (!parkCode || saved(parkCode).plan !== NONE.plan) return;
+    let cancelled = false;
+    fetch(`${BASE}/api/parks/${parkCode}/plan`)
+      .then(r => (r.ok ? r.json() as Promise<ParkPlan> : null))
+      .then(plan => {
+        if (!plan) return;
+        cache.set(parkCode, { live: { ...saved(parkCode), plan }, at: Date.now() });
+        if (!cancelled) setLoaded({ id: parkCode, places: plan.places });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [parkCode]);
+
+  return ready !== NONE.plan ? ready.places : loaded && loaded.id === parkCode ? loaded.places : NONE.plan.places;
 }

@@ -100,7 +100,7 @@ function SignedInMap() {
   }, []);
 
   const [spotOpen, setSpotOpen] = useState(false);
-  const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number } | null>(null);
+  const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number; whole?: boolean } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
 
   // The map opens on your Default map view (Settings), the same saved
@@ -262,7 +262,7 @@ function SignedInMap() {
     if (initialFlyDoneRef.current || parks.length === 0 || !initialParkCodeRef.current) return;
     const park = parks.find((p) => p.park_code === initialParkCodeRef.current);
     if (park) {
-      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE });
+      setFlyToTarget({ coords: [...park.position] as [number, number], rightPadding: PANEL_SPACE, whole: true });
       initialFlyDoneRef.current = true;
     }
   }, [parks]);
@@ -360,6 +360,7 @@ function SignedInMap() {
             onSelectPark={selectPark}
             onDeselect={deselectPark}
             flyToTarget={flyToTarget}
+            panelSpace={PANEL_SPACE}
             labelsEnabled={labelsEnabled}
             labelFontSize={labelFontSize}
             showLocate

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { shortParkName } from "@parkquest/types";
+import { useEffect, useRef, useState } from "react";
+import { inOutline, outlineView, placeLine, shortParkName, type ParkOutline, type ParkPlace, type ParkPlan } from "@parkquest/types";
 import { Home, LocateFixed, Minus, Plus } from "lucide-react";
 import { MAP_BUTTON } from "@/components/desktop/MapControls";
+import { PlacePins, useParkOutline } from "@/components/ParkPlaces";
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -33,7 +34,8 @@ interface Props {
   // Floor for zooming out. The 2.5 default suits a full-size map; a card-sized
   // one needs to go lower before initialBounds can fit the lower 48.
   minZoom?: number;
-  flyToTarget?: { coords: [number, number]; rightPadding?: number } | null;
+  /** `whole` shows the park up close, as a second click on its dot does. */
+  flyToTarget?: { coords: [number, number]; rightPadding?: number; whole?: boolean } | null;
   labelsEnabled?: boolean;
   labelFontSize?: number;
   /** Shown at the top of the right-hand stack, above zoom (the map's options button). */
@@ -43,6 +45,8 @@ interface Props {
   bottomLeft?: React.ReactNode;
   /** Gap on the right for the controls (wider while the park panel is open). */
   rightInset?: number;
+  /** What the open park's panel covers on the right. Under 768px wide it's a sheet over the bottom half instead. */
+  panelSpace?: number;
 }
 
 const VISITED_COLOR = "#2F7A4A";
@@ -56,6 +60,36 @@ const INK_COLOR     = "#3D3726";
 
 // Same zoom the old GL text-symbol layer used to gate labels at.
 const LABEL_ZOOM_GATE = 7;
+
+// How close a tiny park gets.
+const PARK_MAX_ZOOM = 13;
+// The park panel's height as a sheet (MapRightPanel's mobileStyle).
+const SHEET_SHARE = 0.52;
+// An outline takes its park's own color. The dots' gray is too faint for a line.
+const OUTLINE_COLOR = { visited: VISITED_COLOR, bucketList: BUCKET_COLOR, notVisited: "#6F6A60" };
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+const NO_PLACES: ParkPlace[] = [];
+const isPhone = () => window.innerWidth < 768;
+
+// Visitor centers and campgrounds, once per park per visit to the page.
+const placesSeen = new Map<string, ParkPlace[]>();
+function useParkPlaces(parkCode: string | null): ParkPlace[] {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!parkCode || placesSeen.has(parkCode)) return;
+    let cancelled = false;
+    fetch(`/api/parks/${parkCode}/plan`)
+      .then<ParkPlan | null>((r) => (r.ok ? r.json() : null))
+      .then((plan) => {
+        if (!plan) return;
+        placesSeen.set(parkCode, plan.places);
+        if (!cancelled) redraw((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [parkCode]);
+  return (parkCode && placesSeen.get(parkCode)) || NO_PLACES;
+}
 
 // The National Park star, as on the app's map (DotStar in app/(tabs)/map.tsx):
 // a cream five-point star in the middle of each National Park's dot, its
@@ -98,10 +132,12 @@ function waveBg() {
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
 }
 
-function parksGeoJSON(parks: MapPark[], selectedCode?: string | null): GeoJSON.FeatureCollection {
+// `open` is the park shown up close: the others fade, and its own dot goes
+// (`hideOpen`) when there's an outline in its place.
+function parksGeoJSON(parks: MapPark[], selectedCode?: string | null, open?: string | null, hideOpen = false): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
-    features: parks.map((p) => ({
+    features: parks.filter((p) => !(hideOpen && p.park_code === open)).map((p) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.position[1], p.position[0]] },
       properties: {
@@ -109,11 +145,15 @@ function parksGeoJSON(parks: MapPark[], selectedCode?: string | null): GeoJSON.F
         name: p.name,
         status: p.status,
         selected: p.park_code === selectedCode,
+        faded: !!open && p.park_code !== open,
         is_national_park: p.is_national_park,
       },
     })),
   };
 }
+
+// The other parks while one is up close: still there to click.
+const FADED = 0.45;
 
 // Draw order for park dots, halos and stars: higher draws on top. National
 // Parks sit over every other designation, and the selected park over all.
@@ -136,8 +176,9 @@ function buildStyle(): StyleSpecification {
       },
       parks: {
         type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
+        data: EMPTY,
       },
+      outline: { type: "geojson", data: EMPTY },
     },
     layers: [
       // Ocean background
@@ -150,6 +191,13 @@ function buildStyle(): StyleSpecification {
         source: "ofm",
         "source-layer": "water",
         paint: { "fill-color": OCEAN_BG },
+      },
+
+      {
+        id: "outline-fill",
+        type: "fill",
+        source: "outline",
+        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.16 },
       },
 
       // Country borders
@@ -220,6 +268,14 @@ function buildStyle(): StyleSpecification {
         },
       },
 
+      {
+        id: "outline-edge",
+        type: "line",
+        source: "outline",
+        layout: { "line-join": "round" },
+        paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 9, 2.2] },
+      },
+
       // City/town labels at zoom 5+
       {
         id: "place-city",
@@ -264,6 +320,7 @@ function buildStyle(): StyleSpecification {
           ],
           "circle-opacity": [
             "case",
+            ["==", ["get", "faded"], true], 0.06,
             ["==", ["get", "selected"], true], 0.24,
             ["==", ["get", "is_national_park"], false], 0.08,
             0.15,
@@ -291,7 +348,8 @@ function buildStyle(): StyleSpecification {
             ["==", ["get", "status"], "bucketList"], BUCKET_COLOR,
             UNVISIT_COLOR,
           ],
-          "circle-opacity": ["case", ["==", ["get", "is_national_park"], false], 0.72, 1],
+          "circle-opacity": ["case", ["==", ["get", "faded"], true], FADED, ["==", ["get", "is_national_park"], false], 0.72, 1],
+          "circle-stroke-opacity": ["case", ["==", ["get", "faded"], true], FADED, 1],
           "circle-stroke-width": [
             "case",
             ["==", ["get", "selected"], true], 2,
@@ -322,6 +380,7 @@ function buildStyle(): StyleSpecification {
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
         },
+        paint: { "icon-opacity": ["case", ["==", ["get", "faded"], true], FADED, 1] },
       },
 
     ],
@@ -380,6 +439,7 @@ export default function USAMapGL({
   showLocate = false,
   bottomLeft,
   rightInset = 16,
+  panelSpace = 0,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef       = useRef<maplibregl.Map | null>(null);
@@ -391,6 +451,31 @@ export default function USAMapGL({
   parksRef.current = parks;
   const selectedRef = useRef(selectedParkCode);
   selectedRef.current = selectedParkCode;
+
+  // The first click on a park opens its panel and draws its outline where it
+  // is. A second click, on the dot or the outline, shows the whole park beside
+  // the panel with its visitor centers and campgrounds (Dan, Jan 1, 2027).
+  const [readyMap, setReadyMap] = useState<maplibregl.Map | null>(null);
+  const [asked, setAsked] = useState<{ code: string } | null>(null);
+  const outline = useParkOutline(selectedParkCode);
+  const outlineRef = useRef<ParkOutline | false | null>(null);
+  outlineRef.current = outline;
+  const openCode = asked && asked.code === selectedParkCode ? asked.code : null;
+  const openRef = useRef<string | null>(null);
+  openRef.current = openCode;
+  const places = useParkPlaces(openCode);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked = places.find((p) => p.id === pickedId) ?? null;
+  // Where the map was before it moved in on a park, for when the panel closes.
+  const beforeRef = useRef<{ center: maplibregl.LngLat; zoom: number } | null>(null);
+  const flownRef = useRef<object | null>(null);
+  const openZoomRef = useRef(0);
+  const clickPark = (code: string) => {
+    if (code === selectedRef.current && panelSpace) setAsked({ code });
+    else onSelectRef.current?.(code);
+  };
+  const clickParkRef = useRef(clickPark);
+  clickParkRef.current = clickPark;
 
   // Keep callbacks/props stable for closures registered once at map init
   const onSelectRef  = useRef(onSelectPark);
@@ -411,7 +496,13 @@ export default function USAMapGL({
     const map = mapRef.current;
     if (!map) return;
     const visible = labelsEnabledRef.current && map.getZoom() >= LABEL_ZOOM_GATE;
-    const markers = [...labelMarkersRef.current.entries()];
+    // A park up close is its outline, and the panel has its name.
+    const openPark = outlineRef.current ? openRef.current : null;
+    for (const [code, m] of labelMarkersRef.current) {
+      if (code === openPark) m.getElement().style.display = "none";
+      m.getElement().style.opacity = openRef.current && code !== openRef.current ? "0.6" : "";
+    }
+    const markers = [...labelMarkersRef.current.entries()].filter(([code]) => code !== openPark);
     if (!visible) {
       for (const [, m] of markers) m.getElement().style.display = "none";
       return;
@@ -439,6 +530,7 @@ export default function USAMapGL({
       const map = mapRef.current;
       if (!map) return;
       const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+      beforeRef.current = null;
       if (!youMarkerRef.current) {
         const el = document.createElement("div");
         Object.assign(el.style, {
@@ -461,7 +553,7 @@ export default function USAMapGL({
     for (const p of parks) {
       seen.add(p.park_code);
       if (!labelMarkersRef.current.has(p.park_code)) {
-        const el = buildLabelPillEl(p, onSelectRef, labelFontSizeRef.current);
+        const el = buildLabelPillEl(p, clickParkRef, labelFontSizeRef.current);
         const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [12, 0] })
           .setLngLat([p.position[1], p.position[0]])
           .addTo(map);
@@ -530,13 +622,21 @@ export default function USAMapGL({
       // Click on a park marker → select
       map.on("click", "parks-dot", (e) => {
         const code = e.features?.[0]?.properties?.park_code as string | undefined;
-        if (code) onSelectRef.current?.(code);
+        if (code) clickParkRef.current(code);
       });
 
       // Click on background → deselect (only if no park feature hit)
       map.on("click", (e) => {
         const hit = map.queryRenderedFeatures(e.point, { layers: ["parks-dot", "parks-halo"] });
-        if (hit.length === 0) onDeselectRef.current?.();
+        if (hit.length > 0) return;
+        const on = outlineRef.current;
+        if (on && selectedRef.current && inOutline(on, e.lngLat.lng, e.lngLat.lat)) {
+          // Already up close, a click inside the park only puts away a picked place.
+          if (openRef.current) setPickedId(null);
+          else clickParkRef.current(selectedRef.current);
+          return;
+        }
+        onDeselectRef.current?.();
       });
 
       map.on("mouseenter", "parks-dot", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -544,7 +644,12 @@ export default function USAMapGL({
 
       syncLabelMarkers();
       map.on("zoom", () => updateLabelVisibility(false));
-      map.on("moveend", () => updateLabelVisibility());
+      map.on("moveend", () => {
+        updateLabelVisibility();
+        // Zoomed well back out by hand: the park goes back to a dot.
+        if (openRef.current && map.getZoom() < openZoomRef.current - 2) setAsked(null);
+      });
+      setReadyMap(map);
     });
 
     mapRef.current = map;
@@ -563,7 +668,7 @@ export default function USAMapGL({
     if (!map) return;
     const update = () => {
       const src = map.getSource("parks") as GeoJSONSource;
-      src?.setData(parksGeoJSON(parks, selectedParkCode));
+      src?.setData(parksGeoJSON(parks, selectedParkCode, openCode, !!outline));
       syncLabelMarkers();
     };
     if (loadedRef.current) {
@@ -571,22 +676,86 @@ export default function USAMapGL({
     } else {
       map.once("load", update);
     }
-  }, [parks, selectedParkCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parks, selectedParkCode, openCode, !!outline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selectedStatus = parks.find((p) => p.park_code === selectedParkCode)?.status ?? "notVisited";
+  useEffect(() => {
+    (readyMap?.getSource("outline") as GeoJSONSource | undefined)?.setData(outline ? {
+      type: "Feature",
+      properties: { color: OUTLINE_COLOR[selectedStatus] },
+      geometry: { type: "MultiPolygon", coordinates: outline.polygons },
+    } : EMPTY);
+  }, [readyMap, outline, selectedStatus]);
+
+  // Move in on the park once its outline is in, or is known not to be coming.
+  useEffect(() => {
+    if (!readyMap || !asked || !openCode || flownRef.current === asked) return;
+    const go = () => {
+      flownRef.current = asked;
+      setPickedId(null);
+      const zoom = readyMap.getZoom();
+      if (!beforeRef.current || zoom < beforeRef.current.zoom) beforeRef.current = { center: readyMap.getCenter(), zoom };
+      const park = parksRef.current.find((p) => p.park_code === openCode);
+      const phone = isPhone();
+      // The map may already be keeping the panel's side clear (flyToTarget, below).
+      const kept = readyMap.getPadding();
+      const want = {
+        top: showLocate ? (phone ? 168 : 116) : phone ? 24 : 60, // signed in, the filters are up there
+        left: phone ? 28 : 60,
+        right: phone ? 28 : panelSpace + 76,
+        bottom: phone ? readyMap.getContainer().clientHeight * SHEET_SHARE + 84 : 136, // the picked place's card sits under the park
+      };
+      const padding = {
+        top: Math.max(0, want.top - (kept.top ?? 0)), left: Math.max(0, want.left - (kept.left ?? 0)),
+        right: Math.max(0, want.right - (kept.right ?? 0)), bottom: Math.max(0, want.bottom - (kept.bottom ?? 0)),
+      };
+      const [lat, lng] = park?.position ?? [39, -98.5];
+      const bounds = outline ? outlineView(outline, placesSeen.get(openCode) ?? NO_PLACES) : [lng - 0.06, lat - 0.06, lng + 0.06, lat + 0.06] as [number, number, number, number];
+      const to = readyMap.cameraForBounds(bounds, { padding });
+      if (!to?.center) return;
+      // Someone already closer than a tiny park gets isn't pulled back out.
+      const target = Math.min(to.zoom ?? PARK_MAX_ZOOM, Math.max(PARK_MAX_ZOOM, zoom));
+      openZoomRef.current = target;
+      readyMap.flyTo({ center: to.center, zoom: target, duration: 1100 });
+    };
+    if (outline !== null) { go(); return; }
+    const t = setTimeout(go, 1200);
+    return () => clearTimeout(t);
+  }, [readyMap, asked, openCode, outline, panelSpace, showLocate]);
+
+  // Another park was picked: coming back to this one starts at a first click again.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAsked((a) => (a && a.code !== selectedParkCode ? null : a));
+  }, [selectedParkCode]);
+
+  // The panel closed: back to where the map was, unless it's been zoomed out since.
+  useEffect(() => {
+    if (selectedParkCode) return;
+    const before = beforeRef.current;
+    beforeRef.current = null;
+    if (before && readyMap && readyMap.getZoom() > before.zoom + 0.1) readyMap.flyTo({ ...before, duration: 900 });
+  }, [readyMap, selectedParkCode]);
 
   // Fly to a park when flyToTarget changes (e.g. selected from search)
   useEffect(() => {
     if (!flyToTarget) return;
     const map = mapRef.current;
     if (!map) return;
-    const { coords: [lat, lng], rightPadding = 0 } = flyToTarget;
-    const doFly = () =>
+    const { coords: [lat, lng], rightPadding = 0, whole } = flyToTarget;
+    const doFly = () => {
+      beforeRef.current = null;
+      if (whole && selectedRef.current) { setAsked({ code: selectedRef.current }); return; }
       map.flyTo({
         center: [lng, lat],
         zoom: Math.max(map.getZoom(), 7),
-        padding: { top: 0, bottom: 0, left: 0, right: rightPadding },
+        padding: isPhone()
+          ? { top: 0, bottom: rightPadding ? map.getContainer().clientHeight * SHEET_SHARE : 0, left: 0, right: 0 }
+          : { top: 0, bottom: 0, left: 0, right: rightPadding },
         duration: 900,
         essential: true,
       });
+    };
     if (loadedRef.current) doFly();
     else map.once("load", doFly);
   }, [flyToTarget]);
@@ -612,7 +781,27 @@ export default function USAMapGL({
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <button onClick={() => mapRef.current?.zoomIn()} style={MAP_BUTTON} aria-label="Zoom in"><Plus size={18} strokeWidth={2.2} /></button>
             <button onClick={() => mapRef.current?.zoomOut()} style={MAP_BUTTON} aria-label="Zoom out"><Minus size={18} strokeWidth={2.2} /></button>
-            <button onClick={() => mapRef.current?.flyTo({ center: [-98.5, 39.0], zoom: 3.6 })} style={MAP_BUTTON} aria-label="Show the whole country"><Home size={17} strokeWidth={2} /></button>
+            <button onClick={() => { beforeRef.current = null; mapRef.current?.flyTo({ center: [-98.5, 39.0], zoom: 3.6 }); }} style={MAP_BUTTON} aria-label="Show the whole country"><Home size={17} strokeWidth={2} /></button>
+          </div>
+        </div>
+      )}
+
+      <PlacePins map={readyMap} places={places} pickedId={pickedId} onPick={setPickedId} />
+      {picked && (
+        <div
+          role="status"
+          className={`absolute z-10 flex justify-center pointer-events-none left-4 right-4 bottom-[calc(52%+12px)] md:bottom-[68px] md:right-[var(--picked-right)]`}
+          style={{ "--picked-right": `${panelSpace + 72}px` } as React.CSSProperties}
+        >
+          <div style={{ pointerEvents: "auto", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 18px", padding: "10px 16px", borderRadius: 14, background: "color-mix(in srgb, var(--surface) 96%, transparent)", border: "0.5px solid var(--hairline)", boxShadow: "0 4px 14px rgba(0,0,0,0.14)" }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>{picked.name}</div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-mute)" }}>{placeLine(picked)}</div>
+            </div>
+            <div style={{ display: "flex", gap: 16, fontSize: 13.5, fontWeight: 600 }}>
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${picked.latitude},${picked.longitude}`} target="_blank" rel="noopener noreferrer" style={{ color: "var(--primary)" }}>Directions</a>
+              {picked.url && <a href={picked.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--primary)" }}>Hours and details</a>}
+            </div>
           </div>
         </div>
       )}

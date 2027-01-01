@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, DeviceEventEmitter, Dimensions, Keyboard, Platform,
+  Animated, DeviceEventEmitter, Dimensions, Keyboard, Linking, Platform,
   Pressable, StyleSheet,
   TextInput, TouchableOpacity, View, useColorScheme, useWindowDimensions,
   type ColorValue,
 } from 'react-native';
 import { Text } from '@/components/Text';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import MapView, { Marker, Polygon as MapPolygon, PROVIDER_DEFAULT } from 'react-native-maps';
 import Svg, { Polygon } from 'react-native-svg';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
@@ -29,12 +29,14 @@ import { useIsOnline } from '@/lib/network';
 import { PARK_TYPES } from '@/lib/parkTypes';
 import { ParkTypeMenu } from '@/components/ParkTypeMenu';
 import { DEFAULT_PARK_TYPES, getDefaultMapShow, getDefaultParkTypes, syncDefaultMapView } from '@/lib/settings';
-import { shortParkName, type MapShow } from '@parkquest/types';
+import { inOutline, outlineView, placeLine, shortParkName, type MapShow, type ParkPlace } from '@parkquest/types';
 import { MapDetailsSheet, type StatusOption } from '@/components/MapDetailsSheet';
 import { GlassIconBg } from '@/components/GlassIconBg';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassView, liquidGlassAvailable } from '@/lib/glass';
 import { ensureLocationPermission } from '@/lib/locationPrimer';
+import { outlineShapes, PlaceMarker, useParkOutline } from '@/components/ParkPlaces';
+import { useParkPlaces } from '@/lib/parkLive';
 import { ParkProfileScreen } from '../park/[id]';
 
 // Not-yet-visited marker gray — map-only, not part of the shared palette.
@@ -190,6 +192,30 @@ const CLUSTER_CELL_PX = 44;
 // renderedIndividualParks toward its target — see the effect in MapScreen.
 const STAGE_CHUNK = 40;
 
+// The other parks' dots while one park is up close: still there to tap.
+const FADED = 0.45;
+// A park's outline takes its dot's color (the to-go gray is too faint for a line).
+const outlineColor = (status: ParkForMap['status'], dark: boolean) =>
+  status === 'visited' ? (dark ? '#8FE0AE' : '#2F7A4A')
+  : status === 'bucketList' ? (dark ? '#F2C461' : '#B97D14')
+  : (dark ? '#FFFBF1' : '#6F6A60');
+
+const mercY = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 180) / Math.PI;
+const mercLat = (y: number) => (Math.atan(Math.exp((y * Math.PI) / 180)) * 360) / Math.PI - 90;
+
+/** The region that fits [west, south, east, north] into part of a w by h map, in points. */
+function regionFor(
+  [west, south, east, north]: [number, number, number, number],
+  box: { left: number; right: number; top: number; bottom: number }, w: number, h: number,
+): MapRegion {
+  const perDeg = Math.min((box.right - box.left) / (east - west), (box.bottom - box.top) / (mercY(north) - mercY(south)));
+  const longitude = (west + east) / 2 - ((box.left + box.right) / 2 - w / 2) / perDeg;
+  const y = (mercY(south) + mercY(north)) / 2 + ((box.top + box.bottom) / 2 - h / 2) / perDeg;
+  const latitude = mercLat(y);
+  // Apple Maps grows whichever side is short, so the width alone sets the zoom.
+  return { latitude, longitude, longitudeDelta: w / perDeg, latitudeDelta: (mercLat(y + h / 2 / perDeg) - mercLat(y - h / 2 / perDeg)) * 0.8 };
+}
+
 interface ParkCluster { id: string; parks: ParkForMap[]; latitude: number; longitude: number }
 
 function computeClusters(
@@ -228,8 +254,8 @@ function computeClusters(
 // tracksViewChanges bitmap-snapshot dance ParkMapMarker needs: there are only
 // ever a handful of clusters on screen, so re-rendering them live is cheap.
 function ParkClusterMarker({
-  cluster, onPress,
-}: { cluster: ParkCluster; onPress: (cluster: ParkCluster) => void }) {
+  cluster, onPress, faded,
+}: { cluster: ParkCluster; onPress: (cluster: ParkCluster) => void; faded: boolean }) {
   const dark = useColorScheme() === 'dark' && Platform.OS === 'ios';
   const anyVisited = cluster.parks.some(p => p.status === 'visited');
   const anyBucket = cluster.parks.some(p => p.status === 'bucketList');
@@ -238,6 +264,7 @@ function ParkClusterMarker({
   const size = 30;
   return (
     <Marker
+      opacity={faded ? FADED : 1}
       coordinate={{ latitude: cluster.latitude, longitude: cluster.longitude }}
       onPress={e => { e.stopPropagation(); onPress(cluster); }}
       anchor={{ x: 0.5, y: 0.5 }}
@@ -447,8 +474,8 @@ function ParkMarker({ park, selected }: { park: ParkForMap; selected: boolean })
 // changes, long enough for react-native-maps to re-snapshot the new color, then
 // drop back to false.
 function ParkMapMarker({
-  park, selected, onSelect,
-}: { park: ParkForMap; selected: boolean; onSelect: (park: ParkForMap) => void }) {
+  park, selected, onSelect, opacity,
+}: { park: ParkForMap; selected: boolean; onSelect: (park: ParkForMap) => void; opacity: number }) {
   // Theme is part of the snapshot key too — marker colors are resolved per
   // scheme (see markerConfig), so a light/dark flip needs a re-snapshot just
   // like a status flip. `selected` is in the key for the same reason: without
@@ -484,6 +511,7 @@ function ParkMapMarker({
   return (
     <Marker
       key={drawKey}
+      opacity={opacity}
       coordinate={{ latitude: park.latitude, longitude: park.longitude }}
       onPress={e => { e.stopPropagation(); onSelect(park); }}
       tracksViewChanges={selected || justChanged}
@@ -826,6 +854,36 @@ function MapScreen() {
   }, []);
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
+  // The first tap on a park opens its sheet and draws its outline where it is.
+  // A second tap, on the dot or the outline, shows the whole park above the
+  // sheet with its visitor centers and campgrounds (Dan, Jan 1, 2027).
+  const [asked, setAsked] = useState<{ code: string } | null>(null);
+  const openCode = asked && asked.code === selectedPark?.park_code ? asked.code : null;
+  const outline = useParkOutline(selectedPark?.park_code ?? null);
+  const outlines = useMemo(() => outlineShapes(outline), [outline]);
+  const places = useParkPlaces(openCode);
+  // Once the map has come to rest on the park, so they pop in on a still map.
+  const [settled, setSettled] = useState(false);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked = (openCode && settled && places.find(p => p.id === pickedId)) || null;
+  // Where the map was before it moved in on a park, for when the sheet closes.
+  const beforeRef = useRef<MapRegion | null>(null);
+  const flownRef = useRef<object | null>(null);
+  const openSpan = useRef(0);
+  // Opened from a park's page, this tab can be asked before its map has a size to fit the park into.
+  const [mapReady, setMapReady] = useState(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (settleTimer.current) clearTimeout(settleTimer.current); }, [asked]);
+  const selectPark = useCallback((park: ParkForMap | null) => {
+    setSelectedPark(park);
+    setAsked(a => (a && a.code !== park?.park_code ? null : a));
+  }, []);
+  const openPark = useCallback((code: string) => {
+    setSettled(false);
+    setPickedId(null);
+    setAsked({ code });
+  }, []);
+  const { height: windowH } = useWindowDimensions();
   // Last ?parkCode= deep-link value already presented (see the effect below).
   const focusHandledRef = useRef<string | null>(null);
   const rawParksRef = useRef<Array<{
@@ -898,18 +956,18 @@ function MapScreen() {
       if (next.has(key)) next.delete(key); else next.add(key);
       return next.size ? next : prev;
     });
-    setSelectedPark(null);
+    selectPark(null);
   }, []);
 
   // The park-type menu's two actions: one designation alone, or all of them.
   // (Any-combination toggling stays in the Map Details sheet's checklist.)
   const showOnlyParkType = useCallback((key: string) => {
     setEnabledParkTypes(new Set([key]));
-    setSelectedPark(null);
+    selectPark(null);
   }, []);
   const showAllParkTypes = useCallback(() => {
     setEnabledParkTypes(new Set(PARK_TYPES.map(t => t.key)));
-    setSelectedPark(null);
+    selectPark(null);
   }, []);
 
   // "All Park Areas" turns every type on. Unticking it while everything's on
@@ -919,7 +977,7 @@ function MapScreen() {
     setEnabledParkTypes(prev =>
       prev.size === PARK_TYPES.length ? new Set(DEFAULT_PARK_TYPES) : new Set(PARK_TYPES.map(t => t.key))
     );
-    setSelectedPark(null);
+    selectPark(null);
   }, []);
 
   const counts: Record<FilterStatus, number> = {
@@ -1254,15 +1312,67 @@ function MapScreen() {
   // comment for why that matters), so tapping another dot just swaps
   // `selectedPark` in place instead of stacking anything.
   const handleSelectPark = useCallback((park: ParkForMap) => {
-    setSelectedPark(park);
+    selectPark(park);
     revealAboveSheet(park);
-  }, [revealAboveSheet]);
+  }, [selectPark, revealAboveSheet]);
+
+  const selectedCode = selectedPark?.park_code;
+  const handleDotPress = useCallback((park: ParkForMap) => {
+    if (park.park_code === selectedCode) openPark(park.park_code);
+    else handleSelectPark(park);
+  }, [selectedCode, openPark, handleSelectPark]);
+
+  // Move in on the park once its outline is in, or is known not to be coming.
+  useEffect(() => {
+    if (!mapReady || !asked || !openCode || !selectedPark || flownRef.current === asked) return;
+    const go = () => {
+      flownRef.current = asked;
+      const now = currentRegionRef.current;
+      if (!beforeRef.current || now.longitudeDelta > beforeRef.current.longitudeDelta) beforeRef.current = now;
+      const { latitude: lat, longitude: lng } = selectedPark;
+      const region = regionFor(
+        outline ? outlineView(outline, places) : [lng - 0.06, lat - 0.06, lng + 0.06, lat + 0.06],
+        sidePanel
+          ? { left: panelRight + 28, right: mapW - 76, top: topInset + 76, bottom: windowH - insets.bottom - 60 }
+          : { left: 28, right: mapW - 28, top: topInset + 62 + pillsH + 8 + typeMenuH + 12, bottom: HALF_SHEET_Y - 20 },
+        mapW, windowH,
+      );
+      openSpan.current = region.longitudeDelta;
+      mapRef.current?.animateToRegion(region, 650);
+      settleTimer.current = setTimeout(() => setSettled(true), 800);
+    };
+    if (outline !== null) { go(); return; }
+    const t = setTimeout(go, 1200);
+    return () => clearTimeout(t);
+  // Only a new ask, or its outline arriving, moves the map.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady, asked, openCode, outline]);
+
+  const pickPlace = (place: ParkPlace) => {
+    if (place.id === pickedId) { setPickedId(null); return; }
+    setPickedId(place.id);
+    // Its name sits at the bottom of what the sheet leaves: a marker under there moves up.
+    const r = currentRegionRef.current;
+    const y = windowH * (0.5 + (r.latitude - place.latitude) / r.latitudeDelta);
+    const lowest = HALF_SHEET_Y - 88;
+    if (sidePanel || y <= lowest) return;
+    mapRef.current?.animateToRegion({ ...r, latitude: r.latitude - ((y - lowest) / windowH) * r.latitudeDelta }, 300);
+  };
+
+  // The sheet closed: back to where the map was, unless it's been zoomed out since.
+  useEffect(() => {
+    if (selectedCode) return;
+    const before = beforeRef.current;
+    beforeRef.current = null;
+    if (before && currentRegionRef.current.longitudeDelta < before.longitudeDelta * 0.9) mapRef.current?.animateToRegion(before, 550);
+  }, [selectedCode]);
 
   // From the search bar the park can be anywhere, off screen included, so
   // the map always moves to it (Dan, Dec 5): same zoom, the park a quarter
   // of the way down, above the half sheet (iPad: right of the side panel).
   const handleSearchPark = useCallback((park: ParkForMap) => {
-    setSelectedPark(park);
+    beforeRef.current = null;
+    selectPark(park);
     const r = currentRegionRef.current;
     mapRef.current?.animateToRegion(
       sidePanel
@@ -1272,28 +1382,8 @@ function MapScreen() {
     );
   }, [sidePanel, sideTargetX]);
 
-  // "View on full map" (park profile's mini-map button) wants a close,
-  // single-park view, not just whatever pan/zoom the map already happens
-  // to be at — unlike handleSelectPark/revealAboveSheet above (which
-  // deliberately only pan, never zoom, for a plain dot tap). 0.08/0.08
-  // reads as "this park and its immediate surroundings," similar to
-  // tapping a single point of interest in most map apps.
-  //
-  // This flow always ends with the half-sheet open too (see
-  // focusParkCode's effect below, which calls handleSelectPark right
-  // alongside this) — centering directly on the park's own coordinates
-  // would land the dot at screen-center, exactly where that half-sheet
-  // covers it. Shifting the center latitude down by 0.25 * delta puts the
-  // dot at the 25%-from-top mark instead — same target fraction
-  // revealAboveSheet uses above, just computed against THIS call's own
-  // (much smaller) delta rather than whatever the general map's current
-  // delta happens to be, and applied unconditionally rather than only
-  // when the dot would otherwise land in the covered half — unlike
-  // revealAboveSheet (also used for a plain dot tap, where the dot is
-  // often already comfortably visible and shouldn't be shifted for no
-  // reason), this function is ONLY ever called right before the sheet
-  // opens, so the shift is always warranted here.
   const zoomToCoords = useCallback((latitude: number, longitude: number) => {
+    beforeRef.current = null;
     const delta = 0.08;
     mapRef.current?.animateToRegion({ latitude, longitude, latitudeDelta: delta, longitudeDelta: delta }, 500);
   }, []);
@@ -1311,17 +1401,6 @@ function MapScreen() {
     if (await ensureLocationPermission()) zoomToCurrentLocation();
   }, [zoomToCurrentLocation]);
 
-  const zoomToPark = useCallback((latitude: number, longitude: number) => {
-    const delta = 0.08;
-    mapRef.current?.animateToRegion(
-      sidePanel
-        // iPad: right of the side panel.
-        ? { latitude, longitude: longitude - (sideTargetX - 0.5) * delta, latitudeDelta: delta, longitudeDelta: delta }
-        : { latitude: latitude - 0.25 * delta, longitude, latitudeDelta: delta, longitudeDelta: delta },
-      500
-    );
-  }, [sidePanel, sideTargetX]);
-
   // Deep links (park profile's "View on full map", passport stats) land here
   // with ?parkCode=X. Present that park's sheet exactly once per arrival:
   // consume the param immediately, with the ref bridging the frames until
@@ -1338,8 +1417,8 @@ function MapScreen() {
     // Opt-in only (park profile's "View on full map" sets it) — the
     // passport stats deep-link hits this same param and should keep its
     // existing pan-only behavior, not suddenly start zooming in close too.
-    if (focusZoomClose) zoomToPark(park.latitude, park.longitude);
-  }, [focusParkCode, focusZoomClose, parks, handleSelectPark, router, zoomToPark]);
+    if (focusZoomClose) openPark(park.park_code);
+  }, [focusParkCode, focusZoomClose, parks, handleSelectPark, router, openPark]);
 
   // Lets other screens (e.g. the passport's Bucket stat) deep-link straight into
   // a pre-filtered map instead of dumping the user on "All" and making them tap it.
@@ -1365,6 +1444,7 @@ function MapScreen() {
   }, []);
 
   const goHome = useCallback(() => {
+    beforeRef.current = null;
     mapRef.current?.animateToRegion(
       { latitude: 39.0, longitude: -98.5, latitudeDelta: 35, longitudeDelta: 55 },
       500
@@ -1402,12 +1482,10 @@ function MapScreen() {
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener(
       'zoomToParkOnMap',
-      ({ latitude, longitude }: { latitude: number; longitude: number }) => {
-        zoomToPark(latitude, longitude);
-      }
+      ({ parkCode }: { parkCode: string }) => openPark(parkCode)
     );
     return () => sub.remove();
-  }, [zoomToPark]);
+  }, [openPark]);
 
   // The right stack sits above the floating Log a visit button; My location
   // sits alone at the bottom-left.
@@ -1440,13 +1518,22 @@ function MapScreen() {
         showsUserLocation
         showsMyLocationButton={false}
         showsCompass={false}
+        onMapReady={() => setMapReady(true)}
         onRegionChange={readHeading}
         onRegionChangeComplete={region => {
           readHeading();
           currentRegionRef.current = region;
           setLabelRegion(region);
+          // Zoomed well back out by hand: the park goes back to a dot.
+          if (settled && openCode && region.longitudeDelta > openSpan.current * 4) setAsked(null);
         }}
-        onPress={() => {
+        onPress={e => {
+          const at = e.nativeEvent.coordinate;
+          if (selectedCode && outline && at && inOutline(outline, at.longitude, at.latitude)) {
+            // Already up close, a tap inside the park only puts away a picked place.
+            if (openCode) setPickedId(null); else openPark(selectedCode);
+            return;
+          }
           // ParkProfileScreen's own root View sets pointerEvents:box-none
           // over the "gap" area above a half-height peek, so THIS handler
           // is what actually receives a tap there (the sheet's own content
@@ -1464,23 +1551,38 @@ function MapScreen() {
           setMapPressKey(k => k + 1);
         }}
       >
+        {selectedPark && outlines.map((o, i) => (
+          <MapPolygon
+            key={`${selectedPark.park_code}-${i}`}
+            coordinates={o.edge}
+            holes={o.holes}
+            strokeColor={outlineColor(selectedPark.status, isDarkScheme)}
+            strokeWidth={2}
+            fillColor={`${outlineColor(selectedPark.status, isDarkScheme)}2E`}
+          />
+        ))}
         {clusters.map(cluster => (
-          <ParkClusterMarker key={`cluster-${cluster.id}`} cluster={cluster} onPress={handleClusterPress} />
+          <ParkClusterMarker key={`cluster-${cluster.id}`} cluster={cluster} onPress={handleClusterPress} faded={!!openCode} />
         ))}
         {renderedIndividualParks.map(park => (
           <ParkMapMarker
             key={park.park_code}
             park={park}
             selected={selectedPark?.park_code === park.park_code}
-            onSelect={handleSelectPark}
+            onSelect={handleDotPress}
+            // Up close the outline stands in for the dot.
+            opacity={!openCode ? 1 : openCode !== park.park_code ? FADED : outline ? 0 : 1}
           />
         ))}
-        {labelsEnabled && renderedIndividualParks.filter(park => visibleLabelCodes.has(park.park_code)).map(park => (
+        {labelsEnabled && renderedIndividualParks.filter(park => visibleLabelCodes.has(park.park_code) && !(outline && park.park_code === openCode)).map(park => (
           // fontSize in the key: a size change fully remounts the marker so it
           // re-measures through the reliable initial-mount path — resetting
           // measurement state in place left pills invisible, because a mounted
           // marker view on Apple Maps never re-fires onLayout.
-          <ParkLabelMarker key={`label-${park.park_code}-${labelFontSize}`} park={park} onSelect={handleSelectPark} fontSize={labelFontSize} />
+          <ParkLabelMarker key={`label-${park.park_code}-${labelFontSize}`} park={park} onSelect={handleDotPress} fontSize={labelFontSize} />
+        ))}
+        {openCode && settled && places.map(p => (
+          <PlaceMarker key={p.id} place={p} on={p.id === pickedId} onPress={() => pickPlace(p)} zBase={6} />
         ))}
       </MapView>
 
@@ -1551,6 +1653,33 @@ function MapScreen() {
         </GlassButton>
       </Animated.View>
 
+      {/* The visitor center or campground that was tapped, between Locate and Home. */}
+      {picked && (
+        <Animated.View
+          accessibilityLiveRegion="polite"
+          style={[styles.pickedWrap, {
+            bottom: leftControlsBottom,
+            transform: [{ translateY: rideSheet(leftLift) }],
+          }, sidePanel && { left: panelRight + 14 }]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.picked}>
+            <View style={styles.pickedWords}>
+              <Text style={styles.pickedName} numberOfLines={2}>{picked.name}</Text>
+              <Text style={styles.pickedLine}>{placeLine(picked)}</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel={`Directions to ${picked.name}`}
+              hitSlop={12}
+              onPress={() => Linking.openURL(`https://maps.apple.com/?daddr=${picked.latitude},${picked.longitude}`).catch(() => {})}
+            >
+              <Text style={[styles.pickedLink, { color: T.primary }]}>Directions</Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      )}
+
       {/* Search — rendered before the sheet so results overlay the map
           chrome but not the other way around. */}
       <View style={[styles.searchBarWrap, { top: topInset + 12 }]}>
@@ -1570,7 +1699,7 @@ function MapScreen() {
           options={statusOptions}
           active={filterStatus}
           dark={isDarkScheme}
-          onSelect={key => { setFilterStatus(key); setSelectedPark(null); }}
+          onSelect={key => { setFilterStatus(key); selectPark(null); }}
         />
       </View>
 
@@ -1626,7 +1755,7 @@ function MapScreen() {
             {...parkSheetProps(selectedPark)}
             inSheet
             sheetPosition={sheetPosition}
-            onDismiss={() => setSelectedPark(null)}
+            onDismiss={() => selectPark(null)}
           />
         </View>
       )}
@@ -1637,7 +1766,7 @@ function MapScreen() {
           onClose={() => setMapDetailsOpen(false)}
           statusOptions={statusOptions}
           activeStatus={filterStatus}
-          onSelectStatus={(key) => { setFilterStatus(key as FilterStatus); setSelectedPark(null); }}
+          onSelectStatus={(key) => { setFilterStatus(key as FilterStatus); selectPark(null); }}
           enabledParkTypes={enabledParkTypes}
           parkTypeCounts={parkTypeCounts}
           onToggleParkType={toggleParkType}
@@ -1827,6 +1956,24 @@ const styles = StyleSheet.create({
     left: 14,
     zIndex: 31,
   },
+  pickedWrap: {
+    position: 'absolute',
+    left: 68, right: 68,
+    zIndex: 31,
+    alignItems: 'center',
+  },
+  picked: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    minHeight: 44, maxWidth: 420,
+    paddingHorizontal: 14, paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: C.surface,
+    borderWidth: 0.5, borderColor: C.hairline,
+  },
+  pickedWords: { flexShrink: 1 },
+  pickedName: { fontSize: 13.5, fontWeight: '700', color: C.ink },
+  pickedLine: { fontSize: 12, color: C.inkMute },
+  pickedLink: { fontSize: 13.5, fontWeight: '700' },
   mapControlCircle: {
     width: 44,
     height: 44,

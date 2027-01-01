@@ -88,3 +88,18 @@ export function outlineView(outline: ParkOutline, places: readonly ParkPlace[]):
   const [y1, y2] = pad(view[1], view[3]);
   return [x1, y1, x2, y2];
 }
+
+/** Whether a tap lands on the park. A hole (private land, a town) counts as the park it's inside. */
+export function inOutline(outline: ParkOutline, longitude: number, latitude: number): boolean {
+  const [w, s, e, n] = outline.bbox;
+  if (longitude < w || longitude > e || latitude < s || latitude > n) return false;
+  return outline.polygons.some(([edge]) => {
+    let inside = false;
+    for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) {
+      const [x1, y1] = edge[i];
+      const [x2, y2] = edge[j];
+      if (y1 > latitude !== y2 > latitude && longitude < ((x2 - x1) * (latitude - y1)) / (y2 - y1) + x1) inside = !inside;
+    }
+    return inside;
+  });
+}

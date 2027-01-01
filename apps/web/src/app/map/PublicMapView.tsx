@@ -34,7 +34,7 @@ export function PublicMapView() {
   const router = useRouter();
   const [parks, setParks] = useState<PublicPark[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
-  const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number } | null>(null);
+  const [flyToTarget, setFlyToTarget] = useState<{ coords: [number, number]; rightPadding: number; whole?: boolean } | null>(null);
   const initialCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function PublicMapView() {
         const initial = located.find((p) => p.park_code === initialCodeRef.current);
         if (initial) {
           setSelectedCode(initial.park_code);
-          setFlyToTarget({ coords: [parseFloat(initial.latitude!), parseFloat(initial.longitude!)], rightPadding: PANEL_SPACE });
+          setFlyToTarget({ coords: [parseFloat(initial.latitude!), parseFloat(initial.longitude!)], rightPadding: PANEL_SPACE, whole: true });
         }
       })
       .catch(() => {});
@@ -85,6 +85,7 @@ export function PublicMapView() {
           onSelectPark={select}
           onDeselect={deselect}
           flyToTarget={flyToTarget}
+          panelSpace={PANEL_SPACE}
         />
         {/* No personal status signed out: every pin is one color (v2.1 redesign, session 39). */}
         <button type="button" onClick={() => openAuth("signup")} style={{

@@ -2237,10 +2237,7 @@ export function ParkProfileScreen({
               // map.tsx's focusParkCode effect).
               onPress={() => {
                 if (inSheet) {
-                  DeviceEventEmitter.emit('zoomToParkOnMap', {
-                    latitude: parseFloat(park.latitude!),
-                    longitude: parseFloat(park.longitude!),
-                  });
+                  DeviceEventEmitter.emit('zoomToParkOnMap', { parkCode: park.park_code });
                   snapSheetTo(SHEET_PEEK);
                 } else {
                   router.push({ pathname: '/(tabs)/map', params: { parkCode: park.park_code, zoomClose: '1' } } as never);

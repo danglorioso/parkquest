@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Home, Info, Tent } from "lucide-react";
+import { Home } from "lucide-react";
 import * as maplibregl from "maplibre-gl";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { outlinePath, outlineView, PLACE_LABELS, placeLine, type ParkOutline, type ParkPlace, type ParkPlaceKind } from "@parkquest/types";
+import { outlineView, PLACE_LABELS, placeLine, type ParkPlace } from "@parkquest/types";
+import { PLACE_COLORS, PLACE_ICONS, PlacePins, useParkOutline } from "@/components/ParkPlaces";
 
 // The Location map on a park's page (the app's: ParkLocationMap.tsx). It draws
 // the park's outline with its visitor centers and campgrounds; clicking one
@@ -39,8 +39,6 @@ const OCEAN_BG     = "#CECDBC";
 const LAND_FILL    = "#FFFBF1";
 const BORDER_COLOR = "#C4BB9E";
 const WAVE_COLOR   = "#9E9880";
-const PLACE_COLORS: Record<ParkPlaceKind, string> = { visitorCenter: "#1F5C7A", campground: "#9A5320" };
-const PLACE_ICONS = { visitorCenter: Info, campground: Tent };
 
 function waveBg() {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'><g fill='none' stroke='${WAVE_COLOR}' stroke-opacity='0.45' stroke-width='1'><path d='M-20 60 Q 60 30 130 60 T 280 60 T 440 60'/><path d='M-20 110 Q 60 80 130 110 T 280 110 T 440 110'/><path d='M-20 160 Q 60 130 130 160 T 280 160 T 440 160'/><path d='M-20 210 Q 60 180 130 210 T 280 210 T 440 210'/><path d='M-20 260 Q 60 230 130 260 T 280 260 T 440 260'/><path d='M-20 310 Q 60 280 130 310 T 280 310 T 440 310'/><path d='M-20 360 Q 60 330 130 360 T 280 360 T 440 360'/><path d='M-20 410 Q 60 380 130 410 T 280 410 T 440 410'/></g></svg>`;
@@ -205,8 +203,7 @@ function buildStyle(): StyleSpecification {
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Props) {
-  // null: not in yet. false: this park has none.
-  const [outline, setOutline] = useState<ParkOutline | false | null>(null);
+  const outline = useParkOutline(parkCode);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = places.find((p) => p.id === pickedId) ?? null;
@@ -224,17 +221,6 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
   const [held, setHeld] = useState(false);
   const heldRef = useRef(false);
   heldRef.current = held;
-
-  useEffect(() => {
-    let cancelled = false;
-    setOutline(null);
-    setPickedId(null);
-    fetch(outlinePath(parkCode))
-      .then<ParkOutline | false>((r) => (r.ok ? r.json() : false))
-      .then((o) => { if (!cancelled) setOutline(o); })
-      .catch(() => { if (!cancelled) setOutline(false); });
-    return () => { cancelled = true; };
-  }, [parkCode]);
 
   const goHome = (m: maplibregl.Map, duration: number) => {
     const { bounds } = homeRef.current;
@@ -337,23 +323,6 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, outline, places]);
 
-  // Visitor centers and campgrounds: real buttons, so they work from the keyboard.
-  const [pins, setPins] = useState<{ place: ParkPlace; el: HTMLDivElement }[]>([]);
-  useEffect(() => {
-    if (!map) return;
-    const made = places.map((place) => {
-      const el = document.createElement("div");
-      // Visitor centers sit on top: parks have fewer of them.
-      if (place.kind === "visitorCenter") el.style.zIndex = "1";
-      const marker = new maplibregl.Marker({ element: el }).setLngLat([place.longitude, place.latitude]).addTo(map);
-      return { place, el, marker };
-    });
-    setPins(made);
-    return () => {
-      setPins([]);
-      made.forEach(({ marker }) => marker.remove());
-    };
-  }, [map, places]);
   const kinds = (["visitorCenter", "campground"] as const)
     .map((kind) => ({ kind, count: places.filter((p) => p.kind === kind).length }))
     .filter((k) => k.count > 0);
@@ -409,24 +378,7 @@ export default function ParkMiniMap({ parkCode, lat, lng, allParks, places }: Pr
       >
         © OpenFreeMap · OpenStreetMap
       </div>
-      {pins.map(({ place, el }) => {
-        const Icon = PLACE_ICONS[place.kind];
-        const on = place.id === pickedId;
-        return createPortal(
-          <button
-            type="button"
-            aria-label={`${place.name}, ${PLACE_LABELS[place.kind].one.toLowerCase()}`}
-            aria-pressed={on}
-            title={place.name}
-            onClick={() => setPickedId(on ? null : place.id)}
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, padding: 0, borderRadius: "50%", color: "#FFFBF1", background: PLACE_COLORS[place.kind], border: "1.5px solid #FFFBF1", boxShadow: on ? `0 0 0 3px ${PLACE_COLORS[place.kind]}` : "0 1px 3px rgba(0,0,0,0.3)", cursor: "pointer" }}
-          >
-            <Icon size={14} strokeWidth={2.4} aria-hidden />
-          </button>,
-          el,
-          place.id,
-        );
-      })}
+      <PlacePins map={map} places={places} pickedId={pickedId} onPick={setPickedId} />
     </div>
 
     {/* What's picked, or what the markers mean. */}
