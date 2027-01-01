@@ -99,6 +99,9 @@ export default function FavoritesScreen() {
   const [pickedFilter, setFilter] = useState<StampFilter>('all');
   const [picking, setPicking] = useState<FavoritePark | null>(null);
 
+  // The list as last saved, to go back to when a change can't be.
+  const savedList = useRef<FavoritePark[] | null>(null);
+
   const load = useCallback(async () => {
     setFailed(false);
     try {
@@ -111,6 +114,7 @@ export default function FavoritesScreen() {
           return r.json() as Promise<Visit[]>;
         }),
       ]);
+      savedList.current = favs;
       setFavorites(favs);
       setVisited(parksFromVisits(visits));
       if (userId) savePassportCache(userId, { favorites: favs, visits });
@@ -118,6 +122,7 @@ export default function FavoritesScreen() {
       // With no signal, the list as it was last seen, to read.
       const saved = userId ? await loadPassportCache(userId) : null;
       if (saved?.favorites && saved.visits) {
+        savedList.current ??= saved.favorites;
         setFavorites(f => f ?? saved.favorites!);
         setVisited(v => v ?? parksFromVisits(saved.visits!));
       } else {
@@ -138,6 +143,7 @@ export default function FavoritesScreen() {
         const tok = await getTokenRef.current();
         if (!tok) throw new Error('Signed out');
         const list = await run(tok);
+        savedList.current = list;
         pending.current -= 1;
         if (pending.current === 0) {
           setFavorites(list);
@@ -146,8 +152,8 @@ export default function FavoritesScreen() {
       } catch {
         pending.current -= 1;
         showToast('Couldn’t save your list', 'error');
-        // Back to what's saved.
-        if (pending.current === 0) load();
+        // Back to what's saved, at once: with no signal the reload can't say.
+        if (pending.current === 0) { setFavorites(savedList.current); load(); }
       }
     });
   }, [load, userId]);

@@ -69,12 +69,15 @@ export default function FavoritesPage() {
   const dragRef = useRef(drag);
   const updateDrag = (d: typeof drag) => { dragRef.current = d; setDrag(d); };
 
+  // The list as last saved, to go back to when a change can't be.
+  const savedList = useRef<FavoritePark[] | null>(null);
   const load = useCallback(async () => {
     try {
       const [favs, visits] = await Promise.all([
         fetch("/api/favorites").then(readList),
         fetch("/api/visits").then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Visit[]>; }),
       ]);
+      savedList.current = favs;
       setFavorites(favs);
       setVisited(parksFromVisits(visits));
     } catch {
@@ -92,12 +95,14 @@ export default function FavoritesPage() {
     queue.current = queue.current.then(async () => {
       try {
         const list = await readList(await run());
+        savedList.current = list;
         pending.current -= 1;
         if (pending.current === 0) setFavorites(list);
       } catch {
         pending.current -= 1;
         toast("Couldn’t save your list", "error");
-        if (pending.current === 0) load();
+        // Back to what's saved, at once: offline, the reload can't say.
+        if (pending.current === 0) { setFavorites(savedList.current); load(); }
       }
     });
   };
