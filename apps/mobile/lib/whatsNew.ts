@@ -94,6 +94,32 @@ export const WHATS_NEW: Record<string, WhatsNewRelease> = {
       },
     ],
   },
+  '2.2.0': {
+    title: 'What’s new',
+    intro: 'Rank your favorite parks, and see what’s happening at a park before you go.',
+    items: [
+      {
+        icon: 'star',
+        title: 'Your favorite parks',
+        body: 'Put the parks you’ve visited in order. Your top five show on your profile, and you can share them.',
+      },
+      {
+        icon: 'compass',
+        title: 'Before you go',
+        body: 'Park pages now have closures, weather warnings, hourly forecasts, webcams, and things to do.',
+      },
+      {
+        icon: 'map',
+        title: 'See the whole park',
+        body: 'Tap a park on the map twice for its outline, visitor centers, and campgrounds.',
+      },
+      {
+        icon: 'user',
+        title: 'Parks in common',
+        body: 'On someone’s profile, see every park you’ve both been to, and save the ones you haven’t.',
+      },
+    ],
+  },
 };
 
 /**
