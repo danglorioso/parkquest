@@ -39,7 +39,7 @@ export async function GET(
     };
 
     return NextResponse.json(forecast, {
-      headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=600" },
+      headers: { "Cache-Control": "public, max-age=3600, s-maxage=1800, stale-while-revalidate=600" },
     });
   } catch {
     return NextResponse.json({ error: "Failed to fetch weather" }, { status: 500 });
