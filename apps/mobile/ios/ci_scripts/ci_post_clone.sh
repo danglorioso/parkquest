@@ -88,17 +88,28 @@ esac
 echo "==> Sentry uploads: SENTRY_ORG='${SENTRY_ORG:-}' SENTRY_PROJECT='${SENTRY_PROJECT:-}' token: $SENTRY_TOKEN_KIND"
 unset SENTRY_TOKEN_KIND
 
-# Builds use the production API. The v2.1 redesign's TestFlight workflow sets
-# EXPO_PUBLIC_API_URL to the redesign-v3 preview instead. Only builds of that
-# branch may use it, so the variable can't end up in another workflow's builds.
+# Builds use the production API, except TestFlight builds of the update in
+# progress. Its new features need API routes that aren't on the live site yet,
+# so those builds use that branch's own preview server (same database and
+# accounts). Builds of main, which the App Store gets, always use production.
+# For the next update, change both lines below.
 PRODUCTION_API_URL=https://www.parkquest.me
-V2_1_PREVIEW_API_URL=https://parkquest-git-redesign-v3-dangloriosos-projects.vercel.app
-API_URL="${EXPO_PUBLIC_API_URL:-$PRODUCTION_API_URL}"
-if [ "$API_URL" != "$PRODUCTION_API_URL" ]; then
-  if [ "$API_URL" != "$V2_1_PREVIEW_API_URL" ] || [ "$CI_BRANCH" != "redesign-v3" ]; then
-    echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL, or $V2_1_PREVIEW_API_URL in builds of the redesign-v3 branch" >&2
+UPDATE_BRANCH=v2.2
+UPDATE_API_URL=https://parkquest-git-v22-dangloriosos-projects.vercel.app
+
+if [ "${EXPO_PUBLIC_API_URL:-$PRODUCTION_API_URL}" != "$PRODUCTION_API_URL" ]; then
+  echo "error: EXPO_PUBLIC_API_URL must be $PRODUCTION_API_URL or unset; this script picks the preview server itself" >&2
+  exit 1
+fi
+API_URL="$PRODUCTION_API_URL"
+if [ "${CI_BRANCH:-}" = "$UPDATE_BRANCH" ]; then
+  # Behind Vercel's login, every request in the app would fail. Stop instead.
+  API_STATUS=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 "$UPDATE_API_URL/api/parks/count" || true)
+  if [ "$API_STATUS" != "200" ]; then
+    echo "error: $UPDATE_API_URL answered $API_STATUS, not 200. Add it in Vercel: Settings > Deployment Protection > Deployment Protection Exceptions" >&2
     exit 1
   fi
+  API_URL="$UPDATE_API_URL"
 fi
 echo "==> API: $API_URL (branch: ${CI_BRANCH:-none})"
 
