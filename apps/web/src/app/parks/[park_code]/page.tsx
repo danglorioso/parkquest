@@ -1251,21 +1251,27 @@ export default function ParkDetailPage({
       .then((r) => r.ok ? r.json() : null)
       .then((data) => data && setForecast(data))
       .catch(() => {});
-    // NPS alerts and webcams: optional, so a failure shows neither. Cleared
-    // first, so one park's closures never show on the next.
+    // NPS alerts: optional, so a failure shows none. Cleared first, so one park's closures never show on the next.
     let cancelled = false;
     setAlerts([]);
-    setWebcams([]);
     fetch(`/api/parks/${park_code}/alerts`)
       .then((r) => r.ok ? r.json() : [])
       .then((data) => { if (!cancelled) setAlerts(data); })
       .catch(() => {});
+    return () => { cancelled = true; };
+  }, [park_code]);
+
+  // Webcams are only for signed-in people (Dan, Jan 1, 2027).
+  useEffect(() => {
+    setWebcams([]);
+    if (!isSignedIn) return;
+    let cancelled = false;
     fetch(`/api/parks/${park_code}/webcams`)
       .then((r) => r.ok ? r.json() : [])
       .then((data) => { if (!cancelled) setWebcams(data); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [park_code]);
+  }, [isSignedIn, park_code]);
 
   // Fetch all parks for the mini-map
   useEffect(() => {
