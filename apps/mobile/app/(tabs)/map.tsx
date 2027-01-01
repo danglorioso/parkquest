@@ -46,15 +46,15 @@ const UNVISITED = '#9A938A';
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 // Height of the status pills and the "Showing" pill under the search bar.
 const PILL_H = 36;
-const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
+let { height: SCREEN_H, width: SCREEN_W } = Dimensions.get('window');
 const CONTROL_INK = dyn('#4A4535', '#F0EAD9');
 const glassControls = liquidGlassAvailable && GlassView != null;
 // The map's search bar height.
 const SEARCH_H = 42;
 // Where the park's half sheet tops out (SHEET_PEEK in park/[id].tsx): the
 // controls lift to 12pt above it while a park is open.
-const HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
-const HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
+let HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
+let HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
 
 // ── Park label declutter ────────────────────────────────────────────────────────
 // Below LABEL_ZOOM_GATE, labels aren't gated by zoom at all — parks are unevenly
@@ -72,7 +72,18 @@ const HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
 // latitudeDelta ≈ 55 · (screenH/screenW) (~119 on a tall iPhone) — so the
 // gate is derived from that normalized value, not the requested 35, or one
 // whole zoom notch (halving to ~60) would still read as "at home".
-const LABEL_ZOOM_GATE = Math.max(35, 55 * (SCREEN_H / SCREEN_W)) * 0.98;
+const labelZoomGate = () => Math.max(35, 55 * (SCREEN_H / SCREEN_W)) * 0.98;
+let LABEL_ZOOM_GATE = labelZoomGate();
+// iPad windows change size (rotation, Split View, Stage Manager). Kept current
+// here, as in park/[id].tsx; the screen re-renders on the same change through
+// useWindowDimensions.
+Dimensions.addEventListener('change', ({ window }) => {
+  SCREEN_H = window.height;
+  SCREEN_W = window.width;
+  HALF_SHEET_TOP_FROM_BOTTOM = SCREEN_H * 0.5;
+  HALF_SHEET_Y = SCREEN_H - HALF_SHEET_TOP_FROM_BOTTOM;
+  LABEL_ZOOM_GATE = labelZoomGate();
+});
 // Horizontal gap (px) between a dot's coordinate and where its label pill starts.
 // Clears the unselected halo (max radius 13); a selected dot's larger halo (17)
 // tucks slightly under the pill's rounded corner, which reads fine since only
@@ -883,7 +894,7 @@ function MapScreen() {
     setPickedId(null);
     setAsked({ code });
   }, []);
-  const { height: windowH } = useWindowDimensions();
+  const { height: windowH, width: windowW } = useWindowDimensions();
   // Last ?parkCode= deep-link value already presented (see the effect below).
   const focusHandledRef = useRef<string | null>(null);
   const rawParksRef = useRef<Array<{
@@ -1322,6 +1333,36 @@ function MapScreen() {
     else handleSelectPark(park);
   }, [selectedCode, openPark, handleSelectPark]);
 
+  // Fits the whole park into what the sheet (or iPad's side panel) leaves.
+  const fitPark = ({ latitude: lat, longitude: lng }: ParkForMap) => {
+    const region = regionFor(
+      outline ? outlineView(outline, places) : [lng - 0.06, lat - 0.06, lng + 0.06, lat + 0.06],
+      sidePanel
+        ? { left: panelRight + 28, right: mapW - 76, top: topInset + 76, bottom: windowH - insets.bottom - 60 }
+        : { left: 28, right: mapW - 28, top: topInset + 62 + pillsH + 8 + typeMenuH + 12, bottom: HALF_SHEET_Y - 20 },
+      mapW, windowH,
+    );
+    openSpan.current = region.longitudeDelta;
+    mapRef.current?.animateToRegion(region, 650);
+  };
+  // iPad: the window changed size with a park open. Once the map has its new
+  // size, the park goes back to where the sheet doesn't cover it.
+  const refitPark = useRef(() => {});
+  refitPark.current = () => {
+    if (!selectedPark) return;
+    if (openCode) fitPark(selectedPark); else revealAboveSheet(selectedPark);
+  };
+  const sizedRef = useRef({ windowW, windowH });
+  useEffect(() => {
+    if (sizedRef.current.windowW === windowW && sizedRef.current.windowH === windowH) return;
+    sizedRef.current = { windowW, windowH };
+    // With no sheet open its position still means "gone", at the new height.
+    if (!selectedCode) { sheetPosition.stopAnimation(); sheetPosition.setValue(windowH); }
+    const t = setTimeout(() => refitPark.current(), 600);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [windowW, windowH]);
+
   // Move in on the park once its outline is in, or is known not to be coming.
   useEffect(() => {
     if (!mapReady || !asked || !openCode || !selectedPark || flownRef.current === asked) return;
@@ -1329,16 +1370,7 @@ function MapScreen() {
       flownRef.current = asked;
       const now = currentRegionRef.current;
       if (!beforeRef.current || now.longitudeDelta > beforeRef.current.longitudeDelta) beforeRef.current = now;
-      const { latitude: lat, longitude: lng } = selectedPark;
-      const region = regionFor(
-        outline ? outlineView(outline, places) : [lng - 0.06, lat - 0.06, lng + 0.06, lat + 0.06],
-        sidePanel
-          ? { left: panelRight + 28, right: mapW - 76, top: topInset + 76, bottom: windowH - insets.bottom - 60 }
-          : { left: 28, right: mapW - 28, top: topInset + 62 + pillsH + 8 + typeMenuH + 12, bottom: HALF_SHEET_Y - 20 },
-        mapW, windowH,
-      );
-      openSpan.current = region.longitudeDelta;
-      mapRef.current?.animateToRegion(region, 650);
+      fitPark(selectedPark);
       settleTimer.current = setTimeout(() => setSettled(true), 800);
     };
     if (outline !== null) { go(); return; }

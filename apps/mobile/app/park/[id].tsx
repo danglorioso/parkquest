@@ -1117,6 +1117,24 @@ export function ParkProfileScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // iPad: the window changed size (rotation, Split View, Stage Manager) with
+  // the sheet open. It goes to the same stop at the new height; becoming the
+  // side panel opens it full, as when one first opens, and a side panel that
+  // turns into a half sheet leaves the map showing.
+  const { height: sheetWinH } = useWindowDimensions();
+  const sizedFor = useRef({ sheetWinH, sidePanel });
+  useEffect(() => {
+    const was = sizedFor.current;
+    if (was.sheetWinH === sheetWinH && was.sidePanel === sidePanel) return;
+    sizedFor.current = { sheetWinH, sidePanel };
+    if (!inSheet || dismissedRef.current) return;
+    if (sidePanel && !was.sidePanel) { snapSheetTo(0); return; }
+    if (sidePanel === was.sidePanel) { snapSheetTo(sheetFullRef.current ? 0 : SHEET_PEEK); return; }
+    AccessibilityInfo.isScreenReaderEnabled()
+      .catch(() => false)
+      .then(on => { if (!dismissedRef.current) snapSheetTo(on ? 0 : SHEET_PEEK); });
+  }, [inSheet, sheetWinH, sidePanel, snapSheetTo]);
+
   // The map underneath is genuinely interactive through the gap (see
   // pointerEvents box-none on the root View below), so its own onPress
   // (map.tsx) is what actually receives an empty-map tap — it emits this
@@ -1701,8 +1719,9 @@ export function ParkProfileScreen({
           same real interaction rather than a separate capturing layer
           here. Sits BEHIND the sheet's own Animated.View below via plain
           JSX order (both default zIndex 0, so insertion order decides
-          paint order). */}
-      {inSheet && (
+          paint order). Not for iPad's side panel, where it only showed as
+          gray squares at the card's round corners. */}
+      {inSheet && !sidePanel && (
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, {
