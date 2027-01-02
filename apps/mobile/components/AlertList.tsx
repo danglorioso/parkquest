@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, StyleSheet, TouchableOpacity, View, type ColorValue } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, type ColorValue } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Ionicons } from '@expo/vector-icons';
 import { ALERT_LABELS, ALERTS_SHOWN, type AlertKind, type ParkAlert } from '@parkquest/types';
 import { Text } from '@/components/Text';
@@ -51,7 +52,7 @@ export function AlertList({ alerts }: { alerts: readonly ParkAlert[] }) {
               <View style={styles.details}>
                 {!!a.description && <Text style={styles.body}>{a.description}</Text>}
                 {a.url && (
-                  <TouchableOpacity accessibilityRole="link" hitSlop={8} onPress={() => Linking.openURL(a.url!).catch(() => {})}>
+                  <TouchableOpacity accessibilityRole="link" hitSlop={8} onPress={() => openPage(a.url!)}>
                     <Text style={[styles.link, { color: T.primary }]}>More from NPS</Text>
                   </TouchableOpacity>
                 )}

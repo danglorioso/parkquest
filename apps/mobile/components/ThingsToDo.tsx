@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlatList, Linking, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Image } from 'expo-image';
 import { thingPhoto, type ThingToDo } from '@parkquest/types';
 import { Text } from '@/components/Text';
@@ -54,7 +55,7 @@ export function ThingsToDo({ things }: { things: ThingToDo[] }) {
         renderItem={({ item }) => (
           <TouchableOpacity
             activeOpacity={0.75}
-            onPress={() => Linking.openURL(item.url).catch(() => {})}
+            onPress={() => openPage(item.url)}
             style={[styles.card, { width }]}
             accessibilityRole="link"
             accessibilityLabel={[item.title, item.line, item.season].filter(Boolean).join('. ')}

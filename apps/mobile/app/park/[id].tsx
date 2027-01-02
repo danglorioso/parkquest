@@ -4,6 +4,7 @@ import {
   useColorScheme, useWindowDimensions,
   type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Text } from '@/components/Text';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -2342,7 +2343,7 @@ export function ParkProfileScreen({
             <Text style={styles.bodyText}>{nps.directionsInfo}</Text>
             {nps.directionsUrl ? (
               <TouchableOpacity accessibilityRole="button"
-                onPress={() => Linking.openURL(nps.directionsUrl)}
+                onPress={() => openPage(nps.directionsUrl)}
                 style={styles.linkBtn}
               >
                 <Ionicons name="navigate-outline" size={14} color={C.primary} />
@@ -2377,7 +2378,7 @@ export function ParkProfileScreen({
               {nps.url ? (
                 <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
-                  onPress={() => Linking.openURL(nps.url)}
+                  onPress={() => openPage(nps.url)}
                 >
                   <Ionicons name="globe-outline" size={15} color={C.inkMute} />
                   <Text style={styles.contactText}>NPS Website</Text>
@@ -2395,11 +2396,11 @@ export function ParkProfileScreen({
         <View style={styles.attribution}>
           <Text style={styles.attributionText}>
             Park information is sourced directly from the{" "}
-            <Text style={styles.attributionLink} onPress={() => Linking.openURL("https://www.nps.gov")}>
+            <Text style={styles.attributionLink} onPress={() => openPage("https://www.nps.gov")}>
               National Park Service (NPS)
             </Text>
             . Weather forecasts are provided by the{" "}
-            <Text style={styles.attributionLink} onPress={() => Linking.openURL("https://www.weather.gov")}>
+            <Text style={styles.attributionLink} onPress={() => openPage("https://www.weather.gov")}>
               National Weather Service (NWS)
             </Text>
             . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details with official sources before your visit.

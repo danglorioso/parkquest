@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, FlatList, Linking, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions,
+  Animated, FlatList, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Text } from '@/components/Text';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -561,7 +562,7 @@ export function ImageLightboxView({
           {images[idx]?.link && (
             <TouchableOpacity
               accessibilityRole="link"
-              onPress={() => Linking.openURL(images[idx].link!.url).catch(() => {})}
+              onPress={() => openPage(images[idx].link!.url)}
               activeOpacity={0.7}
               style={styles.link}
             >

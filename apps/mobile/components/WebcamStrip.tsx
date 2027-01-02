@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FlatList, Linking, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { webcamLine, type ParkWebcam } from '@parkquest/types';
@@ -21,7 +22,7 @@ function Cam({ cam, width, failed, onFail, onOpen }: { cam: ParkWebcam; width: n
   return (
     <TouchableOpacity
       activeOpacity={0.75}
-      onPress={picture ? onOpen : () => { Linking.openURL(cam.url).catch(() => {}); }}
+      onPress={picture ? onOpen : () => { openPage(cam.url); }}
       style={[styles.card, { width }]}
       accessibilityRole={picture ? 'imagebutton' : 'link'}
       accessibilityLabel={`${cam.title}. ${line}`}

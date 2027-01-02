@@ -1,8 +1,9 @@
 import {
-  DeviceEventEmitter, FlatList, Keyboard, Linking,
+  DeviceEventEmitter, FlatList, Keyboard,
   ScrollView, StyleSheet, TextInput, TouchableOpacity, View, useColorScheme,
   type ColorValue,
 } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import { Text } from '@/components/Text';
 // expo-image, not RN Image: the offline download prefetches park photos into
 // expo-image's disk cache — RN's core Image uses a separate URL cache and
@@ -882,11 +883,11 @@ export function ParksScreen({ listType }: { listType?: string } = {}) {
     <View style={{ paddingHorizontal: H_PAD, paddingTop: 24, paddingBottom: 40, borderTopWidth: 0.5, borderTopColor: C.hairline, marginHorizontal: H_PAD, marginTop: 16 }}>
       <Text style={{ fontSize: 13, color: C.inkMute, lineHeight: 17 }}>
         Park information is sourced directly from the{" "}
-        <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL('https://www.nps.gov')}>
+        <Text style={{ textDecorationLine: 'underline' }} onPress={() => openPage('https://www.nps.gov')}>
           National Park Service (NPS)
         </Text>
         . Weather forecasts are provided by the{" "}
-        <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL('https://www.weather.gov')}>
+        <Text style={{ textDecorationLine: 'underline' }} onPress={() => openPage('https://www.weather.gov')}>
           National Weather Service (NWS)
         </Text>
         . ParkQuest does not guarantee the accuracy, completeness, or timeliness of any information displayed. Always verify details before your visit.

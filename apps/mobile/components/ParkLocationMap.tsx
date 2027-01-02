@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { type GestureResponderEvent, Linking, StyleSheet, TouchableOpacity, useColorScheme, View, type ViewProps } from 'react-native';
+import { openPage } from '@/lib/openPage';
 import MapView, { Marker, Polygon, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { outlineView, PLACE_LABELS, placeLine, type ParkPlace } from '@parkquest/types';
@@ -185,7 +186,7 @@ export function ParkLocationMap({ parkCode, latitude, longitude, places, onTouch
               <Text style={[styles.link, { color: primary }]}>Directions</Text>
             </TouchableOpacity>
             {picked.url && (
-              <TouchableOpacity accessibilityRole="link" hitSlop={10} onPress={() => Linking.openURL(picked.url!).catch(() => {})}>
+              <TouchableOpacity accessibilityRole="link" hitSlop={10} onPress={() => openPage(picked.url!)}>
                 <Text style={[styles.link, { color: primary }]}>Hours and details</Text>
               </TouchableOpacity>
             )}
