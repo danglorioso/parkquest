@@ -24,3 +24,12 @@ export function pageForLink(url: string): string | null {
   const kind = m[1].toLowerCase();
   return kind === 'parks' ? `/park/${m[2].toLowerCase()}` : `/${kind}/${m[2]}`;
 }
+
+// The website's pages that are somewhere else in the app.
+const APP_PAGES: Record<string, string> = {
+  '/map': '/map', '/feed': '/feed', '/profile': '/profile', '/badges': '/profile/badges', '/friends': '/feed/friends',
+};
+
+/** The page a push or a broadcast opens. The server sends the website's address for it. */
+export const pageForPush = (url: unknown): string | null =>
+  typeof url === 'string' ? APP_PAGES[url] ?? pageForLink(url) : null;

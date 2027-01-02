@@ -45,6 +45,8 @@ export interface BroadcastBody {
   title?: string; message?: string; audience: 'all' | 'segment' | 'users'; audience_label: string;
   filters?: ({ type: 'min_visits'; value: number } | { type: 'visited_park'; park_code: string })[];
   user_ids?: string[]; dry_run: boolean;
+  /** The page it opens when tapped (packages/types/src/broadcastLinks.ts). */
+  url?: string;
 }
 export const getBroadcasts = (t: string) => req<{ broadcasts: Broadcast[] }>('/api/admin/notifications', t);
 /** With `dry_run`, only counts who would get it. */
@@ -52,7 +54,7 @@ export const sendBroadcast = (t: string, body: BroadcastBody) =>
   req<{ recipient_count: number; push_count?: number }>('/api/admin/notifications', t, send('POST', body));
 export interface ScheduledBroadcast {
   id: number; title: string; message: string; audience: BroadcastBody['audience']; audience_label: string;
-  filters: NonNullable<BroadcastBody['filters']>; people: BroadcastPerson[]; send_at: string;
+  filters: NonNullable<BroadcastBody['filters']>; people: BroadcastPerson[]; url?: string | null; send_at: string;
   /** late: its time passed, but it can still go out. missed: too late now. failed: it started, but didn't finish. */
   state: 'waiting' | 'late' | 'missed' | 'failed';
 }

@@ -28,6 +28,7 @@ import {
 import { STATIC as C, dyn, useColors, useThemedStyles, type Colors } from '@/lib/palette';
 import { showToast } from '@/lib/toast';
 import { refreshPendingRequests } from '@/lib/friendRequests';
+import { openWhenReady, pageForPush } from '@/lib/incoming';
 
 // Each type's badge on the avatar, as in the design: a solid color with a
 // white icon (green visit, red like, blue comment, gold badge, purple
@@ -267,7 +268,7 @@ function SwipeableRow({ children, read, onDismiss, onToggleRead }: {
 type FriendReqStatus = 'pending' | 'accepted' | 'declined';
 
 function NotificationRow({
-  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onLogTrip, onToggleRead, onDismiss,
+  n, status, onRespond, onNavigateToUser, onNavigateToBadge, onNavigateToPost, onNavigateToPark, onOpenPage, onLogTrip, onToggleRead, onDismiss,
 }: {
   n: NotificationItem;
   status: FriendReqStatus;
@@ -276,6 +277,8 @@ function NotificationRow({
   onNavigateToBadge: (badgeId: string) => void;
   onNavigateToPost: (postId: number, openMode?: 'likes' | 'comments') => void;
   onNavigateToPark: (parkCode: string) => void;
+  /** A broadcast with a page to open. */
+  onOpenPage: (page: string) => void;
   /** A friend's trip you were on: log it yourself, with its park and dates filled in. */
   onLogTrip: (n: NotificationItem) => void;
   /** The swipe actions, offered to VoiceOver as actions on the row. */
@@ -301,10 +304,13 @@ function NotificationRow({
   // Tagged on a friend's trip to a park you haven't logged: offer to log it.
   const canLogTrip = n.type === 'visit_tag' && !!n.park_code && n.you_logged_park === false;
 
+  const page = n.type === 'system' ? pageForPush(n.metadata?.url) : null;
   const title = broadcastTitle(n);
 
   const handlePress = canLogTrip
     ? () => onLogTrip(n)
+    : page
+      ? () => onOpenPage(page)
     : n.type === 'visit_tag' && n.park_code
       ? () => onNavigateToPark(n.park_code!)
     : badgeId
@@ -833,6 +839,8 @@ export function NotificationsSheet() {
               onNavigateToBadge={badgeId => go(item.id, `/profile/badges?badgeId=${badgeId}`)}
               onNavigateToPost={(postId, openMode) => go(item.id, `/(tabs)/feed/post/${postId}${openMode ? `?open=${openMode}` : ''}`)}
               onNavigateToPark={parkCode => go(item.id, `/park/${parkCode}`)}
+              // IncomingHost closes this sheet, then opens the page or its tab.
+              onOpenPage={page => { markRead(item.id); openWhenReady(page); }}
               onLogTrip={n => go(item.id, logTripPath(n))}
               onToggleRead={() => handleSetRead(item.id, !item.read)}
               onDismiss={() => handleDismiss(item.id)}

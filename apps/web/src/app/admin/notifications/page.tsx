@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useUser } from '@clerk/nextjs';
+import { BROADCAST_PAGES, broadcastLinkLabel, broadcastParkCode, broadcastParkUrl } from '@parkquest/types';
 import { CalendarClock, Search, X, Send } from 'lucide-react';
 import { AdminPageHeader, Panel, fmt, dayLabel, etTime } from '@/components/admin/kit';
 import { releaseDate, releaseText } from '@/components/admin/ReleaseChoice';
@@ -81,6 +82,8 @@ export default function BroadcastPage() {
   const { user } = useUser();
   const [title, setTitle] = useState('ParkQuest');
   const [message, setMessage] = useState('');
+  // What tapping it opens: '' for only the app, 'park' until a park is picked.
+  const [url, setUrl] = useState('');
   const [audience, setAudience] = useState<Audience>('all');
   const [minVisitsOn, setMinVisitsOn] = useState(false);
   const [minVisits, setMinVisits] = useState(3);
@@ -154,11 +157,14 @@ export default function BroadcastPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audienceKey, ready]);
 
+  const onPark = url === 'park' || broadcastParkCode(url) !== null;
+  const parkNameOf = (u: string) => parks.find(p => p.park_code === broadcastParkCode(u))?.name;
   const sendAt = releaseDate(when);
   const whenText = releaseText({ live: 'date', ...when });
 
   const send = async (toMe: boolean) => {
     if (!message.trim() || sending) return;
+    if (url === 'park') { setError('Pick the park it opens first.'); return; }
     if (!toMe && later && !sendAt) { setError('Pick a date first.'); return; }
     if (!toMe && !armed) { setArmed(true); setTimeout(() => setArmed(false), 5000); return; }
     if (toMe && !user?.id) return;
@@ -170,8 +176,8 @@ export default function BroadcastPage() {
       const res = await fetch(!toMe && later ? '/api/admin/notifications/scheduled' : '/api/admin/notifications', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toMe
-          ? { title: title.trim() || undefined, message: message.trim(), audience: 'users', audience_label: 'Test to myself', user_ids: [user!.id], dry_run: false }
-          : { title: title.trim() || undefined, message: message.trim(), audience, audience_label: audienceLabel, filters, user_ids: userIds, ...(later ? { send_at: sendAt!.toISOString() } : { dry_run: false }) }),
+          ? { title: title.trim() || undefined, message: message.trim(), url: url || undefined, audience: 'users', audience_label: 'Test to myself', user_ids: [user!.id], dry_run: false }
+          : { title: title.trim() || undefined, message: message.trim(), url: url || undefined, audience, audience_label: audienceLabel, filters, user_ids: userIds, ...(later ? { send_at: sendAt!.toISOString() } : { dry_run: false }) }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? 'Couldn’t send'); return; }
@@ -180,6 +186,7 @@ export default function BroadcastPage() {
         setSent(later ? `Scheduled for ${whenText}, your time.` : `Sent to ${fmt(data.recipient_count)} ${data.recipient_count === 1 ? 'person' : 'people'}.`);
         setLater(false);
         setMessage('');
+        setUrl('');
         setSelected(new Map());
       }
       setHistoryTick(t => t + 1);
@@ -213,6 +220,7 @@ export default function BroadcastPage() {
       const park = b.filters.find(f => f.type === 'visited_park');
       setTitle(b.title);
       setMessage(b.message);
+      setUrl(b.url ?? '');
       setAudience(b.audience);
       setMinVisitsOn(!!visits);
       if (visits) setMinVisits(visits.value);
@@ -252,6 +260,24 @@ export default function BroadcastPage() {
                 <label style={label} htmlFor="bc-message">Message</label>
                 <textarea id="bc-message" style={{ ...field, resize: 'vertical' }} rows={3} maxLength={300} value={message} onChange={e => setMessage(e.target.value)} placeholder="What do you want to tell people?" />
                 <div style={{ textAlign: 'right', fontSize: 12, color: 'var(--ink-mute)' }}>{message.length}/300</div>
+              </div>
+
+              <div>
+                <label style={label} htmlFor="bc-opens">Tapping it opens</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <select id="bc-opens" style={{ ...field, width: 'auto' }} value={onPark ? 'park' : url} onChange={e => { setUrl(e.target.value); setArmed(false); setError(null); }}>
+                    <option value="">Just the app</option>
+                    <option value="park">A park’s page</option>
+                    {BROADCAST_PAGES.map(p => <option key={p.path} value={p.path}>{p.label}</option>)}
+                  </select>
+                  {onPark && (
+                    <select aria-label="Park it opens" style={{ ...field, width: 'auto', maxWidth: 300 }} value={broadcastParkCode(url) ?? ''} onChange={e => { setUrl(e.target.value ? broadcastParkUrl(e.target.value) : 'park'); setArmed(false); setError(null); }}>
+                      <option value="">Pick a park…</option>
+                      {parks.map(p => <option key={p.park_code} value={p.park_code}>{p.name}</option>)}
+                    </select>
+                  )}
+                </div>
+                {url && <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--ink-mute)' }}>iPhone apps before 2.2 only open the app.</p>}
               </div>
 
               <div>
@@ -382,7 +408,7 @@ export default function BroadcastPage() {
                   <div style={{ color: 'var(--ink)', fontWeight: 650 }}>{b.title}</div>
                   <div style={{ color: 'var(--ink-soft)', overflowWrap: 'anywhere' }}>{b.message}</div>
                   <div style={{ marginTop: 2, fontSize: 13, color: b.state === 'waiting' ? 'var(--ink-mute)' : 'var(--destructive)' }}>
-                    {releaseText({ live: 'date', ...fieldsFor(new Date(b.send_at)) })} · {b.audience_label}
+                    {releaseText({ live: 'date', ...fieldsFor(new Date(b.send_at)) })} · {b.audience_label}{b.url && ` · Opens ${broadcastLinkLabel(b.url, parkNameOf(b.url))}`}
                     {b.state === 'late' && ' · Late. It can still go out up to two hours after its time.'}
                     {b.state === 'missed' && ' · Missed its time, so it won’t be sent. Edit it to pick a new one.'}
                     {b.state === 'failed' && ' · Didn’t finish. Some people may have it: check Sent.'}

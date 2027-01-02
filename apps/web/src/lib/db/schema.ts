@@ -361,7 +361,7 @@ export const notifications = pgTable('notifications', {
   post_id: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
   visit_id: integer('visit_id').references(() => visits.id, { onDelete: 'cascade' }),
   park_code: varchar('park_code', { length: 10 }).references(() => parks.park_code),
-  metadata: jsonb('metadata').$type<{ message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; title?: string; audience_label?: string; resolved?: 'accepted' | 'declined'; trip?: { start: string | null; end: string | null; start_exact: boolean; end_exact: boolean; precision: string | null } }>(),
+  metadata: jsonb('metadata').$type<{ message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; title?: string; audience_label?: string; url?: string; resolved?: 'accepted' | 'declined'; trip?: { start: string | null; end: string | null; start_exact: boolean; end_exact: boolean; precision: string | null } }>(),
   read: boolean('read').default(false).notNull(),
   created_at: timestamp('created_at').defaultNow().notNull(),
 });
@@ -538,6 +538,8 @@ export const scheduledBroadcasts = pgTable('scheduled_broadcasts', {
   audience_label: varchar('audience_label', { length: 120 }).notNull(),
   filters: jsonb('filters').$type<({ type: 'min_visits'; value: number } | { type: 'visited_park'; park_code: string })[]>().notNull().default([]),
   user_ids: jsonb('user_ids').$type<string[]>().notNull().default([]),
+  /** The page it opens when tapped (packages/types/src/broadcastLinks.ts). */
+  url: varchar('url', { length: 200 }),
   send_at: timestamp('send_at', { withTimezone: true }).notNull(),
   created_by: varchar('created_by', { length: 255 }).notNull(),
   created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

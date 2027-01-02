@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
+import { BROADCAST_PAGES, broadcastLinkLabel, broadcastParkCode, broadcastParkUrl } from '@parkquest/types';
 import { Text } from '@/components/Text';
 import { Avatar } from '@/components/Avatar';
 import { AdminScreen, Panel, Row, dayLabel, etTime, fmt, st, useAdminData } from '@/components/admin/AdminKit';
 import {
-  Btn, BtnRow, Field, FutureTime, Input, Note, ParkSearch, RemovableChips, Segments, Stepper, Tick, Toggle, confirm, releaseText, tomorrowAtNine, useAdminAction,
+  Btn, BtnRow, Field, FutureTime, Input, Note, ParkSearch, RemovableChips, Segments, Select, Stepper, Tick, Toggle, confirm, releaseText, tomorrowAtNine, useAdminAction,
 } from '@/components/admin/AdminForm';
 import {
   cancelBroadcast, findRecipients, getBroadcasts, getScheduledBroadcasts, scheduleBroadcast, sendBroadcast,
@@ -36,6 +37,8 @@ export default function Broadcast() {
   const [sendAt, setSendAt] = useState(tomorrowAtNine);
   const [title, setTitle] = useState('ParkQuest');
   const [message, setMessage] = useState('');
+  // What tapping it opens: '' for only the app, 'park' until a park is picked.
+  const [url, setUrl] = useState('');
   const [audience, setAudience] = useState<Audience>('all');
   const [visitsOn, setVisitsOn] = useState(false);
   const [visits, setVisits] = useState(3);
@@ -92,9 +95,14 @@ export default function Broadcast() {
     return () => { live = false; clearTimeout(t); };
   }, [audience, q]);
 
-  // The parks to pick from, the first time "By visits" is opened.
+  const linkPark = broadcastParkCode(url);
+  const onPark = url === 'park' || linkPark !== null;
+  const linkLabel = (u: string) => broadcastLinkLabel(u, parks?.find(p => p.park_code === broadcastParkCode(u))?.name);
+
+  // The parks to pick from, the first time they're needed.
+  const needsParks = audience === 'segment' || onPark;
   useEffect(() => {
-    if (audience !== 'segment' || parks) return;
+    if (!needsParks || parks) return;
     let live = true;
     (async () => {
       const tok = await getTokenRef.current();
@@ -102,11 +110,11 @@ export default function Broadcast() {
       if (live && d) setParks([...d.parks].sort((a, b) => a.name.localeCompare(b.name)));
     })();
     return () => { live = false; };
-  }, [audience, parks]);
+  }, [needsParks, parks]);
 
   const send = async (toMe: boolean) => {
     setSent(null);
-    const text = { title: title.trim() || undefined, message: message.trim(), dry_run: false };
+    const text = { title: title.trim() || undefined, message: message.trim(), url: url || undefined, dry_run: false };
     const r = await run(toMe ? 'me' : 'all', tok => sendBroadcast(tok, toMe
       ? { ...text, audience: 'users', audience_label: 'Test to myself', user_ids: [userId!] }
       : { ...text, audience, audience_label: label, filters, user_ids: ids }));
@@ -115,6 +123,7 @@ export default function Broadcast() {
     else {
       setSent(`Sent to ${people(r.value.recipient_count)}.`);
       setMessage('');
+      setUrl('');
       setPicked([]);
     }
     history.reload();
@@ -122,12 +131,13 @@ export default function Broadcast() {
   const schedule = async () => {
     setSent(null);
     const r = await run('all', tok => scheduleBroadcast(tok, {
-      title: title.trim() || undefined, message: message.trim(), audience, audience_label: label, filters, user_ids: ids, send_at: sendAt,
+      title: title.trim() || undefined, message: message.trim(), url: url || undefined, audience, audience_label: label, filters, user_ids: ids, send_at: sendAt,
     }));
     scheduled.reload();
     if (!r) return;
     setSent(`Scheduled for ${releaseText(r.value.send_at)}, your time.`);
     setMessage('');
+    setUrl('');
     setPicked([]);
     setLater(false);
   };
@@ -140,6 +150,7 @@ export default function Broadcast() {
     const min = b.filters.find(x => x.type === 'min_visits');
     setTitle(b.title);
     setMessage(b.message);
+    setUrl(b.url ?? '');
     setAudience(b.audience);
     setVisitsOn(!!min);
     if (min) setVisits(min.value);
@@ -174,6 +185,15 @@ export default function Broadcast() {
           <Field label="Title"><Input label="Title" value={title} maxLength={80} onChangeText={setTitle} placeholder="ParkQuest" /></Field>
           <Field label="Message" hint={`${message.length}/300`}>
             <Input label="Message" multiline value={message} maxLength={300} onChangeText={setMessage} placeholder="What do you want to tell people?" />
+          </Field>
+          <Field label="Tapping it opens" hint={url ? 'Apps before 2.2 only open the app.' : undefined}>
+            <View style={{ gap: 10 }}>
+              <Select label="Tapping it opens" value={onPark ? 'park' : url || 'app'} onChange={k => setUrl(k === 'app' ? '' : k)}
+                options={[{ key: 'app', label: 'Just the app' }, { key: 'park', label: 'A park' }, ...BROADCAST_PAGES.map(p => ({ key: p.path as string, label: p.label as string }))]} />
+              {linkPark
+                ? <RemovableChips items={[{ key: linkPark, label: linkLabel(url) }]} onRemove={() => setUrl('park')} />
+                : onPark && (parks ? <ParkSearch parks={parks} onPick={code => setUrl(broadcastParkUrl(code))} placeholder="Search parks" /> : <Text style={st.empty}>Loading parks…</Text>)}
+            </View>
           </Field>
           <Field label="Who gets it"><Segments value={audience} options={AUDIENCES} onChange={setAudience} /></Field>
 
@@ -224,9 +244,9 @@ export default function Broadcast() {
           {error && <Note tone="bad">{error.message}</Note>}
           {sent && <Note tone="good">{sent}</Note>}
           <BtnRow>
-            <Btn label={busy === 'me' ? 'Sending…' : 'Send to myself first'} disabled={!message.trim() || !!busy || !userId} onPress={() => send(true)} />
+            <Btn label={busy === 'me' ? 'Sending…' : 'Send to myself first'} disabled={!message.trim() || url === 'park' || !!busy || !userId} onPress={() => send(true)} />
             <Btn tone="primary" icon={later ? 'calendar-outline' : 'paper-plane'} label={later ? (busy === 'all' ? 'Scheduling…' : 'Schedule') : busy === 'all' ? 'Sending…' : count ? `Send to ${people(count.count)}` : 'Send'}
-              disabled={!message.trim() || !ready || !count?.count || !!busy} onPress={sendAll} />
+              disabled={!message.trim() || url === 'park' || !ready || !count?.count || !!busy} onPress={sendAll} />
           </BtnRow>
         </View>
       </Panel>
@@ -240,7 +260,7 @@ export default function Broadcast() {
                 <View>
                   <Text style={st.rowTitle}>{b.title}</Text>
                   <Text style={st.rowText}>{b.message}</Text>
-                  <Text style={st.rowMeta}>{releaseText(b.send_at)} · {b.audience_label}</Text>
+                  <Text style={st.rowMeta}>{releaseText(b.send_at)} · {b.audience_label}{b.url ? ` · Opens ${linkLabel(b.url)}` : ''}</Text>
                 </View>
                 {b.state === 'late' && <Note tone="bad">Late. It can still go out up to two hours after its time.</Note>}
                 {b.state === 'missed' && <Note tone="bad">Missed its time, so it won’t be sent. Edit it to pick a new one.</Note>}

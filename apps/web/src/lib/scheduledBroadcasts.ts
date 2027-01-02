@@ -30,6 +30,7 @@ export interface ScheduledBroadcast {
   filters: Filter[];
   /** The people picked by hand, if that's who it's for. */
   people: Recipient[];
+  url: string | null;
   send_at: string;
   /** late: its time passed, but it can still go out. missed: too late now. failed: it started, but didn't finish. */
   state: 'waiting' | 'late' | 'missed' | 'failed';
@@ -54,6 +55,7 @@ export async function scheduleBroadcast(b: Broadcast, sendAt: Date, adminId: str
     audience_label: b.audienceLabel,
     filters: b.filters,
     user_ids: b.userIds,
+    url: b.url,
     send_at: sendAt,
     created_by: adminId,
   }).returning({ id: scheduledBroadcasts.id });
@@ -106,6 +108,7 @@ export async function listScheduledBroadcasts(): Promise<ScheduledBroadcast[]> {
     audience_label: r.audience_label,
     filters: r.filters,
     people: profiles.filter(p => r.user_ids.includes(p.clerk_user_id)),
+    url: r.url,
     send_at: r.send_at.toISOString(),
     state: r.started_at
       ? (now - r.started_at.getTime() > 10 * MINUTE ? 'failed' : 'waiting')
@@ -138,6 +141,7 @@ export async function sendScheduledBroadcast(id: number): Promise<'sent' | 'skip
       audienceLabel: row.audience_label,
       filters: row.filters,
       userIds: row.user_ids,
+      url: row.url,
     });
     await db.delete(scheduledBroadcasts).where(eq(scheduledBroadcasts.id, id));
     return 'sent';

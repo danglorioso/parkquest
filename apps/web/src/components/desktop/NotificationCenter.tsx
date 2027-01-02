@@ -9,6 +9,7 @@ import {
   Bell, UserPlus, Heart, MessageCircle, MapPin, Sparkles, X, UserCheck, BellOff, Trophy, Check, Users,
 } from "lucide-react";
 import { openLogVisit } from "@/lib/logVisit.client";
+import { isBroadcastUrl } from "@parkquest/types";
 
 type NotificationType = "friend_request" | "friend_accepted" | "like" | "comment" | "post" | "visit_logged" | "visit_tag" | "badge_earned" | "system" | "recommendation";
 
@@ -27,7 +28,7 @@ interface NotificationItem {
   park_name: string | null;
   /** visit_tag only: whether you've logged that park yourself yet. */
   you_logged_park?: boolean | null;
-  metadata: { title?: string; message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; trip?: TagTrip } | null;
+  metadata: { title?: string; url?: string; message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; trip?: TagTrip } | null;
   read: boolean;
   created_at: string;
 }
@@ -88,6 +89,7 @@ function NotificationRow({
   onNavigateToBadge,
   onNavigateToPark,
   onNavigateToUser,
+  onNavigateTo,
   onLogTrip,
   onRead,
 }: {
@@ -99,6 +101,8 @@ function NotificationRow({
   onNavigateToBadge: (badgeId: string) => void;
   onNavigateToPark: (parkCode: string) => void;
   onNavigateToUser: (username: string) => void;
+  /** A broadcast with a page to open. */
+  onNavigateTo: (path: string) => void;
   /** Closes the list before the Log a visit dialog opens over it. */
   onLogTrip: () => void;
 }) {
@@ -126,8 +130,11 @@ function NotificationRow({
       companions: n.actor_id ? [String(n.actor_id)] : [],
     });
   };
+  const link = n.type === "system" && isBroadcastUrl(n.metadata?.url) ? n.metadata.url : null;
   const go = canLogTrip
     ? logTrip
+    : link
+      ? () => onNavigateTo(link)
     : n.type === "visit_tag" && n.park_code
       ? () => onNavigateToPark(n.park_code!)
     : badgeId
@@ -399,6 +406,11 @@ export function NotificationCenter({ compact = false, side = "top", align = "end
     router.push(`/u/${username}`);
   };
 
+  const handleNavigateTo = (path: string) => {
+    setOpen(false);
+    router.push(path);
+  };
+
   const newCount = items.filter((n) => !n.read).length;
   const displayCount = open ? newCount : unreadCount;
   const types = FILTERS.find(f => f.key === filter)?.types;
@@ -554,6 +566,7 @@ export function NotificationCenter({ compact = false, side = "top", align = "end
                     onNavigateToBadge={handleNavigateToBadge}
                     onNavigateToPark={handleNavigateToPark}
                     onNavigateToUser={handleNavigateToUser}
+                    onNavigateTo={handleNavigateTo}
                     onLogTrip={() => setOpen(false)}
                   />
                 </div>

@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { isBroadcastUrl } from '@parkquest/types';
 import { db } from '@/lib/db';
 import { notifications } from '@/lib/db/schema';
 import { sendPushToUsers } from '@/lib/push';
@@ -25,6 +26,8 @@ export interface Broadcast {
   audienceLabel: string;
   filters: Filter[];
   userIds: string[];
+  /** The page it opens when tapped, or null to only open the app. */
+  url: string | null;
 }
 
 export interface Recipient {
@@ -55,12 +58,15 @@ export function parseBroadcast(body: Record<string, unknown>, { needsMessage }: 
     ? body.user_ids.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0).slice(0, MAX_PICKED_USERS)
     : [];
 
+  const url = body.url == null || body.url === '' ? null : body.url;
+
+  if (url !== null && !isBroadcastUrl(url)) return { error: 'Pick a page it can open' };
   if (needsMessage && !message) return { error: 'Message is required' };
   if (message.length > MESSAGE_MAX_LEN) return { error: `Message must be ${MESSAGE_MAX_LEN} characters or fewer` };
   if (title.length > TITLE_MAX_LEN) return { error: `Title must be ${TITLE_MAX_LEN} characters or fewer` };
   if (audience === 'segment' && filters.length === 0) return { error: 'Add at least one segment filter' };
   if (audience === 'users' && userIds.length === 0) return { error: 'Select at least one user' };
-  return { title, message, audience, audienceLabel, filters, userIds };
+  return { title, message, audience, audienceLabel, filters, userIds, url };
 }
 
 // A visited park (not a bucket-list entry) counts toward both filter types.
@@ -109,12 +115,12 @@ export async function deliverBroadcast(b: Broadcast): Promise<number> {
         recipient_id: recipientId,
         actor_id: null,
         type: 'system' as const,
-        metadata: { message: b.message, title: b.title, audience_label: b.audienceLabel },
+        metadata: { message: b.message, title: b.title, audience_label: b.audienceLabel, ...(b.url ? { url: b.url } : {}) },
       }))
     ).catch((error) => console.error('Error saving broadcast notifications:', error));
   }
 
-  await sendPushToUsers(recipientIds, { title: b.title, body: b.message })
+  await sendPushToUsers(recipientIds, { title: b.title, body: b.message, url: b.url ?? undefined })
     .catch((error) => console.error('Error sending broadcast pushes:', error));
   return recipientIds.length;
 }

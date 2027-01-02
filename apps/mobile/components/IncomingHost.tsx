@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
 import { useAuth, useUser } from '@clerk/clerk-expo';
+import * as Notifications from 'expo-notifications';
 import { useNavigationContainerRef, usePathname, useRouter, useSegments } from 'expo-router';
-import { clearIncoming, openWhenReady, useIncoming } from '@/lib/incoming';
+import { clearIncoming, openWhenReady, pageForPush, useIncoming } from '@/lib/incoming';
 import { homeShortcuts, pageForShortcut, TAB_PAGES } from '@/lib/homeShortcuts';
 import { closeModals, useModalsClear } from '@/lib/modals';
 import { openYouMenuItem } from '@/lib/youMenu';
 import { onHomeShortcut, setHomeShortcuts } from '@/modules/home-shortcuts';
 
 // Opens pages asked for from outside the app (lib/incoming.ts): shared links,
-// and the menu from a long press on the app icon (lib/homeShortcuts.ts). The
+// tapped push notifications, and the menu from a long press on the app icon (lib/homeShortcuts.ts). The
 // menu is gone after signing out. The admin API checks the role itself, so
 // Admin in the menu is only a way in.
 
@@ -40,6 +41,16 @@ export function IncomingHost({ appReady }: { appReady: boolean }) {
     const asked = pageForShortcut(id);
     if (asked) openWhenReady(asked);
   }), []);
+
+  // A tapped push, including the one that launched the app.
+  const tapped = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!tapped || tapped.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const asked = pageForPush(tapped.notification.request.content.data?.url);
+    // Cleared, so the same tap isn't opened again later.
+    Notifications.clearLastNotificationResponse();
+    if (asked) openWhenReady(asked);
+  }, [tapped]);
 
   useEffect(() => {
     if (!page || !appReady || !at) return;
