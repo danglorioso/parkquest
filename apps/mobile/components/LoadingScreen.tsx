@@ -4,65 +4,10 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { LoopView, startLoop, stopLoop, type LoopViewProps } from '@/modules/core-animation-loop';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import LAYOUT from '../assets/splash/layout.json';
-
-export function CompassSpinner({ size = 44, dark = false }: { size?: number; dark?: boolean }) {
-  const rotation = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const spin = Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 1600,
-        useNativeDriver: true,
-      })
-    );
-    spin.start();
-    return () => spin.stop();
-  }, []);
-
-  const rotate = rotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const cx = size / 2;
-  const cy = size / 2;
-  const r  = size * 0.455;
-
-  const ring1  = dark ? 'rgba(31,61,46,0.20)' : 'rgba(255,251,241,0.30)';
-  const ring2  = dark ? 'rgba(31,61,46,0.70)' : 'rgba(255,251,241,0.80)';
-  const tick   = dark ? 'rgba(31,61,46,0.55)' : 'rgba(255,251,241,0.60)';
-  const north  = dark ? '#1F3D2E' : '#FFFBF1';
-  const south  = dark ? 'rgba(31,61,46,0.28)' : 'rgba(255,251,241,0.35)';
-
-  return (
-    <Animated.View style={{ transform: [{ rotate }] }}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <Circle cx={cx} cy={cy} r={r} stroke={ring1} strokeWidth="2" fill="none" />
-        <Circle cx={cx} cy={cy} r={r} stroke={ring2} strokeWidth="2.5" fill="none"
-          strokeDasharray="10 20" strokeLinecap="round" />
-        {[0, 90, 180, 270].map((deg) => {
-          const rad = Math.PI * deg / 180;
-          const x1 = cx + Math.sin(rad) * r * 0.78;
-          const y1 = cy - Math.cos(rad) * r * 0.78;
-          const x2 = cx + Math.sin(rad) * r;
-          const y2 = cy - Math.cos(rad) * r;
-          return <Line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} stroke={tick} strokeWidth="2" strokeLinecap="round" />;
-        })}
-        <Path
-          d={`M${cx} ${cy - r * 0.68} L${cx - 3} ${cy} L${cx} ${cy - r * 0.10} L${cx + 3} ${cy} Z`}
-          fill={north} opacity={0.95}
-        />
-        <Path
-          d={`M${cx} ${cy + r * 0.68} L${cx - 3} ${cy} L${cx} ${cy + r * 0.10} L${cx + 3} ${cy} Z`}
-          fill={south}
-        />
-        <Circle cx={cx} cy={cy} r="2.5" fill="#D89A3A" />
-      </Svg>
-    </Animated.View>
-  );
-}
 
 // ─── Launch screen ("Sunrise") ──────────────────────────────────────────────
 // scripts/splash renders these layers from the design. The native launch image
@@ -171,9 +116,9 @@ const EXIT_A = (() => {
 })();
 // It reappears from behind the meadow and the right-hand peak 45° before home.
 const ENTER_A = (45 * Math.PI) / 180;
-const SUN_LOOP_MS = 3200;
+export const SUN_LOOP_MS = 3200;
 // Hold 0.3s, set 1.0s (easing in), out of view 0.4s, rise 1.5s (easing out).
-const T_HOLD = 300 / SUN_LOOP_MS;
+export const T_HOLD = 300 / SUN_LOOP_MS;
 const T_SET = 1300 / SUN_LOOP_MS;
 const T_GONE = 1700 / SUN_LOOP_MS;
 // The loop starts at the handoff, partway into its hold, so the sun sets as
@@ -236,14 +181,15 @@ function overlayOpacity(t: number, i: number) {
   return Math.max(0, v - LIGHT_HOME[i]);
 }
 
+// Exported for the small one on the map (components/SunSpinner.tsx).
 // The loop as keyframes for Core Animation, which draws straight lines between
 // them: 10ms apart, so the arc and the easing stay smooth. Offsets are in the
 // emblem's 0–100 units (scaled to points per window size below); keyframe 0 is
 // home, where every overlay is clear and the glow is at full strength.
 const SUN_KEYS = 320;
-const KEY_TIMES = Array.from({ length: SUN_KEYS + 1 }, (_, i) => i / SUN_KEYS);
-const SUN_DX = KEY_TIMES.map((t) => ARC_X + ARC_R * Math.cos(sunAngle(t)) - HOME_X);
-const SUN_DY = KEY_TIMES.map((t) => ARC_Y + ARC_R * Math.sin(sunAngle(t)) - HOME_Y);
+export const KEY_TIMES = Array.from({ length: SUN_KEYS + 1 }, (_, i) => i / SUN_KEYS);
+export const SUN_DX = KEY_TIMES.map((t) => ARC_X + ARC_R * Math.cos(sunAngle(t)) - HOME_X);
+export const SUN_DY = KEY_TIMES.map((t) => ARC_Y + ARC_R * Math.sin(sunAngle(t)) - HOME_Y);
 const GLOW_OPACITY = KEY_TIMES.map((t) => {
   const y = ARC_Y + ARC_R * Math.sin(sunAngle(t));
   return Math.min(1, (0.8 + 0.2 * smooth(sunHeight(y))) / GLOW_HOME);

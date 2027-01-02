@@ -22,7 +22,7 @@ import { LineIcon } from '@/components/LineIcon';
 import { LOG_BUTTON_SIZE, PARK_SHEET_EVENT, sidebarSpace, useContentWidth, useLogButtonBottom, useMapSidePanel, usePadSidebar, useTopInset } from '@/lib/tabBar';
 import { TabInsets } from '@/components/TabInsets';
 import { MAP_PANEL_INSET, MAP_PANEL_W } from '@/lib/responsive';
-import { CompassSpinner } from '@/components/LoadingScreen';
+import { SunSpinner } from '@/components/SunSpinner';
 import { loadOfflineParks, saveOfflineParks } from '@/lib/offlineParks';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useIsOnline } from '@/lib/network';
@@ -1254,7 +1254,7 @@ function MapScreen() {
   // Parks are static — load once on mount. Visits change — reload on every focus.
   useEffect(() => { loadData(); }, [loadData]);
 
-  // Fades the compass spinner out on completion instead of popping it off —
+  // Fades the spinner out on completion instead of popping it off —
   // stays mounted through the animation, then unmounts once fully transparent.
   useEffect(() => {
     if (loading) {
@@ -1620,7 +1620,7 @@ function MapScreen() {
 
       {showLoadingOverlay && (
         <Animated.View style={[styles.mapLoadingOverlay, { opacity: loadingOpacity }]} pointerEvents="none">
-          <CompassSpinner size={36} dark />
+          <SunSpinner label="Loading the map" />
         </Animated.View>
       )}
 
