@@ -4,6 +4,7 @@ import { openPage } from '@/lib/openPage';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { webcamLine, type ParkWebcam } from '@parkquest/types';
+import { StripSizer } from '@/components/StripSizer';
 import { Text } from '@/components/Text';
 import { STATIC as C } from '@/lib/palette';
 import { useCardScale } from '@/lib/responsive';
@@ -15,6 +16,15 @@ import { openImageLightbox } from '@/lib/imageLightbox';
 
 const CARD_W = 232;
 const GAP = 10;
+
+function Words({ title, line }: { title: string; line: string }) {
+  return (
+    <View style={styles.words}>
+      <Text style={styles.title} numberOfLines={2}>{title}</Text>
+      <Text style={styles.line}>{line}</Text>
+    </View>
+  );
+}
 
 function Cam({ cam, width, failed, onFail, onOpen }: { cam: ParkWebcam; width: number; failed: boolean; onFail: () => void; onOpen: () => void }) {
   const picture = failed ? null : cam.image;
@@ -44,10 +54,7 @@ function Cam({ cam, width, failed, onFail, onOpen }: { cam: ParkWebcam; width: n
           <Ionicons name={cam.streaming ? 'play-circle-outline' : 'videocam-outline'} size={32} color={C.inkMute} />
         )}
       </View>
-      <View style={styles.words}>
-        <Text style={styles.title} numberOfLines={2}>{cam.title}</Text>
-        <Text style={styles.line}>{line}</Text>
-      </View>
+      <Words title={cam.title} line={line} />
     </TouchableOpacity>
   );
 }
@@ -70,36 +77,45 @@ export function WebcamStrip({ webcams }: { webcams: ParkWebcam[] }) {
   return (
     // A list, not a ScrollView: some parks have 18 cameras, and each picture
     // is full size, so only the ones near the screen load.
-    <FlatList
-      horizontal
-      data={webcams}
-      keyExtractor={cam => cam.id}
-      extraData={failed}
-      renderItem={({ item }) => (
-        <Cam
-          cam={item}
-          width={width}
-          failed={failed.has(item.id)}
-          onFail={() => setFailed(f => new Set(f).add(item.id))}
-          onOpen={() => open(item.id)}
-        />
-      )}
-      showsHorizontalScrollIndicator={false}
-      style={styles.strip}
-      contentContainerStyle={styles.content}
-      snapToInterval={width + GAP}
-      decelerationRate="fast"
-      initialNumToRender={2}
-      maxToRenderPerBatch={2}
-      windowSize={3}
-    />
+    <StripSizer
+      cards={webcams.map(cam => (
+        <View key={cam.id} style={[styles.card, { width }]}>
+          <View style={styles.picture} />
+          <Words title={cam.title} line={webcamLine(failed.has(cam.id) ? { ...cam, image: null } : cam)} />
+        </View>
+      ))}
+    >
+      <FlatList
+        horizontal
+        data={webcams}
+        keyExtractor={cam => cam.id}
+        extraData={failed}
+        renderItem={({ item }) => (
+          <Cam
+            cam={item}
+            width={width}
+            failed={failed.has(item.id)}
+            onFail={() => setFailed(f => new Set(f).add(item.id))}
+            onOpen={() => open(item.id)}
+          />
+        )}
+        showsHorizontalScrollIndicator={false}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        snapToInterval={width + GAP}
+        decelerationRate="fast"
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+      />
+    </StripSizer>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { marginHorizontal: -16 },
+  list: { flex: 1 },
   content: { gap: GAP, paddingHorizontal: 16 },
-  card: { borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
+  card: { borderRadius: 14, overflow: 'hidden', flexShrink: 0, backgroundColor: C.surfaceAlt, borderWidth: 0.5, borderColor: C.hairline },
   picture: { aspectRatio: 16 / 9, alignItems: 'center', justifyContent: 'center', backgroundColor: C.hairline },
   words: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 3 },
   title: { fontSize: 14, lineHeight: 18, fontWeight: '700', color: C.ink },
