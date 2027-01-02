@@ -27,7 +27,7 @@ interface NotificationItem {
   park_name: string | null;
   /** visit_tag only: whether you've logged that park yourself yet. */
   you_logged_park?: boolean | null;
-  metadata: { message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; trip?: TagTrip } | null;
+  metadata: { title?: string; message?: string; excerpt?: string; friendship_id?: number; badge_id?: string; badge_name?: string; badge_emoji?: string; trip?: TagTrip } | null;
   read: boolean;
   created_at: string;
 }
@@ -196,6 +196,9 @@ function NotificationRow({
         <div style={{
           fontSize: 14, color: "var(--ink)", lineHeight: 1.4,
         }}>
+          {n.type === "system" && n.metadata?.title && n.metadata.title !== "ParkQuest" && (
+            <div style={{ fontWeight: 700 }}>{n.metadata.title}</div>
+          )}
           {n.type === "badge_earned" ? (
             <>You earned the <span style={{ fontWeight: 700 }}>{n.metadata?.badge_name ?? "new"}</span> badge</>
           ) : (n.type === "post" || n.type === "visit_logged") && n.park_name ? (

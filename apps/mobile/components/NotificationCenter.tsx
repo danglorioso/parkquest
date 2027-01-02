@@ -79,6 +79,10 @@ function buildText(n: NotificationItem): { actorName: string | null; rest: strin
   }
 }
 
+/** A broadcast's own title. "ParkQuest" is only what the push says when there isn't one. */
+const broadcastTitle = (n: NotificationItem) =>
+  n.type === 'system' && n.metadata?.title && n.metadata.title !== 'ParkQuest' ? n.metadata.title : null;
+
 // "Joshua Tree National Park" → "Joshua Tree", for "your post about …".
 const shortPark = shortParkName;
 
@@ -98,7 +102,7 @@ function rowSentence(n: NotificationItem, status: FriendReqStatus, actorName: st
   }
   if (n.type === 'visit_tag' && n.park_name) return `${who} tagged you at ${n.park_name}${canLogTrip ? '. Log it on your passport too?' : ''}`;
   if ((n.type === 'post' || n.type === 'visit_logged') && n.park_name) return `${who}${n.type === 'post' ? ' posted at ' : ' visited '}${n.park_name}`;
-  return `${who}${rest}`.trim();
+  return [broadcastTitle(n), `${who}${rest}`.trim()].filter(Boolean).join('. ');
 }
 
 // Log a visit, filled in from a friend's trip you were tagged on: the park,
@@ -297,6 +301,8 @@ function NotificationRow({
   // Tagged on a friend's trip to a park you haven't logged: offer to log it.
   const canLogTrip = n.type === 'visit_tag' && !!n.park_code && n.you_logged_park === false;
 
+  const title = broadcastTitle(n);
+
   const handlePress = canLogTrip
     ? () => onLogTrip(n)
     : n.type === 'visit_tag' && n.park_code
@@ -376,7 +382,9 @@ function NotificationRow({
 
       {/* Content */}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text style={styles.rowText} numberOfLines={3}>
+        {title ? <Text style={styles.rowTextBold}>{title}</Text> : null}
+        {/* A broadcast shows in full: this is the only place to read it. */}
+        <Text style={styles.rowText} numberOfLines={n.type === 'system' ? undefined : 3}>
           {n.type === 'friend_request' && status !== 'pending' ? (
             // Settled state replaces the request prompt entirely — the request
             // itself was already resolved, so "sent you a friend request" no

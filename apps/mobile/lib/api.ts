@@ -360,6 +360,7 @@ export interface NotificationItem {
   /** visit_tag only: whether you've logged that park yourself yet. */
   you_logged_park?: boolean | null;
   metadata: {
+    title?: string;
     message?: string;
     excerpt?: string;
     friendship_id?: number;
