@@ -651,7 +651,12 @@ function ParkPosts({
         // their overflow, so a flex column would squash them to fit instead.
         <div style={variant === "sidebar"
           ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: "max-content", gap: 12, flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 24 }
-          : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
+          : {
+              // Cards near the Feed's width, as many across as fit. The cap keeps
+              // one or two posts from stretching over a wide page.
+              display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: 16, alignItems: "start",
+              maxWidth: activeList.length * 640 + (activeList.length - 1) * 16,
+            }}>
           {activeList.map((post) => (
             <PostCard
               key={post.id}
